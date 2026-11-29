@@ -56,10 +56,9 @@ interface InspectorAppDescriptor extends InspectorPluginDescriptor {
   readonly app: {
     readonly instances: 'fixed' | 'single' | 'multi';
     readonly config?: ValueType;                 // iff not fixed — 03a
-    readonly menu: {
-      readonly label?: LocalizedText;            // default meta.label; a multi instance shows its own label
+    readonly menu: {                             // always in the Apps group (16-01-01 §4.1)
+      readonly label?: LocalizedText;            // default meta.label; a multi instance shows its own; setLabel at runtime (§5)
       readonly icon: string;                     // a name from the host's icon set (§6.4)
-      readonly group?: string;                   // a menu group (16-01-04); default: the plugins' group
     };
   };
 }
@@ -87,7 +86,7 @@ export const solarBoard: InspectorAppDescriptor = {
       inverter: Values.string({ label: 'Inverter driver', hint: 'inv1' }),
       peakKw:   Values.float32({ label: 'Peak power', unit: 'kW', default: 10 }),
     }),
-    menu: { label: { en: 'Solar' }, icon: 'sun', group: 'Energy' },
+    menu: { label: { en: 'Solar' }, icon: 'sun' },
   },
 };
 ```
@@ -109,8 +108,9 @@ interface InspectorAppModule {
   readonly routes: readonly AppRoute[];                    // vue-router records, paths relative to the app's namespace (§9)
   background?(host: AppHost): void | (() => void);         // at startup; returns cleanup
 }
-interface InspectorDriverModule {
-  readonly component: () => Promise<VueComponent>;         // gets DriverHost (§5)
+interface InspectorDriverModule {                          // run by the Drivers app, never by the host directly
+  readonly routes: readonly AppRoute[];                    // under /ui/apps/drivers/<driverId>/ — '' is the driver's view
+  background?(host: DriverHost): void | (() => void);      // once per driver of its type, at startup
 }
 interface InspectorConfigModule {
   readonly component: () => Promise<VueComponent>;         // props { value, schema, issues, readOnly }; emits 'update:value'
@@ -120,8 +120,20 @@ interface InspectorExtensionModule {                       // the browser half o
   onControl?(msg: Control, host: ExtensionHost): void;
   onClose?(code: number, host: ExtensionHost): void;       // auth: 4401 → location.assign('/auth/login')
   proof?(req: ProofRequest, host: ExtensionHost): Promise<Proof>;   // auth: passkey or PIN (13a §8.2)
-  readonly slots?: { readonly userMenu?: () => Promise<VueComponent> };
+  readonly slots?: {
+    readonly user?: () => Promise<VueComponent>;           // auth: the user item and its whole menu (16-01-01 §9)
+    readonly settings?: readonly SettingItem[];            // l10n: language — in the gear menu
+  };
 }
+
+interface SettingItem {
+  readonly key: string;
+  readonly label: LocalizedText;
+  readonly type: ValueType;                                // 03a — the host draws the control from it
+  readonly default: Value;
+  apply(value: Value, host: ExtensionHost): void;          // l10n: setLang now, `lang` in the next hello
+}
+// the host keeps each value at settings.<extId>.<key>: user data with an auth extension, localStorage without one
 ```
 
 ```ts
@@ -134,14 +146,17 @@ export default defineInspectorApp({
     { path: 'history', component: () => import('./History.vue') },
   ],
   background(host) {
-    return host.client.subscribe(`${host.instance.config.inverter}:alarm`, (v) =>
-      host.menu.setBadge(v.active ? { tone: 'error', count: 1 } : null));
+    let alarm: NotificationHandle | undefined;
+    return host.client.subscribe(`${host.instance.config.inverter}:alarm`, (v) => {
+      if (v.active && !alarm) alarm = host.notify({ mode: 'sticky', tone: 'error', title: { en: `Inverter alarm ${v.code}` }, to: '' });
+      if (!v.active && alarm) { alarm.cancel(); alarm = undefined; }
+    });
   },
 });
 ```
 
 - **A config module never writes** (16 §4.1): it emits a value; Config validates and applies.
-- **A driver module** replaces the generic view for its driver type only; it may embed the generic endpoint table (16-02-00) as a component.
+- **A driver module** replaces the generic view for its driver type only; it may embed the generic endpoint table (16-02-00) as a component. The Drivers app runs it — routes, `background` and host (§5).
 
 ## 5. Host context
 
@@ -150,23 +165,50 @@ What a module reaches of the Inspector. Everything the host owns — main menu, 
 ```ts
 // @kapsle/ui-sdk — useInspector() returns the one for the calling module
 interface InspectorHost {
-  readonly client: KapsleClient;                                    // the one session; a view's subscriptions end when it unmounts
-  notify(n: { tone: Tone; title: LocalizedText; body?: LocalizedText; to?: string }): void;   // toast + notification list
+  readonly client: KapsleClient;                                    // the one session — any relayed driver, $introspect, $refs; a view's subscriptions end when it unmounts
+  notify(n: NotificationSpec): NotificationHandle;                  // 16-01-01 §8
   confirm(req: ConfirmRequest): Promise<boolean>;                   // 16 §6
   can(address: string, op: 'read' | 'write' | 'call'): boolean;     // access marks and the session's grants
   readonly data: { readonly user: DataScope; readonly shared: DataScope };   // §10
   t(text: LocalizedText): string;
 }
 
-interface AppHost extends InspectorHost {
-  readonly instance: { readonly id: string; readonly label: LocalizedText; readonly config: unknown };   // config already checked
-  readonly menu: { setBadge(b: { tone: Tone; count?: number } | null): void };
-  readonly nav: { to(path: string): void };                         // inside its namespace only
+interface NotificationSpec {
+  readonly mode: 'flash' | 'confirm' | 'sticky';
+  readonly tone: Tone;
+  readonly title: LocalizedText;
+  readonly body?: LocalizedText;
+  readonly origin?: LocalizedText;                                  // shown after the app's label: "Drivers · dali1"
+  readonly to?: string;                                             // a path in the app's namespace
+  readonly actions?: readonly { readonly id: string; readonly label: LocalizedText; readonly primary?: true }[];   // confirm only
+  readonly progress?: number | 'spinner';                           // 0–1 a bar; not on a flash
+}
+interface NotificationHandle {
+  update(patch: Partial<NotificationSpec>): void;                   // mode too: a finished scan becomes a flash
+  cancel(): void;
+  readonly result: Promise<string | null>;                          // confirm: the picked action id; null when cancelled
 }
 
-interface DriverHost extends InspectorHost {
+interface PageHost {                                                // a mounted view only — not in background
+  title(text: LocalizedText): void;
+  crumbs(items: readonly { readonly label: LocalizedText; readonly to?: string }[]): void;
+  actions(items: readonly PageAction[]): void;                      // header slot; on a phone in "⋯" (16-01-01 §4.4)
+  banner(b: { readonly tone: Tone; readonly text: LocalizedText; readonly action?: PageAction }): { cancel(): void };   // gone when the view unmounts
+}
+interface PageAction { readonly id: string; readonly label: LocalizedText; readonly icon?: string; readonly primary?: true; run(): void }
+
+interface AppHost extends InspectorHost {
+  readonly instance: { readonly id: string; readonly label: LocalizedText; readonly config: unknown };   // config already checked
+  readonly menu: { setLabel(text: LocalizedText): void };           // its own item
+  readonly nav: { to(path: string): void };                         // inside its namespace only
+  readonly page?: PageHost;                                         // present in a mounted view
+}
+
+interface DriverHost extends InspectorHost {                        // built by the Drivers app from its own AppHost
   readonly driverId: DriverId;
-  readonly introspection: Ref<DriverKitIntrospection>;              // live — 05a §4b
+  readonly introspection: Ref<DriverKitIntrospection>;              // the Drivers app's subscription, shared — 05a §4b
+  readonly nav: { to(path: string): void };                         // inside /ui/apps/drivers/<driverId>/
+  readonly page?: PageHost;
 }
 
 interface ExtensionHost {                                           // before the hello there is no session
@@ -175,6 +217,20 @@ interface ExtensionHost {                                           // before th
   t: InspectorHost['t'];
 }
 ```
+
+**The Drivers app wraps its host for driver plugins.** A driver plugin talks to its driver through `client` like any module; what the Drivers app changes is where its notifications, data and navigation go:
+
+```ts
+// inside the Drivers app, for driver `id` whose type has plugin `pluginId`
+const host: DriverHost = {
+  ...appHost, driverId: id, introspection: introspectionOf(id),
+  notify: (n) => appHost.notify({ ...n, origin: n.origin ?? id, to: `${id}/${n.to ?? ''}` }),
+  data:   prefixed(appHost.data, `driver.${pluginId}.${id}.`),
+  nav:    { to: (p) => appHost.nav.to(`${id}/${p}`) },
+};
+```
+
+So a driver plugin's notification counts on the Drivers item and on that driver's row, shows "Drivers · dali1", and a click opens `/ui/apps/drivers/dali1/…`.
 
 ## 6. Build and shared libraries
 
@@ -198,7 +254,7 @@ One Vue, one router, one WS session. `@kapsle/ui`'s version is the contract: the
 ### 6.3. Code and styles
 
 - **Chunks.** `entry.js` stays small; every `import()` is a hashed chunk, loaded when needed.
-- **Components** are Nuxt UI's and the kit's (16-01-03). A plugin does not restyle them.
+- **Components** are Nuxt UI's and the kit's (16-01-02). A plugin does not restyle them.
 - **CSS.** One file per plugin, built with the host's Tailwind theme and tokens (`--ui-*`, 16-01-02), no preflight, generated from the plugin's own sources only. Dark mode comes with the tokens.
 
 ### 6.4. Assets and icons
@@ -226,7 +282,7 @@ for kind of inspector-driver | -app | -config | -extension
    "module": "/ui/plugins/@acme/kapsle-solar@1.4.0/dist/inspector/entry.js",
    "styles": ["/ui/plugins/@acme/kapsle-solar@1.4.0/dist/inspector/entry.css"],
    "app":    { "instances": "multi", "config": { /* ValueSchema — 03a */ },
-               "menu": { "label": { "en": "Solar" }, "icon": "sun", "group": "Energy" } } }]
+               "menu": { "label": { "en": "Solar" }, "icon": "sun" } } }]
 ```
 
 - **Only the directories of `module` and `styles`** are served, never the rest of the package root.
@@ -243,6 +299,8 @@ for kind of inspector-driver | -app | -config | -extension
 4. GET $ext.inspector.shared.apps                               → { roof: { app: 'acme.solar-board', label: 'Roof', config: {…} } }
 5. menu from plugins.json and the instances                     — no app module imported
 6. each app with an instance: import module and styles; run background(host) if present
+   the Drivers app (built-in): for each relayed driver whose type has an inspector-driver with
+   background — import it and run background(host) with that driver's DriverHost
 7. the rest on first use: an app on navigation, an inspector-driver when its driver opens,
    an inspector-config when its entry opens
 ```
@@ -261,7 +319,8 @@ router.addRoute({ path: '/apps/:appId/:rest(.*)*', component: AppLoader });
 ```
 
 - An app navigates only inside its namespace, with `host.nav.to('history')`.
-- A driver view lives at `/ui/drivers/<driverId>`; it has no routes of its own in v1.
+- Built-in apps live under the same scheme (`/ui/apps/overview`, `/ui/apps/logs`). A driver view lives under the Drivers app: `/ui/apps/drivers/<driverId>/<path>`, its routes added there by the Drivers app.
+- What the URL opens — a tab, a slideover, its second level — is the module's mapping (16-01-01 §4.3).
 
 ## 10. Data
 
@@ -285,7 +344,7 @@ host.data.user.set('range', '7d')     // → $ext.inspector.user.app.acme.solar-
 | `plugin.js` throws on import, or fails the guard | daemon, at `resolve` | not in `plugins.json`; Plugins shows `load-failed`; the target falls back to the built-in (16 §4.1) |
 | the browser module fails to import, or its export has the wrong shape | SPA | a driver or config target falls back to the built-in, with a notice; an app's menu item stays, marked failed, and shows the error and the package |
 | an inspector-extension fails | SPA, before the hello | a notice; the hello goes on without it, and its ws-extension may refuse the session |
-| `background` throws | SPA | logged, one notification; the app still opens |
+| `background` throws | SPA | logged, one notification; the app or driver view still opens |
 | an instance's config no longer passes `app.config` | `inspector`, on read | the instance opens on its config form |
 
 ## 12. Testing
@@ -295,6 +354,8 @@ Tier 1 (basics/03):
 - **Guards:** each refusal of §3; a descriptor that imports a browser global fails at `resolve`, not later.
 - **Serving:** a file outside the directories of `module` and `styles` → 404; a plugin that does not resolve is absent from `plugins.json`; the URL changes with the package version; a non-file `/ui/*` path answers `index.html`.
 - **SPA,** with fixture plugin modules: a deep link into an app not yet imported lands on its route; a module with a wrong export falls back or is marked failed as §11; `background` cleanup runs when its instance is removed; `host.data` writes under the §10 prefix only.
+- **Drivers app wrapping:** a driver plugin's notification carries its driver id as origin and a `to` under `/ui/apps/drivers/<driverId>/`; its `background` runs once per driver of its type.
+- **Settings items:** an extension's item is drawn from its `type`, stored under `settings.<extId>.<key>` (user data or `localStorage`, 16-01-01 §9) and `apply` runs on change and at startup.
 
 ## 13. Open
 

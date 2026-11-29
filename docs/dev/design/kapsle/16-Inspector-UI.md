@@ -129,9 +129,9 @@ A plugin of each `inspector-*` kind has two parts (16-01-05 §2):
 
 ### 4.4. Extensions
 
-The browser half of a ws-extension; auth and l10n are the v1 ones. It may add keys to the hello (l10n's `lang`), react to its ws-extension's control messages and close codes (auth: 4401 → `/auth/login`), answer a `proof` before a call (auth: passkey or PIN, 13a §8.2) and fill a slot in the user menu (16-01-05 §4).
+The browser half of a ws-extension; auth and l10n are the v1 ones. It may add keys to the hello (l10n's `lang`), react to its ws-extension's control messages and close codes (auth: 4401 → `/auth/login`), answer a `proof` before a call (auth: passkey or PIN, 13a §8.2), draw the user item (auth) and add items to the settings menu (l10n: language) — 16-01-05 §4.
 
-The user menu (16-01-04) holds the built-in parts — theme, density, about — and each extension's slot: auth's name, roles, sessions, passkeys, log out; l10n's language. With neither, there is no login and no language choice.
+The user item and its menu are wholly the auth extension's; the gear beside it opens the settings menu — theme and about built in, then the extensions' items (16-01-01 §9). With neither extension there is no login and no language choice.
 
 ## 5. Client data
 
@@ -149,7 +149,7 @@ The Inspector's own data — not config, not readings — through the `inspector
 
 - **user** needs `session.state.auth` (13a §9.1). Without an auth extension it is refused: `{ kind: 'inspector', code: 'no-user' }`. Only shared is served.
 - **SUBSCRIBE** keeps two tabs in step: a SET is published to every session subscribed to that address — for user data, only that user's sessions.
-- **Per browser, not stored:** theme and density follow `prefers-color-scheme` and `localStorage` until the user sets them in user data.
+- **Settings** from the gear menu are user data under `settings.*` with an auth extension, and stay in the browser's `localStorage` without one (16-01-01 §9).
 - A value is any `Value`, at most 64 KiB; keys match `[a-z0-9._-]{1,64}`.
 
 ## 6. Safety
@@ -169,27 +169,16 @@ Each design is a pair: a Markdown file that binds, and an HTML wireframe that il
 | `16-01-Common-concepts/` | what every screen shares |
 | `16-02-Inspector-drivers/` | `inspector-driver` modules |
 | `16-03-Inspector-apps/` | `inspector-app` modules |
-| `16-04-Inspector-configs/` | `inspector-config` modules — created when v1 needs one |
+| `16-04-Inspector-configs/` | `inspector-config` modules |
 
-| Doc | Subject | State |
+| Doc | Subject | Wireframe |
 |---|---|---|
-| 16-01-01 UI layout | app layout, panels, modals, detail views, navigation, phone vs desktop | planned |
-| 16-01-02 Visuals | type, colour and its meaning, spacing, borders, icons, dark mode | planned |
-| 16-01-03 Components | the components and when to use each | [wireframe](16-Inspector-UI/16-01-Common-concepts/16-01-03-Components.html) |
-| 16-01-04 Layout parts | main menu, header, user menu, banners | planned |
-| [16-01-05 Plugins](16-Inspector-UI/16-01-Common-concepts/16-01-05-Plugins.md) | descriptors, browser modules, host context, build, serving, loading, routing, data, failures | designed — no wireframe |
-| 16-02-00 Generic | the built-in driver view | wireframes: [driver](16-Inspector-UI/16-02-Inspector-drivers/16-02-00-Generic.html), [device](16-Inspector-UI/16-02-Inspector-drivers/16-02-00-Generic-device.html) |
-| 16-02-01 System | `system` (11) | planned |
-| 16-02-02 Extension | `extension` (09) | planned |
-| 16-02-03 Onboard | `onboard` (08) | planned |
-| 16-02-04 1-Wire | `onewire` (10) | planned |
-| 16-02-05 DALI | `dali` (12), commissioning | planned |
-| 16-03-01 Overview | | [wireframe](16-Inspector-UI/16-03-Inspector-apps/16-03-01-Overview.html) |
-| 16-03-02 Drivers | | [wireframe](16-Inspector-UI/16-03-Inspector-apps/16-03-02-Drivers.html) |
-| 16-03-03 Logs | | planned |
-| 16-03-04 Config | | planned |
-| 16-03-05 Plugins | | planned |
-| 16-03-06 Console | | planned |
+| [16-01-01 Layout](16-Inspector-UI/16-01-Common-concepts/16-01-01-Layout.md) | the frame, navigation, URLs, header, content patterns, banners, notifications, user and settings | [mocks A–F](16-Inspector-UI/16-01-Common-concepts/16-01-01-Layout.html) |
+| 16-01-02 Visuals and components | type, colour and its meaning, spacing, icons, dark mode; the components and when to use each | [kit](16-Inspector-UI/16-01-Common-concepts/16-01-02-Visuals-and-components.html) |
+| [16-01-05 Plugins](16-Inspector-UI/16-01-Common-concepts/16-01-05-Plugins.md) | descriptors, browser modules, host context, build, serving, loading, routing, data, failures | — |
+| 16-02-00 Generic | the built-in driver view | [driver](16-Inspector-UI/16-02-Inspector-drivers/16-02-00-Generic.html), [device](16-Inspector-UI/16-02-Inspector-drivers/16-02-00-Generic-device.html) |
+| 16-03-01 Overview | | [screen](16-Inspector-UI/16-03-Inspector-apps/16-03-01-Overview.html) |
+| 16-03-02 Drivers | | [screen](16-Inspector-UI/16-03-Inspector-apps/16-03-02-Drivers.html) |
 
 ## 8. Open
 
