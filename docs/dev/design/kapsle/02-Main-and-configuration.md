@@ -162,7 +162,7 @@ function isModuleDescriptor(x: unknown): x is ModuleDescriptor<unknown> {
 }
 
 const driverKind: KindDefinition<ModuleDescriptor<unknown>> = {
-  kind: 'driver', meta: { label: 'Driver' }, target: 'node',
+  kind: 'driver', meta: { label: 'Driver' },
   guard(mod, id) {
     if (!isModuleDescriptor(mod)) throw new Error(`driver "${id}": not a valid ModuleDescriptor`);
     return mod;

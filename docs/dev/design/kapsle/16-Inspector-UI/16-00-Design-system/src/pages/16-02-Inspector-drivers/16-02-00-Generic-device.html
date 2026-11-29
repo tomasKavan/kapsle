@@ -1,0 +1,66 @@
+<!--@ shell-start {"title":"ext1 · 1.ao.1","active":"drivers"} -->
+<!--@ header {"lead":"<a class=\"btn ghost icon sm only-mobile\" href=\"../16-02-Inspector-drivers/16-02-00-Generic.html\"><i class=\"ico i-back\"></i></a>","crumbs":"<nav class=\"crumbs only-desktop\"><a href=\"../16-03-Inspector-apps/16-03-02-Drivers.html\">Drivers</a><i class=\"ico i-chevron-right\"></i><a href=\"../16-02-Inspector-drivers/16-02-00-Generic.html\">ext1</a><i class=\"ico i-chevron-right\"></i></nav>","title":"1.ao.1","badge":"<span class=\"badge outline neutral\">unipi.ao</span>","actions":"<a class=\"btn sm ghost only-desktop\" href=\"../16-03-Inspector-apps/16-03-06-Console.html\"><i class=\"ico i-console\"></i>Console</a><a class=\"btn icon sm ghost\" href=\"#\" title=\"Copy address\"><i class=\"ico i-copy\"></i></a>"} -->
+<main class="content">
+
+<!-- J4. One device: every field of its kind, each with the control its shape and schema imply.
+     The side column explains the selected field — schema, access, raw message. -->
+<div class="page-h">
+  <div class="grow">
+    <p class="small muted mono">ext1:1.ao.1 · label “Valve V3 actuator”</p>
+  </div>
+</div>
+
+<div class="split">
+  <div class="stack">
+    <div class="card">
+      <div class="card-h"><h2>Fields</h2><span class="spacer"></span><span class="row small muted"><span class="dot success live"></span>live</span></div>
+      <div class="card-b flush">
+        <table class="tbl cards ep">
+          <thead><tr><th>Field</th><th>Shape</th><th>Value</th><th class="act">Control</th></tr></thead>
+          <tbody>
+            <tr class="sel"><td class="mono">@</td><td><span class="shape">channel</span></td><td class="val">6.20<span class="unit">V</span></td><td class="act"><span class="row"><span class="slider only-desktop" style="--v:62%;min-width:140px"><span class="track"><i></i></span></span><div class="input sm" style="width:84px"><span class="v">6.20</span><span class="muted">V</span></div><a class="btn xs" href="#">Set</a></span></td></tr>
+            <tr><td class="mono">mode</td><td><span class="shape">channel</span> <span class="gate"><i class="ico i-lock"></i>manage</span></td><td class="val">voltage</td><td class="act"><div class="select sm" style="width:130px"><span class="v">Voltage 0–10 V</span></div></td></tr>
+            <tr><td class="mono">raw</td><td><span class="shape">reading</span></td><td class="val">1587</td><td class="act"></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- Client-side only: what this page has seen since it opened. The PLC keeps no history. -->
+    <div class="card">
+      <div class="card-h"><i class="ico i-history muted"></i><h2>Seen since opened</h2><span class="spacer"></span><span class="small muted">this browser only</span></div>
+      <div class="log">
+        <div><span class="ts">14:06:02.118</span><span class="lv info">SET</span><span class="src">@</span><span>6.20 V · by tomas · echo 12 ms</span></div>
+        <div><span class="ts">14:05:40.511</span><span class="lv debug">EVENT</span><span class="src">@</span><span>4.00 V</span></div>
+        <div><span class="ts">14:05:31.009</span><span class="lv debug">GET</span><span class="src">*</span><span>first read after SUBSCRIBE</span></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="stack">
+    <div class="card">
+      <div class="card-h"><h3>Field <code>@</code></h3></div>
+      <div class="card-b">
+        <dl class="kv">
+          <dt>Shape</dt><dd>channel · subscribe</dd>
+          <dt>Type</dt><dd><code>number</code> · V</dd>
+          <dt>Range</dt><dd>0 – 10 · step 0.01</dd>
+          <dt>Read</dt><dd>view</dd>
+          <dt>Write</dt><dd>operate <span class="badge success">you can</span></dd>
+          <dt>Help</dt><dd class="muted">Output voltage. Ignored while mode is not voltage.</dd>
+        </dl>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-h"><h3>Last event</h3><span class="spacer"></span><a class="btn icon xs ghost" href="#"><i class="ico i-copy"></i></a></div>
+      <div class="card-b">
+<pre class="code">{ <span class="k">"address"</span>: <span class="s">"ext1:1.ao.1"</span>,
+  <span class="k">"seq"</span>: <span class="n">418</span>,
+  <span class="k">"value"</span>: <span class="n">6.2</span> }</pre>
+      </div>
+    </div>
+  </div>
+</div>
+
+</main>
+<!--@ shell-end -->

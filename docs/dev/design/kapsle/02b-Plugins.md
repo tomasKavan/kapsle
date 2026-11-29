@@ -34,7 +34,7 @@ Every package declares itself in its own `package.json`:
     "contributes": [
       { "kind": "device",        "id": "acme.wm-relay",     "path": "./dist/index.js", "export": "WmRelay" },
       { "kind": "modbus-binder", "id": "acme.wm-relay",     "path": "./dist/index.js", "export": "wmRelayBinder" },
-      { "kind": "hw-definition", "id": "modbus/acme/wm-3f", "path": "./defs/wm-3f.yaml" },
+      { "kind": "hw-definition", "id": "modbus/acme/wm-3f", "path": "./dist/defs.js",  "export": "wm3f" },
       { "kind": "home-template", "id": "acme.plug-from-wm", "path": "./dist/home.js",  "export": "PlugFromWm" }
     ]
   }
@@ -70,7 +70,7 @@ A package that owns kinds lists them in `defines`:
 | `defines` | kinds this package owns: `kind`, `path`, `export` → a `KindDefinition` (§5.1). |
 | `contributes` | plugins: `kind`, `id`, `path`, `export`. |
 
-- `path` is relative to the package root. For a `node` or `browser` kind it names built JavaScript, never source; for a `data` kind, a data file (§5.1). `export` defaults to `default`.
+- `path` is relative to the package root and names an ES module of built JavaScript, never source — for every kind (§5.1). `export` defaults to `default`.
 - A package without a `kapsle` key is not read further.
 - Description, author, license and homepage are the `package.json`'s own fields — not repeated here.
 - `@kapsle/*` are `peerDependencies`, never `dependencies` (§9.3).
@@ -99,7 +99,6 @@ drivers:
 interface KindDefinition<T> {
   readonly kind: string;                          // equals the manifest's defines[].kind
   readonly meta: PluginMeta;                      // the kind itself — "Home template", for grouping in the UI
-  readonly target: 'node' | 'browser' | 'data';
   readonly nestable?: true;                       // T is Configurable and may sit in a module's config — §8
   guard(mod: unknown, id: string): T;             // throws on a bad shape or an id disagreement
   metaOf?(p: T): PluginMeta;                      // default: p.meta
@@ -122,11 +121,19 @@ interface Configurable<C> {                       // driver, api, and every nest
 }
 ```
 
-| `target` | `path` names | Loaded |
-|---|---|---|
-| `node` | an ES module | `import()` in the process that asks |
-| `browser` | an ES module for a browser | never in the daemon; served to the Inspector (M3.9) |
-| `data` | a YAML or JSON file | read and parsed; the guard gets the parsed value |
+**One way to load.** Every plugin is an export of an ES module, `import()`ed in the process that asks. What the kind does with it is its consumer's business, not the plugin system's. A payload that is not code for this process — a browser module, a data file — is named by the export, and the consumer reads it:
+
+```ts
+// inspector-driver — the export is a descriptor; the browser code is a separate file (16 §4.3)
+export const daliView = { meta: { label: { en: 'DALI view' } }, for: 'dali', module: './dist/inspector.js' };
+
+// hw-definition — the export carries the data
+export const wm3f = { meta: { label: { en: 'WM-3F' } }, definition: readDefinition(new URL('../defs/wm-3f.yaml', import.meta.url)) };
+```
+
+- **Safe to import in the daemon.** A module a `path` names never touches browser globals or the Inspector's libraries at import time. The guard cannot check this; the rule stands.
+- **A file the export names** is relative to the package root and stays inside it — no absolute path, no `..`. The guard checks the shape; the consumer opens the file (`locate`, §6.2).
+- **A helper to read a file** — `readDefinition` above — is the owner's, never the plugin system's.
 
 - **Every plugin has a `PluginMeta`** — `metaOf(p)`, by default its export's own `meta`. The registry checks `label` after the guard.
 - **An export that names its own id** — `DeviceType.kind`, `ModbusKindBinder.kind`, `AssemblyTemplate.kind` — must equal the manifest's `id`. The guard checks it.
@@ -134,20 +141,23 @@ interface Configurable<C> {                       // driver, api, and every nest
 
 ### 5.2. The catalogue
 
-| Kind | Owner | Target | Nestable | Resolves to | Doc |
-|---|---|---|---|---|---|
-| `driver` | `module-sdk` | node | top level | `ModuleDescriptor` | 02 §4, 05 |
-| `api` | `module-sdk` | node | top level | `ModuleDescriptor` | 02 §4, 13 |
-| `device` | `module-sdk` | node | — | `DeviceType` | 05a §3.3, §3.5 |
-| `ws-extension` | `ws-kit` | node | yes | `WsExtensionDescriptor` | 15 |
-| `modbus-binder` | `modbus-kit` | node | — | `ModbusKindBinder` | 07a §7 |
-| `modbus-handshake` | `modbus-kit` | node | — | `ModbusHandshake` | 07a §9 |
-| `hw-definition` | `hw-definitions` | data | — | a hardware definition | 07a §3, 09 §7, 10 §4 |
-| `dali-controller` | `driver-dali` | node | yes | `DaliControllerFactory` | 12 §3 |
-| `home-template` | `driver-home` | node | — | `AssemblyTemplate` | 12a §3 |
-| `home-bundle` | `driver-home` | node | — | `TemplateBundle` | 12a §3a |
-| `home-rule` | `driver-home` | node | — | `RuleKind` | 12b §2 |
-| `inspector-panel` | `ui` | browser | — | not designed | 17, M3.9 |
+| Kind | Owner | Nestable | Resolves to | Doc |
+|---|---|---|---|---|
+| `driver` | `module-sdk` | top level | `ModuleDescriptor` | 02 §4, 05 |
+| `api` | `module-sdk` | top level | `ModuleDescriptor` | 02 §4, 13 |
+| `device` | `module-sdk` | — | `DeviceType` | 05a §3.3, §3.5 |
+| `ws-extension` | `ws-kit` | yes | `WsExtensionDescriptor` | 15 |
+| `modbus-binder` | `modbus-kit` | — | `ModbusKindBinder` | 07a §7 |
+| `modbus-handshake` | `modbus-kit` | — | `ModbusHandshake` | 07a §9 |
+| `hw-definition` | `hw-definitions` | — | `{ meta, definition }` — a hardware definition, parsed | 07a §3, 09 §7, 10 §4 |
+| `dali-controller` | `driver-dali` | yes | `DaliControllerFactory` | 12 §3 |
+| `home-template` | `driver-home` | — | `AssemblyTemplate` | 12a §3 |
+| `home-bundle` | `driver-home` | — | `TemplateBundle` | 12a §3a |
+| `home-rule` | `driver-home` | — | `RuleKind` | 12b §2 |
+| `inspector-driver` | `ui` | — | `InspectorPluginDescriptor` — an Inspector view of one driver type | 16 §4.1, 16-01-05 §3 |
+| `inspector-app` | `ui` | — | `InspectorAppDescriptor` — menu, instances, config schema; its module exports an `InspectorAppModule` | 16 §4.2, 16-01-05 §3 |
+| `inspector-config` | `ui` | — | `InspectorPluginDescriptor` — a config editor for one module type, app or ws-extension | 16 §4.1, 16-01-05 §3 |
+| `inspector-extension` | `ui` | — | `InspectorPluginDescriptor` — its module exports an `InspectorExtensionModule`, the browser half of a ws-extension | 16 §4.4, 16-01-05 §3 |
 
 `main` owns no kind. It resolves `driver` and `api` like any other consumer (02 §5).
 
@@ -205,6 +215,7 @@ interface PluginRegistry {
   list(kind: string): readonly string[];                        // ids, the manifest only
   resolve<T>(kind: string, id: string): Promise<T>;             // memoized per (kind, id)
   describe(kind: string, id: string): Promise<PluginDescription>;
+  locate(kind: string, id: string): { package: string; root: string };   // the manifest only — root: the package's directory, for a file the export names (§5.1)
 }
 
 interface PluginDescription {
@@ -216,7 +227,7 @@ interface PluginDescription {
 ```
 resolve('home-template', 'acme.plug-from-wm')
   1. the kind's KindDefinition   — loaded from defines, once per kind
-  2. the plugin                  — import(), or read and parse for a data kind
+  2. the plugin                  — import()
   3. kind.guard(mod, id)         — shape, own id
   4. metaOf(p).label present
   → T, memoized; a failure is memoized too — no retry until the next start
@@ -388,7 +399,7 @@ Tier 1 (unit; `basics/03-Testing.md`) — `module-sdk` and `main`, fixture packa
 - Ids: a duplicate within a kind is `conflict`; the same id under two kinds is accepted; the same package in two roots uses the earlier root's.
 - `requires` and cascade: an unmet range is `incompatible`; a disabled owner turns its kind's plugins `unknown-kind` and its dependants `incompatible`.
 - Laziness: assembly imports nothing (a fixture's load counter stays 0); `resolve` twice loads once; a failed `resolve` is not retried.
-- `resolve` order: a plugin without `meta.label` is rejected; an export whose own id differs from the manifest's is rejected; a `data` plugin's guard gets the parsed file.
+- `resolve` order: a plugin without `meta.label` is rejected; an export whose own id differs from the manifest's is rejected; a file an export names outside its package (absolute, `..`) is rejected by the guard; `locate` gives the package's root without importing.
 - `Values.plugin` (§8): a non-nestable kind is rejected when the value type is built; an unknown `use`, and a nested `config` issue at its prefixed path, are issues of the module's body; nested `declaredLinks` join the module's; a nested ref inside a nested config is checked.
 - Generations (§9.2): `next` becomes `current` at start and `previous` is kept; an install never writes into `current`; rollback stages `previous`; a generation with its own `@kapsle/*` copy is refused; a fixture install script never runs.
 - Provisioned (§9.5), against a fake npm: a `sync` started as root writes files the daemon's user owns; a `sync` while the `main` driver stages waits for the lock; `plugins sync` stages a generation with exactly `packages`; a second run prints `unchanged` and stages nothing; a changed spec, a `file:` tarball with a new sha512, and `--update` stage again; a would-be `conflict` exits 1 and stages nothing; `packages` without `locked` is `packages-need-lock`; a `current` that differs from `packages` gives `plugins-drift` and the daemon starts.
@@ -396,5 +407,4 @@ Tier 1 (unit; `basics/03-Testing.md`) — `module-sdk` and `main`, fixture packa
 ## 12. Open
 
 - **Package bootstrapping** → M3.15: how a generation finds the host's `@kapsle/*`; `npm` on the PLC (a dependency of the Debian package); the daemon's own install path.
-- **Usage outside config** → M3.9: a removed home template still named by device records shows as `missing` devices (12a §4.2), but nothing tells the Inspector before the removal. A "who uses this plugin" query for kind owners is not designed.
-- **`inspector-panel`** — its shape and how the SPA loads it → M3.9.
+- **Usage outside config** → M3.9 (16 §8): a removed home template still named by device records shows as `missing` devices (12a §4.2), but nothing tells the Inspector before the removal. A "who uses this plugin" query for kind owners is not designed.

@@ -10,6 +10,7 @@ The WS API (`api-ws`, config `type: ws`) is kapsle's own api. It relays internal
 
 - Who the caller is and what they may do — 13a, the `auth` and `acl` extensions.
 - Session language and resolving `LocalizedText` — 13c, the `l10n` extension.
+- The Inspector SPA, its HTTP routes and its data — 16, the `inspector` extension.
 - Which package holds which part — M3.15.
 
 ```yaml
@@ -22,6 +23,7 @@ apis:
       - { use: auth, config: { idp: auth } }
       - { use: acl,  config: { idp: auth } }
       - { use: l10n, config: { defaultLang: cs } }   # after acl — 13c §5
+      - { use: inspector }                           # the Inspector — 16 §2
 ```
 
 ## 2. Connection
@@ -139,11 +141,11 @@ type WireError =
 
 ## 4. Api addresses
 
-An address that starts with `$` and has no `:` belongs to the api, not to a driver. Only ws-kit defines them. The hooks (§7) run on them as on any address.
+An address that starts with `$` and has no `:` belongs to the api, not to a driver. ws-kit defines the ones below; an extension defines its own under `$ext.<its id>.` (§7). The hooks (§7) run on all of them as on any address.
 
 | Address | Methods | |
 |---|---|---|
-| `$links` | GET, SUBSCRIBE | `[{ driver, up }]` — the drivers this api relays; not `kv`, not private links (§5) |
+| `$links` | GET, SUBSCRIBE | `[{ driver, up }]` — the drivers this api relays; not `kv`, not private links, not a driver outside driver-kit (§5) |
 | `$upload` | CALL | a ref for one HTTP upload (§9) |
 
 ```jsonc
@@ -155,6 +157,7 @@ An address that starts with `$` and has no `:` belongs to the api, not to a driv
 
 - `$links` changes on `onLink` (13 §6). Its `seq` is the api's own counter.
 - **A driver going down in `$links` is the only report of a gap** (13 §7). Up again, every subscription to it gets a fresh value (§6.2).
+- **An extension's addresses** (`$ext.inspector.user.menu`, 16 §5) are answered by that extension (§7). Any other `$` address → `unknown-address`.
 
 ## 5. Relay
 
@@ -162,7 +165,7 @@ What ws-kit does with a request after the `beforeRequest` hooks (§7):
 
 | Step | |
 |---|---|
-| driver | must be relayed: in `drivers:`, not `kv` (13 §6), not an extension's private link (§7) — else `unknown-address` |
+| driver | must be relayed: in `drivers:`, not `kv` (13 §6), not an extension's private link (§7), built on driver-kit — else `unknown-address` |
 | field marked `inClients: 'forbidden'` (05a §3.1b) | `unknown-address`, as if it did not exist |
 | `{ "$upload": ref }` in the payload | replaced by the uploaded bytes (§9) |
 | `origin` | `{ instanceId: <apiId>, instanceType: 'api', client: <session id> }` |
@@ -172,6 +175,8 @@ What ws-kit does with a request after the `beforeRequest` hooks (§7):
 | response | `afterRequest` hooks in reverse order; errors as 13 §8 |
 
 `options` (05a §3.5a's `returnFields`, `since`) and `$refs` (05a §3.10) are relayed as they are.
+
+- **A driver not built on driver-kit** — its introspection `type` is not `driver-kit` (05a §4) — is ignored: not relayed, not in `$links`, logged once when it links. ws-kit reads nothing of its introspection past `type`.
 
 ## 6. Subscriptions
 
@@ -221,6 +226,8 @@ interface WsExtension {
   beforeIntrospect?(ctx: IntrospectCtx): void;
   afterIntrospect?(ctx: IntrospectCtx): void;                      // filter or annotate ctx.payload
   onPush?(session: Session, push: WireEvent): WireEvent | null;    // events going out; null drops it
+  readonly apiAddresses?: readonly ApiAddressDecl[];               // its own `$ext.<id>.…` addresses (§4)
+  onApiRequest?(ctx: ApiRequestCtx): Promise<Value>;              // GET, SET, CALL on them, after every beforeRequest
   httpRoutes?(): readonly HttpRoute[];                             // §8
   mdnsTxt?(): Readonly<Record<string, string>>;                    // §8, e.g. nodeId and key fingerprint (13a §12)
   stop?(): Promise<void>;
@@ -242,20 +249,33 @@ interface RequestCtx  { readonly session: Session; msg: WireRequest; refuse(erro
 interface ResponseCtx { readonly session: Session; readonly msg: WireRequest; res: WireResponse }
 interface IntrospectCtx { readonly session: Session; readonly driver: DriverId; payload: Value }
 
+interface ApiAddressDecl {
+  readonly pattern: string;                         // '$ext.inspector.user.*' — a trailing '*' matches one or more segments
+  readonly methods: readonly ('GET' | 'SET' | 'CALL' | 'SUBSCRIBE')[];
+  readonly access?: { readonly read?: Privilege; readonly write?: Privilege; readonly call?: Privilege };   // 05a §3.1b; absent ⇒ its defaults
+}
+interface ApiRequestCtx { readonly session: Session; readonly msg: WireRequest; refuse(error: { kind: string; code: string; detail?: string }): never }
+
 interface ExtensionContext {
   readonly api: { readonly id: ApiId; readonly publicUrl: string };
+  readonly plugins: PluginRegistry;                 // the api process's own — 02b §6.2; the Inspector's plugins (16 §2)
   // the api's view — what its clients see; calls carry the api's Origin and skip the hooks (13 §5)
   introspection(): Introspection;  onIntrospection(cb): void;  onLink(cb): void;
   get(address); set(address, value); call(address, args); subscribe(address, cb): Subscription; unsubscribe(sub);
   // its own declaredLinks only
   private(driverId: DriverId): { get; set; call; subscribe; unsubscribe; onLink };
+  // the api's kv link (02 §3b) behind a prefix: keys land as ext.<id>.<key> in api.<apiId> (06 §2)
+  readonly kv: KvClient;                            // 06 §3a
+  publish(address: ApiAddress, value: Value, to?: (s: Session) => boolean): void;   // to sessions subscribed to one of its addresses
   readonly log: Logger;                             // 04
 }
 ```
 
 - **Onion order.** `onConnection` and `before*` run in list order; `after*` and `onPush` in reverse. `session.state` is how one extension leaves typed data for the next (auth → acl); each extension exports the type of its key.
 - **Control messages.** During `onConnection` the client sends only what the running extension `receive`s; anything else closes with 4400. Once the session is open, a control message goes to `onMessage` of the extension owning its `type` (13a's renewal); an unowned type is ignored. Two extensions claiming one type fail the api's `start`.
-- **Memory only.** An extension keeps sessions and caches in memory. What must outlive a restart lives in a driver it links privately (`driver-auth`, 13a).
+- **Memory only.** An extension keeps sessions and caches in memory. What must outlive a restart lives in `ctx.kv` (the Inspector's data, 16 §5) or in a driver it links privately (`driver-auth`, 13a).
+- **Own addresses.** Every pattern starts with `$ext.<the extension's id>.`; another prefix, or two extensions' patterns overlapping, fail the api's `start`. A method not declared → `unknown-address`. `SUBSCRIBE` is ws-kit's: it records the session and answers with a read through `onApiRequest` (§6.2); later values come from `publish`.
+- **One entry per extension id** in an api's list; a second fails `start`, because both would share `ext.<id>.` in `kv`.
 - **Private links** (`declaredLinks`, 02b §8) join the api's links; they are never relayed (§5) and not in `$links`.
 - **A hook that throws:** in `onConnection` (not a `WsRefusal`) → close 1011; in `beforeRequest`/`afterRequest` → the request answers `internal-error` with a ref (13 §8); in `onPush` → the event is dropped. Each is logged.
 - **Cleanup by ws-kit:** on drain and stop it drops every subscription and callback of an extension, then calls its `stop()`. An api has no reload (13 §3), so an extension has none either.
@@ -268,11 +288,9 @@ One listener serves the WebSocket and a few HTTP routes. There is no REST copy o
 | Path | Method | |
 |---|---|---|
 | `/ws` | GET + upgrade | the WebSocket (§2) |
-| `/` | GET | 302 to `/ui/` — WS API only |
-| `/ui/*` | GET | the Inspector SPA from the `ui` package — WS API only. Hashed assets cached as immutable; `index.html` not cached |
 | `/upload` | POST | §9 |
 | `/health` | GET | `200 { "ok": true }`, no auth |
-| an extension's routes | its own | under the path it names (13a: `/auth/*`) |
+| an extension's routes | its own | under the path it names (13a: `/auth/*`; 16 §2: `/` and `/ui/*`) |
 
 Anything else is 404.
 
@@ -331,7 +349,7 @@ const WsApiConfig = Values.struct({
 ```
 
 - **`publicUrl`** is the origin for the `Origin` check (§2), the session cookie, the OIDC redirect and the passkey RP ID (13a §12). Absent: `http(s)://<hostname>:<port>`.
-- Bootstrap creates a WS API with `listen` and `publicUrl` (02a §6.3); the SPA derives its URL from them (02a §7).
+- Bootstrap creates a WS API with `listen`, `publicUrl` and the `inspector` extension (02a §6.3); the SPA derives its URL from them (02a §7).
 - The Home API's config is its own (18); it reuses `listen`, `publicUrl`, `trustedProxies`, `mdns` and `limits` with its own defaults.
 
 ## 11. Keepalive and limits
@@ -363,12 +381,13 @@ const WsApiConfig = Values.struct({
 Tier 1 (basics/03), with fixture drivers from 03 §12, a fixture extension and a WS client:
 
 - **Connection:** no hello in 10 s → 4408; wrong `v` → `unsupported`, 4426; a request before the server hello → 4400; a foreign `Origin` → 403; extensions run in list order, and a `WsRefusal` stops the next ones.
-- **Relay:** `timeoutMs` clamped; `kv`, a private link and an `inClients: 'forbidden'` field → `unknown-address`; a duplicate `id` refused; call progress by the client's id.
+- **Relay:** `timeoutMs` clamped; `kv`, a private link, a driver outside driver-kit (absent from `$links` too) and an `inClients: 'forbidden'` field → `unknown-address`; a duplicate `id` refused; call progress by the client's id.
 - **Subscriptions:** two sessions on one address → one internal subscription, gone after both leave; `SUBSCRIBE` → a read without `seq`; a read older than a driver's event is dropped.
 - **Loss and return:** kill the fixture → `$links` down; respawn → `$links` up and a fresh read per subscription (13 §7).
 - **Backpressure:** a client that does not read gets only the newest value per address, then 4429 after `stallMs`.
 - **Uploads:** a ref of another session → `upload-unknown`; a second POST → 409; a wrong `sha512` → 422; the file is gone after expiry and after the session closes.
 - **Hooks:** onion order; a throwing `beforeRequest` → `internal-error` with a ref; `onPush` returning `null` drops the event.
+- **Extension addresses:** an undeclared `$ext.…` address or method → `unknown-address`; a pattern outside the extension's prefix, an overlap or a repeated extension id fails `start`; `SUBSCRIBE` → a read through `onApiRequest`, then `publish` reaches only the sessions it selects; `ctx.kv` keys land under `ext.<id>.`.
 
 ## 14. Open
 

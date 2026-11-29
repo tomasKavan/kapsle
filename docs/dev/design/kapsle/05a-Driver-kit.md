@@ -278,7 +278,7 @@ function isDeviceType(mod: unknown, id: string): DeviceType {
   return mod as DeviceType;
 }
 const deviceKindDefinition: KindDefinition<DeviceType> = {
-  kind: 'device', meta: { label: 'Device type' }, target: 'node',
+  kind: 'device', meta: { label: 'Device type' },
   guard: isDeviceType,
   metaOf: t => t.meta ?? { label: t.kind },
 };

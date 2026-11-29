@@ -1,24 +1,199 @@
 # 16 — Inspector UI
 
-> **Memo, not content.** What belongs in this file, and what it gets written from. Written during
-> [M3](../../plan/roadmap.md); do not implement against a memo.
+## 1. Scope
 
-**Job:** the SPA that makes a running daemon observable, testable and configurable.
+The Inspector is the SPA that makes a running node observable, testable and configurable — in that order of confidence. The other end of its controls is plant equipment, so nothing writes by accident (§6).
 
-**Covers**
+It is a client of the WS API (15) and speaks only what any client may: no private channel, no privileged endpoint. It is served and stored by its own WS extension, `inspector` (§2).
 
-- **Scope: observe, test, configure** — in that order of confidence. And what it must never let you do
-  by accident, because the other end of these endpoints is plant equipment.
-- **It is part of the WS API, not a peer.** Served at its root (15 §8), redirecting to `/ui`,
-  speaking the **public API only** — no private channel, no privileged endpoint.
-- **Views:** table (dense, every endpoint, live) and visual (device-shaped, per model). What each is
-  actually for.
-- **Live data** via subscriptions and diffs, and what the UI does when it falls behind, reconnects, or
-  loses a driver.
-- **Auth and ACL:** the same model as the WS API, with write and test actions gated.
-- **Configuration editing** through the `main` driver (02a): forms from module schemas (03a §4), `validate` before `apply`, progress, conflicts, static entries read-only, left-out entries shown with their issues; what the SPA does when the api serving it reloads (02a §7).
-- **Remote PLCs (12a §4b):** adding a remote offers only that PLC's home drivers.
+This file holds what every part of the Inspector shares. The UI itself — layout, visuals, components, driver views and apps — is designed in the folder [`16-Inspector-UI/`](16-Inspector-UI/), indexed in §7.
 
-**Inputs:** 15 · 02a · 03a · research/01 · research/20 · [`STATUS.md`](../../plan/STATUS.md), the `ui → client` open question
+**Users**
 
-**Open:** the `ui → client` dependency, and whether configuration editing is in 1.0 at all.
+| User | Typical moment | Top tasks |
+|---|---|---|
+| Installer | commissioning a new PLC | add drivers, commission DALI, test I/O, install plugins |
+| Maintainer | "something stopped working" | what is down, logs, last change, roll back |
+| Driver developer | building a driver | introspection, call any endpoint, watch values |
+| Power user | a rare change | one setting, one value |
+
+**Journeys** — every screen serves at least one.
+
+| # | User | Journey |
+|---|---|---|
+| J1 | Installer | First start: bootstrap form → Inspector → add a driver in Config → validate → apply → it runs |
+| J2 | Installer | Install a plugin: Plugins → npm or `.tgz` → inspect → stage → restart → its driver type is offered |
+| J3 | Installer | Commission DALI with its driver view: scan → assign addresses → identify → groups → test |
+| J4 | Installer | Test wiring: a driver's endpoint table → switch a relay (confirmed) → watch an input change |
+| J5 | Maintainer | "Hall lights don't work", on a phone: Overview → dali1 → logs → revision diff → roll back |
+| J6 | Maintainer | Update a plugin, see the driver fail, roll the packages back |
+| J7 | Developer | Debug a driver: introspection → Console: SUBSCRIBE, CALL with args, see the messages |
+| J8 | Power user | Change a driver's setting; own preferences in the user menu |
+
+**Not in v1:** home devices (Home UI, M5.4; an Inspector view may reuse it later) · remote PLCs from one Inspector (needs 13a's multi-node model) · a PLC shell (M5 or later) · inspecting `kv` (not relayed, 13 §6) · drivers not built on driver-kit (the WS API ignores them, 15 §5).
+
+## 2. The `inspector` extension
+
+The SPA, its plugins and its data come from one WS extension (15 §7), package `ui`, plugin id `inspector`.
+
+```yaml
+apis:
+  ws:
+    type: ws
+    drivers: ['*', main]
+    extensions:
+      - { use: auth, config: { idp: auth } }
+      - { use: acl,  config: { idp: auth } }
+      - { use: inspector }                       # after auth and acl
+```
+
+| Hook | Does |
+|---|---|
+| `httpRoutes` | `/` → 302 `/ui/` · `/ui/*` the SPA, any other path `index.html` · `/ui/plugins.json` the browser plugins (§4.3) · `/ui/plugins/<package>@<version>/<path>` their files |
+| `apiAddresses` | `$ext.inspector.user.*` and `$ext.inspector.shared.*` (§5) |
+| `onApiRequest` | answers them from `ctx.kv` (15 §7) |
+
+- **No auth on HTTP.** The SPA and every plugin module load without a session; data and control need one. Hashed assets are cached as immutable, `index.html` and `plugins.json` are not.
+- **Without the extension** a WS API serves no UI — a provisioned node may run headless.
+- **Plugin files.** `inspector` resolves each `inspector-*` plugin through `ctx.plugins` to its descriptor (§4.3) and serves only the directories its `module` and `styles` name, found by `locate` (02b §6.2). The version in the URL lets every plugin file be cached as immutable. The browser module itself is never imported in the daemon (16-01-05 §7).
+- **Config** is empty in v1. What an admin sets once may move here from shared data (§5) when the screens show it.
+
+## 3. Connection and session
+
+```
+GET /ui/                 SPA, then GET /ui/plugins.json
+WS  /ws                  same origin as the page — 15 §2
+→ hello { v: 1, client: 'inspector/<version>', …keys from inspector-extensions, e.g. lang }
+   auth: a cookie → auth_ok at once; none → 4401 → the auth inspector-extension sends the browser to /auth/login (13a §7.2)
+← hello { apiId, kapsleVersion, session, limits }
+→ SUBSCRIBE $links, then <driver>:$introspect of each linked driver (03 §5)
+```
+
+- **Subscribe what is on screen.** Leaving a view unsubscribes it. Backpressure and coalescing are the server's (15 §6.3).
+- **A driver down in `$links`** freezes its values on screen (stale style) and shows a banner; up again, the fresh reads (15 §6.2) replace them.
+- **Introspection changes** (05a §4b) update an open view in place; a removed device shows as gone, not as an error.
+- **Connection lost:** banner, reconnect with backoff 1, 2, 5, 10, 30 s, then resubscribe. A config apply that touches the SPA's own api follows 02a §7.
+- **Session renewal** belongs to the auth inspector-extension (13a §9.1).
+
+## 4. Modules
+
+### 4.1. Kinds
+
+Everything the Inspector shows is a module of one of four plugin kinds, owned by `ui` (02b §5.2). A built-in module is the same contract, shipped inside `ui`.
+
+| Kind | Built-in | Chosen by | Shown |
+|---|---|---|---|
+| `inspector-driver` | `generic` | the driver's `driverTypeName` | in the Drivers app, for that driver |
+| `inspector-app` | Overview, Drivers, Logs, Config, Plugins, Console | the user | in the main menu |
+| `inspector-config` | `generic` — a form from the schema (03a §4) | module type, app id or ws-extension id | in Config, for that entry |
+| `inspector-extension` | — | a ws-extension id in the api's list | no screen of its own: hooks and slots (§4.4) |
+
+- **Two plugins for one target** (two `inspector-driver`s for `dali`) are a `conflict` (02b §7). Choosing one per driver instance → later.
+- **A plugin that fails to load** falls back to the built-in for its target, with a notice. The built-ins are fatal if broken, as every built-in (02b §7).
+- **A config plugin never writes.** It produces a value; Config sends it through `main`'s `validate` → `apply` (02a §3).
+
+### 4.2. Apps
+
+An app's descriptor carries its menu entry, its `instances` and, unless `fixed`, the schema of an instance's config — so the menu and the config forms need no browser code. Its browser module brings routes under the app's namespace `/ui/apps/<appId>[/<instance>]` and an optional `background` hook for badges and notifications (16-01-05 §3, §4, §9).
+
+| `instances` | Means |
+|---|---|
+| `fixed` | one, no config |
+| `single` | one, configurable |
+| `multi` | many, each with its own label and config |
+
+| App | `instances` | Journeys |
+|---|---|---|
+| Overview | fixed | J1, J5 |
+| Drivers | fixed — hosts the `inspector-driver`s | J3, J4, J5, J8 |
+| Logs | fixed | J5 |
+| Config | fixed — hosts the `inspector-config`s | J1, J5 |
+| Plugins | fixed | J2, J6 |
+| Console | fixed — raw GET, SET, CALL, SUBSCRIBE on any address the session sees | J7 |
+
+App instances (`single`, `multi`) live in shared data (§5) for now.
+
+### 4.3. Loading
+
+A plugin of each `inspector-*` kind has two parts (16-01-05 §2):
+
+| Part | Imported by | Holds |
+|---|---|---|
+| descriptor — the manifest's export | the daemon (02b §5.1) | `meta`, the target (`for`), the browser `module` and `styles`; an app's menu, `instances` and config schema |
+| browser module | the SPA | the code: an app's routes, a view's or a config editor's component, an extension's hooks |
+
+- `/ui/plugins.json` lists every `inspector-*` plugin of an `active` package (02b §7) that resolves; one that does not is left out and its target falls back to the built-in (§4.1).
+- **Order:** extensions before the WS hello; apps with an instance at start; the rest on first use (16-01-05 §8).
+- **Host libraries** — Vue, vue-router, Nuxt UI, the WS client, `@kapsle/ui-sdk` — are the host's, shared through an import map and never bundled into a plugin. `requires @kapsle/ui` in the manifest is the plugin's claim on that API (16-01-05 §6).
+- **The host's parts** — menu, header, notifications, banners, confirm, proof — are reached only through the host context (16-01-05 §5).
+
+### 4.4. Extensions
+
+The browser half of a ws-extension; auth and l10n are the v1 ones. It may add keys to the hello (l10n's `lang`), react to its ws-extension's control messages and close codes (auth: 4401 → `/auth/login`), answer a `proof` before a call (auth: passkey or PIN, 13a §8.2) and fill a slot in the user menu (16-01-05 §4).
+
+The user menu (16-01-04) holds the built-in parts — theme, density, about — and each extension's slot: auth's name, roles, sessions, passkeys, log out; l10n's language. With neither, there is no login and no language choice.
+
+## 5. Client data
+
+The Inspector's own data — not config, not readings — through the `inspector` extension into the api's `kv` namespace (15 §7):
+
+| Address | Methods | Access | Stored as (in `api.<apiId>`) |
+|---|---|---|---|
+| `$ext.inspector.user.<key>` | GET, SET, SUBSCRIBE | `view` | `ext.inspector.user.<realm>:<id>.<key>` |
+| `$ext.inspector.shared.<key>` | GET, SET, SUBSCRIBE | read `view`, write `administer` | `ext.inspector.shared.<key>` |
+
+```jsonc
+→ { "id": "4", "address": "$ext.inspector.user.menu", "method": "SET", "payload": { "pinned": ["dali1", "ext1"] } }
+← { "re": "4", "ok": true, "body": { "pinned": ["dali1", "ext1"] } }
+```
+
+- **user** needs `session.state.auth` (13a §9.1). Without an auth extension it is refused: `{ kind: 'inspector', code: 'no-user' }`. Only shared is served.
+- **SUBSCRIBE** keeps two tabs in step: a SET is published to every session subscribed to that address — for user data, only that user's sessions.
+- **Per browser, not stored:** theme and density follow `prefers-color-scheme` and `localStorage` until the user sets them in user data.
+- A value is any `Value`, at most 64 KiB; keys match `[a-z0-9._-]{1,64}`.
+
+## 6. Safety
+
+- **Access marks decide what is shown** (05a §3.1b): below `read` — hidden (acl already drops it, 13a §5.3); below `write` or `call` — the control is disabled and says what it needs.
+- **Every write is explicit** — a button, a switch, Enter. Never on blur, hover or scroll.
+- **A method with `effect: 'mutates'` confirms**, showing the address and the arguments. A `proof` call goes through the auth extension's `proof` (§4.4).
+- **What is sent is what is shown:** the confirm shows the value in the unit of the schema, and the echo (05a §3.1) replaces the shown value.
+
+## 7. The folder `16-Inspector-UI/`
+
+Each design is a pair: a Markdown file that binds, and an HTML wireframe that illustrates it. When they disagree, the Markdown wins. The wireframes are static HTML from one component kit, built by `16-00-Design-system/build.mjs` (no runtime JS; the output is committed). Look at them in a browser; `16-00-01-Preview.html` shows each screen at desktop and phone width.
+
+| Folder | Holds |
+|---|---|
+| `16-00-Design-system/` | the kit: tokens, icons, CSS, partials, page sources, `build.mjs` |
+| `16-01-Common-concepts/` | what every screen shares |
+| `16-02-Inspector-drivers/` | `inspector-driver` modules |
+| `16-03-Inspector-apps/` | `inspector-app` modules |
+| `16-04-Inspector-configs/` | `inspector-config` modules — created when v1 needs one |
+
+| Doc | Subject | State |
+|---|---|---|
+| 16-01-01 UI layout | app layout, panels, modals, detail views, navigation, phone vs desktop | planned |
+| 16-01-02 Visuals | type, colour and its meaning, spacing, borders, icons, dark mode | planned |
+| 16-01-03 Components | the components and when to use each | [wireframe](16-Inspector-UI/16-01-Common-concepts/16-01-03-Components.html) |
+| 16-01-04 Layout parts | main menu, header, user menu, banners | planned |
+| [16-01-05 Plugins](16-Inspector-UI/16-01-Common-concepts/16-01-05-Plugins.md) | descriptors, browser modules, host context, build, serving, loading, routing, data, failures | designed — no wireframe |
+| 16-02-00 Generic | the built-in driver view | wireframes: [driver](16-Inspector-UI/16-02-Inspector-drivers/16-02-00-Generic.html), [device](16-Inspector-UI/16-02-Inspector-drivers/16-02-00-Generic-device.html) |
+| 16-02-01 System | `system` (11) | planned |
+| 16-02-02 Extension | `extension` (09) | planned |
+| 16-02-03 Onboard | `onboard` (08) | planned |
+| 16-02-04 1-Wire | `onewire` (10) | planned |
+| 16-02-05 DALI | `dali` (12), commissioning | planned |
+| 16-03-01 Overview | | [wireframe](16-Inspector-UI/16-03-Inspector-apps/16-03-01-Overview.html) |
+| 16-03-02 Drivers | | [wireframe](16-Inspector-UI/16-03-Inspector-apps/16-03-02-Drivers.html) |
+| 16-03-03 Logs | | planned |
+| 16-03-04 Config | | planned |
+| 16-03-05 Plugins | | planned |
+| 16-03-06 Console | | planned |
+
+## 8. Open
+
+- **App instances and other admin settings:** shared data (§5) or the extension's config (§2) — decided with the Config and app screens.
+- **Arming controls:** whether a driver view's controls must be enabled first (for some minutes) before a SET goes out — decided with 16-02-00.
+- **Grouping in the generic view:** by the first tail segment, or a group label in introspection (05a §4) — decided with 16-02-00.
+- **Who uses a plugin** before it is removed (02b §12) → 16-03-05.

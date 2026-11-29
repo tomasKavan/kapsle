@@ -1,0 +1,302 @@
+# 16-01-05 — Plugins
+
+## 1. Scope
+
+What a plugin author builds against for the four `inspector-*` kinds (16 §4): the descriptor the daemon imports, the browser module the SPA imports, the host context, the build, serving, loading and failures.
+
+It assumes 02b (manifest, `KindDefinition`, `PluginRegistry`) and 16 §2–§5. No wireframe: nothing here is a screen.
+
+The running example is `@acme/kapsle-solar`, an app "Solar board".
+
+## 2. A plugin package
+
+One package, two outputs: a **descriptor** for Node and **browser files**.
+
+```
+@acme/kapsle-solar/
+  package.json
+  src/plugin.ts               → dist/plugin.js          descriptor — imported by the daemon
+  src/inspector/entry.ts      → dist/inspector/entry.js browser module — imported by the SPA
+  src/inspector/*.vue         → dist/inspector/*-<hash>.js   lazy chunks
+                              → dist/inspector/entry.css
+  src/inspector/panel.svg     → dist/inspector/panel-<hash>.svg
+```
+
+```jsonc
+{
+  "name": "@acme/kapsle-solar", "version": "1.4.0",
+  "peerDependencies": { "@kapsle/module-sdk": "^1.0", "@kapsle/ui-sdk": "^1.0" },
+  "kapsle": {
+    "manifest": 2, "namespaces": ["acme"],
+    "requires": { "kapsle": ">=1.0 <2", "@kapsle/ui": "^1.0" },
+    "contributes": [
+      { "kind": "inspector-app", "id": "acme.solar-board", "path": "./dist/plugin.js", "export": "solarBoard" }
+    ]
+  }
+}
+```
+
+- `requires @kapsle/ui` is the host API the browser module is built against (§6). Not met → `incompatible` (02b §7).
+- A package may contribute plugins of several kinds — a driver and its `inspector-driver`, or `@kapsle/auth`'s driver, ws-extensions and `inspector-extension`.
+
+## 3. Descriptors
+
+Every `inspector-*` plugin resolves to a descriptor. It is safe to import in the daemon (02b §5.1): no browser globals, no Vue, no Nuxt UI.
+
+```ts
+// @kapsle/ui-sdk/descriptor — Node-safe
+interface InspectorPluginDescriptor {
+  readonly meta: PluginMeta;                     // 02b §5.1
+  readonly for?: string;                         // the target — table below
+  readonly module: string;                       // the browser ES module
+  readonly styles?: readonly string[];           // CSS files, loaded with the module
+}
+
+interface InspectorAppDescriptor extends InspectorPluginDescriptor {
+  readonly app: {
+    readonly instances: 'fixed' | 'single' | 'multi';
+    readonly config?: ValueType;                 // iff not fixed — 03a
+    readonly menu: {
+      readonly label?: LocalizedText;            // default meta.label; a multi instance shows its own label
+      readonly icon: string;                     // a name from the host's icon set (§6.4)
+      readonly group?: string;                   // a menu group (16-01-04); default: the plugins' group
+    };
+  };
+}
+```
+
+| Kind | `for` | Descriptor |
+|---|---|---|
+| `inspector-driver` | a `driverTypeName` (03 §5) | `InspectorPluginDescriptor` |
+| `inspector-app` | — | `InspectorAppDescriptor` |
+| `inspector-config` | a module type, an app id or a ws-extension id | `InspectorPluginDescriptor` |
+| `inspector-extension` | a ws-extension id | `InspectorPluginDescriptor` |
+
+```ts
+// src/plugin.ts
+import { Values } from '@kapsle/module-sdk';
+import type { InspectorAppDescriptor } from '@kapsle/ui-sdk/descriptor';
+
+export const solarBoard: InspectorAppDescriptor = {
+  meta: { label: { en: 'Solar board', cs: 'Solární panel' }, description: { en: 'Inverter output and alarms' } },
+  module: './dist/inspector/entry.js',
+  styles: ['./dist/inspector/entry.css'],
+  app: {
+    instances: 'multi',
+    config: Values.struct({
+      inverter: Values.string({ label: 'Inverter driver', hint: 'inv1' }),
+      peakKw:   Values.float32({ label: 'Peak power', unit: 'kW', default: 10 }),
+    }),
+    menu: { label: { en: 'Solar' }, icon: 'sun', group: 'Energy' },
+  },
+};
+```
+
+**The guard** (`ui`'s `KindDefinition`s) refuses:
+- `module` or a `styles` entry absolute, with `..`, or not ending in `.js` / `.css`;
+- `for` missing on a kind that needs it, or present on `inspector-app`;
+- `app.config` present with `fixed`, or absent with `single` / `multi`.
+
+**Why the descriptor carries the menu and the config schema:** the menu is drawn without importing any browser code; `inspector` checks an instance's config with `checkValue` (03a §5) on SET; `describe` (02b §6.2) gives the schema the generic config form renders.
+
+## 4. Browser modules
+
+Each kind's module default-exports one shape, built with a `define*` helper from `@kapsle/ui-sdk`. The SPA checks the shape after `import()`.
+
+```ts
+// @kapsle/ui-sdk
+interface InspectorAppModule {
+  readonly routes: readonly AppRoute[];                    // vue-router records, paths relative to the app's namespace (§9)
+  background?(host: AppHost): void | (() => void);         // at startup; returns cleanup
+}
+interface InspectorDriverModule {
+  readonly component: () => Promise<VueComponent>;         // gets DriverHost (§5)
+}
+interface InspectorConfigModule {
+  readonly component: () => Promise<VueComponent>;         // props { value, schema, issues, readOnly }; emits 'update:value'
+}
+interface InspectorExtensionModule {                       // the browser half of a ws-extension (16 §4.4)
+  hello?(out: Record<string, Value>): void;                // l10n adds lang
+  onControl?(msg: Control, host: ExtensionHost): void;
+  onClose?(code: number, host: ExtensionHost): void;       // auth: 4401 → location.assign('/auth/login')
+  proof?(req: ProofRequest, host: ExtensionHost): Promise<Proof>;   // auth: passkey or PIN (13a §8.2)
+  readonly slots?: { readonly userMenu?: () => Promise<VueComponent> };
+}
+```
+
+```ts
+// src/inspector/entry.ts
+import { defineInspectorApp } from '@kapsle/ui-sdk';
+
+export default defineInspectorApp({
+  routes: [
+    { path: '',        component: () => import('./Board.vue') },
+    { path: 'history', component: () => import('./History.vue') },
+  ],
+  background(host) {
+    return host.client.subscribe(`${host.instance.config.inverter}:alarm`, (v) =>
+      host.menu.setBadge(v.active ? { tone: 'error', count: 1 } : null));
+  },
+});
+```
+
+- **A config module never writes** (16 §4.1): it emits a value; Config validates and applies.
+- **A driver module** replaces the generic view for its driver type only; it may embed the generic endpoint table (16-02-00) as a component.
+
+## 5. Host context
+
+What a module reaches of the Inspector. Everything the host owns — main menu, header, notifications, banners, confirm, proof — is reached only here.
+
+```ts
+// @kapsle/ui-sdk — useInspector() returns the one for the calling module
+interface InspectorHost {
+  readonly client: KapsleClient;                                    // the one session; a view's subscriptions end when it unmounts
+  notify(n: { tone: Tone; title: LocalizedText; body?: LocalizedText; to?: string }): void;   // toast + notification list
+  confirm(req: ConfirmRequest): Promise<boolean>;                   // 16 §6
+  can(address: string, op: 'read' | 'write' | 'call'): boolean;     // access marks and the session's grants
+  readonly data: { readonly user: DataScope; readonly shared: DataScope };   // §10
+  t(text: LocalizedText): string;
+}
+
+interface AppHost extends InspectorHost {
+  readonly instance: { readonly id: string; readonly label: LocalizedText; readonly config: unknown };   // config already checked
+  readonly menu: { setBadge(b: { tone: Tone; count?: number } | null): void };
+  readonly nav: { to(path: string): void };                         // inside its namespace only
+}
+
+interface DriverHost extends InspectorHost {
+  readonly driverId: DriverId;
+  readonly introspection: Ref<DriverKitIntrospection>;              // live — 05a §4b
+}
+
+interface ExtensionHost {                                           // before the hello there is no session
+  readonly client?: KapsleClient;
+  notify: InspectorHost['notify'];
+  t: InspectorHost['t'];
+}
+```
+
+## 6. Build and shared libraries
+
+### 6.1. The preset
+
+`@kapsle/ui-sdk/vite` builds `src/inspector/` as an ES library into `dist/inspector/`. `dist/plugin.js` is an ordinary Node build with `@kapsle/*` external.
+
+### 6.2. Shared libraries
+
+Never bundled into a plugin; the host provides them through an import map in `index.html`:
+
+```html
+<script type="importmap">{ "imports": {
+  "vue": "/ui/assets/vue-<hash>.js", "vue-router": "/ui/assets/vue-router-<hash>.js",
+  "@nuxt/ui": "/ui/assets/nuxt-ui-<hash>.js",
+  "@kapsle/ui-sdk": "/ui/assets/ui-sdk-<hash>.js", "@kapsle/client": "/ui/assets/client-<hash>.js" } }</script>
+```
+
+One Vue, one router, one WS session. `@kapsle/ui`'s version is the contract: the host serves the libraries of its own release, and a plugin built for another major is `incompatible` before it reaches the browser.
+
+### 6.3. Code and styles
+
+- **Chunks.** `entry.js` stays small; every `import()` is a hashed chunk, loaded when needed.
+- **Components** are Nuxt UI's and the kit's (16-01-03). A plugin does not restyle them.
+- **CSS.** One file per plugin, built with the host's Tailwind theme and tokens (`--ui-*`, 16-01-02), no preflight, generated from the plugin's own sources only. Dark mode comes with the tokens.
+
+### 6.4. Assets and icons
+
+- Files the module uses are referenced relative to it — `new URL('./panel.svg', import.meta.url)` — and emitted hashed.
+- `menu.icon` and icons in components are names from the host's bundled set. A plugin's own icons are its own SVG files.
+- **Nothing from the internet** (basics/02 §8): no CDN, no font or icon fetch at runtime.
+
+## 7. Serving
+
+`inspector` builds `/ui/plugins.json` at the api's configure (16 §2):
+
+```
+for kind of inspector-driver | -app | -config | -extension
+  for id of ctx.plugins.list(kind)                      02b §6.2 — manifest only
+    d   = await ctx.plugins.resolve(kind, id)           import dist/plugin.js → guard → meta.label
+    loc = ctx.plugins.locate(kind, id)                  { package, root }
+    serve the directories of d.module and d.styles under /ui/plugins/<package>@<version>/
+```
+
+```jsonc
+// GET /ui/plugins.json
+[{ "kind": "inspector-app", "id": "acme.solar-board", "package": "@acme/kapsle-solar", "version": "1.4.0",
+   "meta":   { "label": { "en": "Solar board", "cs": "Solární panel" }, "description": { "en": "…" } },
+   "module": "/ui/plugins/@acme/kapsle-solar@1.4.0/dist/inspector/entry.js",
+   "styles": ["/ui/plugins/@acme/kapsle-solar@1.4.0/dist/inspector/entry.css"],
+   "app":    { "instances": "multi", "config": { /* ValueSchema — 03a */ },
+               "menu": { "label": { "en": "Solar" }, "icon": "sun", "group": "Energy" } } }]
+```
+
+- **Only the directories of `module` and `styles`** are served, never the rest of the package root.
+- **The version is in the URL**, so every plugin file is cached as immutable; `plugins.json` is not cached.
+- **`LocalizedText` stays whole** in `plugins.json`: it is read before a session, so the SPA resolves it itself.
+- **History routing:** every `/ui/*` path that is not a file answers `index.html`.
+
+## 8. Loading order
+
+```
+1. GET /ui/plugins.json
+2. import every inspector-extension module and its styles      — needed for the hello
+3. WS hello (extensions' hello()) → auth_ok → server hello
+4. GET $ext.inspector.shared.apps                               → { roof: { app: 'acme.solar-board', label: 'Roof', config: {…} } }
+5. menu from plugins.json and the instances                     — no app module imported
+6. each app with an instance: import module and styles; run background(host) if present
+7. the rest on first use: an app on navigation, an inspector-driver when its driver opens,
+   an inspector-config when its entry opens
+```
+
+## 9. Routing
+
+```
+/ui/apps/<appId>/<path>                  fixed, single
+/ui/apps/<appId>/<instance>/<path>       multi          /ui/apps/acme.solar-board/roof/history
+```
+
+```ts
+router.addRoute({ path: '/apps/:appId/:rest(.*)*', component: AppLoader });
+// AppLoader: module not imported → import, check routes, add them as children of the namespace,
+// router.replace(to.fullPath)
+```
+
+- An app navigates only inside its namespace, with `host.nav.to('history')`.
+- A driver view lives at `/ui/drivers/<driverId>`; it has no routes of its own in v1.
+
+## 10. Data
+
+`host.data` is `$ext.inspector.user` / `.shared` (16 §5) with a prefix the host adds:
+
+| Module | Prefix |
+|---|---|
+| app | `app.<appId>.<instance>.` (`fixed`, `single`: `app.<appId>.`) |
+| driver view | `driver.<pluginId>.<driverId>.` |
+| config, extension | `plugin.<pluginId>.` |
+
+```ts
+host.data.user.set('range', '7d')     // → $ext.inspector.user.app.acme.solar-board.roof.range
+```
+
+## 11. Failures
+
+| Problem | Seen | Result |
+|---|---|---|
+| `requires @kapsle/ui` not met | install, start (02b §7) | package `incompatible`; nothing resolves |
+| `plugin.js` throws on import, or fails the guard | daemon, at `resolve` | not in `plugins.json`; Plugins shows `load-failed`; the target falls back to the built-in (16 §4.1) |
+| the browser module fails to import, or its export has the wrong shape | SPA | a driver or config target falls back to the built-in, with a notice; an app's menu item stays, marked failed, and shows the error and the package |
+| an inspector-extension fails | SPA, before the hello | a notice; the hello goes on without it, and its ws-extension may refuse the session |
+| `background` throws | SPA | logged, one notification; the app still opens |
+| an instance's config no longer passes `app.config` | `inspector`, on read | the instance opens on its config form |
+
+## 12. Testing
+
+Tier 1 (basics/03):
+
+- **Guards:** each refusal of §3; a descriptor that imports a browser global fails at `resolve`, not later.
+- **Serving:** a file outside the directories of `module` and `styles` → 404; a plugin that does not resolve is absent from `plugins.json`; the URL changes with the package version; a non-file `/ui/*` path answers `index.html`.
+- **SPA,** with fixture plugin modules: a deep link into an app not yet imported lands on its route; a module with a wrong export falls back or is marked failed as §11; `background` cleanup runs when its instance is removed; `host.data` writes under the §10 prefix only.
+
+## 13. Open
+
+- **`@kapsle/ui-sdk`** — the package, its Node-safe `descriptor` entry, the Vite preset, and `Values` usable in a browser → M3.15.
+- **Choosing one `inspector-driver` per driver instance**, when two are installed → later (16 §4.1).

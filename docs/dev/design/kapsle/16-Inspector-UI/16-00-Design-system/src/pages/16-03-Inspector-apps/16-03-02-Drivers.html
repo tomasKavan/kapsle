@@ -1,0 +1,35 @@
+<!--@ shell-start {"title":"Drivers","active":"drivers"} -->
+<!--@ header {"title":"Drivers","actions":"<a class=\"btn sm outline only-desktop\" href=\"../16-03-Inspector-apps/16-03-04-Config.html\"><i class=\"ico i-plus\"></i>Add driver</a>"} -->
+<main class="content">
+
+<!-- Every driver this api relays — not kv (13 §6), not a non-driver-kit one (15 §5). "View" tells what you get on click: panel, generic (driver-kit) or generic. -->
+<div class="toolbar">
+  <div class="input"><i class="ico i-search dimmed"></i><span class="ph">Filter drivers…</span><span class="kbd only-desktop">/</span></div>
+  <span class="pills"><a class="on" href="#">All 8</a><a href="#">Problems 2</a></span>
+  <span class="spacer"></span>
+  <span class="small muted only-desktop">Problems first, then by id</span>
+</div>
+
+<div class="card"><div class="card-b flush">
+<table class="tbl cards compact">
+  <thead><tr><th>Driver</th><th>Status</th><th>Type</th><th>View</th><th class="num">Endpoints</th><th>Origin</th><th class="act"></th></tr></thead>
+  <tbody>
+    <tr><td><a href="../16-02-Inspector-drivers/16-02-00-Generic.html"><b>acme-hp</b></a><div class="small muted">ECONNREFUSED 10.0.0.40:502</div></td><td data-label="Status" class="m-side"><span class="badge error"><span class="dot"></span>down</span></td><td data-label="Type" class="m-sub"><code>acme.heatpump</code><div class="small muted">@acme/driver-heatpump 1.2.0</div></td><td data-label="View" class="m-hide"><span class="badge outline neutral">generic</span></td><td data-label="Endpoints" class="m-hide num muted">—</td><td data-label="Origin" class="m-hide"><span class="badge neutral">dynamic</span></td><td class="act m-hide"><a class="btn icon xs ghost" href="#"><i class="ico i-more"></i></a></td></tr>
+    <tr><td><a href="../16-02-Inspector-drivers/16-02-05-DALI.html"><b>dali1</b></a><div class="small muted">bus 0: gear 12 no answer</div></td><td data-label="Status" class="m-side"><span class="badge warning"><span class="dot"></span>degraded</span></td><td data-label="Type" class="m-sub"><code>dali</code><div class="small muted">@kapsle/driver-dali 1.0.0</div></td><td data-label="View" class="m-hide"><span class="badge outline primary">plugin</span></td><td data-label="Endpoints" class="m-hide num">212</td><td data-label="Origin" class="m-hide"><span class="badge neutral">dynamic</span></td><td class="act m-hide"><a class="btn icon xs ghost" href="#"><i class="ico i-more"></i></a></td></tr>
+    <tr><td><a href="../16-02-Inspector-drivers/16-02-00-Generic.html"><b>ext1</b></a></td><td data-label="Status" class="m-side"><span class="badge success"><span class="dot"></span>running</span></td><td data-label="Type" class="m-sub"><code>extension</code><div class="small muted">@kapsle/driver-extension 1.0.0</div></td><td data-label="View" class="m-hide"><span class="badge outline neutral">generic</span></td><td data-label="Endpoints" class="m-hide num">64</td><td data-label="Origin" class="m-hide"><span class="badge neutral">static</span></td><td class="act m-hide"><a class="btn icon xs ghost" href="#"><i class="ico i-more"></i></a></td></tr>
+    <tr><td><a href="../16-03-Inspector-apps/16-03-04-Config.html"><b>main</b></a><div class="small muted">reserved · shown as Configuration</div></td><td data-label="Status" class="m-side"><span class="badge success"><span class="dot"></span>running</span></td><td data-label="Type" class="m-sub"><code>main</code><div class="small muted">built-in</div></td><td data-label="View" class="m-hide"><span class="badge outline primary">Configuration</span></td><td data-label="Endpoints" class="m-hide num">18</td><td data-label="Origin" class="m-hide"><span class="badge neutral">always</span></td><td class="act m-hide"><a class="btn icon xs ghost" href="#"><i class="ico i-more"></i></a></td></tr>
+    <tr><td><a href="../16-02-Inspector-drivers/16-02-00-Generic.html"><b>onboard</b></a></td><td data-label="Status" class="m-side"><span class="badge success"><span class="dot"></span>running</span></td><td data-label="Type" class="m-sub"><code>onboard</code><div class="small muted">@kapsle/driver-onboard 1.0.0</div></td><td data-label="View" class="m-hide"><span class="badge outline neutral">generic</span></td><td data-label="Endpoints" class="m-hide num">38</td><td data-label="Origin" class="m-hide"><span class="badge neutral">static</span></td><td class="act m-hide"><a class="btn icon xs ghost" href="#"><i class="ico i-more"></i></a></td></tr>
+    <tr><td><a href="../16-02-Inspector-drivers/16-02-00-Generic.html"><b>ow1</b></a></td><td data-label="Status" class="m-side"><span class="badge success"><span class="dot"></span>running</span></td><td data-label="Type" class="m-sub"><code>onewire</code><div class="small muted">@kapsle/driver-onewire 1.0.0</div></td><td data-label="View" class="m-hide"><span class="badge outline neutral">generic</span></td><td data-label="Endpoints" class="m-hide num">14</td><td data-label="Origin" class="m-hide"><span class="badge neutral">dynamic</span></td><td class="act m-hide"><a class="btn icon xs ghost" href="#"><i class="ico i-more"></i></a></td></tr>
+    <tr><td><a href="../16-02-Inspector-drivers/16-02-00-Generic.html"><b>rainwater</b></a></td><td data-label="Status" class="m-side"><span class="badge success"><span class="dot"></span>running</span></td><td data-label="Type" class="m-sub"><code>rainwater</code><div class="small muted">@kapsle/driver-rainwater 1.0.0</div></td><td data-label="View" class="m-hide"><span class="badge outline neutral">generic</span></td><td data-label="Endpoints" class="m-hide num">27</td><td data-label="Origin" class="m-hide"><span class="badge neutral">dynamic</span></td><td class="act m-hide"><a class="btn icon xs ghost" href="#"><i class="ico i-more"></i></a></td></tr>
+    <tr><td><a href="../16-02-Inspector-drivers/16-02-00-Generic.html"><b>system</b></a></td><td data-label="Status" class="m-side"><span class="badge success"><span class="dot"></span>running</span></td><td data-label="Type" class="m-sub"><code>system</code><div class="small muted">built-in</div></td><td data-label="View" class="m-hide"><span class="badge outline neutral">generic</span></td><td data-label="Endpoints" class="m-hide num">22</td><td data-label="Origin" class="m-hide"><span class="badge neutral">static</span></td><td class="act m-hide"><a class="btn icon xs ghost" href="#"><i class="ico i-more"></i></a></td></tr>
+  </tbody>
+</table>
+</div></div>
+
+<!-- Disabled / missing entries (config issues) are listed under the table, not hidden. -->
+<div class="alert neutral"><i class="ico i-info"></i><div><div class="t">1 entry not running</div><div class="d"><code>irrigation</code> is in the config but was left out: <code>unknown-type driver-irrigation</code>. <a href="../16-03-Inspector-apps/16-03-04-Config.html"><u>Open in Configuration</u></a></div></div></div>
+
+<a class="btn only-mobile" href="../16-03-Inspector-apps/16-03-04-Config.html" style="justify-self:start"><i class="ico i-plus"></i>Add driver</a>
+
+</main>
+<!--@ shell-end -->

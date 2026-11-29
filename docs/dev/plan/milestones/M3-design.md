@@ -30,7 +30,7 @@ Target numbering in `design/kapsle/`, M5's docs included. Renumbered in M3.14.
 | 14 | REMOVED | Compat API |
 | 15 | WS API | 15 |
 | 16 | Inspector UI | 16 |
-| 17 | Inspector UI plugins | 17 |
+| 17 | REMOVED | Inspector UI plugins — now 16 §4 |
 | 18 | Home API | 18 |
 | 19 | Home UI | new |
 | 20 | Matter bridge API | 16a |
@@ -128,9 +128,9 @@ Renamed from nextgen. Relays internal messaging. `ws-kit` (13 §2): sessions, he
 **Refs:** 03 · 04 §7 · 03a §4 · 13 · 13a · 15
 
 ### M3.9 — Inspector UI: basics and plugin contract   `area/ui`
-Structure, logic, wireframes, mobile vs desktop, frameworks, design guide. Basic controls for raw driver-kit devices. Logs. Generic forms from annotated schemas and `$refs` (03a §4, 05a §3.10); a ref filter that depends on another field of the same form (DALI bus → gear). The plugin contract: the `inspector-panel` kind and how the SPA loads it (02b §5.2). Plugin management view (02a §2.5); who uses a plugin outside config (02b §12). A standalone SPA — loading in the shell app is M5.2. The main plugins are M5.3.
-**Done when:** 16 designed, wireframes committed; 17 holds the plugin contract.
-**Refs:** 15 · 02a §2.5 · 02b · 05a · 04 · 11
+Users and journeys, the `inspector` WS extension (SPA, plugin assets, client data), connection, module kinds, safety (16). In `16-Inspector-UI/`: the design system and wireframes; common concepts (16-01: layout, visuals, components, layout parts, the plugin contract — `inspector-driver`, `-app`, `-config`, `-extension`); the generic driver view (16-02-00); the built-in apps (16-03: Overview, Drivers, Logs, Config, Plugins, Console). Generic forms from annotated schemas and `$refs` (03a §4, 05a §3.10); a ref filter that depends on another field of the same form (DALI bus → gear). Plugin management (02a §2.5); who uses a plugin outside config (02b §12). A standalone SPA — loading in the shell app is M5.2. The driver views are M5.3.
+**Done when:** 16 has no Open left undeferred; 16-01, 16-02-00 and 16-03 designed, each with its wireframe.
+**Refs:** 15 · 02a §2.5 · 02b · 05a · 04 · 11 · 13a · 13c
 
 ### M3.14 — Documentation revision   `area/docs`
 Numbering and reorganisation per the map above, M5's docs included — before code cites sections. Memo text removed from every doc designed in M3. Links, forward references. Brevity, examples, binding definitions. AGENTS.md: the Tester role.

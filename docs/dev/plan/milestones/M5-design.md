@@ -19,13 +19,13 @@ What it is and how it's used. Multi-user, multi-PLC, multi-app: what an app (ins
 **Done when:** 13b designed; framework research doc exists.
 **Refs:** 13a · 16 · 19
 
-### M5.3 — Inspector UI: plugins   `area/ui`
-Main plugins on M3.9's contract: unipi system, unipi local, unipi extension, DALI (with commissioning workflow), Home config and control.
-**Done when:** 17 holds the main plugins.
-**Refs:** 16 · 17 · 08 · 09 · 11 · 12 · 12a
+### M5.3 — Inspector UI: driver views   `area/ui`
+`inspector-driver`s on M3.9's contract (16 §4): system, extension, onboard, 1-Wire, DALI (with commissioning workflow); Home config and control.
+**Done when:** 16-02-01 to 16-02-05 designed with wireframes; Home's view designed.
+**Refs:** 16 · 08 · 09 · 10 · 11 · 12 · 12a
 
 ### M5.4 — Home API   `area/api`
-On `ws-kit` (13 §2); understands only the home driver. Relays the subset of management 12a §5 lists. Storage for WS clients' own data in ws-kit, for both the WS API and the Home API (13 §6).
+On `ws-kit` (13 §2); understands only the home driver. Relays the subset of management 12a §5 lists. Storage for WS clients not served by their own extension — scripts, the shell app (13 §6).
 **Done when:** 18 designed; 13 §6 has no Open.
 **Refs:** 15 · 12a · 12b · 13a
 

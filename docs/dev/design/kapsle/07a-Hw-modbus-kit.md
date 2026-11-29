@@ -230,7 +230,7 @@ function isModbusKindBinder(mod: unknown, id: string): ModbusKindBinder {
   return mod as ModbusKindBinder;
 }
 const binderKind: KindDefinition<ModbusKindBinder> = {
-  kind: 'modbus-binder', meta: { label: 'Modbus binder' }, target: 'node',
+  kind: 'modbus-binder', meta: { label: 'Modbus binder' },
   guard: isModbusKindBinder,
   metaOf: b => b.meta ?? { label: b.kind },
 };
