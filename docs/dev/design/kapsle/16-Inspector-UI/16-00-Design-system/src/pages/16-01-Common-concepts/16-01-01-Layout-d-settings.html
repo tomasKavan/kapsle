@@ -1,0 +1,23 @@
+<!--@ shell-start {"title":"Overview","active":"gear"} -->
+<!--@ header {"title":"Overview"} -->
+<main class="content">
+<!-- MOCK D — the settings menu under the gear, beside the user item. Built-in: theme, about.
+     Extensions add their own items (l10n: language). With auth: stored in user data ($ext.inspector.user.settings.*).
+     Without auth: stored in the browser only (localStorage) — the server has no user to keep them for. -->
+<div class="grid fit" style="--min:160px">
+  <div class="card stat"><span class="k">Drivers</span><span class="v">6 / 8</span><span class="s">1 degraded · 1 down</span></div>
+  <div class="card stat"><span class="k">CPU load</span><span class="v">0.42</span></div>
+  <div class="card stat"><span class="k">Memory</span><span class="v">38 %</span></div>
+</div>
+</main>
+
+<div class="menu-scrim"></div>
+<div class="menu-pop at-gear">
+  <div class="menu-h"><i class="ico i-gear muted"></i><b>Settings</b><span class="spacer"></span><span class="small dimmed">saved for tomas</span></div>
+  <div class="list">
+    <div><i class="ico i-globe"></i><span class="grow">Language<div class="small dimmed">l10n</div></span><div class="select sm" style="width:116px"><span class="v">Čeština</span></div></div>
+    <div><i class="ico i-sun"></i><span class="grow">Theme</span><span class="pills"><a href="#">Light</a><a class="on" href="#">Auto</a><a href="#">Dark</a></span></div>
+    <div><i class="ico i-info"></i><span class="grow">About</span><span class="small dimmed">kapsle 1.0.0 · ui 1.0.0</span></div>
+  </div>
+</div>
+<!--@ shell-end -->

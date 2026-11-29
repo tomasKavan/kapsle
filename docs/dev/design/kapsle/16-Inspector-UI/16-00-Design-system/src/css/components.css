@@ -53,7 +53,7 @@ code, .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monosp
 .nav-item:hover { background: var(--ui-bg-elevated); color: var(--ui-text); }
 .nav-item .count { margin-left: auto; }
 /* active item: <body data-active="drivers"> + <a data-nav="drivers"> */
-[data-active="overview"] [data-nav="overview"], [data-active="drivers"] [data-nav="drivers"], [data-active="config"] [data-nav="config"], [data-active="plugins"] [data-nav="plugins"], [data-active="logs"] [data-nav="logs"], [data-active="console"] [data-nav="console"], [data-active="me"] [data-nav="me"] {
+[data-active="overview"] [data-nav="overview"], [data-active="drivers"] [data-nav="drivers"], [data-active="config"] [data-nav="config"], [data-active="plugins"] [data-nav="plugins"], [data-active="logs"] [data-nav="logs"], [data-active="console"] [data-nav="console"], [data-active="me"] [data-nav="me"], [data-active="app-roof"] [data-nav="app-roof"], [data-active="user"] [data-nav="me"] {
   background: var(--ui-bg-elevated); color: var(--ui-text); font-weight: 500;
 }
 .sidebar-foot { margin-top: auto; display: grid; gap: 2px; }
@@ -85,7 +85,7 @@ code, .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monosp
     background: var(--ui-bg); border-top: 1px solid var(--ui-border);
   }
   .bottom-nav a { display: grid; place-items: center; align-content: center; gap: 2px; font-size: 11px; color: var(--ui-text-muted); }
-  [data-active="overview"] .bottom-nav [data-nav="overview"], [data-active="drivers"] .bottom-nav [data-nav="drivers"], [data-active="config"] .bottom-nav [data-nav="config"], [data-active="logs"] .bottom-nav [data-nav="logs"], [data-active="plugins"] .bottom-nav [data-nav="more"], [data-active="console"] .bottom-nav [data-nav="more"], [data-active="me"] .bottom-nav [data-nav="more"], [data-active="more"] .bottom-nav [data-nav="more"] { color: var(--ui-primary); background: none; }
+  [data-active="overview"] .bottom-nav [data-nav="overview"], [data-active="drivers"] .bottom-nav [data-nav="drivers"], [data-active="config"] .bottom-nav [data-nav="config"], [data-active="logs"] .bottom-nav [data-nav="logs"], [data-active="plugins"] .bottom-nav [data-nav="more"], [data-active="console"] .bottom-nav [data-nav="more"], [data-active="me"] .bottom-nav [data-nav="more"], [data-active="more"] .bottom-nav [data-nav="more"], [data-active="app-roof"] .bottom-nav [data-nav="apps"] { color: var(--ui-primary); background: none; }
 }
 
 /* theme toggle — checkbox hack, no JS */
@@ -313,6 +313,111 @@ code, .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monosp
 .page-h { display: flex; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
 .page-h .grow { flex: 1; min-width: 200px; display: grid; gap: 2px; }
 .section-h { display: flex; align-items: center; gap: 8px; margin-top: 4px; }
+
+/* ==== layout layer (16-01-01): rail, bell, notifications, toasts, slideovers, overlays ==== */
+
+/* tablet: the sidebar becomes an icon rail */
+@media (min-width: 768px) and (max-width: 1023px) {
+  .app { grid-template-columns: 64px 1fr; }
+  .sidebar { padding: 12px 8px; align-items: center; }
+  .sidebar .lbl, .brand .badge { display: none; }
+  .brand { padding: 4px 0 12px; }
+  .node-pick { width: 44px; justify-content: center; padding: 8px; }
+  .nav-group { font-size: 0; height: 1px; width: 32px; margin: 8px auto; background: var(--ui-border); }
+  .nav-item { position: relative; width: 44px; justify-content: center; padding: 9px; }
+  .nav-item .count { position: absolute; top: 3px; right: 3px; height: 15px; min-width: 15px; padding: 0 4px; font-size: 10px; justify-content: center; }
+}
+
+/* bell in the header */
+.bell { position: relative; }
+.bell .n { position: absolute; top: 1px; right: 1px; min-width: 15px; height: 15px; padding: 0 4px; border-radius: 8px;
+  background: var(--ui-error); color: #fff; font-size: 10px; font-weight: 600; display: grid; place-items: center; line-height: 1; }
+
+/* bottom bar: a notification dot on an icon */
+.ico-wrap { position: relative; display: inline-grid; }
+.ico-wrap .dotn { position: absolute; top: -2px; right: -4px; width: 8px; height: 8px; border-radius: 50%; background: var(--c); box-shadow: 0 0 0 2px var(--ui-bg); }
+
+/* notification center (popover; full screen on a phone) */
+.popover {
+  position: fixed; top: 50px; right: 12px; z-index: 30; width: 400px; max-height: calc(100vh - 66px); overflow: auto;
+  background: var(--ui-bg); border: 1px solid var(--ui-border); border-radius: 10px; box-shadow: var(--ui-shadow);
+}
+.popover > .pop-h { display: flex; align-items: center; gap: 8px; padding: 12px 14px; border-bottom: 1px solid var(--ui-border); position: sticky; top: 0; background: var(--ui-bg); }
+.notif { --c: var(--ui-info); display: grid; grid-template-columns: auto 1fr auto; gap: 2px 10px; padding: 12px 14px; border-bottom: 1px solid var(--ui-border); }
+.notif:last-child { border-bottom: 0; }
+.notif > .ico { color: var(--c); margin-top: 2px; grid-row: span 3; }
+.notif .t { font-weight: 600; }
+.notif .d { grid-column: 2 / span 2; font-size: 13px; color: var(--ui-text-muted); }
+.notif .src { grid-column: 2 / span 2; font-size: 12px; color: var(--ui-text-dimmed); display: flex; gap: 6px; align-items: center; }
+.notif .acts { grid-column: 2 / span 2; display: flex; gap: 6px; margin-top: 6px; }
+.notif .when { font-size: 12px; color: var(--ui-text-dimmed); white-space: nowrap; }
+.notif.sticky { box-shadow: inset 3px 0 0 var(--c); }
+.mode { font-size: 10.5px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; padding: 1px 5px; border-radius: 4px; background: var(--ui-bg-elevated); color: var(--ui-text-muted); }
+
+/* toasts — flash notifications */
+.toasts { position: fixed; right: 16px; bottom: 16px; z-index: 40; display: grid; gap: 8px; width: 360px; }
+.toast { --c: var(--ui-success); display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px;
+  background: var(--ui-bg); border: 1px solid var(--ui-border); border-left: 3px solid var(--c); border-radius: 10px; box-shadow: var(--ui-shadow); }
+.toast > .ico { color: var(--c); margin-top: 2px; }
+.toast .t { font-weight: 600; } .toast .d { font-size: 13px; color: var(--ui-text-muted); }
+
+/* slideover — a detail beside a list; level 2 stacks over level 1 */
+.scrim { position: fixed; inset: 0; z-index: 15; background: rgb(0 0 0 / .28); }
+.scrim.l2 { z-index: 17; background: rgb(0 0 0 / .18); }
+.slideover { position: fixed; top: 0; right: 0; bottom: 0; z-index: 16; width: 460px; display: flex; flex-direction: column;
+  background: var(--ui-bg); border-left: 1px solid var(--ui-border); box-shadow: var(--ui-shadow); }
+.slideover.under { transform: translateX(-120px); }
+.slideover.l2 { z-index: 18; width: 500px; }
+.slideover > .so-h { display: flex; align-items: center; gap: 8px; min-height: 52px; padding: 0 12px 0 16px; border-bottom: 1px solid var(--ui-border); }
+.slideover > .so-h h2 { flex: 1; min-width: 0; }
+.slideover > .so-b { flex: 1; overflow: auto; padding: 16px; display: grid; gap: 14px; align-content: start; }
+.slideover > .so-f { display: flex; justify-content: flex-end; gap: 8px; padding: 12px 16px; border-top: 1px solid var(--ui-border); }
+
+/* modal — centred on desktop, a bottom sheet on a phone */
+.overlay { position: fixed; inset: 0; z-index: 25; display: grid; place-items: center; padding: 24px; background: rgb(0 0 0 / .35); }
+
+/* user menu — a popover at the sidebar foot; on a phone the More sheet */
+.menu-pop { position: fixed; left: 12px; bottom: 56px; z-index: 30; width: 280px; background: var(--ui-bg);
+  border: 1px solid var(--ui-border); border-radius: 10px; box-shadow: var(--ui-shadow); }
+.menu-pop .list > a, .menu-pop .list > div { padding: 9px 14px; }
+.menu-pop .sec { padding: 6px 14px 2px; font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--ui-text-dimmed); }
+
+@media (max-width: 767px) {
+  .popover { inset: 0; width: auto; max-height: none; border: 0; border-radius: 0; z-index: 30; }
+  .toasts { left: 12px; right: 12px; width: auto; bottom: 72px; }
+  .scrim { display: none; }
+  .slideover, .slideover.l2 { left: 0; width: auto; border-left: 0; transform: none; }
+  .overlay { place-items: end stretch; padding: 0; }
+  .overlay .modal { width: 100%; border-radius: 14px 14px 0 0; padding-bottom: env(safe-area-inset-bottom); }
+  .overlay .modal::before, .menu-pop::before { content: ""; display: block; width: 36px; height: 4px; border-radius: 2px; background: var(--ui-border-accented); margin: 8px auto 0; }
+  .menu-pop { left: 0; right: 0; bottom: 0; width: auto; border-radius: 14px 14px 0 0; padding-bottom: 8px; }
+  .menu-scrim { position: fixed; inset: 0; z-index: 29; background: rgb(0 0 0 / .35); }
+}
+
+
+
+/* sidebar foot: the auth extension's user item + the settings gear */
+.foot-row { display: flex; align-items: center; gap: 2px; }
+.foot-row .nav-item { flex: 1; min-width: 0; }
+@media (min-width: 768px) and (max-width: 1023px) { .foot-row { flex-direction: column; } .foot-row .nav-item { flex: none; } }
+[data-active="gear"] .gear { background: var(--ui-bg-elevated); color: var(--ui-text); }
+
+/* progress inside a notification */
+.notif .prog { grid-column: 2 / span 2; display: flex; align-items: center; gap: 8px; margin-top: 6px; font-size: 12px; color: var(--ui-text-muted); }
+.notif .prog .meter { flex: 1; }
+.spin { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--ui-bg-accented); border-top-color: var(--c, var(--ui-primary)); animation: spin .9s linear infinite; flex: none; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.menu-pop .menu-h { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-bottom: 1px solid var(--ui-border); }
+.menu-pop .foot { display: flex; align-items: center; gap: 4px; padding: 6px 8px; border-top: 1px solid var(--ui-border); }
+.menu-pop .foot .nav-item { flex: 1; }
+
+/* gear menu sits by the gear on desktop */
+@media (min-width: 1024px) { .menu-pop.at-gear { left: 120px; } }
+@media (min-width: 768px) and (max-width: 1023px) { .menu-pop.at-gear, .menu-pop { left: 72px; } }
+
+/* wireframe-only control — not part of the design */
+.wf-theme { position: fixed; top: 6px; left: 50%; transform: translateX(-50%); z-index: 50; display: inline-flex; align-items: center; gap: 6px;
+  padding: 2px 10px; border: 1px dashed var(--ui-border-accented); border-radius: 999px; background: var(--ui-bg); color: var(--ui-text-dimmed); font-size: 11px; cursor: pointer; }
 
 /* ---- color modifiers — last, so they win over each block's default --c */
 .success { --c: var(--ui-success); } .warning { --c: var(--ui-warning); } .error { --c: var(--ui-error); }

@@ -1,0 +1,23 @@
+<!--@ shell-start {"title":"Overview","active":"user"} -->
+<!--@ header {"title":"Overview"} -->
+<main class="content">
+<!-- MOCK E — the user item and its menu belong to the auth inspector-extension: it draws the name, the menu and every
+     option in it. Without an auth extension there is no user item, only the gear. -->
+<div class="grid fit" style="--min:160px">
+  <div class="card stat"><span class="k">Drivers</span><span class="v">6 / 8</span><span class="s">1 degraded · 1 down</span></div>
+  <div class="card stat"><span class="k">CPU load</span><span class="v">0.42</span></div>
+  <div class="card stat"><span class="k">Memory</span><span class="v">38 %</span></div>
+</div>
+</main>
+
+<div class="menu-scrim"></div>
+<div class="menu-pop">
+  <div class="menu-h"><i class="ico lg i-user muted"></i><div class="grow"><b>Tomáš Kavan</b><div class="small dimmed">tomas · admin @ node:house · level l1</div></div></div>
+  <div class="list">
+    <a href="#"><i class="ico i-history"></i><span class="grow">Sessions</span><span class="small dimmed">3 active</span></a>
+    <a href="#"><i class="ico i-key"></i><span class="grow">Passkeys and PIN</span></a>
+    <a href="#" style="color:var(--ui-error)"><i class="ico i-logout"></i><span class="grow">Log out</span></a>
+  </div>
+  <div class="foot small dimmed" style="padding:8px 14px">from the auth extension</div>
+</div>
+<!--@ shell-end -->

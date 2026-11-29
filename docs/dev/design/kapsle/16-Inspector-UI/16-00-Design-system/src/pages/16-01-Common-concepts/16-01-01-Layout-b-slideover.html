@@ -1,0 +1,46 @@
+<!--@ shell-start {"title":"ext1","active":"drivers"} -->
+<!--@ header {"lead":"<a class=\"btn ghost icon sm only-mobile\" href=\"#\"><i class=\"ico i-back\"></i></a>","crumbs":"<nav class=\"crumbs only-desktop\"><a href=\"#\">Drivers</a><i class=\"ico i-chevron-right\"></i></nav>","title":"ext1","badge":"<span class=\"badge success\"><span class=\"dot\"></span>running</span>","actions":"<a class=\"btn sm outline only-desktop\" href=\"#\"><i class=\"ico i-edit\"></i>Configure</a><a class=\"btn icon sm ghost\" href=\"#\"><i class=\"ico i-more\"></i></a>"} -->
+<main class="content">
+<!-- MOCK B — list → detail. Level 1: the device in a slideover next to the endpoint list.
+     Level 2: a longer form opened from it (8 fields), stacked over level 1. On a phone each level is a full page. -->
+<div class="card"><div class="card-b flush">
+<table class="tbl dense cards ep">
+  <thead><tr><th>Device</th><th>Kind</th><th>Value</th><th class="act">Control</th></tr></thead>
+  <tbody>
+    <tr class="group"><td colspan="4">Unit 1 · Patron M207 board</td></tr>
+    <tr><td class="mono">1.ro.1 <span class="muted small">Pump</span></td><td><span class="shape">unipi.ro</span></td><td class="val">on</td><td class="act"><span class="switch on"></span></td></tr>
+    <tr class="sel"><td class="mono">1.ao.1</td><td><span class="shape">unipi.ao</span></td><td class="val">6.20<span class="unit">V</span></td><td class="act"><a class="btn xs outline" href="#">Set…</a></td></tr>
+    <tr class="group"><td colspan="4">Unit 2 · xS51 on line1, address 2</td></tr>
+    <tr><td class="mono">2.ro.1</td><td><span class="shape">unipi.ro</span></td><td class="val">off</td><td class="act"><span class="switch"></span></td></tr>
+    <tr><td class="mono">2.ro.2</td><td><span class="shape">unipi.ro</span></td><td class="val">off</td><td class="act"><span class="switch"></span></td></tr>
+  </tbody>
+</table></div></div>
+</main>
+
+<div class="scrim"></div>
+<aside class="slideover under">
+  <div class="so-h"><h2 class="mono">1.ao.1</h2><span class="badge outline neutral">unipi.ao</span><a class="btn ghost icon sm" href="#"><i class="ico i-close"></i></a></div>
+  <div class="so-b">
+    <dl class="kv"><dt>Value</dt><dd class="val">6.20 V</dd><dt>Mode</dt><dd>voltage</dd><dt>Raw</dt><dd class="val">1587</dd></dl>
+    <a class="btn sm outline" href="#" style="justify-self:start"><i class="ico i-config"></i>Unit settings…</a>
+  </div>
+</aside>
+
+<div class="scrim l2"></div>
+<aside class="slideover l2">
+  <div class="so-h"><a class="btn ghost icon sm" href="#" title="Back to 1.ao.1"><i class="ico i-back"></i></a><h2>Unit 1 · settings</h2><a class="btn ghost icon sm" href="#"><i class="ico i-close"></i></a></div>
+  <div class="so-b">
+    <div class="form">
+      <div class="field"><label>AO 1 mode</label><div class="select"><span class="v">Voltage 0–10 V</span></div></div>
+      <div class="field"><label>AO 1 default after restart</label><div class="input"><span class="v">0.00</span><span class="muted">V</span></div></div>
+      <div class="field"><label>Relay 1 pulse</label><div class="input"><span class="v">0</span><span class="muted">ms</span></div><span class="hint">0 = no pulse</span></div>
+      <div class="field"><label>Relay 2 pulse</label><div class="input"><span class="v">0</span><span class="muted">ms</span></div></div>
+      <div class="field"><label>DI debounce</label><div class="input"><span class="v">50</span><span class="muted">ms</span></div></div>
+      <div class="field"><label>DI counter mode</label><div class="select"><span class="v">Rising edge</span></div></div>
+      <div class="field"><label>Watchdog</label><div class="input invalid"><span class="v">100</span><span class="muted">ms</span></div><span class="err">At least 500 ms</span></div>
+      <div class="field"><label class="row"><span class="switch on"></span>Master watchdog enabled</label></div>
+    </div>
+  </div>
+  <div class="so-f"><a class="btn outline" href="#">Cancel</a><a class="btn" href="#">Save</a></div>
+</aside>
+<!--@ shell-end -->

@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>16-01-01 Layout · Kapsle Inspector (wireframe)</title>
+<link rel="stylesheet" href="../16-00-Design-system/wf.css">
+</head>
+
+<body>
+<input type="checkbox" id="theme" hidden>
+<style>
+ .wf-desk { width: 640px; height: 400px; overflow: hidden; } .wf-desk iframe { transform: scale(.5); transform-origin: 0 0; }
+ .wf-tab { width: 450px; height: 400px; overflow: hidden; } .wf-tab iframe { transform: scale(.5); transform-origin: 0 0; }
+ .wf-frames > figure > iframe { transform: scale(.75); transform-origin: 0 0; }
+ .wf-frames > figure:last-child { width: 293px; height: 610px; overflow: hidden; }
+</style>
+<header class="header"><div class="title"><h1>16-01-01 Layout · mocks</h1></div><span class="spacer"></span>
+<label class="btn ghost icon sm theme-toggle" for="theme"><i class="ico i-sun"></i><i class="ico i-moon"></i></label></header>
+<main class="content" style="max-width:none">
+<p class="muted">Each state at desktop, tablet and phone width. Frames follow the OS theme; open a mock to flip it.</p>
+
+<section class="stack" style="gap:6px">
+  <div class="row"><h2>A · App instance; notification center open (progress, sticky, confirm); a flash toast</h2><span class="spacer"></span><a class="btn xs outline" href="16-01-01-Layout-a-app.html">Open</a></div>
+  <div class="wf-frames">
+    <figure><div class="wf-desk"><iframe src="16-01-01-Layout-a-app.html" width="1280" height="800" loading="lazy"></iframe></div><figcaption>Desktop 1280</figcaption></figure>
+    <figure><div class="wf-tab"><iframe src="16-01-01-Layout-a-app.html" width="900" height="800" loading="lazy"></iframe></div><figcaption>Tablet 900 — icon rail</figcaption></figure>
+    <figure><iframe src="16-01-01-Layout-a-app.html" width="390" height="780" loading="lazy"></iframe><figcaption>Phone 390</figcaption></figure>
+  </div>
+</section>
+<section class="stack" style="gap:6px">
+  <div class="row"><h2>B · List → detail: slideover, a second level stacked over it</h2><span class="spacer"></span><a class="btn xs outline" href="16-01-01-Layout-b-slideover.html">Open</a></div>
+  <div class="wf-frames">
+    <figure><div class="wf-desk"><iframe src="16-01-01-Layout-b-slideover.html" width="1280" height="800" loading="lazy"></iframe></div><figcaption>Desktop 1280</figcaption></figure>
+    <figure><div class="wf-tab"><iframe src="16-01-01-Layout-b-slideover.html" width="900" height="800" loading="lazy"></iframe></div><figcaption>Tablet 900 — icon rail</figcaption></figure>
+    <figure><iframe src="16-01-01-Layout-b-slideover.html" width="390" height="780" loading="lazy"></iframe><figcaption>Phone 390</figcaption></figure>
+  </div>
+</section>
+<section class="stack" style="gap:6px">
+  <div class="row"><h2>C · Banner, action bar, a modal (bottom sheet on a phone)</h2><span class="spacer"></span><a class="btn xs outline" href="16-01-01-Layout-c-modal.html">Open</a></div>
+  <div class="wf-frames">
+    <figure><div class="wf-desk"><iframe src="16-01-01-Layout-c-modal.html" width="1280" height="800" loading="lazy"></iframe></div><figcaption>Desktop 1280</figcaption></figure>
+    <figure><div class="wf-tab"><iframe src="16-01-01-Layout-c-modal.html" width="900" height="800" loading="lazy"></iframe></div><figcaption>Tablet 900 — icon rail</figcaption></figure>
+    <figure><iframe src="16-01-01-Layout-c-modal.html" width="390" height="780" loading="lazy"></iframe><figcaption>Phone 390</figcaption></figure>
+  </div>
+</section>
+<section class="stack" style="gap:6px">
+  <div class="row"><h2>D · Settings under the gear — theme, about, extensions' items (l10n: language)</h2><span class="spacer"></span><a class="btn xs outline" href="16-01-01-Layout-d-settings.html">Open</a></div>
+  <div class="wf-frames">
+    <figure><div class="wf-desk"><iframe src="16-01-01-Layout-d-settings.html" width="1280" height="800" loading="lazy"></iframe></div><figcaption>Desktop 1280</figcaption></figure>
+    <figure><div class="wf-tab"><iframe src="16-01-01-Layout-d-settings.html" width="900" height="800" loading="lazy"></iframe></div><figcaption>Tablet 900 — icon rail</figcaption></figure>
+    <figure><iframe src="16-01-01-Layout-d-settings.html" width="390" height="780" loading="lazy"></iframe><figcaption>Phone 390</figcaption></figure>
+  </div>
+</section>
+<section class="stack" style="gap:6px">
+  <div class="row"><h2>E · The user item and its menu — the auth extension's</h2><span class="spacer"></span><a class="btn xs outline" href="16-01-01-Layout-e-user.html">Open</a></div>
+  <div class="wf-frames">
+    <figure><div class="wf-desk"><iframe src="16-01-01-Layout-e-user.html" width="1280" height="800" loading="lazy"></iframe></div><figcaption>Desktop 1280</figcaption></figure>
+    <figure><div class="wf-tab"><iframe src="16-01-01-Layout-e-user.html" width="900" height="800" loading="lazy"></iframe></div><figcaption>Tablet 900 — icon rail</figcaption></figure>
+    <figure><iframe src="16-01-01-Layout-e-user.html" width="390" height="780" loading="lazy"></iframe><figcaption>Phone 390</figcaption></figure>
+  </div>
+</section>
+<section class="stack" style="gap:6px">
+  <div class="row"><h2>F · Phone: the More sheet (desktop: the sidebar)</h2><span class="spacer"></span><a class="btn xs outline" href="16-01-01-Layout-f-more.html">Open</a></div>
+  <div class="wf-frames">
+    <figure><div class="wf-desk"><iframe src="16-01-01-Layout-f-more.html" width="1280" height="800" loading="lazy"></iframe></div><figcaption>Desktop 1280</figcaption></figure>
+    <figure><div class="wf-tab"><iframe src="16-01-01-Layout-f-more.html" width="900" height="800" loading="lazy"></iframe></div><figcaption>Tablet 900 — icon rail</figcaption></figure>
+    <figure><iframe src="16-01-01-Layout-f-more.html" width="390" height="780" loading="lazy"></iframe><figcaption>Phone 390</figcaption></figure>
+  </div>
+</section>
+</main>
+</body>
+</html>

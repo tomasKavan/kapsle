@@ -11,18 +11,25 @@
 <input type="checkbox" id="theme" hidden>
 <div class="app">
 <aside class="sidebar">
-  <div class="brand"><span class="logo"></span>Kapsle <span class="badge outline neutral">Inspector</span></div>
-  <div class="node-pick"><span class="dot success live"></span><span><b>plc-hall</b> <span class="muted">· Patron M207</span></span></div>
-  <a class="nav-item" data-nav="overview" href="../16-03-Inspector-apps/16-03-01-Overview.html"><i class="ico i-overview"></i>Overview</a>
-  <a class="nav-item" data-nav="drivers" href="../16-03-Inspector-apps/16-03-02-Drivers.html"><i class="ico i-driver"></i>Drivers<span class="count badge warning">2</span></a>
+  <div class="brand"><span class="logo"></span><span class="lbl">Kapsle</span> <span class="badge outline neutral">Inspector</span></div>
+  <div class="node-pick" title="plc-hall · Patron M207"><span class="dot success live"></span><span class="lbl"><b>plc-hall</b> <span class="muted">· Patron M207</span></span></div>
+  <a class="nav-item" data-nav="overview" href="../16-03-Inspector-apps/16-03-01-Overview.html" title="Overview"><i class="ico i-overview"></i><span class="lbl">Overview</span></a>
+  <a class="nav-item" data-nav="drivers" href="../16-03-Inspector-apps/16-03-02-Drivers.html" title="Drivers"><i class="ico i-driver"></i><span class="lbl">Drivers</span><span class="count badge error">3</span></a>
+  <div class="nav-group">Apps</div>
+  <a class="nav-item" data-nav="app-roof" href="../16-01-Common-concepts/16-01-01-Layout-a-app.html" title="Roof PV"><i class="ico i-sun"></i><span class="lbl">Roof PV</span><span class="count badge error">1</span></a>
+  <a class="nav-item" data-nav="app-garage" href="#" title="Garage PV"><i class="ico i-sun"></i><span class="lbl">Garage PV</span></a>
+  <a class="nav-item" data-nav="app-heating" href="#" title="Heating"><i class="ico i-zap"></i><span class="lbl">Heating</span></a>
   <div class="nav-group">Manage</div>
-  <a class="nav-item" data-nav="config" href="../16-03-Inspector-apps/16-03-04-Config.html"><i class="ico i-config"></i>Configuration</a>
-  <a class="nav-item" data-nav="plugins" href="../16-03-Inspector-apps/16-03-05-Plugins.html"><i class="ico i-package"></i>Plugins<span class="count badge info">1</span></a>
+  <a class="nav-item" data-nav="config" href="../16-03-Inspector-apps/16-03-04-Config.html" title="Configuration"><i class="ico i-config"></i><span class="lbl">Configuration</span></a>
+  <a class="nav-item" data-nav="plugins" href="../16-03-Inspector-apps/16-03-05-Plugins.html" title="Plugins"><i class="ico i-package"></i><span class="lbl">Plugins</span><span class="count badge info">2</span></a>
   <div class="nav-group">Diagnose</div>
-  <a class="nav-item" data-nav="logs" href="../16-03-Inspector-apps/16-03-03-Logs.html"><i class="ico i-logs"></i>Logs</a>
-  <a class="nav-item" data-nav="console" href="../16-03-Inspector-apps/16-03-06-Console.html"><i class="ico i-console"></i>Console</a>
+  <a class="nav-item" data-nav="logs" href="../16-03-Inspector-apps/16-03-03-Logs.html" title="Logs"><i class="ico i-logs"></i><span class="lbl">Logs</span></a>
+  <a class="nav-item" data-nav="console" href="../16-03-Inspector-apps/16-03-06-Console.html" title="Console"><i class="ico i-console"></i><span class="lbl">Console</span></a>
   <div class="sidebar-foot">
-    <a class="nav-item" data-nav="me" href="#user-menu"><i class="ico i-user"></i>tomas<span class="count badge outline neutral">admin</span></a>
+    <div class="foot-row">
+      <a class="nav-item" data-nav="me" href="../16-01-Common-concepts/16-01-01-Layout-e-user.html" title="tomas — the auth extension's menu"><i class="ico i-user"></i><span class="lbl">tomas</span><span class="count badge outline neutral lbl">admin</span></a>
+      <a class="btn ghost icon sm gear" data-nav="gear" href="../16-01-Common-concepts/16-01-01-Layout-d-settings.html" title="Settings"><i class="ico i-gear"></i></a>
+    </div>
   </div>
 </aside>
 
@@ -33,8 +40,9 @@
   <div class="title"><nav class="crumbs only-desktop"><a href="../16-03-Inspector-apps/16-03-02-Drivers.html">Drivers</a><i class="ico i-chevron-right"></i><a href="../16-02-Inspector-drivers/16-02-00-Generic.html">ext1</a><i class="ico i-chevron-right"></i></nav><h1>1.ao.1</h1><span class="badge outline neutral">unipi.ao</span></div>
   <span class="spacer"></span>
   <a class="btn sm ghost only-desktop" href="../16-03-Inspector-apps/16-03-06-Console.html"><i class="ico i-console"></i>Console</a><a class="btn icon sm ghost" href="#" title="Copy address"><i class="ico i-copy"></i></a>
-  <label class="btn ghost icon sm theme-toggle" for="theme" title="Theme"><i class="ico i-sun"></i><i class="ico i-moon"></i></label>
+  <a class="btn ghost icon sm bell" href="../16-01-Common-concepts/16-01-01-Layout-a-app.html" title="Notifications"><i class="ico i-bell"></i><span class="n">6</span></a>
 </header>
+<label class="wf-theme theme-toggle" for="theme" title="Wireframe only — flips light/dark. In the UI, theme is in the gear menu."><i class="ico sm i-sun"></i><i class="ico sm i-moon"></i>wireframe theme</label>
 
 <main class="content">
 
@@ -103,10 +111,10 @@
 </div>
 <nav class="bottom-nav">
   <a data-nav="overview" href="../16-03-Inspector-apps/16-03-01-Overview.html"><i class="ico lg i-overview"></i>Overview</a>
-  <a data-nav="drivers" href="../16-03-Inspector-apps/16-03-02-Drivers.html"><i class="ico lg i-driver"></i>Drivers</a>
+  <a data-nav="drivers" href="../16-03-Inspector-apps/16-03-02-Drivers.html"><span class="ico-wrap"><i class="ico lg i-driver"></i><span class="dotn error"></span></span>Drivers</a>
   <a data-nav="config" href="../16-03-Inspector-apps/16-03-04-Config.html"><i class="ico lg i-config"></i>Config</a>
-  <a data-nav="logs" href="../16-03-Inspector-apps/16-03-03-Logs.html"><i class="ico lg i-logs"></i>Logs</a>
-  <a data-nav="more" href="#more"><i class="ico lg i-more"></i>More</a>
+  <a data-nav="apps" href="../16-01-Common-concepts/16-01-01-Layout-f-more.html"><span class="ico-wrap"><i class="ico lg i-grid"></i><span class="dotn error"></span></span>Apps</a>
+  <a data-nav="more" href="../16-01-Common-concepts/16-01-01-Layout-f-more.html"><i class="ico lg i-more"></i>More</a>
 </nav>
 </body>
 </html>
