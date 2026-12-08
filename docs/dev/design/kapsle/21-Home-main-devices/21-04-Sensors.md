@@ -104,7 +104,7 @@ Bundle: `iaq-unipi` (§3.10) creates the four devices of a Unipi IAQ sensor at o
 
 - Each source value is converted and emitted at once — only when the result changes.
 - `polled.stale` of a source, or a value the template can't read, → `markStale(true)` until it can again (§1.1).
-- **A missed pulse.** A `unipi.di` counts rising edges (07a §10.1). When `counter` rose by more than the rising edges seen since its last value, the input was active and back between two polls. The DI templates replay it at once as two values — active, then the value read — so a rule sees a door opened and shut within one poll. The delta is taken modulo 2³² (research/02 §4.9).
+- **A missed pulse.** A `unipi.di` counts rising edges (12 §11.1). When `counter` rose by more than the rising edges seen since its last value, the input was active and back between two polls. The DI templates replay it at once as two values — active, then the value read — so a rule sees a door opened and shut within one poll. The delta is taken modulo 2³² (research/02 §4.9).
 - Timing is the poll's: an edge is seen at the next poll, 100 ms onboard, 200 ms on an extension (21-03 §3).
 
 ### 3.2. `contact-from-di`
@@ -137,7 +137,7 @@ A PIR or presence detector with a relay or open-collector output on a digital in
 | hold timer fires | false |
 | a missed pulse (§3.1) | true; the hold timer (re)starts — without `holdTimeS`, true then false |
 
-The hold timer runs on the `Clock` (04 §4), measured from `readAt`. A detector usually has its own delay; `holdTimeS` adds to it.
+The hold timer runs on the `Clock` (07 §4), measured from `readAt`. A detector usually has its own delay; `holdTimeS` adds to it.
 
 ### 3.4. `light-from-sensor`
 
@@ -156,7 +156,7 @@ A lux transmitter on an analog input — linear.
 illuminance = max(0, out.min + (value − in.min) · (out.max − out.min) / (in.max − in.min))
 ```
 
-The AI must be in `voltage10`, `voltage2_5` or `current20` mode (07a §10.1); any other marks the device stale.
+The AI must be in `voltage10`, `voltage2_5` or `current20` mode (12 §11.1); any other marks the device stale.
 
 ### 3.6. `temperature-from-sensor`
 
@@ -167,7 +167,7 @@ One or more temperature probes — 1-Wire, xG18, IAQ. Several probes are one mea
 | `offsetC` | 0 |
 
 - `temperature` = the average of the probes that are fresh, plus `offsetC`.
-- A probe that is stale, or whose `valid` is false (xG18, 07a §10.3), is left out of the average. With none left, the device is stale.
+- A probe that is stale, or whose `valid` is false (xG18, 12 §11.3), is left out of the average. With none left, the device is stale.
 
 ### 3.7. `temperature-from-ai`
 

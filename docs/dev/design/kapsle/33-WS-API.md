@@ -2,7 +2,7 @@
 
 ## 1. Scope
 
-The WS API (`api-ws`, config `type: ws`) is kapsle's own api. It relays internal messaging (03) over a WebSocket to the Inspector UI (34), the shell app (31), other PLCs (05a §3.8b, 19 §7) and scripts. It is a relay api (29 §2): this file specialises 29 and does not restate it.
+The WS API (`api-ws`, config `type: ws`) is kapsle's own api. It relays internal messaging (05) over a WebSocket to the Inspector UI (34), the shell app (31), other PLCs (09 §3.12, 19 §7) and scripts. It is a relay api (29 §2): this file specialises 29 and does not restate it.
 
 `ws-kit` is its base, and the Home API's (35): connection, messages, relay, subscriptions and the extension host. §2–§7 are `ws-kit`; what belongs only to the WS API says so.
 
@@ -55,7 +55,7 @@ interface ClientHello {
 interface ServerHello {
   readonly type: 'hello';
   readonly v: 1;
-  readonly apiId: ApiId;                // the SPA warns before a change reloads this api (02a §7)
+  readonly apiId: ApiId;                // the SPA warns before a change reloads this api (03 §7)
   readonly kapsleVersion: string;     // a remote's version, checked by 19 §7
   readonly session: string;             // the session id, sent inside as Origin.client (§5)
   readonly limits: Limits;
@@ -83,9 +83,9 @@ ws-kit's close codes. An extension's codes are in its own doc (30 §9.1).
 
 ## 3. Messages
 
-The messages of 03 §2, as JSON text frames, with three differences:
+The messages of 05 §2, as JSON text frames, with three differences:
 
-| Field | Inside (03 §2) | On the wire |
+| Field | Inside (05 §2) | On the wire |
 |---|---|---|
 | `origin` | stamped by `main` | not sent; the api builds it (§5) |
 | `deadline` | absolute | `timeoutMs`, relative — the client's clock may differ |
@@ -166,17 +166,17 @@ What ws-kit does with a request after the `beforeRequest` hooks (§7):
 | Step | |
 |---|---|
 | driver | must be relayed: in `drivers:`, not `kv` (29 §6), not an extension's private link (§7), built on driver-kit — else `unknown-address` |
-| field marked `inClients: 'forbidden'` (05a §3.1b) | `unknown-address`, as if it did not exist |
+| field marked `inClients: 'forbidden'` (09 §3.2) | `unknown-address`, as if it did not exist |
 | `{ "$upload": ref }` in the payload | replaced by the uploaded bytes (§9) |
 | `origin` | `{ instanceId: <apiId>, instanceType: 'api', client: <session id> }` |
 | `deadline` | now + `timeoutMs` (`defaultTimeoutMs` if absent), clamped to `maxTimeoutMs` |
 | `id` | a new internal `MessageId`; the session maps it back to the client's |
-| call progress | `<driver>:$getCallProgress.<client id>` becomes the internal id (03 §6.4) |
+| call progress | `<driver>:$getCallProgress.<client id>` becomes the internal id (05 §7.2) |
 | response | `afterRequest` hooks in reverse order; errors as 29 §8 |
 
-`options` (05a §3.5a's `returnFields`, `since`) and `$refs` (05a §3.10) are relayed as they are.
+`options` (09 §3.7's `returnFields`, `since`) and `$refs` (09 §3.13) are relayed as they are.
 
-- **A driver not built on driver-kit** — its introspection `type` is not `driver-kit` (05a §4) — is ignored: not relayed, not in `$links`, logged once when it links. ws-kit reads nothing of its introspection past `type`.
+- **A driver not built on driver-kit** — its introspection `type` is not `driver-kit` (09 §4) — is ignored: not relayed, not in `$links`, logged once when it links. ws-kit reads nothing of its introspection past `type`.
 
 ## 6. Subscriptions
 
@@ -185,7 +185,7 @@ What ws-kit does with a request after the `beforeRequest` hooks (§7):
 - **One internal subscription per address** for the whole api, however many sessions want it. The last session to leave unsubscribes it (29 §6).
 - `SUBSCRIBE` answers `ok`, `body: null`, once the session is registered; the current value follows as an event (§6.2).
 - A session's subscriptions end with the session. At most `maxSubscriptions` per session.
-- **`$introspect`** (03 §5a) is subscribed like any address, `since` in `options`. The `afterIntrospect` and `onPush` hooks give each session its own payload (§7).
+- **`$introspect`** (05 §6) is subscribed like any address, `since` in `options`. The `afterIntrospect` and `onPush` hooks give each session its own payload (§7).
 
 ### 6.2. Events
 
@@ -202,17 +202,17 @@ What ws-kit does with a request after the `beforeRequest` hooks (§7):
 
 ### 6.3. Backpressure
 
-- **Per session, per address, one event waits at most;** a newer one replaces it (as 03 §6.3).
+- **Per session, per address, one event waits at most;** a newer one replaces it (as 05 §7.1).
 - ws-kit writes to the socket while its buffer is under `highWaterBytes`; above it, events wait as above. Responses are never replaced and count to the buffer.
 - A buffer above `highWaterBytes` for `stallMs` closes the connection with 4429 (§11).
 
 ## 7. Extension host
 
-A WS extension is a plugin inside a ws-kit api (29 §2, 02b §5.2): created once at the api's start, with its own config and private links. auth, acl (30) and l10n (32) are extensions; ws-kit knows none of them.
+A WS extension is a plugin inside a ws-kit api (29 §2, 04 §5.2): created once at the api's start, with its own config and private links. auth, acl (30) and l10n (32) are extensions; ws-kit knows none of them.
 
 ```ts
-// a ws-extension plugin, nestable (02b §5.2); declaredLinks are its private drivers (03 §8)
-interface WsExtensionDescriptor<Config> extends Configurable<Config> {  // meta, config, rules, declaredLinks — 02b §5.1
+// a ws-extension plugin, nestable (04 §5.2); declaredLinks are its private drivers (05 §9)
+interface WsExtensionDescriptor<Config> extends Configurable<Config> {  // meta, config, rules, declaredLinks — 04 §5.1
   create(ctx: ExtensionContext, config: Config): WsExtension;         // once, at the api's configure
 }
 
@@ -252,22 +252,22 @@ interface IntrospectCtx { readonly session: Session; readonly driver: DriverId; 
 interface ApiAddressDecl {
   readonly pattern: string;                         // '$ext.inspector.user.*' — a trailing '*' matches one or more segments
   readonly methods: readonly ('GET' | 'SET' | 'CALL' | 'SUBSCRIBE')[];
-  readonly access?: { readonly read?: Privilege; readonly write?: Privilege; readonly call?: Privilege };   // 05a §3.1b; absent ⇒ its defaults
+  readonly access?: { readonly read?: Privilege; readonly write?: Privilege; readonly call?: Privilege };   // 09 §3.2; absent ⇒ its defaults
 }
 interface ApiRequestCtx { readonly session: Session; readonly msg: WireRequest; refuse(error: { kind: string; code: string; detail?: string }): never }
 
 interface ExtensionContext {
   readonly api: { readonly id: ApiId; readonly publicUrl: string };
-  readonly plugins: PluginRegistry;                 // the api process's own — 02b §6.2; the Inspector's plugins (34 §2)
+  readonly plugins: PluginRegistry;                 // the api process's own — 04 §6.2; the Inspector's plugins (34 §2)
   // the api's view — what its clients see; calls carry the api's Origin and skip the hooks (29 §5)
   introspection(): Introspection;  onIntrospection(cb): void;  onLink(cb): void;
   get(address); set(address, value); call(address, args); subscribe(address, cb): Subscription; unsubscribe(sub);
   // its own declaredLinks only
   private(driverId: DriverId): { get; set; call; subscribe; unsubscribe; onLink };
-  // the api's kv link (02 §3b) behind a prefix: keys land as ext.<id>.<key> in api.<apiId> (06 §2)
-  readonly kv: KvClient;                            // 06 §3a
+  // the api's kv link (02 §5) behind a prefix: keys land as ext.<id>.<key> in api.<apiId> (10 §2)
+  readonly kv: KvClient;                            // 10 §4
   publish(address: ApiAddress, value: Value, to?: (s: Session) => boolean): void;   // to sessions subscribed to one of its addresses
-  readonly log: Logger;                             // 04
+  readonly log: Logger;                             // 07
 }
 ```
 
@@ -276,10 +276,10 @@ interface ExtensionContext {
 - **Memory only.** An extension keeps sessions and caches in memory. What must outlive a restart lives in `ctx.kv` (the Inspector's data, 34 §5) or in a driver it links privately (`driver-auth`, 30).
 - **Own addresses.** Every pattern starts with `$ext.<the extension's id>.`; another prefix, or two extensions' patterns overlapping, fail the api's `start`. A method not declared → `unknown-address`. `SUBSCRIBE` is ws-kit's: it records the session and answers with a read through `onApiRequest` (§6.2); later values come from `publish`.
 - **One entry per extension id** in an api's list; a second fails `start`, because both would share `ext.<id>.` in `kv`.
-- **Private links** (`declaredLinks`, 02b §8) join the api's links; they are never relayed (§5) and not in `$links`.
+- **Private links** (`declaredLinks`, 04 §8) join the api's links; they are never relayed (§5) and not in `$links`.
 - **A hook that throws:** in `onConnection` (not a `WsRefusal`) → close 1011; in `beforeRequest`/`afterRequest` → the request answers `internal-error` with a ref (29 §8); in `onPush` → the event is dropped. Each is logged.
 - **Cleanup by ws-kit:** on drain and stop it drops every subscription and callback of an extension, then calls its `stop()`. An api has no reload (29 §3), so an extension has none either.
-- **In config:** `extensions: Values.array(Values.plugin('ws-extension'))` — list order is the onion order. `main` checks each one's config and adds its `declaredLinks` to the api's links (02b §8). The WS API takes its list from config (§1); the Home API fixes auth and acl (35).
+- **In config:** `extensions: Values.array(Values.plugin('ws-extension'))` — list order is the onion order. `main` checks each one's config and adds its `declaredLinks` to the api's links (04 §8). The WS API takes its list from config (§1); the Home API fixes auth and acl (35).
 
 ## 8. HTTP
 
@@ -300,7 +300,7 @@ Anything else is 404.
 
 ## 9. Uploads
 
-Bytes larger than a message — a `.tgz` for `installPackage` (02a §2.5, 02b §12) — go over HTTP, on a ref the session asked for over WS. The `$upload` call passes the hooks like any request, so the session is authenticated; the call that uses the bytes is checked as usual.
+Bytes larger than a message — a `.tgz` for `installPackage` (03 §2.5, 04 §12) — go over HTTP, on a ref the session asked for over WS. The `$upload` call passes the hooks like any request, so the session is authenticated; the call that uses the bytes is checked as usual.
 
 ```
 → $upload CALL { maxBytes: 4813000, sha512?: "…" }   → { ref: "u-81", exp: 1793376600 }
@@ -311,7 +311,7 @@ POST /upload   X-Evok-Upload: u-81   (raw body)      → 200 { size: 4812931, sh
 
 - **The ref** is 128 random bits, valid 10 min, and only for the session that asked. It travels in a header, never in a URL (30 §9.1).
 - **One POST per ref.** `Content-Length` is required and must not exceed `maxBytes`; a given `sha512` is checked. After a complete POST the bytes do not change.
-- **Swap at relay** (§5): `{ "$upload": ref }` anywhere in a payload becomes the bytes, a `bytes` value (03a). The driver never sees HTTP. The ref can be used any number of times until it expires.
+- **Swap at relay** (§5): `{ "$upload": ref }` anywhere in a payload becomes the bytes, a `bytes` value (06). The driver never sees HTTP. The ref can be used any number of times until it expires.
 - **Where:** a temporary file in the api's runtime directory, removed when the ref expires, the session closes or the api stops.
 
 | POST answer | When |
@@ -349,7 +349,7 @@ const WsApiConfig = Values.struct({
 ```
 
 - **`publicUrl`** is the origin for the `Origin` check (§2), the session cookie, the OIDC redirect and the passkey RP ID (30 §12). Absent: `http(s)://<hostname>:<port>`.
-- Bootstrap creates a WS API with `listen`, `publicUrl` and the `inspector` extension (02a §6.3); the SPA derives its URL from them (02a §7).
+- Bootstrap creates a WS API with `listen`, `publicUrl` and the `inspector` extension (03 §6.3); the SPA derives its URL from them (03 §7).
 - The Home API's config is its own (35); it reuses `listen`, `publicUrl`, `trustedProxies`, `mdns` and `limits` with its own defaults.
 
 ## 11. Keepalive and limits
@@ -373,12 +373,12 @@ const WsApiConfig = Values.struct({
 - **The wire `v`** (§2) covers §2–§9: message shapes, api addresses, close codes. Within one `v` only additions — a new optional field, a new control `type`, a new api address. Clients ignore what they do not know.
 - **An incompatible change is a new `v`.** ws-kit may speak several; a hello with one it does not speak gets `{ "type": "unsupported", "v": [1] }` and close 4426.
 - **`kapsleVersion`** is the daemon's release. It does not version the wire; 19 §7 checks a remote's against the range it supports.
-- **Driver schemas are not versioned here.** They are data, read from introspection (03 §5): a new driver adds data, never wire schema, so a driver written after this api is relayed like any other (29 §6).
+- **Driver schemas are not versioned here.** They are data, read from introspection (05 §5): a new driver adds data, never wire schema, so a driver written after this api is relayed like any other (29 §6).
 - The wire types are published in `client` (29 §1).
 
 ## 13. Testing
 
-Tier 1 (basics/03), with fixture drivers from 03 §12, a fixture extension and a WS client:
+Tier 1 (basics/03), with fixture drivers from 05 §13, a fixture extension and a WS client:
 
 - **Connection:** no hello in 10 s → 4408; wrong `v` → `unsupported`, 4426; a request before the server hello → 4400; a foreign `Origin` → 403; extensions run in list order, and a `WsRefusal` stops the next ones.
 - **Relay:** `timeoutMs` clamped; `kv`, a private link, a driver outside driver-kit (absent from `$links` too) and an `inClients: 'forbidden'` field → `unknown-address`; a duplicate `id` refused; call progress by the client's id.

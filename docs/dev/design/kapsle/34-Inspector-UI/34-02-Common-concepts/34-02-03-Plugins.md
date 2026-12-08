@@ -4,7 +4,7 @@
 
 What a plugin author builds against for the four `inspector-*` kinds (34 §4): the descriptor the daemon imports, the browser module the SPA imports, the host context, the build, serving, loading and failures.
 
-It assumes 02b (manifest, `KindDefinition`, `PluginRegistry`) and 34 §2–§5. No wireframe: nothing here is a screen.
+It assumes 04 (manifest, `KindDefinition`, `PluginRegistry`) and 34 §2–§5. No wireframe: nothing here is a screen.
 
 The running example is `@acme/kapsle-solar`, an app "Solar board".
 
@@ -36,17 +36,17 @@ One package, two outputs: a **descriptor** for Node and **browser files**.
 }
 ```
 
-- `requires @kapsle/ui` is the host API the browser module is built against (§6). Not met → `incompatible` (02b §7).
+- `requires @kapsle/ui` is the host API the browser module is built against (§6). Not met → `incompatible` (04 §7).
 - A package may contribute plugins of several kinds — a driver and its `inspector-driver`, or `@kapsle/auth`'s driver, ws-extensions and `inspector-extension`.
 
 ## 3. Descriptors
 
-Every `inspector-*` plugin resolves to a descriptor. It is safe to import in the daemon (02b §5.1): no browser globals, no Vue, no Nuxt UI.
+Every `inspector-*` plugin resolves to a descriptor. It is safe to import in the daemon (04 §5.1): no browser globals, no Vue, no Nuxt UI.
 
 ```ts
 // @kapsle/ui-sdk/descriptor — Node-safe
 interface InspectorPluginDescriptor {
-  readonly meta: PluginMeta;                     // 02b §5.1
+  readonly meta: PluginMeta;                     // 04 §5.1
   readonly for?: string;                         // the target — table below
   readonly module: string;                       // the browser ES module
   readonly styles?: readonly string[];           // CSS files, loaded with the module
@@ -55,7 +55,7 @@ interface InspectorPluginDescriptor {
 interface InspectorAppDescriptor extends InspectorPluginDescriptor {
   readonly app: {
     readonly instances: 'fixed' | 'single' | 'multi';
-    readonly config?: ValueType;                 // iff not fixed — 03a
+    readonly config?: ValueType;                 // iff not fixed — 06
     readonly menu: {                             // always in the Apps group (34-02-01 §4.1)
       readonly label?: LocalizedText;            // default meta.label; a multi instance shows its own; setLabel at runtime (§5)
       readonly icon: string;                     // a name from the host's icon set (§6.4)
@@ -66,7 +66,7 @@ interface InspectorAppDescriptor extends InspectorPluginDescriptor {
 
 | Kind | `for` | Descriptor |
 |---|---|---|
-| `inspector-driver` | a `driverTypeName` (03 §5) | `InspectorPluginDescriptor` |
+| `inspector-driver` | a `driverTypeName` (05 §5) | `InspectorPluginDescriptor` |
 | `inspector-app` | — | `InspectorAppDescriptor` |
 | `inspector-config` | a module type, an app id or a ws-extension id | `InspectorPluginDescriptor` |
 | `inspector-extension` | a ws-extension id | `InspectorPluginDescriptor` |
@@ -96,7 +96,7 @@ export const solarBoard: InspectorAppDescriptor = {
 - `for` missing on a kind that needs it, or present on `inspector-app`;
 - `app.config` present with `fixed`, or absent with `single` / `multi`.
 
-**Why the descriptor carries the menu and the config schema:** the menu is drawn without importing any browser code; `inspector` checks an instance's config with `checkValue` (03a §5) on SET; `describe` (02b §6.2) gives the schema the generic config form renders.
+**Why the descriptor carries the menu and the config schema:** the menu is drawn without importing any browser code; `inspector` checks an instance's config with `checkValue` (06 §5) on SET; `describe` (04 §6.2) gives the schema the generic config form renders.
 
 ## 4. Browser modules
 
@@ -129,7 +129,7 @@ interface InspectorExtensionModule {                       // the browser half o
 interface SettingItem {
   readonly key: string;
   readonly label: LocalizedText;
-  readonly type: ValueType;                                // 03a — the host draws the control from it
+  readonly type: ValueType;                                // 06 — the host draws the control from it
   readonly default: Value;
   apply(value: Value, host: ExtensionHost): void;          // l10n: setLang now, `lang` in the next hello
 }
@@ -206,7 +206,7 @@ interface AppHost extends InspectorHost {
 
 interface DriverHost extends InspectorHost {                        // built by the Drivers app from its own AppHost
   readonly driverId: DriverId;
-  readonly introspection: Ref<DriverKitIntrospection>;              // the Drivers app's subscription, shared — 05a §4b
+  readonly introspection: Ref<DriverKitIntrospection>;              // the Drivers app's subscription, shared — 09 §6
   readonly nav: { to(path: string): void };                         // inside /ui/apps/drivers/<driverId>/
   readonly page?: PageHost;
 }
@@ -269,7 +269,7 @@ One Vue, one router, one WS session. `@kapsle/ui`'s version is the contract: the
 
 ```
 for kind of inspector-driver | -app | -config | -extension
-  for id of ctx.plugins.list(kind)                      02b §6.2 — manifest only
+  for id of ctx.plugins.list(kind)                      04 §6.2 — manifest only
     d   = await ctx.plugins.resolve(kind, id)           import dist/plugin.js → guard → meta.label
     loc = ctx.plugins.locate(kind, id)                  { package, root }
     serve the directories of d.module and d.styles under /ui/plugins/<package>@<version>/
@@ -281,7 +281,7 @@ for kind of inspector-driver | -app | -config | -extension
    "meta":   { "label": { "en": "Solar board", "cs": "Solární panel" }, "description": { "en": "…" } },
    "module": "/ui/plugins/@acme/kapsle-solar@1.4.0/dist/inspector/entry.js",
    "styles": ["/ui/plugins/@acme/kapsle-solar@1.4.0/dist/inspector/entry.css"],
-   "app":    { "instances": "multi", "config": { /* ValueSchema — 03a */ },
+   "app":    { "instances": "multi", "config": { /* ValueSchema — 06 */ },
                "menu": { "label": { "en": "Solar" }, "icon": "sun" } } }]
 ```
 
@@ -340,7 +340,7 @@ host.data.user.set('range', '7d')     // → $ext.inspector.user.app.acme.solar-
 
 | Problem | Seen | Result |
 |---|---|---|
-| `requires @kapsle/ui` not met | install, start (02b §7) | package `incompatible`; nothing resolves |
+| `requires @kapsle/ui` not met | install, start (04 §7) | package `incompatible`; nothing resolves |
 | `plugin.js` throws on import, or fails the guard | daemon, at `resolve` | not in `plugins.json`; Plugins shows `load-failed`; the target falls back to the built-in (34 §4.1) |
 | the browser module fails to import, or its export has the wrong shape | SPA | a driver or config target falls back to the built-in, with a notice; an app's menu item stays, marked failed, and shows the error and the package |
 | an inspector-extension fails | SPA, before the hello | a notice; the hello goes on without it, and its ws-extension may refuse the session |

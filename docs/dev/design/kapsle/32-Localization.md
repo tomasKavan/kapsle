@@ -2,9 +2,9 @@
 
 ## 1. Scope
 
-The `l10n` WS extension (33 §7): it picks a language for each session and resolves every `LocalizedText` (04 §7) the session receives. Drivers always answer in every language, so introspection stays one payload shared by all sessions; l10n turns it into one language at the edge.
+The `l10n` WS extension (33 §7): it picks a language for each session and resolves every `LocalizedText` (07 §7) the session receives. Drivers always answer in every language, so introspection stays one payload shared by all sessions; l10n turns it into one language at the edge.
 
-It assumes 04 §7 (`LocalizedText`, `resolveText`), 03a §4 (annotations, formats `text` and `schema`) and 33 (the extension contract).
+It assumes 07 §7 (`LocalizedText`, `resolveText`), 06 §4 (annotations, formats `text` and `schema`) and 33 (the extension contract).
 
 **Not here:**
 
@@ -20,7 +20,7 @@ hello.lang  →  else the upgrade's Accept-Language, by q  →  else config defa
 ```
 
 ```ts
-// 04 §7
+// 07 §7
 function resolveText(text: LocalizedText, langs: readonly LanguageTag[]): string;
 // for each tag: the tag, then its primary subtag ('cs-CZ' → 'cs'); then 'en'
 ```
@@ -51,13 +51,13 @@ Only what a schema marks, so l10n never guesses which string is text:
 
 | Where | Resolved | Hook |
 |---|---|---|
-| introspection | `label`, `hint`, `helpMd`, `enumLabels` in every schema (03a §4); each group's `label` (05a §3.5b) | `afterIntrospect`, `onPush` for its changes |
+| introspection | `label`, `hint`, `helpMd`, `enumLabels` in every schema (06 §4); each group's `label` (09 §3.8) | `afterIntrospect`, `onPush` for its changes |
 | a value whose schema has format `text` | the value | `afterRequest`, `onPush` |
 | a value whose schema has format `schema` | the annotations inside it (a template's form) | `afterRequest`, `onPush` |
-| a `$refs` answer (05a §3.10) | each `RefChoice.label` | `afterRequest` |
+| a `$refs` answer (09 §3.13) | each `RefChoice.label` | `afterRequest` |
 
 - **The schema of a value** comes from the endpoint's introspection: a reading's or channel's schema for `GET`, `SET` and events, a method's result for `CALL`. Text nested in a struct, record or array is found by walking the value along its schema.
-- **A module's rule:** `LocalizedText` inside a value reaches clients resolved only if its schema member is `Values.text()` — e.g. `PluginMeta` in the `main` driver's `plugins` reading (02a, 02b §5.1).
+- **A module's rule:** `LocalizedText` inside a value reaches clients resolved only if its schema member is `Values.text()` — e.g. `PluginMeta` in the `main` driver's `plugins` reading (03, 04 §5.1).
 
 ```jsonc
 // driver: { "label": { "en": "Relay", "cs": "Relé" }, "format": "bool" }
@@ -65,12 +65,12 @@ Only what a schema marks, so l10n never guesses which string is text:
 // session "*":     { "label": { "en": "Relay", "cs": "Relé" }, "format": "bool" }
 ```
 
-**Never resolved:** text a user typed (a device name — 04 §7), log messages, and an error's `detail`. A UI shows its own text for an error's `kind` and `domainErrorKind`.
+**Never resolved:** text a user typed (a device name — 07 §7), log messages, and an error's `detail`. A UI shows its own text for an error's `kind` and `domainErrorKind`.
 
 ## 5. Order and cache
 
 - **l10n is listed after `acl`.** After-hooks run in reverse list order (33 §7), so l10n resolves first and `acl` filters the resolved payload per session.
-- **One resolved introspection per `(driver, generation, langs)`,** in memory, shared by every session with that language list. At most `cacheEntries`; the least recently used goes. A new `generation` (03 §5a) replaces the driver's entries.
+- **One resolved introspection per `(driver, generation, langs)`,** in memory, shared by every session with that language list. At most `cacheEntries`; the least recently used goes. A new `generation` (05 §6) replaces the driver's entries.
 - **Values** are resolved per message; nothing is cached.
 
 ```yaml

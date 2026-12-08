@@ -286,7 +286,7 @@ All [V] from the source named in the column. Loxone's room controller: [GAP] —
 | 21-02 §2 | `onFor({ seconds })` on a plug-in unit: a one-shot `Clock` timer; a timed `onFor` is saved as off |
 | 21-05 | `TimerRelay`: `persistent` saves `remainingMs`, resumes after a restart; downtime not counted |
 | 21-04 §3.2 | `contact-from-di`: `invert` setting; missed pulses replayed from the DI counter (§3.1) |
-| 07a §10 | `unipi.ro` bool channel; `unipi.do` bool or hardware PWM (duty on the channel, prescaler/cycle on `unipi.pwmOpt`) |
+| 12 §11 | `unipi.ro` bool channel; `unipi.do` bool or hardware PWM (duty on the channel, prescaler/cycle on `unipi.pwmOpt`) |
 
 ## 7. Proposals for 21 (not binding)
 

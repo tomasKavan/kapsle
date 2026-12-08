@@ -67,7 +67,7 @@ export const TimerRelay = device('home.TimerRelay', {
 ```
 
 - `remainingMs` is 0 when `idle` and frozen while `paused`. It emits on every call that changes it and once a second while `elapsing`, as `onForRemaining` does (21-01 §2) — enough for a UI countdown. Rules never trigger on it (20 §3 `fields`).
-- `elapsed` is one value per expiry; a gap in `seq` means a subscription coalesced expiries away (03 §6.3). No value until the first expiry.
+- `elapsed` is one value per expiry; a gap in `seq` means a subscription coalesced expiries away (05 §7.1). No value until the first expiry.
 - `identify` is unbound — nothing to blink.
 
 ## 3. Templates
@@ -85,7 +85,7 @@ A virtual device, always `reachable` (19 §3).
 | `warnBeforeMs` | — |
 | `persistent` | `false` |
 
-- The countdown is a one-shot deadline on the `Clock` (04 §4.1); `remainingMs` is read from it. `warning` is a second deadline, `warnBeforeMs` before the first.
+- The countdown is a one-shot deadline on the `Clock` (07 §4.1); `remainingMs` is read from it. `warning` is a second deadline, `warnBeforeMs` before the first.
 - **State** (19 §3), only with `persistent`: saves `{ state, remainingMs, seq }` through `ctx.state` — on every call and while `elapsing`, at the debounce's pace (at most every 5 s). No wall clock: time the daemon is down does not count, and a restored timer may run up to one save interval longer.
 - **Daemon start:**
 

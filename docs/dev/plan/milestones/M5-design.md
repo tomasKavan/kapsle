@@ -12,7 +12,7 @@ Target numbering is [M3's document map](M3-design.md#document-map).
 A driver for 2N Access Unit 2.0 / IP Verso 2.0 over the HTTP API: switches, door state, I/O, events over `log/subscribe`/`log/pull`, `grantaccess` for a user. API account and secrets via 30. Map from the identity provider's users to 2N users; the 2N's users come from the identity provider through Access Commander — the driver never writes the 2N directory. DeviceTypes for `lock-from-2n`'s roles.
 PINs: the identity provider drives Access Commander's directory, the clear PIN readable only by its LDAP account (30) — and a PIN uniqueness check that leaks nothing, with generated PINs (30 §16).
 **Done when:** 23 designed; 21-09 §3.2 has no Open.
-**Refs:** research/matter/08 §4 · 21-09 §3.2 · 30 · 05a
+**Refs:** research/matter/08 §4 · 21-09 §3.2 · 30 · 09
 
 ### M5.2 — Shell app (mobile/desktop)   `area/shell-app`
 What it is and how it's used. Multi-user, multi-PLC, multi-app: what an app (inspector, Home UI) must provide to load in the shell. Platforms, framework. Authorization via 30, biometrics. Push notifications, Matter BLE pairing. Route choice — LAN by mDNS, else the canonical name — discovery of advertised nodes and enrolment by the node key (30).
@@ -22,7 +22,7 @@ What it is and how it's used. Multi-user, multi-PLC, multi-app: what an app (ins
 ### M5.3 — Inspector UI: driver views   `area/ui`
 `inspector-driver`s on M3.9's contract (34 §4): system, extension, onboard, 1-Wire, DALI (with commissioning workflow); Home config and control.
 **Done when:** 34-03-02 to 34-03-06 designed with wireframes; Home's view designed.
-**Refs:** 34 · 08 · 15 · 16 · 17 · 18 · 19
+**Refs:** 34 · 14 · 15 · 16 · 17 · 18 · 19
 
 ### M5.4 — Home API   `area/api`
 On `ws-kit` (29 §2); understands only the home driver. Relays the subset of management 19 §8 lists. Storage for WS clients not served by their own extension — scripts, the shell app (29 §6).

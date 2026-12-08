@@ -149,7 +149,7 @@ ep 4: Common Position Bottom + Common Position Right + Switches Down
 
 | Source | Facts |
 |---|---|
-| `unipi.di` (07a §10) | `{value, counter}` per poll + `readAt`/`stale`; `debounce` channel; optional `directSwitch` [V 07a §10.1]. Poll rates: onboard `fast` 100 ms (TCP loopback), extensions `fast` 200 ms (RS-485) [V 08 §8, 09 §4]. Counter counts rising edges only, lossless, 10 kHz max, may sit in a slower block [V research/02 §4.9, research/08 §5] |
+| `unipi.di` (12 §11) | `{value, counter}` per poll + `readAt`/`stale`; `debounce` channel; optional `directSwitch` [V 12 §11.1]. Poll rates: onboard `fast` 100 ms (TCP loopback), extensions `fast` 200 ms (RS-485) [V 08 §8, 09 §4]. Counter counts rising edges only, lossless, 10 kHz max, may sit in a slower block [V research/02 §4.9, research/08 §5] |
 | DALI-2 push buttons (Part 301) | device decides the gesture: released, pressed, short, double, long start / repeat / stop, stuck, free [V S12]. **Out of scope in 12 v1** — no 24-bit frames [V 12 §1, §13] |
 | `matter` origin (19) | a real Matter switch's features, `MultiPressMax` and events arrive as sent (§3); battery Thread devices (BILRESA) |
 

@@ -46,12 +46,12 @@ drivers:
 
 There is no `devices:` key on this driver, on purpose — see §1.
 
-Rules, checked at config-parse time, same class as 08 §2's:
+Rules, checked at config-parse time, same class as 14 §2's:
 
-- **`source: autogen` has no `transport:`.** The file (§3) supplies it instead; a `transport:` next to it is an `unknown-field` issue (03a §5).
+- **`source: autogen` has no `transport:`.** The file (§3) supplies it instead; a `transport:` next to it is an `unknown-field` issue (06 §5).
 - **`source: manual` requires `transport:`.**
 - **A second physical adapter needs its own `owserver` process and its own driver instance**, never a second bus named inside one instance. `owserver` already merges every adapter it's given into one flat namespace of ROM addresses, and those addresses are globally unique, so nothing here needs to disambiguate by bus — one instance is one `owserver` connection, full stop.
-- **Two `onewire` instances both `source: autogen`** both resolve the same file and the same endpoint. Not caught — the same acknowledged gap 08 §7 already states for two `source: autogen` onboard instances, left as an operational note rather than tooling.
+- **Two `onewire` instances both `source: autogen`** both resolve the same file and the same endpoint. Not caught — the same acknowledged gap 14 §7 already states for two `source: autogen` onboard instances, left as an operational note rather than tooling.
 
 ## 3. `autogen-onewire.yaml`
 
@@ -67,7 +67,7 @@ transport:
   port: 4304
 ```
 
-Same three callers as 08 §3 (`run.d`, `postinst`, this driver's own `configure()`), same single `autogen.py` (08 §4) — it now writes two files per run instead of one, each fingerprinted separately, because the facts behind them are unrelated: onboard's fingerprint hashes product id and `CARDS`; this one hashes whether `owserver` is installed and whether the controller supports bus power control. One shared fingerprint would go stale for the wrong reason.
+Same three callers as 14 §3 (`run.d`, `postinst`, this driver's own `configure()`), same single `autogen.py` (14 §4) — it now writes two files per run instead of one, each fingerprinted separately, because the facts behind them are unrelated: onboard's fingerprint hashes product id and `CARDS`; this one hashes whether `owserver` is installed and whether the controller supports bus power control. One shared fingerprint would go stale for the wrong reason.
 
 Scope stays bus-level only — host, port, power control — never a device list, exactly what classic EVOK's own `OWFS` autogen section ever emitted (research/03 §2). Autogen never described a 1-Wire sensor there either; that isn't something this design drops, it's something classic EVOK never had.
 
@@ -133,7 +133,7 @@ features:
     disabled: true
 ```
 
-`kind` names an existing, generic `DeviceType` — `unipi.temp`, `unipi.humidity`, `unipi.ai` (07a §10) — resolved as a `device` plugin like every other driver's (02b §5.2, 05a §3.5). Reusing them is deliberate: a 1-Wire temperature reading is not a different *kind* of thing from an IAQ temperature reading, only a different way of reaching one. `unipi.ai` is chosen over `unipi.ao` for voltage because `VDD`/`VAD`/`vis` are read-only measurements; `unipi.ao` is a writable channel, and its already-declared `voltage10` variant fits DS2438's range with no schema change.
+`kind` names an existing, generic `DeviceType` — `unipi.temp`, `unipi.humidity`, `unipi.ai` (12 §11) — resolved as a `device` plugin like every other driver's (04 §5.2, 09 §3.6). Reusing them is deliberate: a 1-Wire temperature reading is not a different *kind* of thing from an IAQ temperature reading, only a different way of reaching one. `unipi.ai` is chosen over `unipi.ao` for voltage because `VDD`/`VAD`/`vis` are read-only measurements; `unipi.ao` is a writable channel, and its already-declared `voltage10` variant fits DS2438's range with no schema change.
 
 `attribute` names exactly the property `owserver` exposes for that ROM id — `temperature`, `VDD`, `HIH4000/humidity`. It is not an address in the Modbus sense: `owserver` has already done whatever scratchpad or paged-memory read the chip's own protocol requires and handed back a decoded value under that name before this driver ever sees it. There is nothing more raw available without bypassing `owserver` entirely, which this driver does not do (§1).
 
@@ -147,9 +147,9 @@ packages/hw-definitions/definitions/onewire/dallas/ds18b20.yaml     # this repo,
 /etc/kapsle/hw_definitions/custom/onewire/acme/...               # operator's own, never touched by us
 ```
 
-Same `kapsle-data` package, same install path, same `custom/` escape hatch — nothing new. A vendor's package may also ship a chip as a `hw-definition` plugin, id `onewire/<vendor>/<chip>` (02b §5.2, 15 §8).
+Same `kapsle-data` package, same install path, same `custom/` escape hatch — nothing new. A vendor's package may also ship a chip as a `hw-definition` plugin, id `onewire/<vendor>/<chip>` (04 §5.2, 15 §8).
 
-**The familyCode index is this driver's own responsibility, not a new `hw-definitions` capability.** Every other resolution path in this catalogue is a point lookup: config names an exact id, one file loads. `driver-onewire` has no id to look up — only a family code read off a live ROM address — so at `configure()` it walks its own `onewire/` catalog root, plus every `hw-definition` plugin whose id starts with `onewire/` (`ctx.plugins.list`, 02b §6.2), and builds a `familyCode → definition` index in memory. Two definitions claiming one family code fail `configure()`, naming both. `hw-definitions` keeps doing per-file parse and validation exactly as it does for Modbus; it never gains a "resolve by field" API of its own.
+**The familyCode index is this driver's own responsibility, not a new `hw-definitions` capability.** Every other resolution path in this catalogue is a point lookup: config names an exact id, one file loads. `driver-onewire` has no id to look up — only a family code read off a live ROM address — so at `configure()` it walks its own `onewire/` catalog root, plus every `hw-definition` plugin whose id starts with `onewire/` (`ctx.plugins.list`, 04 §6.2), and builds a `familyCode → definition` index in memory. Two definitions claiming one family code fail `configure()`, naming both. `hw-definitions` keeps doing per-file parse and validation exactly as it does for Modbus; it never gains a "resolve by field" API of its own.
 
 ## 5. Discovery and adoption
 
@@ -158,7 +158,7 @@ Three actions, all `method`-shaped (`effect: 'mutates'` for the first and third)
 | Method | Effect | Does |
 |---|---|---|
 | `discover` | mutates | Scans the bus now (also runs on `discovery.intervalMs`, default 60 s). Refreshes the live candidate list: ROM id, resolved family/kind if a definition matches, adopted-or-not. |
-| `store` | mutates | `{ romId, label?, endpoints? }` — adopts or updates a device. Binds one device per feature the current `endpoints` config leaves enabled; persists the record to `driver-kv-store`'s namespace for this instance (05a §3.6, 06). |
+| `store` | mutates | `{ romId, label?, endpoints? }` — adopts or updates a device. Binds one device per feature the current `endpoints` config leaves enabled; persists the record to `driver-kv-store`'s namespace for this instance (09 §3.9, 10). |
 | `remove` | mutates | `{ romId }` — unbinds every tail bound for it and deletes its KV record. The only way a device leaves for good. |
 
 Nothing is bound, and nothing is addressable, until `store` is called. `discover` only ever reports — it never binds anything itself. This is deliberate: `label` and per-endpoint `enabled`/`scanFactor` have nowhere to live before a device has actually been looked at, so adoption is the one moment that config is set, not a side effect of a chip merely being present on the bus.
@@ -178,31 +178,31 @@ A `romId` discovered whose family code matches no catalog entry appears in the c
 
 ## 6. Binding
 
-Per adopted device, per enabled feature: resolve `feature.kind` as a `device` plugin (02b §5.2, 05a §3.5) to a real `DeviceType`, then `bindDevice()` it under a tail derived from the ROM id and the feature's own `attribute` — `2895DCD509000035.VDD` alongside `2895DCD509000035.VAD`, `.vis`, and so on; a chip with one feature binds a bare `2895DCD509000035`. `unbindDevice()` on `remove` tears all of a device's tails down together.
+Per adopted device, per enabled feature: resolve `feature.kind` as a `device` plugin (04 §5.2, 09 §3.6) to a real `DeviceType`, then `bindDevice()` it under a tail derived from the ROM id and the feature's own `attribute` — `2895DCD509000035.VDD` alongside `2895DCD509000035.VAD`, `.vis`, and so on; a chip with one feature binds a bare `2895DCD509000035`. `unbindDevice()` on `remove` tears all of a device's tails down together.
 
-**Groups** (05a §3.5b): each adopted chip is a level-1 group, id its ROM id, labelled by its record's `label`, else `<chip family> · <ROM id>` — "Boiler room", "DS2438 · 2895DCD509000035". There is no level 2. `discover`, `store` and `remove` are in the `driver` group. A chip with one feature is a group of one device; the UI shows it as a plain row (34-03-01).
+**Groups** (09 §3.8): each adopted chip is a level-1 group, id its ROM id, labelled by its record's `label`, else `<chip family> · <ROM id>` — "Boiler room", "DS2438 · 2895DCD509000035". There is no level 2. `discover`, `store` and `remove` are in the `driver` group. A chip with one feature is a group of one device; the UI shows it as a plain row (34-03-01).
 
-Because `owserver` already decoded the value, there is no per-chip driver code and no register-block walk to write, the way 07a §6 needs for Modbus. One generic handler covers every feature of every chip: `onGet` is `ctx.tx.readAttribute(romId, feature.attribute)`, full stop. An escape hatch mirroring 07a §7's `ModbusKindBinder` stays reserved for a chip that genuinely needs more than "read one named attribute" — neither shipped chip family does, since `owserver` already does the hard part for both.
+Because `owserver` already decoded the value, there is no per-chip driver code and no register-block walk to write, the way 12 §7 needs for Modbus. One generic handler covers every feature of every chip: `onGet` is `ctx.tx.readAttribute(romId, feature.attribute)`, full stop. An escape hatch mirroring 12 §8's `ModbusKindBinder` stays reserved for a chip that genuinely needs more than "read one named attribute" — neither shipped chip family does, since `owserver` already does the hard part for both.
 
 ## 7. Scan loop and caching
 
-`scheduleRepeating` (04 §5.2), `overrunPolicy: 'skip'` — a stale reading next cycle is harmless, which is exactly the case that policy is for. Default interval 60 s, from `scan.intervalMs`.
+`scheduleRepeating` (07 §5.2), `overrunPolicy: 'skip'` — a stale reading next cycle is harmless, which is exactly the case that policy is for. Default interval 60 s, from `scan.intervalMs`.
 
-**Auto-throttle.** The configured interval is a floor, not a guarantee: if the number of currently enabled endpoints across every adopted device would not fit inside it, the effective interval is lengthened to whatever it actually takes. This is logged once — a rate-limited warning naming the requested and effective interval, not one line per cycle — because a silently-slower scan than what an operator configured is exactly the kind of thing research/04's "name the failing dependency" lesson already asks for. No shared rate-limiter exists yet in 04 for this; the cooldown is this driver's own small piece of bookkeeping, not a reused mechanism.
+**Auto-throttle.** The configured interval is a floor, not a guarantee: if the number of currently enabled endpoints across every adopted device would not fit inside it, the effective interval is lengthened to whatever it actually takes. This is logged once — a rate-limited warning naming the requested and effective interval, not one line per cycle — because a silently-slower scan than what an operator configured is exactly the kind of thing research/04's "name the failing dependency" lesson already asks for. No shared rate-limiter exists yet in 07 for this; the cooldown is this driver's own small piece of bookkeeping, not a reused mechanism.
 
 **`scanFactor`** (§5) divides the cycle per endpoint, the same idea as a Modbus block's `frequency` divisor (research/03 §2): `scanFactor: 10` means that endpoint is actually read on every tenth tick, not every one — a way to deprioritize a rarely-changing or low-value reading without a second timer.
 
-**The cache is the only thing a `GET` ever reads.** The scan loop is the only writer. Every reading carries `readAt`/`stale` the same way 07a's scan cache already produces them; an event fires only when a value actually changes, never on a tick that reread the same number. This is the direct fix for the #101/#30 bug class: one adopted device going quiet updates only its own cache entries to `stale` and eventually `unreachable` — it never blocks, slows, or freezes anything else's read.
+**The cache is the only thing a `GET` ever reads.** The scan loop is the only writer. Every reading carries `readAt`/`stale` the same way 12's scan cache already produces them; an event fires only when a value actually changes, never on a tick that reread the same number. This is the direct fix for the #101/#30 bug class: one adopted device going quiet updates only its own cache entries to `stale` and eventually `unreachable` — it never blocks, slows, or freezes anything else's read.
 
 ## 8. Failure modes
 
 **`owserver` unreachable**, at `configure()` or discovered later: the driver reports `degraded`, with a one-line diagnostic naming the endpoint it couldn't reach — never a startup crash, and never a silent retry with nothing surfaced. Discovery and the scan loop both keep retrying in the background.
 
-**An adopted device that stops answering** stays bound. Every one of its enabled endpoints answers `unreachable`/`stale` (03 §7) — the same vocabulary every other driver already uses for "the wire didn't answer" — and it is re-probed on the normal schedule. Nothing about a quiet bus ever unbinds a device; only `remove` does that (§5). This is what makes "exposed by default" and "what a disappeared sensor reads as" — both open in the original memo — into ordinary, already-existing behavior rather than something bespoke.
+**An adopted device that stops answering** stays bound. Every one of its enabled endpoints answers `unreachable`/`stale` (05 §8) — the same vocabulary every other driver already uses for "the wire didn't answer" — and it is re-probed on the normal schedule. Nothing about a quiet bus ever unbinds a device; only `remove` does that (§5). This is what makes "exposed by default" and "what a disappeared sensor reads as" — both open in the original memo — into ordinary, already-existing behavior rather than something bespoke.
 
 ## 9. Packaging
 
-Covered by 01-Package.md §3.1: same `kapsle-data` package, same `kapsle`/`kapsle-data` split, same `run.d`/`postinst` mechanics as 08 §9 already narrates for onboard. Nothing about 1-Wire changes the packaging story — only the catalog subtree and the second `autogen-*.yaml` file are new (§3, §4).
+Covered by 01-Package.md §3.1: same `kapsle-data` package, same `kapsle`/`kapsle-data` split, same `run.d`/`postinst` mechanics as 14 §9 already narrates for onboard. Nothing about 1-Wire changes the packaging story — only the catalog subtree and the second `autogen-*.yaml` file are new (§3, §4).
 
 ## 10. Testing
 

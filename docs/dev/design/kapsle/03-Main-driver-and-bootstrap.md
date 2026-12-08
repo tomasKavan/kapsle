@@ -1,45 +1,45 @@
-# 02a — Main driver and bootstrap
+# 03 — Main driver and bootstrap
 
 ## 1. Scope
 
-The `main` driver is main's face on the bus: it shows the config, the running instances and the plugin packages, validates and applies changes to the dynamic config (02 §3a), and installs and removes packages (02b §9). The bootstrap api sets up the first WS API. This file also states the dynamic file's own rules — revisions, secrets, write order, where the files live, backup — and what the inspector SPA does when the api serving it reloads.
+The `main` driver is main's face on the bus: it shows the config, the running instances and the plugin packages, validates and applies changes to the dynamic config (02 §4), and installs and removes packages (04 §9). The bootstrap api sets up the first WS API. This file also states the dynamic file's own rules — revisions, secrets, write order, where the files live, backup — and what the inspector SPA does when the api serving it reloads.
 
-It assumes 02 (config, merge §3a, startup §5, reload §5.1), 02b (plugins, packages) and 03a (values, `checkValue`, `Issue`). Not here: who may call the `main` driver — that is the api's auth and ACL (29 §5, 30).
+It assumes 02 (config, merge §4, startup §7, reload §7.1), 04 (plugins, packages) and 06 (values, `checkValue`, `Issue`). Not here: who may call the `main` driver — that is the api's auth and ACL (29 §5, 30).
 
 ## 2. The `main` driver
 
 ### 2.1. What it is
 
-- **Reserved id `main`**, type `main`, package `driver-main` (01 §11). One per system, never an entry in either file: `main` always spawns it (02 §5 step 6).
-- **A driver like any other** — its own `worker_thread`, built on driver-kit (05a). Not code inside `main`: `main` stays off every request path (01 §2), and a plugin that crashes or hangs while `describe` resolves it (§2.5) takes this worker down, not `main`.
-- **Reached through an api that names it**: `drivers: ['*', main]`. `'*'` never includes it (03 §8).
+- **Reserved id `main`**, type `main`, package `driver-main` (01 §11). One per system, never an entry in either file: `main` always spawns it (02 §7 step 6).
+- **A driver like any other** — its own `worker_thread`, built on driver-kit (09). Not code inside `main`: `main` stays off every request path (01 §2), and a plugin that crashes or hangs while `describe` resolves it (§2.5) takes this worker down, not `main`.
+- **Reached through an api that names it**: `drivers: ['*', main]`. `'*'` never includes it (05 §9).
 - **Read-only in static mode.** With `dynamicConfig` off, every config write answers `static-config`; the readings, `describe`, `restart`, `reload` and `restartDaemon` work.
-- **Packages follow `main.plugins.locked`, not the mode** (02b §9.5). Locked, every package write answers `plugins-locked`.
+- **Packages follow `main.plugins.locked`, not the mode** (04 §9.5). Locked, every package write answers `plugins-locked`.
 
 ### 2.2. The control channel
 
 ```ts
-// main ⇄ the main driver only, over its runner's channel (02 §6). Never an envelope, never to anyone else.
+// main ⇄ the main driver only, over its runner's channel (02 §8). Never an envelope, never to anyone else.
 interface MainControl {
   snapshot(): ControlSnapshot;                                              // on start; then pushed by onChange
   onChange(cb: (s: ControlSnapshot) => void): void;                         // config, runner states, reload progress
-  validate(candidate: DynamicFile): Promise<{ issues: Issue[]; plan: ReloadPlan }>;   // 02 §5 steps 3–5, nothing touched
+  validate(candidate: DynamicFile): Promise<{ issues: Issue[]; plan: ReloadPlan }>;   // 02 §7 steps 3–5, nothing touched
   apply(candidate: DynamicFile, baseRevision: number): Promise<ApplyResult>;          // §3.1
   restart(key: InstanceKey): Promise<void>;
   reload(): Promise<void>;                                                  // the same as systemctl reload
-  restartDaemon(): Promise<void>;                                           // stop every instance and exit — 02b §9.4
+  restartDaemon(): Promise<void>;                                           // stop every instance and exit — 04 §9.4
 }
 
 type DynamicFile = { revision: number; drivers: Record<Id, Entry>; apis: Record<Id, Entry> };
-type InstanceKey = `drivers.${string}` | `apis.${string}`;   // as in config paths — a driver and an api may share an id (06 §2)
-type Entry = { type: string; run?: Placement; drivers?: readonly string[]; [body: string]: Value };   // head + body, 02 §5 step 3
+type InstanceKey = `drivers.${string}` | `apis.${string}`;   // as in config paths — a driver and an api may share an id (10 §2)
+type Entry = { type: string; run?: Placement; drivers?: readonly string[]; [body: string]: Value };   // head + body, 02 §7 step 3
 ```
 
-`main` validates, because only `main` sees the whole picture — both files, every module's value type, links, cycles. Before it does, the `main` driver resolves every `type` and every nested plugin (02b §8) in the candidate in its own worker (02b §6.2): a plugin that throws or hangs on import is an issue there and never reaches `main`.
+`main` validates, because only `main` sees the whole picture — both files, every module's value type, links, cycles. Before it does, the `main` driver resolves every `type` and every nested plugin (04 §8) in the candidate in its own worker (04 §6.2): a plugin that throws or hangs on import is an issue there and never reaches `main`.
 
 ### 2.3. Readings
 
-Declared with `Values` (03a); shown as TS for brevity. All four are subscribable.
+Declared with `Values` (06); shown as TS for brevity. All four are subscribable.
 
 ```ts
 config: {
@@ -52,40 +52,40 @@ config: {
 }
 type EntryView = {
   source: 'static' | 'dynamic';
-  state: 'active' | 'left-out';                       // left-out — 02 §5
+  state: 'active' | 'left-out';                       // left-out — 02 §7
   entry: Entry;                                       // as in the file; every sensitive value as a ref — §4
 };
 
 instances: readonly InstanceInfo[];
 type InstanceInfo = {
   key: InstanceKey; id: Id; kind: 'driver' | 'api'; type: string;
-  source: 'static' | 'dynamic' | 'builtin';           // builtin: main, bootstrap, and kv when no file has it (02 §3b)
+  source: 'static' | 'dynamic' | 'builtin';           // builtin: main, bootstrap, and kv when no file has it (02 §5)
   placement: Placement;
-  state: 'not-started' | 'running' | 'stopping' | 'stopped' | 'failed';   // the runner's own (02 §6)
+  state: 'not-started' | 'running' | 'stopping' | 'stopped' | 'failed';   // the runner's own (02 §8)
   pid?: number; threadId?: number;
   since: Date;                                        // the last state change
   lastError?: string;                                 // e.g. 'start: EADDRINUSE 0.0.0.0:443'
   links: readonly DriverId[];                         // resolved, '*' expanded
 };
 
-packages: {                                           // 02b §6.1, §9 — nothing imported
+packages: {                                           // 04 §6.1, §9 — nothing imported
   pending: boolean;                                   // staged changes wait for a restart
-  hasPrevious: boolean;                               // a previous generation exists — rollbackPackages (02b §9.2)
-  locked: boolean;                                    // main.plugins.locked — 02b §9.5
+  hasPrevious: boolean;                               // a previous generation exists — rollbackPackages (04 §9.2)
+  locked: boolean;                                    // main.plugins.locked — 04 §9.5
   declared?: Readonly<Record<string, string>>;        // main.plugins.packages, when set
   list: readonly PackageInfo[];
 }
 type PackageInfo = {
   name: string; version: string; source: 'builtin' | 'system' | 'user';
-  status: PackageStatus; detail?: string;             // 02b §7
+  status: PackageStatus; detail?: string;             // 04 §7
   pending?: 'install' | 'update' | 'remove' | 'enable' | 'disable';
   next?: string;                                      // the staged version — pending 'install' or 'update'
   requires: Readonly<Record<string, string>>;
   defines: readonly { kind: string; label?: LocalizedText }[];
-  usedBy: readonly InstanceKey[];                     // config entries whose type or nested plugin (02b §8) is in this package
+  usedBy: readonly InstanceKey[];                     // config entries whose type or nested plugin (04 §8) is in this package
   plugins: readonly { kind: string; id: string; label?: LocalizedText;   // label once described
                       status: PluginStatus; detail?: string;
-                      keptOutside?: true }[];           // its kind's KindDefinition says so — 02b §5.1
+                      keptOutside?: true }[];           // its kind's KindDefinition says so — 04 §5.1
 };
 ```
 
@@ -93,7 +93,7 @@ type PackageInfo = {
 
 | Method | Effect | Args | Result | `errorKinds` |
 |---|---|---|---|---|
-| `describe` | `none` | `{ kind, id }` | `PluginDescription` (02b §6.2) | `unknown-plugin`, `load-failed` |
+| `describe` | `none` | `{ kind, id }` | `PluginDescription` (04 §6.2) | `unknown-plugin`, `load-failed` |
 | `validate` | `none` | `Changeset` | `{ issues, plan }` | `static-config` |
 | `apply` | `mutates` | `Changeset` | `ApplyResult` | `static-config`, `conflict`, `busy` |
 | `revisions` | `none` | — | `{ revision, at: Date, changed: InstanceKey[] }[]` — `changed`: entries that differ from the revision before | `static-config` |
@@ -115,33 +115,33 @@ type Changeset = {
   drivers?: { set?: Record<Id, Entry>; remove?: readonly Id[] };
   apis?:    { set?: Record<Id, Entry>; remove?: readonly Id[] };
 };
-type ReloadPlan  = Record<InstanceKey, 'start' | 'stop' | 'change' | 'links'>;   // 02 §5.1's buckets; unchanged instances absent
+type ReloadPlan  = Record<InstanceKey, 'start' | 'stop' | 'change' | 'links'>;   // 02 §7.1's buckets; unchanged instances absent
 type ApplyResult =
   | { outcome: 'applied'; revision: number; plan: ReloadPlan }
   | { outcome: 'invalid'; issues: readonly Issue[] };                  // nothing written, nothing touched
 ```
 
-- **Access** (05a §3.1b): `describe`, `validate`, `revisions` and `revision` need `manage`; `apply`, `rollback`, `restart` and `reload` need `administer`, and `apply` and `rollback` also `proof`. The readings keep the default `view`: they hold refs, never a stored secret.
-- `set` replaces a whole entry, never merges into it (02 §3a). A static id in `set` or `remove` is an issue.
-- Every entry the changeset adds or changes must be valid, and so must the cross-instance checks. A left-out entry the changeset does not touch stays left out (02 §5.1).
-- `restart` is 02 §5.1's explicit restart: the runner stops and starts the instance. `drivers.main` cannot be restarted this way (`unknown-instance`).
+- **Access** (09 §3.2): `describe`, `validate`, `revisions` and `revision` need `manage`; `apply`, `rollback`, `restart` and `reload` need `administer`, and `apply` and `rollback` also `proof`. The readings keep the default `view`: they hold refs, never a stored secret.
+- `set` replaces a whole entry, never merges into it (02 §4). A static id in `set` or `remove` is an issue.
+- Every entry the changeset adds or changes must be valid, and so must the cross-instance checks. A left-out entry the changeset does not touch stays left out (02 §7.1).
+- `restart` is 02 §7.1's explicit restart: the runner stops and starts the instance. `drivers.main` cannot be restarted this way (`unknown-instance`).
 - `reload` answers before it runs, like `apply` (§3.1). A rejected reload shows as `phase: 'rejected'`, its issues in `config.issues`.
-- `main`'s own cross-instance checks report `code: 'rule'` with these ids: `static-entry`, `reserved-id`, `reserved-type`, `id-collision`, `unknown-type`, `load-failed`, `unknown-link`, `cycle`, `bootstrap-needs-dynamic`, `restart-needed` (a changed `dynamicConfig`, 02 §5.1), `packages-need-lock` and `plugins-drift` (02b §9.5).
+- `main`'s own cross-instance checks report `code: 'rule'` with these ids: `static-entry`, `reserved-id`, `reserved-type`, `id-collision`, `unknown-type`, `load-failed`, `unknown-link`, `cycle`, `bootstrap-needs-dynamic`, `restart-needed` (a changed `dynamicConfig`, 02 §7.1), `packages-need-lock` and `plugins-drift` (04 §9.5).
 
 ### 2.5. Packages
 
 `packages` imports nothing. `describe` resolves one plugin in this worker, on demand, so a picker ("add a driver") gets labels and a form only for what it shows. A plugin that fails answers `load-failed`, and its status in `packages` turns `load-failed`.
 
-Install, update and remove never change the running daemon. They stage the next generation (02b §9.2); a restart activates it:
+Install, update and remove never change the running daemon. They stage the next generation (04 §9.2); a restart activates it:
 
 ```
 inspectPackage({ source })      → PackageReport      nothing written
-installPackage({ source })      → PackageReport      next generation built and checked (02b §9.3), then staged; also an update
+installPackage({ source })      → PackageReport      next generation built and checked (04 §9.3), then staged; also an update
 removePackage({ name })         → PackageReport      staged
 enablePackage / disablePackage  → plugins.json       at the next start
 discardStaged()                                      next removed
 rollbackPackages()              → PackageReport      previous staged as next
-restartDaemon()                                      02b §9.4
+restartDaemon()                                      04 §9.4
 ```
 
 ```ts
@@ -151,12 +151,12 @@ type PackageSource =
 
 type PackageReport = {
   name: string; version: string; publisher?: string;
-  integrity: string;                               // sha512, from npm — 02b §10
+  integrity: string;                               // sha512, from npm — 04 §10
   requires: Readonly<Record<string, { range: string; met: boolean }>>;
-  status: PackageStatus;                           // as it would be after the restart — 02b §7
+  status: PackageStatus;                           // as it would be after the restart — 04 §7
   plugins: readonly { kind: string; id: string; status: PluginStatus }[];
   changes: readonly { name: string; from?: string; to?: string }[];   // every package the restart adds, changes or removes — dependencies too
-  usedBy: readonly InstanceKey[];                  // entries whose type or nested plugin (02b §8) is in this package
+  usedBy: readonly InstanceKey[];                  // entries whose type or nested plugin (04 §8) is in this package
 };
 ```
 
@@ -168,11 +168,11 @@ installPackage({ npm: { name: '@acme/kapsle-wm3f', version: '^1.4' } })
 packages.pending → true
 ```
 
-- **Refused, nothing staged:** a package that would not be `active` — `not-active`, with the report; removing or disabling one a static entry uses — `in-use`. One a dynamic entry uses is allowed: the entry will be left out (02 §5), and `usedBy` says which.
+- **Refused, nothing staged:** a package that would not be `active` — `not-active`, with the report; removing or disabling one a static entry uses — `in-use`. One a dynamic entry uses is allowed: the entry will be left out (02 §7), and `usedBy` says which.
 - **A built-in** is never removed or disabled (`builtin`); **a system package** only enabled or disabled (`system`).
-- **One staging at a time** (`busy`), shared with `kapsle plugins sync` through a lock file (02b §9.5). npm runs with a deadline; its failure answers `npm-failed` with npm's own message.
-- **Access:** every package write is `administer` with `proof`; `inspectPackage` is `administer` (05a §3.1b).
-- **Locked** (02b §9.5): the readings, `describe`, `inspectPackage` and `restartDaemon` work; the user root changes only through `kapsle plugins sync`.
+- **One staging at a time** (`busy`), shared with `kapsle plugins sync` through a lock file (04 §9.5). npm runs with a deadline; its failure answers `npm-failed` with npm's own message.
+- **Access:** every package write is `administer` with `proof`; `inspectPackage` is `administer` (09 §3.2).
+- **Locked** (04 §9.5): the readings, `describe`, `inspectPackage` and `restartDaemon` work; the user root changes only through `kapsle plugins sync`.
 
 ## 3. Apply
 
@@ -183,10 +183,10 @@ apply(cs)
  1. another apply or a reload is running          → busy
  2. cs.baseRevision ≠ revision                    → conflict — two tabs, or a hand edit
  3. candidate = dynamic + cs; types resolved in this worker (§2.2)
- 4. main: 02 §5 steps 3–5 on static ∪ candidate   → issues ⇒ { outcome: 'invalid' }, nothing touched
+ 4. main: 02 §7 steps 3–5 on static ∪ candidate   → issues ⇒ { outcome: 'invalid' }, nothing touched
  5. main writes the files (§5.2)
  6. main answers { outcome: 'applied', revision, plan }
- 7. main runs 02 §5.1's prepare and commit; progress in config.reload
+ 7. main runs 02 §7.1's prepare and commit; progress in config.reload
 ```
 
 **`apply` answers before the reload runs**, for two reasons:
@@ -205,12 +205,12 @@ instances['apis.mqtt']     → { state: 'failed', lastError: 'start: ECONNREFUSE
 ```ts
 type ReloadProgress = {
   revision: number;
-  phase: 'prepare' | 'commit' | 'done' | 'rejected';   // rejected: 02 §5 steps 2–5 failed, nothing touched
+  phase: 'prepare' | 'commit' | 'done' | 'rejected';   // rejected: 02 §7 steps 2–5 failed, nothing touched
   results: Record<InstanceKey, 'ok' | 'failed'>;       // per instance in the plan; 'failed' ⇒ its lastError
 };
 ```
 
-A `start()` that fails in commit is accepted, not retried (02 §5.1): the revision is current, the instance shows `failed`.
+A `start()` that fails in commit is accepted, not retried (02 §7.1): the revision is current, the instance shows `failed`.
 
 ### 3.3. Rollback
 
@@ -218,7 +218,7 @@ A `start()` that fails in commit is accepted, not retried (02 §5.1): the revisi
 
 ## 4. Secrets
 
-A member marked `sensitive` (03a §4) is never read back.
+A member marked `sensitive` (06 §4) is never read back.
 
 ```yaml
 # what the config reading and the dynamic file show
@@ -237,8 +237,8 @@ password: n3w-pa55                  # a new value — main stores it under a new
   k7f3q2mxa9: { owner: apis.mqtt, value: n3w-pa55 }
   ```
 
-- **A ref is valid only in its `owner` entry.** Anywhere else, or unknown, it is `sensitive-missing` (03a §5).
-- **Resolved late.** `main` puts the stored value in place of a ref only when it checks a body and hands `Config` to an instance (02 §5 step 4). The `main` driver never holds a stored value; a new one passes through it once, on its way to `main`.
+- **A ref is valid only in its `owner` entry.** Anywhere else, or unknown, it is `sensitive-missing` (06 §5).
+- **Resolved late.** `main` puts the stored value in place of a ref only when it checks a body and hands `Config` to an instance (02 §7 step 4). The `main` driver never holds a stored value; a new one passes through it once, on its way to `main`.
 - **Static entries.** The human writes a value in the static file; the `config` reading shows `{ $secret: static }` instead.
 - **Never logged** — not by `main`, not by the `main` driver, not in an issue's message.
 
@@ -273,7 +273,7 @@ Each step is atomic by itself, so a copy taken between any two is consistent: ev
 An admin procedure, not an api: the user docs are written from this.
 
 - **Config:** the four paths of §5.1. A live copy is safe (§5.2).
-- **The whole box:** also the KV store, `/var/lib/kapsle/kv/*.db` and `*.secrets.db`, and every other `kv-store`'s `path` (06) — stop the daemon, or copy each with `sqlite3 <db> ".backup <file>"`.
+- **The whole box:** also the KV store, `/var/lib/kapsle/kv/*.db` and `*.secrets.db`, and every other `kv-store`'s `path` (10) — stop the daemon, or copy each with `sqlite3 <db> ".backup <file>"`.
 - **Not needed:** `/etc/kapsle/autogen*.yaml` (regenerated) and the hardware definitions (from the package).
 
 ```sh
@@ -290,10 +290,10 @@ systemctl start kapsle
 
 ### 6.1. What it is
 
-- **Reserved id `bootstrap`**, type `bootstrap`, package `api-bootstrap` (01 §11). At most one; never an entry in either file. `main` spawns it when `main.bootstrap.enabled` is not `off` (02 §5 step 6), which needs `dynamicConfig: true` (`bootstrap-needs-dynamic`, §2.4).
+- **Reserved id `bootstrap`**, type `bootstrap`, package `api-bootstrap` (01 §11). At most one; never an entry in either file. `main` spawns it when `main.bootstrap.enabled` is not `off` (02 §7 step 6), which needs `dynamicConfig: true` (`bootstrap-needs-dynamic`, §2.4).
 - **Its only job is to create the first WS API** linked to `main`, then send the browser there.
 - **Plain `node:http`** — no ws-kit, no WS extensions, no auth. Linked to `main` only. It serves its own one-form page, not the inspector.
-- **Its config** is `main.bootstrap` without `enabled` (02 §5 step 3):
+- **Its config** is `main.bootstrap` without `enabled` (02 §7 step 3):
 
 ```ts
 const BootstrapConfig = Values.struct({
@@ -318,7 +318,7 @@ onConfig(c => {
 });
 ```
 
-**Configured, not running.** A ws api counts in either file, left out or not (02 §5). One that fails to start therefore never reopens a bootstrap without auth: the only window without auth is before the first setup. Bootstrap is setup, not lockout recovery — recovery is a static ws api (02 §3a), or a rollback over SSH: copy a revision over the dynamic file and `systemctl reload`.
+**Configured, not running.** A ws api counts in either file, left out or not (02 §7). One that fails to start therefore never reopens a bootstrap without auth: the only window without auth is before the first setup. Bootstrap is setup, not lockout recovery — recovery is a static ws api (02 §4), or a rollback over SSH: copy a revision over the dynamic file and `systemctl reload`.
 
 ### 6.3. HTTP
 
@@ -339,7 +339,7 @@ When a changeset touches the api the inspector (34 §3) is connected to:
 2. **After the answer.** Redirect only when the URL changes:
 
    ```ts
-   // e: the ws api's entry with its schema's defaults filled in (describe, 03a §4) — the file stores none (§5.1)
+   // e: the ws api's entry with its schema's defaults filled in (describe, 06 §4) — the file stores none (§5.1)
    const urlOf = (e: WsEntry) => e.publicUrl
      ?? `${e.listen.tls ? 'https' : 'http'}://${isWildcard(e.listen.host) ? location.hostname : e.listen.host}:${e.listen.port}/`;
 
@@ -369,4 +369,4 @@ Tier 1 (unit; `basics/03-Testing.md`), against a fake `MainControl` and a fixtur
 
 ## 9. Open
 
-None. Package bootstrapping and plugin usage outside config are 02b §12's.
+None. Package bootstrapping and plugin usage outside config are 04 §12's.

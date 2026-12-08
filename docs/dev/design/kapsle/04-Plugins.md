@@ -1,10 +1,10 @@
-# 02b — Plugins
+# 04 — Plugins
 
 ## 1. Scope
 
 How kapsle is extended without changing its own code: packages, the plugins they contribute, the kinds those belong to. How a package declares them, how they are found, checked and loaded, how a plugin sits inside a module's config, and how packages are installed. Each kind's own doc states only its type and its guard (§5.2); everything they share is here.
 
-It assumes 02 (config, startup §5, runner §6) and 03a (values). Not here: what a driver or an api must do (05, 29); the `main` driver's methods that manage packages (02a §2.5).
+It assumes 02 (config, startup §5, runner §6) and 06 (values). Not here: what a driver or an api must do (08, 29); the `main` driver's methods that manage packages (03 §2.5).
 
 ## 2. Terms
 
@@ -82,7 +82,7 @@ An id is unique within its kind. Kinds are separate: a driver `RO` and a device 
 - **The namespace** of an id is the part before its first `.` — `acme.wm-relay` → `acme`. A kind may say otherwise (`namespaceOf`, §5.1): `hw-definition` takes the second path segment, `modbus/acme/wm-3f` → `acme`. An id without one — `onboard` — is **unprefixed**.
 - **Built-ins** use unprefixed ids and any namespace they need (`unipi`, `home`, `dali`, `dyp`…). Every namespace a built-in uses is reserved.
 - **A plugin package** lists its `namespaces`. Every id it contributes and every kind it defines is in one of them; unprefixed or reserved is refused.
-- **One namespace, one plugin package.** A second package claiming it is refused at install (02a §2.5); found at startup, both are `conflict` (§7).
+- **One namespace, one plugin package.** A second package claiming it is refused at install (03 §2.5); found at startup, both are `conflict` (§7).
 
 ```yaml
 drivers:
@@ -108,17 +108,17 @@ interface KindDefinition<T> {
 }
 
 interface PluginMeta {
-  readonly label: LocalizedText;                  // 04 §7
+  readonly label: LocalizedText;                  // 07 §7
   readonly description?: LocalizedText;           // one or two sentences — a list, a picker
-  readonly helpMd?: LocalizedText;                // Markdown — 03a §4
+  readonly helpMd?: LocalizedText;                // Markdown — 06 §4
   readonly docsUrl?: string;
 }
 
 interface Configurable<C> {                       // driver, api, and every nestable kind
   readonly meta: PluginMeta;
-  readonly config: ValueType<C>;                  // 03a
-  rules?(config: C): readonly Issue[];            // code 'rule' — 03a §5
-  declaredLinks?(config: C): { readonly drivers: readonly DriverId[] };   // 03 §8
+  readonly config: ValueType<C>;                  // 06
+  rules?(config: C): readonly Issue[];            // code 'rule' — 06 §5
+  declaredLinks?(config: C): { readonly drivers: readonly DriverId[] };   // 05 §9
 }
 ```
 
@@ -144,13 +144,13 @@ export const wm3f = { meta: { label: { en: 'WM-3F' } }, definition: readDefiniti
 
 | Kind | Owner | Nestable | Resolves to | Doc |
 |---|---|---|---|---|
-| `driver` | `module-sdk` | top level | `ModuleDescriptor` | 02 §4, 05 |
-| `api` | `module-sdk` | top level | `ModuleDescriptor` | 02 §4, 29 |
-| `device` | `module-sdk` | — | `DeviceType` | 05a §3.3, §3.5 |
+| `driver` | `module-sdk` | top level | `ModuleDescriptor` | 02 §6, 08 |
+| `api` | `module-sdk` | top level | `ModuleDescriptor` | 02 §6, 29 |
+| `device` | `module-sdk` | — | `DeviceType` | 09 §3.4, §3.6 |
 | `ws-extension` | `ws-kit` | yes | `WsExtensionDescriptor` | 33 |
-| `modbus-binder` | `modbus-kit` | — | `ModbusKindBinder` | 07a §7 |
-| `modbus-handshake` | `modbus-kit` | — | `ModbusHandshake` | 07a §9 |
-| `hw-definition` | `hw-definitions` | — | `{ meta, definition }` — a hardware definition, parsed | 07a §3, 15 §8, 16 §4 |
+| `modbus-binder` | `modbus-kit` | — | `ModbusKindBinder` | 12 §8 |
+| `modbus-handshake` | `modbus-kit` | — | `ModbusHandshake` | 12 §10 |
+| `hw-definition` | `hw-definitions` | — | `{ meta, definition }` — a hardware definition, parsed | 12 §3, 15 §8, 16 §4 |
 | `dali-controller` | `driver-dali` | yes | `DaliControllerFactory` | 18 §3 |
 | `home-template` | `driver-home` | — | `AssemblyTemplate` | 19 §3 |
 | `home-bundle` | `driver-home` | — | `TemplateBundle` | 19 §4 |
@@ -160,7 +160,7 @@ export const wm3f = { meta: { label: { en: 'WM-3F' } }, definition: readDefiniti
 | `inspector-config` | `ui` | — | `InspectorPluginDescriptor` — a config editor for one module type, app or ws-extension | 34 §4.1, 34-02-03 §3 |
 | `inspector-extension` | `ui` | — | `InspectorPluginDescriptor` — its module exports an `InspectorExtensionModule`, the browser half of a ws-extension | 34 §4.4, 34-02-03 §3 |
 
-`main` owns no kind. It resolves `driver` and `api` like any other consumer (02 §5).
+`main` owns no kind. It resolves `driver` and `api` like any other consumer (02 §7).
 
 ### 5.3. A kind of your own
 
@@ -186,7 +186,7 @@ Any package may define a kind — a plugin package too, inside its own namespace
 
 ### 6.1. Assembly
 
-Once, at startup (02 §5 step 1). Nothing is imported.
+Once, at startup (02 §7 step 1). Nothing is imported.
 
 1. **Roots**, in order: built-in, system, user (§9.1). In each, the top-level `node_modules` entries, and one level below an `@scope/`.
 2. **Read** each `package.json` with a `kapsle` key and check the block's shape.
@@ -205,12 +205,12 @@ type Manifest = {
 };
 ```
 
-Every process gets the whole manifest at spawn (02 §6): any instance may meet any kind.
+Every process gets the whole manifest at spawn (02 §8): any instance may meet any kind.
 
 ### 6.2. `PluginRegistry`
 
 ```ts
-// @kapsle/module-sdk — one per process, built from the manifest at spawn; ctx.plugins (03 §9)
+// @kapsle/module-sdk — one per process, built from the manifest at spawn; ctx.plugins (05 §10)
 interface PluginRegistry {
   has(kind: string, id: string): boolean;                       // the manifest only — nothing loaded
   list(kind: string): readonly string[];                        // ids, the manifest only
@@ -235,7 +235,7 @@ resolve('home-template', 'acme.plug-from-wm')
 ```
 
 - **Lazy.** An id nobody names is never loaded, so a broken plugin nobody uses costs nothing.
-- **A rejection means this plugin cannot be used.** What follows is the caller's: a static instance is fatal and a dynamic one is left out (02 §5); a driver's `configure()` rejects (07a, 18); the home driver marks the device `missing` (19 §5.2).
+- **A rejection means this plugin cannot be used.** What follows is the caller's: a static instance is fatal and a dynamic one is left out (02 §7); a driver's `configure()` rejects (12, 18); the home driver marks the device `missing` (19 §5.2).
 - **No registration API.** A built-in plugin is in the manifest like any other. Importing an export directly — for its types, or to pass a `DeviceType` to `bindDevice` — is allowed; there is one copy of each package (§9.3), so the object is the manifest's.
 
 ## 7. Failure policy and status
@@ -251,7 +251,7 @@ resolve('home-template', 'acme.plug-from-wm')
 | fails to load, or fails its guard | where it is used (§6.2) | the same |
 
 - **A problem in a built-in package is our bug**: the daemon does not start.
-- **A plugin package that drops out never stops the daemon by itself.** What uses it follows 02 §5: a static entry whose `type` is gone is fatal, a dynamic one is left out. So the `main` driver refuses to disable or remove a package a static entry uses (`in-use`, 02a §2.5).
+- **A plugin package that drops out never stops the daemon by itself.** What uses it follows 02 §7: a static entry whose `type` is gone is fatal, a dynamic one is left out. So the `main` driver refuses to disable or remove a package a static entry uses (`in-use`, 03 §2.5).
 
 ```ts
 type PackageStatus = 'active' | 'disabled' | 'invalid' | 'conflict' | 'incompatible';
@@ -263,7 +263,7 @@ Every status other than `active`, `unresolved` and `ok` carries a `detail` namin
 ## 8. A plugin inside a module's config — `Values.plugin`
 
 ```ts
-// @kapsle/module-sdk — 03a §3
+// @kapsle/module-sdk — 06 §3
 Values.plugin(kind: string, a?: Annotations): ValueType<PluginRef>;
 type PluginRef = { readonly use: string; readonly config: Value };   // config defaults to {}
 ```
@@ -283,12 +283,12 @@ apis:
       - { use: acl,  config: { idp: auth } }
 ```
 
-- **Only a `nestable` kind.** `Values.plugin` of another kind is rejected when the value type is built. The schema is a struct `{ use: string, config: json }` annotated `plugin: { kind }` (03a §2).
-- **`main` checks it like a body**, wherever it sits in a module's config (02 §5 step 4): resolve `use` under `kind`; `checkValue` the `config` against the plugin's `config`, binding; decode; `rules`. Issue paths continue the ref's — `['ctrl', 'config', 'unitId']`. A nested plugin's config may hold `Values.plugin` in turn.
-- **Links.** A nested plugin's `declaredLinks` join its module's links (03 §8). An api relays to its clients only its own `drivers:` (29 §3).
+- **Only a `nestable` kind.** `Values.plugin` of another kind is rejected when the value type is built. The schema is a struct `{ use: string, config: json }` annotated `plugin: { kind }` (06 §2).
+- **`main` checks it like a body**, wherever it sits in a module's config (02 §7 step 4): resolve `use` under `kind`; `checkValue` the `config` against the plugin's `config`, binding; decode; `rules`. Issue paths continue the ref's — `['ctrl', 'config', 'unitId']`. A nested plugin's config may hold `Values.plugin` in turn.
+- **Links.** A nested plugin's `declaredLinks` join its module's links (05 §9). An api relays to its clients only its own `drivers:` (29 §3).
 - **The module gets `{ use, config }`** with `config` still plain data. It resolves `use` through `ctx.plugins` and decodes `config` with that plugin's own value type.
-- **Forms.** A picker lists the kind's plugins with their labels (02a §2.3), then shows the chosen plugin's `config` form (`describe`).
-- **Equality.** The module's `isConfigEqual` and `rules` see the ref as plain data. A changed nested config is a changed module config (02 §5.1).
+- **Forms.** A picker lists the kind's plugins with their labels (03 §2.3), then shows the chosen plugin's `config` form (`describe`).
+- **Equality.** The module's `isConfigEqual` and `rules` see the ref as plain data. A changed nested config is a changed module config (02 §7.1).
 
 ## 9. Packages
 
@@ -298,7 +298,7 @@ apis:
 |---|---|---|---|
 | `builtin` | the daemon's own `node_modules` | the `kapsle` Debian package | read-only |
 | `system` | `/usr/lib/kapsle/plugins/node_modules` | another Debian package | enable, disable |
-| `user` | `/var/lib/kapsle/plugins/current/node_modules` | the `main` driver (02a §2.5), or `kapsle plugins sync` (§9.5) | managed, unless locked (§9.5) |
+| `user` | `/var/lib/kapsle/plugins/current/node_modules` | the `main` driver (03 §2.5), or `kapsle plugins sync` (§9.5) | managed, unless locked (§9.5) |
 
 A built-in package cannot be disabled.
 
@@ -326,15 +326,15 @@ A built-in package cannot be disabled.
 npm install <spec> --omit=dev --ignore-scripts --legacy-peer-deps --registry <main.plugins.registry>
 ```
 
-- **`<spec>`** is `name@range` from the registry, an uploaded `.tgz` (02a §2.5), or a `file:` tarball on the PLC (§9.5).
+- **`<spec>`** is `name@range` from the registry, an uploaded `.tgz` (03 §2.5), or a `file:` tarball on the PLC (§9.5).
 - **No install scripts.** Native code comes prebuilt for the PLC's `cpu` and `os` (e.g. `prebuildify`). A package without a build for this machine is `incompatible`.
-- **`@kapsle/*` is always the host's copy.** A plugin lists them as `peerDependencies`; they are never installed into a generation, and one that ends up with its own copy is refused. One copy matters: a template hands the home driver the very `DeviceType` object the home driver binds (05a §3.5).
+- **`@kapsle/*` is always the host's copy.** A plugin lists them as `peerDependencies`; they are never installed into a generation, and one that ends up with its own copy is refused. One copy matters: a template hands the home driver the very `DeviceType` object the home driver binds (09 §3.6).
 - **Checked before staging.** After npm, the `main` driver runs assembly (§6.1) over the would-be roots. A package that would not be `active` is refused, and nothing is staged.
-- **The registry** is `main.plugins.registry` (02 §5 step 3), by default `https://registry.npmjs.org`. A private registry's credentials: not in v1.
+- **The registry** is `main.plugins.registry` (02 §7 step 3), by default `https://registry.npmjs.org`. A private registry's credentials: not in v1.
 
 ### 9.4. Activation
 
-A staged change takes effect at a daemon restart — the manifest is assembled once, and a loaded module cannot be unloaded. `restartDaemon` (02a §2.4) stops every instance (02 §6) and exits; systemd starts the daemon again (`Restart=always`, basics/01 §3.2.2), and the SPA reconnects (02a §7).
+A staged change takes effect at a daemon restart — the manifest is assembled once, and a loaded module cannot be unloaded. `restartDaemon` (03 §2.4) stops every instance (02 §8) and exits; systemd starts the daemon again (`Restart=always`, basics/01 §3.2.2), and the SPA reconnects (03 §7).
 
 ### 9.5. Provisioned deployments
 
@@ -352,10 +352,10 @@ main:
       '@acme/kapsle-x': file:/opt/pkgs/acme-x-1.0.0.tgz     # offline
 ```
 
-- **`locked`** freezes the user root and `plugins.json` for the `main` driver: every package write answers `plugins-locked` (02a §2.5). It is independent of `dynamicConfig` — a static config may still leave packages to the Inspector, for home templates and rules, which live in KV, not in config.
-- **`packages`** is the user root's whole content. It needs `locked: true` — without it, the issue `packages-need-lock`, fatal like any static-file issue (02 §5). Exact versions keep every PLC of a fleet identical; a range is allowed.
+- **`locked`** freezes the user root and `plugins.json` for the `main` driver: every package write answers `plugins-locked` (03 §2.5). It is independent of `dynamicConfig` — a static config may still leave packages to the Inspector, for home templates and rules, which live in KV, not in config.
+- **`packages`** is the user root's whole content. It needs `locked: true` — without it, the issue `packages-need-lock`, fatal like any static-file issue (02 §7). Exact versions keep every PLC of a fleet identical; a range is allowed.
 - **`kapsle plugins sync`** (basics/01 §3.2.1) builds a generation with exactly `packages` (§9.2, the npm flags and checks of §9.3) and stages it as `next`. It runs as the daemon's user, as every `kapsle` subcommand does; started as root — Ansible's `become` — it switches to that user, so the user root never holds a file the daemon cannot write. The daemon need not run; it never installs anything itself, so a boot never needs the network.
-- **One staging at a time.** `plugins sync` and the `main` driver's package writes (02a §2.5) take `/var/lib/kapsle/plugins/.lock`; a second one waits for it — the `main` driver answers `busy` instead.
+- **One staging at a time.** `plugins sync` and the `main` driver's package writes (03 §2.5) take `/var/lib/kapsle/plugins/.lock`; a second one waits for it — the `main` driver answers `busy` instead.
 
 ```
 kapsle plugins sync [--config file] [--update]
@@ -382,14 +382,14 @@ kapsle plugins sync [--config file] [--update]
 
 A config that fails the check is never written, the play fails, and the restart handler does not run: the staged generation waits, unused, for the next run.
 
-- **Drift.** At startup, a `current` not built from the declared `packages` — a hand change, a sync not run — is the issue `plugins-drift` in `main:config` (02a §2.3), naming the packages that differ. It is not fatal; a static entry whose plugin is then missing is (02 §5).
+- **Drift.** At startup, a `current` not built from the declared `packages` — a hand change, a sync not run — is the issue `plugins-drift` in `main:config` (03 §2.3), naming the packages that differ. It is not fatal; a static entry whose plugin is then missing is (02 §7).
 
 ## 10. Security
 
 - **A plugin runs inside the daemon, with its rights.** There is no sandbox and no permission model: installing a package is trusting its author.
-- **Managing packages is `administer` with proof** (02a §2.5, 05a §3.1b). A locked deployment (§9.5) leaves it to whoever may write the static config and run `plugins sync` on the PLC.
+- **Managing packages is `administer` with proof** (03 §2.5, 09 §3.2). A locked deployment (§9.5) leaves it to whoever may write the static config and run `plugins sync` on the PLC.
 - **Before an install** the Inspector shows the name, version, publisher and the npm `integrity` (sha512) — `inspectPackage`. Signatures: not in v1.
-- **Install scripts never run** (§9.3). Plugin text is rendered without raw HTML (03a §4).
+- **Install scripts never run** (§9.3). Plugin text is rendered without raw HTML (06 §4).
 
 ## 11. Testing
 

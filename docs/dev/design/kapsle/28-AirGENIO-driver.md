@@ -4,17 +4,17 @@
 
 Package: `packages/driver-airgenio` (`@kapsle/driver-airgenio`). Config `type: airgenio`. Kinds `airgenio.*`.
 
-One instance runs one 2VV heat recovery unit with AirGENIO COMFORT control (Venus, research/16) over Modbus RTU. Its endpoints are raw driver-kit devices (05a), shown and controlled in the Inspector UI (34). The Home UI sees the unit through `VentilationUnit` (21-12); the template `ventilation-from-airgenio` is in the `@kapsle/driver-airgenio/home` subpath.
+One instance runs one 2VV heat recovery unit with AirGENIO COMFORT control (Venus, research/16) over Modbus RTU. Its endpoints are raw driver-kit devices (09), shown and controlled in the Inspector UI (34). The Home UI sees the unit through `VentilationUnit` (21-12); the template `ventilation-from-airgenio` is in the `@kapsle/driver-airgenio/home` subpath.
 
 ```
-RS-485 ── Raw Relay Driver (07 §6, type modbus-kit)      owns the line, MODBUS_RAW
-              │ modbus-relay (same PLC) · modbus-remote (07 §4.1, another PLC)
+RS-485 ── Raw Relay Driver (11 §6, type modbus-kit)      owns the line, MODBUS_RAW
+              │ modbus-relay (same PLC) · modbus-remote (11 §4.1, another PLC)
           driver-airgenio                                 registers → airgenio.unit, .service, .info
               │ role `unit`
           ventilation-from-airgenio (21-12 §3.4)  →  home.VentilationUnit
 ```
 
-The driver embeds the Modbus engine (07 §7): it holds one `ModbusTransport` and calls its typed methods. It never binds `MODBUS_RAW`, and nothing above it sees a register address.
+The driver embeds the Modbus engine (11 §7): it holds one `ModbusTransport` and calls its typed methods. It never binds `MODBUS_RAW`, and nothing above it sees a register address.
 
 **Not for:**
 
@@ -29,7 +29,7 @@ The driver embeds the Modbus engine (07 §7): it holds one `ModbusTransport` and
 
 ```ts
 interface AirgenioConfig {
-  readonly transport: ModbusTransportConfig;   // 07 §4 — normally modbus-relay
+  readonly transport: ModbusTransportConfig;   // 11 §4 — normally modbus-relay
   readonly unitId: number;                     // 1–247; the unit ships with 1
   readonly addressBase?: 0 | 1;                // default 1: PDU address = listed register − 1 (research/16 §2), checked at commissioning (§8)
   readonly pollMs?: number;                    // status and control blocks; default 5000
@@ -50,7 +50,7 @@ drivers:
     unitId: 1
 ```
 
-- Fatal at `configure()`: `unitId` outside 1–247; a `modbus-relay` `driverId` that is not a Raw Relay Driver (07 §4).
+- Fatal at `configure()`: `unitId` outside 1–247; a `modbus-relay` `driverId` that is not a Raw Relay Driver (11 §4).
 - The line runs at the unit's settings; its other members must share them. The unit's board terminates the line (research/16 §2).
 
 ## 3. Registers and polling
@@ -68,7 +68,7 @@ Listed numbers as in research/16 §3; PDU address = listed − `addressBase`.
 
 - **One request at a time**, `gapMs` between two; the unit's own pacing is not documented (research/16 §2).
 - **Writes** are FC 06, one register each; the unit's echo must equal the value sent, else the answer is `domain-error` `notTaken`. The clock is one FC 16 (§5.4).
-- **Staleness**: every reading below is built with 07a §4's `polled()`; `stale` is 07a §8's rule — the block's last read failed, or none has succeeded.
+- **Staleness**: every reading below is built with 12 §5's `polled()`; `stale` is 12 §9's rule — the block's last read failed, or none has succeeded.
 - Enum and bit values are this file's tables (§4, §5.3). Where 2VV's documents disagree (research/16 §5), the commissioning check (§8) decides.
 
 ## 4. Endpoints
@@ -218,18 +218,18 @@ The panel and the 2VV app write the same SHARE registers as this driver (researc
 | Failure | Result |
 |---|---|
 | Unit not answering | every reading `stale`; a SET answers `unreachable`; the home device not `reachable` (21-12 §3.4) |
-| Raw Relay Driver or link down | as not answering; 07 §4, §4.1 |
-| Modbus exception | the SET's answer carries it (07 §5) |
+| Raw Relay Driver or link down | as not answering; 11 §4, §4.1 |
+| Modbus exception | the SET's answer carries it (11 §5) |
 | Echo differs | `domain-error` `notTaken`; the next `control` read shows what the unit holds |
 | `level` SET outside manual | `domain-error` `notManual` |
 
 ## 7. Placement
 
-In-process, as every Modbus driver (07 §8). One instance per unit; several units on one line are several instances on one Raw Relay Driver.
+In-process, as every Modbus driver (11 §8). One instance per unit; several units on one line are several instances on one Raw Relay Driver.
 
 ## 8. Commissioning
 
-Once per unit, with the Inspector and the Raw Relay Driver's `MODBUS_RAW` (07 §6). These settle the points 2VV's documents leave open (research/16 §5, §7):
+Once per unit, with the Inspector and the Raw Relay Driver's `MODBUS_RAW` (11 §6). These settle the points 2VV's documents leave open (research/16 §5, §7):
 
 | Check | How | Expect |
 |---|---|---|

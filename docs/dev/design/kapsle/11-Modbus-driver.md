@@ -1,12 +1,12 @@
-# 07 — Modbus driver
+# 11 — Modbus driver
 
 ## 1. Scope
 
-The shared ancestor of the onboard and extension drivers (08, 15): everything Modbus, nothing Unipi-model-specific. Transport, framing, correlation, timing, batching and breakers live here; a hardware definition — what a register means, which model has which sections, how multi-register values group — never does. That split is what stops 08 and 15 from drifting into two independent implementations of the same wire protocol.
+The shared ancestor of the onboard and extension drivers (14, 15): everything Modbus, nothing Unipi-model-specific. Transport, framing, correlation, timing, batching and breakers live here; a hardware definition — what a register means, which model has which sections, how multi-register values group — never does. That split is what stops 14 and 15 from drifting into two independent implementations of the same wire protocol.
 
 Two ways this file gets used. Standalone, configured directly (`type: modbus-kit`), it's the Raw Relay Driver (§6): it owns one transport and exposes it raw, function-code by function-code — the only place this file's own endpoints get bound, and the only kind of instance a `modbus-relay` or `modbus-remote` transport config (§4) can ever name. Embedded, it's not a driver at all — just the engine, constructed and held directly by whatever driver owns or relays a transport, which builds its own typed endpoints on top and never touches a raw endpoint (§7).
 
-This package also hosts `hw-modbus-kit` (07a) — the binder that turns a `hw-definitions`-resolved definition into bound `driver-kit` devices, for `driver-onboard` and `driver-extension` alike. It's a distinct concern from everything else in this file, kept in its own `src/hw-modbus-kit/` subpath rather than blended in: this file stays "everything Modbus, nothing hardware-specific," 07a is "everything hardware-specific, on top of this file's own transport."
+This package also hosts `hw-modbus-kit` (12) — the binder that turns a `hw-definitions`-resolved definition into bound `driver-kit` devices, for `driver-onboard` and `driver-extension` alike. It's a distinct concern from everything else in this file, kept in its own `src/hw-modbus-kit/` subpath rather than blended in: this file stays "everything Modbus, nothing hardware-specific," 12 is "everything hardware-specific, on top of this file's own transport."
 
 ## 2. Modbus library: wrap, don't reinvent
 
@@ -18,7 +18,7 @@ What it doesn't do safely, and what this file's own wrapper supplies:
 - RX flush before every request, via a subclassed port. Without it, a response that arrives late for a request that already timed out gets silently returned as the *next* request's answer — valid CRC, matching unit id, matching function code, wrong data.
 - A strict unit-id, function-code and CRC gate on every match, before any byte is consumed from the buffer.
 - t3.5 inter-transaction pacing on RTU, derived from baud rate — no maintained library implements this.
-- An outer deadline via the same `Deadline`/`AbortSignal` machinery every other call in this codebase uses (04 §6) — the library's own cancellation clears timers without rejecting, which would otherwise leave a promise permanently unsettled.
+- An outer deadline via the same `Deadline`/`AbortSignal` machinery every other call in this codebase uses (07 §6) — the library's own cancellation clears timers without rejecting, which would otherwise leave a promise permanently unsettled.
 - A reconnect supervisor driven by consecutive-failure counts, never the library's own `isOpen()` or `close` event.
 - Retry-with-backoff, idempotent reads only — a write is never blind-retried.
 - A cap on outstanding TCP requests, since the transaction-id table has a fixed number of slots and silently overwrites past it.
@@ -27,7 +27,7 @@ TCP needs almost none of this on top: MBAP framing is length-prefixed and unambi
 
 ## 3. Serial ports are not a separate decision
 
-RTU's serial-port handling comes from `line-kit` (`@kapsle/line-kit`, 07b) — a small, protocol-agnostic serial/TCP byte transport this package shares with `driver-dali` rather than wrapping `serialport` a second, independent time. This file never opens a serial port itself. The one thing it does add is a subclass layered on `line-kit`'s own serial implementation, for the RX-flush behaviour §2 already requires; nothing else about serial I/O is this file's to reimplement.
+RTU's serial-port handling comes from `line-kit` (`@kapsle/line-kit`, 13) — a small, protocol-agnostic serial/TCP byte transport this package shares with `driver-dali` rather than wrapping `serialport` a second, independent time. This file never opens a serial port itself. The one thing it does add is a subclass layered on `line-kit`'s own serial implementation, for the RX-flush behaviour §2 already requires; nothing else about serial I/O is this file's to reimplement.
 
 ## 4. The engine
 
@@ -39,7 +39,7 @@ One class, `ModbusTransport`, constructed by `createModbusTransport` — never s
 interface ModbusRequestBase {
   unitId: number;         // TCP: MBAP unit id; RTU: slave address
   address: number;        // 0-based, per Modbus PDU addressing
-  deadline?: Deadline;    // 04 §6; omitted ⇒ this transport's own default timeout
+  deadline?: Deadline;    // 07 §6; omitted ⇒ this transport's own default timeout
 }
 
 interface ModbusHealth {
@@ -77,9 +77,9 @@ interface ModbusTransport {
 function createModbusTransport(config: ModbusTransportConfig, ctx: InstanceContext): ModbusTransport;
 ```
 
-Every register is a `number` — a 16-bit unsigned value, exactly what Modbus itself defines it as — and every coil a `boolean`, never a `Buffer`. What a register's bytes *mean* — signed or not, which two registers form a wider value, word order — is never decided here; that's a hardware definition's job (08, 15), and this file stops exactly at the wire's own unit of transfer.
+Every register is a `number` — a 16-bit unsigned value, exactly what Modbus itself defines it as — and every coil a `boolean`, never a `Buffer`. What a register's bytes *mean* — signed or not, which two registers form a wider value, word order — is never decided here; that's a hardware definition's job (14, 15), and this file stops exactly at the wire's own unit of transfer.
 
-`createModbusTransport` takes the owning instance's whole `ctx` (03 §9), not just `{clock, log}` — `kind: 'modbus-relay'` needs `ctx.messaging` to forward calls; `reportFatal` still has no legitimate use here. `clock` stays load-bearing for both direct kinds: every default timeout, `lastSuccessAt`, and t3.5's own pacing read it, and it has to be the same clock the rest of the owning instance uses, so a `FakeClock` swap in a test reaches this file too (04 §4).
+`createModbusTransport` takes the owning instance's whole `ctx` (05 §10), not just `{clock, log}` — `kind: 'modbus-relay'` needs `ctx.messaging` to forward calls; `reportFatal` still has no legitimate use here. `clock` stays load-bearing for both direct kinds: every default timeout, `lastSuccessAt`, and t3.5's own pacing read it, and it has to be the same clock the rest of the owning instance uses, so a `FakeClock` swap in a test reaches this file too (07 §4).
 
 For `kind: 'modbus-relay'`, the `ModbusTransport` returned is a facade, not a wire: every method forwards as a `CALL` to `driverId`'s own `MODBUS_RAW` device (§6) at its static `raw` tail, trivial precisely because that device's bound methods already share the exact same `CallOutcome` shape these methods return — no translation layer, every method a 1:1 forward. `health()` relays the same way, through `MODBUS_RAW`'s ninth field (§6), the one method on that device that isn't a function code, added for exactly this case, since a relay has no local breaker state of its own to read. `open()`/`close()` on this facade only flip a local ready flag; the wire's actual lifecycle belongs to the Raw Relay Driver instance `driverId` names, shared across however many facades point at it, and is never itself opened or closed by any one of them. A `driverId` that doesn't resolve to a Raw Relay Driver instance is fatal at `configure()`, same tier as any other unresolvable reference.
 
@@ -87,7 +87,7 @@ For `kind: 'modbus-relay'`, the `ModbusTransport` returned is a facade, not a wi
 
 ### 4.1. `modbus-remote`: a line on another PLC
 
-The same facade as `modbus-relay`, but the `MODBUS_RAW` it forwards to is a Raw Relay Driver (§6) on another kapsle. Every method is one `CALL` on `<driverId>:raw.<method>` over a `RemoteLink` (05a §3.8b) to that PLC's WS API (`api-ws`); the result comes back unchanged. `url` and `timeoutMs` are the link's config; deadlines, a link that is down and writes in flight follow the link's rules.
+The same facade as `modbus-relay`, but the `MODBUS_RAW` it forwards to is a Raw Relay Driver (§6) on another kapsle. Every method is one `CALL` on `<driverId>:raw.<method>` over a `RemoteLink` (09 §3.12) to that PLC's WS API (`api-ws`); the result comes back unchanged. `url` and `timeoutMs` are the link's config; deadlines, a link that is down and writes in flight follow the link's rules.
 
 ```yaml
 # PLC1 — owns the wire
@@ -109,9 +109,9 @@ drivers:
 
 | Situation | Result |
 | --- | --- |
-| Deadlines, link down, write in flight | As `RemoteLink` (05a §3.8b); a write is never re-sent (§2) |
+| Deadlines, link down, write in flight | As `RemoteLink` (09 §3.12); a write is never re-sent (§2) |
 | Link down, or not yet up | `health()` is `offline` |
-| Link comes up | The link's checks, with `MODBUS_RAW` as the type `<driverId>:raw` must match (05a §4a) |
+| Link comes up | The link's checks, with `MODBUS_RAW` as the type `<driverId>:raw` must match (09 §5) |
 | Check fails | `health()` is `offline` |
 | Health | Forwarded to the remote `health` field, as for `modbus-relay` |
 
@@ -124,7 +124,7 @@ The link authenticates with PLC2's node key (30 §11.2). The four write methods 
 
 ## 5. Domain errors: Modbus exceptions
 
-A slave exception response — the device answered, and refused — is the one Modbus failure that doesn't fit `03 §7`'s generic `ErrorKind`s: it's neither `unreachable` (the device answered fine) nor `bad-payload` (the shape was valid; this is the device's own semantic rejection). It's exactly what `domain-error` (03 §7) exists for, and every method here declares the same closed set:
+A slave exception response — the device answered, and refused — is the one Modbus failure that doesn't fit `05 §8`'s generic `ErrorKind`s: it's neither `unreachable` (the device answered fine) nor `bad-payload` (the shape was valid; this is the device's own semantic rejection). It's exactly what `domain-error` (05 §8) exists for, and every method here declares the same closed set:
 
 ```ts
 type ModbusExceptionKind =
@@ -141,7 +141,7 @@ const MODBUS_EXCEPTION_KINDS: readonly ModbusExceptionKind[] = [
 ];
 ```
 
-These are the standard Modbus exception codes (1–8, 10, 11), named rather than left as bare numbers, with `unknown-exception` as the fallback for a vendor-specific code outside that set — `info: { code: number }` on the `CallOutcome` carries the raw value either way, so nothing is lost even in the fallback case. `notConnected`, `io`, `framing` and an open breaker all surface as the generic `unreachable`; a timeout surfaces as the generic `timeout` — both directly returnable from a handler per `05a §3.5`, needing no domain vocabulary of their own.
+These are the standard Modbus exception codes (1–8, 10, 11), named rather than left as bare numbers, with `unknown-exception` as the fallback for a vendor-specific code outside that set — `info: { code: number }` on the `CallOutcome` carries the raw value either way, so nothing is lost even in the fallback case. `notConnected`, `io`, `framing` and an open breaker all surface as the generic `unreachable`; a timeout surfaces as the generic `timeout` — both directly returnable from a handler per `09 §3.6`, needing no domain vocabulary of their own.
 
 ## 6. The Raw Relay Driver
 
@@ -153,7 +153,7 @@ interface ModbusWriteSingleCoilArgs { unitId: number; address: number; value: bo
 interface ModbusWriteSingleRegisterArgs { unitId: number; address: number; value: number }
 interface ModbusWriteMultipleCoilsArgs { unitId: number; address: number; values: boolean[] }
 interface ModbusWriteMultipleRegistersArgs { unitId: number; address: number; values: number[] }
-// no `deadline` field on any of these — already on the envelope (03 §2), read via `req.deadline`
+// no `deadline` field on any of these — already on the envelope (05 §2), read via `req.deadline`
 
 const ModbusReadArgsCodec              = Values.struct({ unitId: Values.uint16(), address: Values.uint16(), count: Values.uint16() });
 const ModbusSingleCoilArgsCodec        = Values.struct({ unitId: Values.uint16(), address: Values.uint16(), value: Values.bool() });
@@ -175,7 +175,7 @@ const ModbusHealthArgsCodec = Values.struct({ unitId: Values.uint16() });   // o
 export const HEALTH = method('none', ModbusHealthCodec, ModbusHealthArgsCodec);   // not a function code — see below
 
 // One Device, nine sibling fields, no '@' — there's no single "primary" operation to root the tail on,
-// and binding is mandatory through a Device regardless (05a §3.3), even for a bundle with no root field.
+// and binding is mandatory through a Device regardless (09 §3.4), even for a bundle with no root field.
 export const MODBUS_RAW = device('modbus-kit.raw', {
   readCoils: READ_COILS, readDiscreteInputs: READ_DISCRETE_INPUTS,
   readHoldingRegisters: READ_HOLDING_REGISTERS, readInputRegisters: READ_INPUT_REGISTERS,
@@ -232,7 +232,7 @@ const modbusDriverDescriptor: ModuleDescriptor<ModbusDriverConfig> = {
 };
 ```
 
-Every `onCall` is a pure forward, nothing translated in between — the engine and the endpoint speak the same `CallOutcome` shape (05a §3.5), so there is no separate mapping layer for this file to get wrong.
+Every `onCall` is a pure forward, nothing translated in between — the engine and the endpoint speak the same `CallOutcome` shape (09 §3.6), so there is no separate mapping layer for this file to get wrong.
 
 This driver's own `transport` may itself be `kind: 'modbus-remote'` (§4.1). That's how several drivers on PLC2 share one WS connection to PLC1's line: one local `modbus-kit` on `modbus-remote`, and every local driver on `modbus-relay` to it.
 
@@ -256,7 +256,7 @@ On PLC1, nothing extra is needed: a Raw Relay Driver is reachable from another P
 
 A driver that owns or relays a Modbus transport never subclasses anything from this file — it embeds the engine. It calls `createModbusTransport` once, from its own `configure()`, holds the result, calls the typed methods directly to implement whatever endpoints its own hardware definition calls for, and calls `close()` from its own `stop()`. Direct, relay or remote is entirely `transport.kind`'s own answer (§4); the embedding driver's code is identical either way, and it never touches `ModbusDriver` or the nine endpoint constants above (§6) — those are bound only by the Raw Relay Driver itself. Its own callers never see a raw Modbus address at all, only whatever typed endpoints it chose to expose.
 
-A line that several driver instances need is never shared by one of them exposing its own `MODBUS_RAW` on the side — only the Raw Relay Driver ever binds that device (§6), so neither `08` nor `15` can be a relay target themselves. It's owned by a dedicated Raw Relay Driver instance from the start, and every consumer reaches it the same way: `transport: { kind: 'modbus-relay', driverId: ... }` on the same PLC, `kind: 'modbus-remote'` (§4.1) from another one.
+A line that several driver instances need is never shared by one of them exposing its own `MODBUS_RAW` on the side — only the Raw Relay Driver ever binds that device (§6), so neither `14` nor `15` can be a relay target themselves. It's owned by a dedicated Raw Relay Driver instance from the start, and every consumer reaches it the same way: `transport: { kind: 'modbus-relay', driverId: ... }` on the same PLC, `kind: 'modbus-remote'` (§4.1) from another one.
 
 ## 8. Placement: native code and process isolation
 

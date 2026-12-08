@@ -94,7 +94,7 @@ What several types share and 19 doesn't say. A type file states only where it de
 ```
 
 - One value per event, so two identical events are two values: `GenericSwitch.switch.lastEvent`, `TimerRelay.elapsed`, `DoorLock.lastOperation`, `DoorLock.alarm`.
-- A gap in `seq` means a subscription coalesced events away (03 §6.3). No value until the first event.
+- A gap in `seq` means a subscription coalesced events away (05 §7.1). No value until the first event.
 
 ### 1.5. Countdowns
 

@@ -2,9 +2,9 @@
 
 ## 1. Scope
 
-The built-in, `fixed` app that manages the plugin packages through the `main` driver (02a §2.5): what is installed, what a package contributes, install, update, remove, enable, disable, roll back, and the restart that activates it all. J2, J6.
+The built-in, `fixed` app that manages the plugin packages through the `main` driver (03 §2.5): what is installed, what a package contributes, install, update, remove, enable, disable, roll back, and the restart that activates it all. J2, J6.
 
-Not here: what a package's plugins do — their own docs; how generations and activation work — 02b §9; entries that use a plugin — Config (34-04-04).
+Not here: what a package's plugins do — their own docs; how generations and activation work — 04 §9; entries that use a plugin — Config (34-04-04).
 
 Wireframes: [packages](34-04-05-Plugins.html), [a package](34-04-05-Plugins-package.html), [install](34-04-05-Plugins-install.html), [restart](34-04-05-Plugins-restart.html).
 
@@ -20,7 +20,7 @@ Overview's Needs attention (34-04-01 §3) opens the list with `show=problems` or
 
 ## 3. The list
 
-One row per package of `main:packages` (02a §2.3), from all three roots (02b §9.1).
+One row per package of `main:packages` (03 §2.3), from all three roots (04 §9.1).
 
 | Column | Holds |
 |---|---|
@@ -41,7 +41,7 @@ One row per package of `main:packages` (02a §2.3), from all three roots (02b §
 - **Order:** problems first (not active, `load-failed`), then staged, then by name.
 - **Pills:** All · Problems · Staged; filter on name and on plugin id.
 - **Page actions:** Install package; "⋯": Roll back packages (§7), Check all plugins (§6.3). Disabled when locked (§8) or below `administer`.
-- **The action bar** (34-02-01 §6) shows while `packages.pending`: "N changes staged · active after restart · Discard · Restart…". Staging is the server's (02b §9.2); no draft, so a second tab sees the same bar.
+- **The action bar** (34-02-01 §6) shows while `packages.pending`: "N changes staged · active after restart · Discard · Restart…". Staging is the server's (04 §9.2); no draft, so a second tab sees the same bar.
 
 ## 4. A package
 
@@ -68,9 +68,9 @@ Every write is disabled when locked (§8), below `administer`, or while another 
 
 ### 4.2. Used by, and what it does not see
 
-`usedBy` (02a §2.3) lists config entries whose `type` or nested plugin (02b §8) is in the package. Remove and Disable ask first; the confirm names those entries and says each is left out after the restart (02 §5) — a static one refuses the action (`in-use`).
+`usedBy` (03 §2.3) lists config entries whose `type` or nested plugin (04 §8) is in the package. Remove and Disable ask first; the confirm names those entries and says each is left out after the restart (02 §7) — a static one refuses the action (`in-use`).
 
-Some plugins are named by data outside config — home templates, bundles and rules sit in the Home driver's KV. The kind says so (`keptOutside`, 02b §5.1); a package with such a plugin shows a notice in its slideover and in the Remove and Disable confirms: devices made from them turn `missing` and return when the package is back (19 §5.3). No count is shown.
+Some plugins are named by data outside config — home templates, bundles and rules sit in the Home driver's KV. The kind says so (`keptOutside`, 04 §5.1); a package with such a plugin shows a notice in its slideover and in the Remove and Disable confirms: devices made from them turn `missing` and return when the package is back (19 §5.3). No count is shown.
 
 ## 5. Install
 
@@ -83,8 +83,8 @@ A page action opens the install slideover, in two steps.
 2  Report   inspectPackage → PackageReport                         → Install and stage
 ```
 
-- **Inspect** writes nothing. The report shows what 02a §2.5's `PackageReport` holds: resolved version, publisher, sha512 `integrity`, `requires` met or not, status after the restart, the plugins it adds, `changes` — every package the restart adds, changes or removes, dependencies too — and `usedBy` when it is an update.
-- **A package that would not be `active`** shows its status and `detail` in an error alert, and Install is not offered; nothing can be staged (02a §2.5 `not-active`).
+- **Inspect** writes nothing. The report shows what 03 §2.5's `PackageReport` holds: resolved version, publisher, sha512 `integrity`, `requires` met or not, status after the restart, the plugins it adds, `changes` — every package the restart adds, changes or removes, dependencies too — and `usedBy` when it is an update.
+- **A package that would not be `active`** shows its status and `detail` in an error alert, and Install is not offered; nothing can be staged (03 §2.5 `not-active`).
 - **An update is an install** of the same name: Install stages the new version as `next`.
 - **Install and stage** is `installPackage` — `administer` with `proof` (34 §4.4). The same source is sent again; for a file, the same `$upload` ref, so the bytes inspected are the bytes installed. Answers:
 
@@ -96,14 +96,14 @@ A page action opens the install slideover, in two steps.
 | `busy` | "Another change is being staged" — try again |
 | `plugins-locked` | cannot happen: Install is not offered when locked |
 
-- **No registry search** in v1: a name and a range are typed. The registry is `main.plugins.registry` (02b §9.3).
+- **No registry search** in v1: a name and a range are typed. The registry is `main.plugins.registry` (04 §9.3).
 - **Check for update** on a `user` package inspects `{ npm: { name } }` with no version and compares `version` with the installed one: "Up to date" or the report of step 2. A package installed from a file has no update check.
 
 ## 6. After a change
 
 ### 6.1. Restart
 
-`Restart…` opens a confirm (34 §6) listing the staged changes — Install, Update, Remove, Enable, Disable, one line each from `packages.list[].pending` and `next` — and saying every driver and api stops and starts again and this connection drops. OK is `restartDaemon` with `proof`. The host's reconnect banner follows (02a §7); the Plugins app comes back on its own list.
+`Restart…` opens a confirm (34 §6) listing the staged changes — Install, Update, Remove, Enable, Disable, one line each from `packages.list[].pending` and `next` — and saying every driver and api stops and starts again and this connection drops. OK is `restartDaemon` with `proof`. The host's reconnect banner follows (03 §7); the Plugins app comes back on its own list.
 
 ### 6.2. Discard and roll back
 
@@ -112,7 +112,7 @@ A page action opens the install slideover, in two steps.
 
 ### 6.3. Did it work
 
-A restart does not resolve any plugin — `resolve` is lazy (02b §6.2). So statuses read `unresolved` until something used them.
+A restart does not resolve any plugin — `resolve` is lazy (04 §6.2). So statuses read `unresolved` until something used them.
 
 - **Check plugins** (a package) and **Check all plugins** (the page) call `describe` for each plugin, four at a time; each status turns `ok` or `load-failed` with its `detail`. The Drivers and Config apps do the same for what they show.
 - **J6 in order:** update → restart → Overview shows `acme-hp` as down or `missing` → Plugins: **Check plugins** names the failing plugin → **Roll back packages** → Restart.
@@ -120,14 +120,14 @@ A restart does not resolve any plugin — `resolve` is lazy (02b §6.2). So stat
 
 ## 7. Locked and provisioned
 
-With `packages.locked` (02b §9.5) every write is disabled and the list says why in an alert: "Packages are set by the static config; changes go through `kapsle plugins sync`". The `declared` set is shown as a note in the package's facts — "declared 1.4.2" — and a package whose version differs from it, or an undeclared one, shows the `plugins-drift` issue from `main:config` in a warning alert at the top of the list. The readings, Check plugins and Restart still work.
+With `packages.locked` (04 §9.5) every write is disabled and the list says why in an alert: "Packages are set by the static config; changes go through `kapsle plugins sync`". The `declared` set is shown as a note in the package's facts — "declared 1.4.2" — and a package whose version differs from it, or an undeclared one, shows the `plugins-drift` issue from `main:config` in a warning alert at the top of the list. The readings, Check plugins and Restart still work.
 
 ## 8. Access
 
 | Needs | For |
 |---|---|
-| `view` | the list and a package (the `packages` reading, 02a §2.3) |
-| `administer` | `inspectPackage`, every write, `restartDaemon` — and `proof` on the writes (02a §2.5) |
+| `view` | the list and a package (the `packages` reading, 03 §2.3) |
+| `administer` | `inspectPackage`, every write, `restartDaemon` — and `proof` on the writes (03 §2.5) |
 
 Below `administer` the app is readable and every write control is disabled, with the reason.
 

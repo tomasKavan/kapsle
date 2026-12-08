@@ -28,13 +28,13 @@ The app needs `manage` on the node. Below it, the menu item stays and the page s
 | Address | `<driver>:<tail>`, or an api address (`$links`, `$ext.…`, 33 §4) |
 | Method | GET · SET · CALL · SUBSCRIBE |
 | Payload | JSON; disabled for GET and SUBSCRIBE |
-| Options | JSON, hidden until "+ Options": `since`, `returnFields` (05a §3.5a) |
+| Options | JSON, hidden until "+ Options": `since`, `returnFields` (09 §3.7) |
 | Timeout | ms, default `limits.defaultTimeoutMs`, at most `maxTimeoutMs` (33 §2) |
 | Send | one click; Enter in the address or timeout field never sends |
 
-- **Completion.** The address field offers the relayed drivers (`$links`), then, after `driver:`, the tails of that driver's introspection (05a §4), and the reserved tails — `$introspect`, `$health`, `$refs`, `$subscriptions` (03 §3). A tail the introspection does not list can be typed anyway.
-- **Known field.** When the address matches a field or method of an introspection, a line under Payload shows its shape: the schema, unit, limits, `effect` and the access it needs (05a §3.1b). A template payload is offered for a `CALL`: its arguments with their defaults.
-- **Checking is advisory** (03a §5.1): `checkValue` marks a payload that does not fit the schema and says why, but Send stays enabled. Console is raw on purpose — a driver's `bad-payload` answer is part of what a developer looks for. Invalid JSON is the one thing that blocks Send.
+- **Completion.** The address field offers the relayed drivers (`$links`), then, after `driver:`, the tails of that driver's introspection (09 §4), and the reserved tails — `$introspect`, `$health`, `$refs`, `$subscriptions` (05 §3). A tail the introspection does not list can be typed anyway.
+- **Known field.** When the address matches a field or method of an introspection, a line under Payload shows its shape: the schema, unit, limits, `effect` and the access it needs (09 §3.2). A template payload is offered for a `CALL`: its arguments with their defaults.
+- **Checking is advisory** (06 §5.1): `checkValue` marks a payload that does not fit the schema and says why, but Send stays enabled. Console is raw on purpose — a driver's `bad-payload` answer is part of what a developer looks for. Invalid JSON is the one thing that blocks Send.
 - **`SUBSCRIBE`** adds a subscription (§6) and sends nothing to the transcript but its response and the events.
 - **No file upload** in v1; a payload may name a `{ "$upload": ref }` typed by hand (33 §9).
 
@@ -72,7 +72,7 @@ Every message of the session's Console use, in order, newest at the bottom:
 - **Filter** on address or text, and pills All · Requests · Events · Errors. **Pause** stops adding lines; messages still arrive and are held, up to the limit, and added when it is off. **Clear** empties the transcript, not the subscriptions.
 - **Export** saves the loaded lines, as filtered, as NDJSON of the raw frames.
 - **Limit:** 500 lines, the oldest dropped; in memory only, gone when the app is left.
-- **A `CALL` that runs longer than 1 s** shows its progress under its request: Console reads `$getCallProgress.<id>` (03 §6.4) and updates the line; it ends with the response.
+- **A `CALL` that runs longer than 1 s** shows its progress under its request: Console reads `$getCallProgress.<id>` (05 §7.2) and updates the line; it ends with the response.
 
 ## 6. Subscriptions
 

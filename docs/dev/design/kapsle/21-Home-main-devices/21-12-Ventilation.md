@@ -28,7 +28,7 @@
 | `mode` SET `low` / `medium` / `high` | `percent` = that level from `behavior.levels`; switches on |
 | `percent` SET 0 | `onOff` false; `mode` and the last `percent` are kept |
 | `percent` SET p > 0 | clamped to `behavior.minPct`–100, rounded to `behavior.stepPct`; `mode` = the nearest level (below); switches on |
-| a mode not in `behavior.modes` | `bad-payload` (`RejectedPayload`, 05a §3.5) |
+| a mode not in `behavior.modes` | `bad-payload` (`RejectedPayload`, 09 §3.6) |
 | daemon start | the template restores `{ onOff, mode, percent }` from `ctx.state` (19 §3) and applies `startUp` (§3) |
 
 **Nearest level.** The bounds are the midpoints between configured levels. With levels low 30, medium 60, high 100:

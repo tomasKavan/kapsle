@@ -4,7 +4,7 @@
 
 Who the caller is, how sure we are of it, and what they may do — for every api on `ws-kit` (33, 35). One driver, `driver-auth`, and two WS extensions, `auth` and `acl`.
 
-It assumes 29 §5 (the gate, `actor`), 05a §3.1b (access marks), 19 §9 (zones) and 33 (the extension contract). Not here: an api with its own auth model keeps it — the Matter bridge's fabrics (37), a plugin's own scheme (29 §5). The shell app's side is 31; this file states what it must do (§7, §14).
+It assumes 29 §5 (the gate, `actor`), 09 §3.2 (access marks), 19 §9 (zones) and 33 (the extension contract). Not here: an api with its own auth model keeps it — the Matter bridge's fabrics (37), a plugin's own scheme (29 §5). The shell app's side is 31; this file states what it must do (§7, §14).
 
 ## 2. Terms
 
@@ -38,10 +38,10 @@ It assumes 29 §5 (the gate, `actor`), 05a §3.1b (access marks), 19 §9 (zones)
 
 - **One driver, two directory sources** (`mode`): `local` — it is the IdP, edited in the Inspector; `site` — a replica of the site IdP.
 - **Storage:** its own SQLite file, mode 0600 — it owns its data (01 §7); not the KV driver.
-- **Reached by the extensions over their private link** (33). An api that lists `auth` in `drivers:` relays only what is not marked `inClients: 'forbidden'` (05a §3.1b) — the management below.
+- **Reached by the extensions over their private link** (33). An api that lists `auth` in `drivers:` relays only what is not marked `inClients: 'forbidden'` (09 §3.2) — the management below.
 
 ```ts
-// @kapsle/driver-auth — kinds auth.*; `inClients: 'forbidden'` = never relayed to clients (05a §3.1b)
+// @kapsle/driver-auth — kinds auth.*; `inClients: 'forbidden'` = never relayed to clients (09 §3.2)
 const AuthDriver = device('auth.Driver', {
   // the extensions' own — inClients: 'forbidden'
   openSession:  method('mutates', Session, OpenArgs, { access: { inClients: 'forbidden' } }),     // §7
@@ -76,7 +76,7 @@ const AuthConfig = Values.struct({
   site:   Values.optional(Values.struct({                                          // mode 'site'
     issuer:   Values.string({ format: 'url', label: 'IdP issuer' }),               // OIDC discovery
     clientId: Values.string({ default: 'kapsle' }),                                  // the site's one kapsle app
-    apiToken: Values.string({ sensitive: true }),                                  // the node's service account, for sync (02a §4)
+    apiToken: Values.string({ sensitive: true }),                                  // the node's service account, for sync (03 §4)
     syncS:    Values.uint32({ unit: 's', default: 300 }),
   })),
   file:   Values.string({ default: '/var/lib/kapsle/auth.sqlite' }),
@@ -129,20 +129,20 @@ The Home API fixes both (35); the WS API lists them in config (33). Both take `{
 
 | Check | On failure |
 |---|---|
-| shape — `privilege` one of the four, `scope` matching its kind's pattern (03a) | that grant is skipped; an issue |
+| shape — `privilege` one of the four, `scope` matching its kind's pattern (06) | that grant is skipped; an issue |
 | unknown `v` | the group's attribute is skipped; an issue |
 | `node:` or `device:` naming another node | normal — it does not apply here |
 | `device:` naming this node with an address it does not have | applied (it may appear later); a warning |
 | `zone:` with an id no room here uses | applied; an info |
 
-  Issues are `Issue[]` (03a) on `issues`, shown in the Inspector.
+  Issues are `Issue[]` (06) on `issues`, shown in the Inspector.
 - **A node-local "disabled" flag** (`disable`) wins over sync at once, until an admin clears it. A principal inactive at the IdP loses its sessions at the next sync.
 
 ## 5. Authorization
 
 ### 5.1. Privileges and marks
 
-`view < operate < manage < administer`. What each operation needs is the type's access mark, or its default (05a §3.1b); 30 never redefines a mark. The WS API and the Home API use the marks as written, for every client (29 §5).
+`view < operate < manage < administer`. What each operation needs is the type's access mark, or its default (09 §3.2); 30 never redefines a mark. The WS API and the Home API use the marks as written, for every client (29 §5).
 
 ### 5.2. Scopes
 
@@ -168,7 +168,7 @@ The `acl` extension sees exactly what the api's clients see, and decides only on
 ```ts
 privilege(session, address) = max(g.privilege for g in session.grants if covers(g.scope, address))
 // zone: tail → group → room → zone → parent → … contains the grant's zone
-allowed = privilege(session, address) >= markOrDefault(element)        // 05a §3.1b
+allowed = privilege(session, address) >= markOrDefault(element)        // 09 §3.2
        && (!element.access?.proof || proof(session, call) ok)          // §8.2
 ```
 
@@ -207,8 +207,8 @@ No grants inside — they come from the directory (§4). Signed with the node ke
 | K, B private keys | phone hardware | per install; B until biometry changes |
 | K, B public keys | each node where they were registered | until removed |
 | PIN hash | IdP attribute, synced; or `driver-auth` | until changed |
-| node key | node, sensitive (06 §5a) | per install; rotation §11.3 |
-| sync `apiToken` | node config, sensitive (02a §4) | set by the admin |
+| node key | node, sensitive (10 §7) | per install; rotation §11.3 |
+| sync `apiToken` | node config, sensitive (03 §4) | set by the admin |
 
 - **Refresh tokens** are opaque, rotated on every use; reusing an old one revokes the session (RFC 9700).
 - **Revocation:** `revoke`, the "disabled" flag, or the IdP (next sync). Open connections of the session close at once (§9.1).
@@ -346,7 +346,7 @@ node              : the key is the client's; from now on the hello with the key 
 
 ### 11.1. Node key
 
-An Ed25519 key pair, made by `driver-auth` at install. The private key never leaves the node (06 §5a); the public key is shown in the Inspector as text and QR. It signs the node's access tokens (§6.1), its TLS certificate when it has no public one (§12), and its hello as a peer.
+An Ed25519 key pair, made by `driver-auth` at install. The private key never leaves the node (10 §7); the public key is shown in the Inspector as text and QR. It signs the node's access tokens (§6.1), its TLS certificate when it has no public one (§12), and its hello as a peer.
 
 ### 11.2. Connecting
 
@@ -360,7 +360,7 @@ house  : verify with garden's key from the directory → node:garden → its gra
 house  → auth_ok       { principal: 'node:garden', sig: sign(house.key, n2 ‖ 'garden') }
 ```
 
-`RemoteLink` (05a §3.8b) and 19 §7's peer link do this from the calling side. After `auth_ok` the peer is a session like any user's.
+`RemoteLink` (09 §3.12) and 19 §7's peer link do this from the calling side. After `auth_ok` the peer is a session like any user's.
 
 | Mode | The peer |
 |---|---|
@@ -393,7 +393,7 @@ A call relayed for a user — Petr unlocks a `DoorLock` imported from `garden`: 
 | What | Where |
 |---|---|
 | directory copy, sessions (hashed refresh tokens), registered keys, PIN hashes, failure counters, issues | `driver-auth`'s SQLite file, 0600 |
-| node key, `apiToken` | secrets (02a §4, 06 §5a) |
+| node key, `apiToken` | secrets (03 §4, 10 §7) |
 | tokens | `jose` (EdDSA JWT); the IdP side with `openid-client` (OIDC discovery, code flow, JWKS); `oidc-provider` only if third-party OIDC clients ever come |
 | PIN hashes on a local IdP | Argon2id (`crypto.argon2`; scrypt where missing) |
 

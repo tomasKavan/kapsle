@@ -62,7 +62,7 @@ STOP and whine - path to be defined
 - Follow with /docs/dev/README.md 
 - Get familiar with READMEs and first chapters of design documentations (section 2 - 6).
 - Get familiar with all in `/docs/dev/design/basics`
-- Get familiar with system architecture basics (01, 02, 03, 05, 06 and 29) in `/docs/dev/design/kapsle`
+- Get familiar with system architecture basics (01, 02, 05, 08, 10 and 29) in `/docs/dev/design/kapsle`
 - Based on the task pick another specific captures from system design `/docs/dev/design/kapsle`
 - If the task requires more study, see also relevant captures from research - `/docs/dev/research`
 - Check the current status `/docs/dev/plan/README.md` and don't forget to update it before you create PR.

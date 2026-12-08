@@ -21,14 +21,14 @@ Home, Google Home, …) can control them.
   IPK and group keys, setup passcode, ACLs, fabric-scoped bindings/groups/scenes, the
   tail → endpoint-number map, message counters. Losing it un-pairs every controller; a changed
   endpoint number loses the device's rooms and automations in the controller. Stored in `api.<id>`
-  (06), secrets as sensitive keys (06 §5a).
+  (10), secrets as sensitive keys (10 §7).
 - **Behaviours, not servers, for device clusters** — below.
 - **HS colour.** Home keeps CIE xy (21-01 §2). If a controller needs HueSaturation (Apple Home?), this
   api converts HS ↔ xy.
 - **Writes to an unreachable device:** 19 answers `unreachable` (19 §3); which Matter status that
   becomes.
 
-**Inputs:** 19 · 29 · 06 §5a
+**Inputs:** 19 · 29 · 10 §7
 
 - **Target vs current.** 19 stores a `SET`'s target at once (19 §6); Matter's `CurrentLevel` and
   its like mean the current value. How each is reported while a device moves: §5 of the type's file in 21 (21 §1.3).

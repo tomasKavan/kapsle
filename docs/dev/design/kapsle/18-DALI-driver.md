@@ -4,7 +4,7 @@
 
 Package: `packages/driver-dali` (`@kapsle/driver-dali`). Config `type: dali`.
 
-Everything DALI-bus-specific goes here: pluggable controller backends, raw frame construction, the stored gear/group model, discovery. It depends on `driver-kit` (05a), `kvClient` (06 §3a) for persisted gears/groups (05a §3.6), `line-kit` (07b) for serial/TCP byte transport, and optionally `modbus-kit`'s `ModbusTransport` (07 §4/§7) for a Modbus-backed controller.
+Everything DALI-bus-specific goes here: pluggable controller backends, raw frame construction, the stored gear/group model, discovery. It depends on `driver-kit` (09), `kvClient` (10 §4) for persisted gears/groups (09 §3.9), `line-kit` (13) for serial/TCP byte transport, and optionally `modbus-kit`'s `ModbusTransport` (11 §4/§7) for a Modbus-backed controller.
 
 Out of scope for v1, stated once here rather than per-section: DALI2 control-device frames (24-bit, IEC 62386-103/2xx), scenes, colour control (device type 8), memory-bank access. §13 lists these; nothing below silently half-supports them.
 
@@ -12,13 +12,13 @@ Out of scope for v1, stated once here rather than per-section: DALI2 control-dev
 
 ```ts
 interface DaliConfig {
-  ctrl: PluginRef;                      // Values.plugin('dali-controller') — { use, config }, §3, 02b §8
+  ctrl: PluginRef;                      // Values.plugin('dali-controller') — { use, config }, §3, 04 §8
   transport: DaliTransportConfig;       // §4
 }
 
 type DaliTransportConfig =
-  | { kind: 'line'; line: LineTransportConfig }       // 07b — serial or TCP, line-kit's own two variants
-  | { kind: 'modbus'; modbus: ModbusTransportConfig }; // 07 §4 — direct or relay, all three of its own kinds; no built-in controller uses this yet, §4.2
+  | { kind: 'line'; line: LineTransportConfig }       // 13 — serial or TCP, line-kit's own two variants
+  | { kind: 'modbus'; modbus: ModbusTransportConfig }; // 11 §4 — direct or relay, all three of its own kinds; no built-in controller uses this yet, §4.2
 ```
 
 ```yaml
@@ -29,13 +29,13 @@ drivers:
     transport: { kind: line, line: { kind: serial, path: /dev/ttyUSB0, baudRate: 19200, dataBits: 8, stopBits: 1, parity: even } }
 ```
 
-`main` checks `ctrl` like a body, one level down (02b §8): an unknown `use` or a `config` that fails the controller's own `config` is an issue before apply, at `['ctrl', 'config', …]`. This driver's `configure()` then resolves `ctrl.use` (§3) and decodes `ctrl.config` with it. A `transport.kind` the controller doesn't declare (§3's `acceptsTransport`) is fatal at `configure()`.
+`main` checks `ctrl` like a body, one level down (04 §8): an unknown `use` or a `config` that fails the controller's own `config` is an issue before apply, at `['ctrl', 'config', …]`. This driver's `configure()` then resolves `ctrl.use` (§3) and decodes `ctrl.config` with it. A `transport.kind` the controller doesn't declare (§3's `acceptsTransport`) is fatal at `configure()`.
 
 How many DALI buses live behind one `transport` — one, or several multiplexed over it — is entirely the resolved controller's own business, declared inside `ctrl.config`, never a key this file defines generically. §7 covers what that means for addressing.
 
 ## 3. Pluggable controllers — the `dali-controller` plugin kind
 
-A `dali-controller` plugin (02b §5.2), nestable — the driver's `ctrl` names one:
+A `dali-controller` plugin (04 §5.2), nestable — the driver's `ctrl` names one:
 
 ```json
 // @acme/kapsle-dali-acme — package.json
@@ -63,7 +63,7 @@ interface DaliController {
   onHealth(cb: (h: DaliBusHealth) => void): void;         // push — a controller with no spontaneous fault reporting just never calls this
 }
 
-interface DaliControllerFactory<Config> extends Configurable<Config> {   // meta, config, rules — 02b §5.1
+interface DaliControllerFactory<Config> extends Configurable<Config> {   // meta, config, rules — 04 §5.1
   readonly ctrlKind: string;            // the plugin's id
   readonly acceptsTransport: readonly ('line'|'modbus')[];
   create(transport: LineTransport | ModbusTransport, config: Config, deps: { clock: Clock; log: Logger }): ReadonlyMap<number, DaliController>;
@@ -72,19 +72,19 @@ interface DaliControllerFactory<Config> extends Configurable<Config> {   // meta
 
 `create()` returns one `DaliController` per DALI bus the resolved config actually exposes over this one transport, keyed by `busIndex` — the controller's own numbering, never inferred, validated for contiguity, or renumbered by this driver; it's used only as an opaque map key and tail segment (§7). `dali-foxtron-ASCII` (§6) always returns a one-entry map at `busIndex: 0` — not a special case this driver branches on, just the common size of that map. An empty map is fatal at `configure()`, same tier as an unresolvable `ctrl.use`.
 
-The built-in `dali-foxtron-ASCII` (§6) is a plugin in this package's own manifest; any controller is resolved through `ctx.plugins.resolve('dali-controller', ctrl.use)` (02b §6.2). This package defines the kind; its guard, `isDaliControllerFactory`, checks the shape and `ctrlKind` against the id, the same way as `isModbusKindBinder` (07a §7).
+The built-in `dali-foxtron-ASCII` (§6) is a plugin in this package's own manifest; any controller is resolved through `ctx.plugins.resolve('dali-controller', ctrl.use)` (04 §6.2). This package defines the kind; its guard, `isDaliControllerFactory`, checks the shape and `ctrlKind` against the id, the same way as `isModbusKindBinder` (12 §8).
 
-`DaliBusExceptionKind` is this driver's own closed `domain-error` vocabulary (03 §7) for a transmission the controller itself refuses or can't complete — `'bus-collision-unresolved' | 'buffer-full' | 'controller-error'` — distinct from `'unreachable'`/`'timeout'`, which cover the controller or line simply not answering at all.
+`DaliBusExceptionKind` is this driver's own closed `domain-error` vocabulary (05 §8) for a transmission the controller itself refuses or can't complete — `'bus-collision-unresolved' | 'buffer-full' | 'controller-error'` — distinct from `'unreachable'`/`'timeout'`, which cover the controller or line simply not answering at all.
 
 ## 4. Transport
 
 ### 4.1. `line-kit`
 
-The serial/TCP byte transport itself — `LineTransport`/`LineTransportConfig`, its reconnect policy, and its testing — is 07b's own doc, not restated here. This driver's `transport.line` (§2, `kind: 'line'`) is a `LineTransportConfig` passed straight through, unwrapped; `dali-foxtron-ASCII` (§6) is what actually frames Foxtron's SOH/checksum/ETB protocol on top of the raw byte stream 07b hands it, identically for either of `LineTransportConfig`'s own serial/TCP variants. `modbus-kit`'s own RTU transport (07 §3) builds on the same package, for the same reason.
+The serial/TCP byte transport itself — `LineTransport`/`LineTransportConfig`, its reconnect policy, and its testing — is 13's own doc, not restated here. This driver's `transport.line` (§2, `kind: 'line'`) is a `LineTransportConfig` passed straight through, unwrapped; `dali-foxtron-ASCII` (§6) is what actually frames Foxtron's SOH/checksum/ETB protocol on top of the raw byte stream 13 hands it, identically for either of `LineTransportConfig`'s own serial/TCP variants. `modbus-kit`'s own RTU transport (11 §3) builds on the same package, for the same reason.
 
 ### 4.2. Modbus-backed controllers
 
-For a controller whose `acceptsTransport` includes `'modbus'`: this driver calls 07's own `createModbusTransport(transport.modbus, ctx)` (07 §4) and hands the resolved controller factory's `create()` (§3) whatever `ModbusTransport` comes back — direct wire or relay facade, entirely `transport.modbus.kind`'s own answer (07 §4, §6); this driver never branches on it itself. This is also the natural home for a controller kind that maps *several* DALI buses onto one Modbus connection via distinct register blocks (§3's `ReadonlyMap` return exists for exactly this, worked example in §7) — no built-in controller does this yet (§13); it exists so one has somewhere real to build against without this driver reinventing Modbus.
+For a controller whose `acceptsTransport` includes `'modbus'`: this driver calls 11's own `createModbusTransport(transport.modbus, ctx)` (11 §4) and hands the resolved controller factory's `create()` (§3) whatever `ModbusTransport` comes back — direct wire or relay facade, entirely `transport.modbus.kind`'s own answer (11 §4, §6); this driver never branches on it itself. This is also the natural home for a controller kind that maps *several* DALI buses onto one Modbus connection via distinct register blocks (§3's `ReadonlyMap` return exists for exactly this, worked example in §7) — no built-in controller does this yet (§13); it exists so one has somewhere real to build against without this driver reinventing Modbus.
 
 ## 5. The frame model
 
@@ -112,11 +112,11 @@ interface DaliBusTransaction {
   readonly forward: DaliFrame;              // what actually went on the bus — ours or another controller's
   readonly backward?: DaliAnswer;           // absent = nothing answered at all; present (garbled or not) = something did
   readonly origin: 'self' | 'other' | 'unknown';   // 'unknown' for a controller kind that can't tell (§6)
-  readonly observedAt: Date;                // new Date(clock.now()) — never Date.now() (04 §4.1); same-process relative ordering only, never compared across a link
+  readonly observedAt: Date;                // new Date(clock.now()) — never Date.now() (07 §4.1); same-process relative ordering only, never compared across a link
 }
 ```
 
-Three answer states, never conflated (05 §2's "no value yet is not value 0," restated for a bus with no memory of its own): `backward` absent (nothing answered — the standard "No" to a yes/no query), `backward.garbled` (something answered, unreadably — usually a collision), `backward.value` (a clean 8-bit answer).
+Three answer states, never conflated (08 §2's "no value yet is not value 0," restated for a bus with no memory of its own): `backward` absent (nothing answered — the standard "No" to a yes/no query), `backward.garbled` (something answered, unreadably — usually a collision), `backward.value` (a clean 8-bit answer).
 
 ### 5.1. Constructors — `DaliFrames`
 
@@ -146,7 +146,7 @@ const DaliFrames = {
 
 ### 5.2. Paired queries — `DaliQuery<T>`
 
-A query and how to read its own answer travel together, never authored separately — same reasoning `ValueType` already applies to a `Codec`/`ValueSchema` pair (03a §2):
+A query and how to read its own answer travel together, never authored separately — same reasoning `ValueType` already applies to a `Codec`/`ValueSchema` pair (06 §2):
 
 ```ts
 interface DaliQuery<T> { readonly frame: DaliFrame; decode(a: DaliAnswer | undefined): T; }
@@ -168,7 +168,7 @@ Every physical bus this family exposes is its own TCP port (or, for `DALI232`/`D
 
 One driver instance owns exactly the set of DALI buses reachable through the one transport it was configured with (§2, §4) — usually one, occasionally more when a controller kind multiplexes several logical buses over one shared transport (§4.2). How many, and how each is reached, is entirely the resolved `DaliControllerFactory`'s own business (§3); this driver just binds whatever `busIndex → DaliController` map it gets back.
 
-Bus index is always part of the tail for anything bus-scoped, even when there's only one bus (`bus.0`) — a uniform grammar, never conditional on how many buses a given instance happens to have, the same "don't special-case the common size" reasoning 05a §3.3 already applies to a single-field `Device`. Commissioning is the one deliberate exception:
+Bus index is always part of the tail for anything bus-scoped, even when there's only one bus (`bus.0`) — a uniform grammar, never conditional on how many buses a given instance happens to have, the same "don't special-case the common size" reasoning 09 §3.4 already applies to a single-field `Device`. Commissioning is the one deliberate exception:
 
 | Tail | Device / methods | Scope |
 |---|---|---|
@@ -177,7 +177,7 @@ Bus index is always part of the tail for anything bus-scoped, even when there's 
 | `bus.<i>.group.<0-15>` | `DaliGroup`, all 16 always bound | one set per bus — §9.4 |
 | `commissioning` | `discoverNextDevice`/`setShortAddress`/`freeShortAddress`/`freeAllShortAddresses`/`saveDevice`/`removeGear` | **not** bus-indexed by tail — every method takes `busIndex` as its own first argument instead — §11 |
 
-**Groups** (05a §3.5b), for a UI without an Inspector view for `dali` (34 §4.1), or in that view's generic tab:
+**Groups** (09 §3.8), for a UI without an Inspector view for `dali` (34 §4.1), or in that view's generic tab:
 
 | Group | Label | Holds |
 |---|---|---|
@@ -186,7 +186,7 @@ Bus index is always part of the tail for anything bus-scoped, even when there's 
 | `bus.<i>/group` | Groups | `bus.<i>.group.*`, parent `bus.<i>` |
 | `driver` | Driver | `commissioning` |
 
-Its session state (§11) is naturally keyed by `busIndex` internally (`Map<busIndex, CommissioningSession>`), and every one of its methods already names a specific address as an argument — adding `busIndex` alongside it is simpler than multiplying six methods across N tails for no addressing benefit, since nothing subscribes to a commissioning method the way it subscribes to a reading. The data-plane devices get the opposite treatment because that's exactly what driver-kit's own `$introspect`/wildcard machinery (05a §4/§6) already expects an address, not a parameter, to iterate over: `bus.0.gear.*` is an ordinary wildcard subscribe (05a §6); nothing here invents a bus-spanning one (`bus.*.gear.5`) — a client wanting "every gear on every bus" subscribes once per bus it already knows about from `$introspect`.
+Its session state (§11) is naturally keyed by `busIndex` internally (`Map<busIndex, CommissioningSession>`), and every one of its methods already names a specific address as an argument — adding `busIndex` alongside it is simpler than multiplying six methods across N tails for no addressing benefit, since nothing subscribes to a commissioning method the way it subscribes to a reading. The data-plane devices get the opposite treatment because that's exactly what driver-kit's own `$introspect`/wildcard machinery (09 §4/§7) already expects an address, not a parameter, to iterate over: `bus.0.gear.*` is an ordinary wildcard subscribe (09 §7); nothing here invents a bus-spanning one (`bus.*.gear.5`) — a client wanting "every gear on every bus" subscribes once per bus it already knows about from `$introspect`.
 
 ### 7.1. Worked examples
 
@@ -231,14 +231,14 @@ The tail grammar is identical either way; what differs is only whether one contr
 
 ### 7.2. Health
 
-`$health` (03 §3) is driver-scoped and singular, so it never carries a specific bus's own detail. `bus.<i>.raw`'s `health` field (§8) is that one bus's current `DaliBusHealth`, fed directly from its own `DaliController.health()`/`onHealth()` (§3). `$health` itself is this driver's own aggregate across every bound bus — the worst state present — for a client that only wants "is this instance healthy at all" without enumerating buses first.
+`$health` (05 §3) is driver-scoped and singular, so it never carries a specific bus's own detail. `bus.<i>.raw`'s `health` field (§8) is that one bus's current `DaliBusHealth`, fed directly from its own `DaliController.health()`/`onHealth()` (§3). `$health` itself is this driver's own aggregate across every bound bus — the worst state present — for a client that only wants "is this instance healthy at all" without enumerating buses first.
 
 ## 8. Raw bus access
 
 ```ts
 export const DALI_RAW = device('dali.raw', {
   send:    method('mutates', DaliBusTransactionCodec, DaliFrameCodec, { errorKinds: DALI_BUS_EXCEPTION_KINDS }),
-  traffic: reading(DaliBusTransactionCodec, { subscribe: true }),   // GET = last observed transaction (memory, legal per 05 §2); subscribe = every one since
+  traffic: reading(DaliBusTransactionCodec, { subscribe: true }),   // GET = last observed transaction (memory, legal per 08 §2); subscribe = every one since
   health:  reading(DaliBusHealthCodec, { subscribe: true }),     // this bus's own — §7.2
 });
 ```
@@ -249,7 +249,7 @@ Bound once per bus, at `bus.<i>.raw` (§7) — never a single shared instance, e
 
 ### 9.1. `DaliGear` — `bus.<i>.gear.<0-63>`
 
-`@`'s own schema can't be primitive once siblings exist (05a §3.3) — so intensity lives inside a one-field struct, not bare:
+`@`'s own schema can't be primitive once siblings exist (09 §3.4) — so intensity lives inside a one-field struct, not bare:
 
 ```ts
 const DaliGear = device('dali.gear', {
@@ -289,20 +289,20 @@ A group `SET` of `powerOnLevel` or `systemFailureLevel` sends the same commands 
 
 ## 10. Cache model
 
-A DALI bus is slow (~1200 bps) and shared with other masters (DALI is explicitly multi-master, §6) — scanning every gear the way `hw-modbus-kit`'s `ScanCache` scans registers (07a §8) would congest it, not just waste cycles. So the update strategy inverts hw-modbus-kit's own default:
+A DALI bus is slow (~1200 bps) and shared with other masters (DALI is explicitly multi-master, §6) — scanning every gear the way `hw-modbus-kit`'s `ScanCache` scans registers (12 §9) would congest it, not just waste cycles. So the update strategy inverts hw-modbus-kit's own default:
 
 - **A successful `SET`'s own requested value is the cache update.** No read-back `QUERY ACTUAL LEVEL` round trip after a plain write — the bus transaction's own success is the confirmation, per the design note that started this section.
 - **The raw traffic tap (§8) freshens the cache reactively, best-effort.** A `DaliBusTransaction` this driver recognizes as addressed to a known gear/group on that same bus (any origin) updates that field's cache the same way a `SET` would — this is how another controller's or a wall switch's change is ever seen at all, short of polling. A transaction never crosses buses: it only ever updates the cache of the bus it was actually observed on.
 - **The one genuine background poll is sparse and narrow: `status` only**, on a `scheduleRepeating(clock, minutes, 'skip', ...)` cadence, per bus — lamp/ballast failure is the one thing neither a `SET`'s own success nor the traffic tap can ever surface, since nothing generates bus traffic for a lamp quietly failing on its own.
-- **Staleness** (`05 §2`'s "no value yet ≠ value 0", carried over from `hw-modbus-kit`'s `polled` convention) means "never yet confirmed by any of the above," not "older than N seconds" — the same definition 07a §8 already settled on, just fed by different sources here.
+- **Staleness** (`08 §2`'s "no value yet ≠ value 0", carried over from `hw-modbus-kit`'s `polled` convention) means "never yet confirmed by any of the above," not "older than N seconds" — the same definition 12 §9 already settled on, just fed by different sources here.
 
 ### 10.1. Startup
 
-For every gear/group `bindDevice`'d from KV-store on `configure()` (05a §3.6's replay), this driver **re-pushes** its last-known `intensity`/`fadeTime`/`fadeRate`/`groups`/etc. to its own bus — the same `SET` path a client call would take, not a passive cache repopulation — because the ballast, not just this process, may have restarted, and a plain reconciliation read (per §10's own reasoning) is exactly the expensive thing being avoided here.
+For every gear/group `bindDevice`'d from KV-store on `configure()` (09 §3.9's replay), this driver **re-pushes** its last-known `intensity`/`fadeTime`/`fadeRate`/`groups`/etc. to its own bus — the same `SET` path a client call would take, not a passive cache repopulation — because the ballast, not just this process, may have restarted, and a plain reconciliation read (per §10's own reasoning) is exactly the expensive thing being avoided here.
 
 ## 11. Device management and commissioning
 
-Listing is `$introspect`/`kit.list()` (05a §3.5) — never a bespoke method; the device table already says which buses exist and what each one has bound, so a second listing call would only duplicate it. Binding is dynamic, user-data-backed (05a §3.6, KV-store per 06): `saveDevice(busIndex, shortAddr, label?)` binds `bus.<busIndex>.gear.<shortAddr>`; `removeGear(busIndex, shortAddr)` unbinds it. Both persist immediately (keyed by `busIndex` alongside `shortAddr`), replayed at the next `configure()`.
+Listing is `$introspect`/`kit.list()` (09 §3.6) — never a bespoke method; the device table already says which buses exist and what each one has bound, so a second listing call would only duplicate it. Binding is dynamic, user-data-backed (09 §3.9, KV-store per 10): `saveDevice(busIndex, shortAddr, label?)` binds `bus.<busIndex>.gear.<shortAddr>`; `removeGear(busIndex, shortAddr)` unbinds it. Both persist immediately (keyed by `busIndex` alongside `shortAddr`), replayed at the next `configure()`.
 
 Addressing workflow, `method`s on a single, non-bus-indexed `commissioning` tail (§7):
 
@@ -313,7 +313,7 @@ interface CommissioningSession { readonly initialisedAt: Date; /* + resumable se
 
 Every method below takes `busIndex` as its first argument; an argument naming a bus this instance's own controller map (§3) doesn't have is `bad-payload`, before any transport call.
 
-`discoverNextDevice(busIndex)` runs `initialise('unaddressed')` + `randomise()` on that bus only if no session is active for it or the active one's `initialisedAt` is older than the standard's own 15-minute `INITIALISE` validity (checked against this driver's own `Clock`, never a raw `Date.now()` comparison) — every other call resumes that bus's own `COMPARE`/`WITHDRAW` binary search on the random search address from where the previous call left it, returning the next lowest-address device found (or nothing, ending that bus's session with `terminate()` rather than waiting out the 15 minutes). It's a `method`, and a real candidate for `reportProgress` (03 §6.4) — a full narrowing pass is many bus round trips.
+`discoverNextDevice(busIndex)` runs `initialise('unaddressed')` + `randomise()` on that bus only if no session is active for it or the active one's `initialisedAt` is older than the standard's own 15-minute `INITIALISE` validity (checked against this driver's own `Clock`, never a raw `Date.now()` comparison) — every other call resumes that bus's own `COMPARE`/`WITHDRAW` binary search on the random search address from where the previous call left it, returning the next lowest-address device found (or nothing, ending that bus's session with `terminate()` rather than waiting out the 15 minutes). It's a `method`, and a real candidate for `reportProgress` (05 §7.2) — a full narrowing pass is many bus round trips.
 
 `setShortAddress(busIndex, addr)` runs `programShortAddress(addr)` then `verifyShortAddress(addr)` against the currently-`withdraw`n device from that bus's active session, then `withdraw()`s it to move on. If `bus.<busIndex>.gear.<addr>` is already `saveDevice`'d (a re-commissioned replacement reusing a known address), this immediately re-runs §10.1's startup reconciliation push for it — the newly-addressed hardware is not assumed to already match what the old one had.
 
@@ -321,13 +321,13 @@ Every method below takes `busIndex` as its first argument; an argument naming a 
 
 ## 12. Testing
 
-Tier 1, against a fixture `LineTransport`/`DaliController` (no hardware, no real serial port — 07b's own fixture, shared with `modbus-kit`'s tests):
+Tier 1, against a fixture `LineTransport`/`DaliController` (no hardware, no real serial port — 13's own fixture, shared with `modbus-kit`'s tests):
 
 - Frame constructors: every `sendTwice: true` constructor in §5.1's table sends exactly twice, gap-free, on the fixture transport's own call log; every other constructor sends exactly once.
 - `off(t, {fade:false})` issues opcode `0x00` in command form, never a DAPC value-`0x00` frame; `off(t, {fade:true})` is the reverse.
 - Instant nonzero `SET`: asserts exactly `enableDapcSequence → dapc` on the fixture transport's own call log — never the DTR dance — and that `fadeTime`'s own cached value is untouched by it.
 - `DaliBusTransaction.observedAt` comes from a `FakeClock`, never real wall time — advancing the fake clock changes it deterministically.
-- Answer classification: no `backward` at all, `backward.garbled`, and `backward.value` are three distinct, correctly-decoded fixture cases — never conflated (05 §2's rule, exercised here).
+- Answer classification: no `backward` at all, `backward.garbled`, and `backward.value` are three distinct, correctly-decoded fixture cases — never conflated (08 §2's rule, exercised here).
 - Cache: a `SET`'s own success updates `@` with no fixture "read-back" call ever issued; a fixture traffic-tap transaction addressed to a known gear updates its cache the same way; `status`'s poll interval is the only recurring fixture-transport traffic in an otherwise idle test.
 - Group propagation: a group `SET` updates every current member's own cache and emits per-member events; a later individual gear `SET` never retroactively changes the group's own sticky cache.
 - Group aggregate `minLevel`/`maxLevel`: recomputed correctly as membership changes, rejected as a `SET` target (read-only).
@@ -336,7 +336,7 @@ Tier 1, against a fixture `LineTransport`/`DaliController` (no hardware, no real
 - **`$health` aggregation:** bus 0 `degraded` + bus 1 `online` ⇒ this driver's own `$health` reports `degraded`; both `online` ⇒ `online`; `bus.<i>.raw.health` always reflects only its own bus's `DaliController`, never the aggregate.
 - Commissioning: two sessions (one per `busIndex`) are tracked independently — a `discoverNextDevice(0)` mid-session never affects `discoverNextDevice(1)`'s own state; a `busIndex` not in the fixture's own bus map is rejected as `bad-payload` before any transport call, for every commissioning method; a second `discoverNextDevice(busIndex)` inside that bus's own 15-minute window issues no `initialise`/`randomise` frames, one issued after the fixture clock advances past it does; `setShortAddress` against an address already `saveDevice`'d triggers §10.1's reconciliation push, asserted via the fixture transport's call log.
 - Startup reconciliation: a fixture gear restored from a KV fixture is re-pushed to its own bus's transport at `configure()`, not merely re-cached.
-- `dali-foxtron-ASCII`: checksum computed and verified against the datasheet's own worked example (07's own precedent for citing a vendor example verbatim); type-11/13/14 correctly resolve `origin: 'self'`; type-5 sub-codes map onto the right `DaliBusHealth.detail`; `create()` always returns a one-entry map at `busIndex: 0`.
+- `dali-foxtron-ASCII`: checksum computed and verified against the datasheet's own worked example (11's own precedent for citing a vendor example verbatim); type-11/13/14 correctly resolve `origin: 'self'`; type-5 sub-codes map onto the right `DaliBusHealth.detail`; `create()` always returns a one-entry map at `busIndex: 0`.
 
 ## 13. Open
 

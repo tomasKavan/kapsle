@@ -10,10 +10,10 @@ Wireframe: [`34-04-01-Overview.html`](34-04-01-Overview.html).
 
 | Source | Read | For |
 |---|---|---|
-| `main:config` | SUBSCRIBE | mode, revision, left-out entries, issues (02a §2.3) |
+| `main:config` | SUBSCRIBE | mode, revision, left-out entries, issues (03 §2.3) |
 | `main:instances` | SUBSCRIBE | each instance's state, `since`, `lastError` |
 | `main:packages` | SUBSCRIBE | package status, `pending`, `locked` |
-| `$links`, each driver's `$health` | SUBSCRIBE | down, degraded (33 §4, 03) |
+| `$links`, each driver's `$health` | SUBSCRIBE | down, degraded (33 §4, 05) |
 | `<system>:load` | SUBSCRIBE | CPU, RAM, storage (17 §4) |
 | `<system>:info`, `<system>:network` | GET once, SUBSCRIBE | host facts, `bootTime`, address (17 §3, §5) |
 | `<system>:log` | CALL every 10 s while visible | Recent problems (§5) — needs `manage` (17 §7) |
@@ -40,7 +40,7 @@ Computed from §2's state — not a copy of the notification center — so it is
 | an api `failed` | error | "ws is down" · `lastError` | its Config entry |
 | a left-out entry | error | "irrigation is left out" · its first issue | its Config entry |
 | a config issue outside any entry | warning | the issue's message | Config |
-| a package not `active` (02b §7) | error | "@acme/x is incompatible" · `detail` | Plugins |
+| a package not `active` (04 §7) | error | "@acme/x is incompatible" · `detail` | Plugins |
 | `packages.pending` | info | "2 package changes wait for a restart" · what | Plugins |
 | a storage mount ≥ 90 % (≥ 95 % error) | warning | "/ is 92 % full" | — |
 | RAM ≥ 90 % | warning | "RAM is 93 % used" | — |

@@ -3,9 +3,9 @@
 ## 1. Scope
 
 `driver-system` — host facts, OS/package versions, live loads, network, running processes, and log
-reads, exposed through the same driver-kit contract every other driver uses (05a). Its transport is
+reads, exposed through the same driver-kit contract every other driver uses (09). Its transport is
 the filesystem and `/proc`, not a bus — 01 §2 already treats system configuration as a driver for
-exactly this reason, the same way 06 treats a KV store as one.
+exactly this reason, the same way 10 treats a KV store as one.
 
 **No write surface exists here in v1.** No `channel`, no `SET`, no mutating `method` — everything
 below is `reading` or a `CALL` with `effect: 'none'`. This driver can see more of the host than any
@@ -21,9 +21,9 @@ other; §8 states why that stays one-directional for now.
 | `processes` | method | on call | live process snapshot — §6 |
 | `log` | method | on call | pages of a log source, newest last, filtered by level and instance — §7 |
 
-Five single-`'@'`-field devices (05a §3.3), all bound once at `attach()` (05a §3.8) — the same shape
-06 §4 uses for the KV-store driver. The endpoint table never changes after startup: no dynamic
-binding, no `generation` bump past the first one. No groups (05a §3.5b): five devices, shown as one flat list.
+Five single-`'@'`-field devices (09 §3.4), all bound once at `attach()` (09 §3.10) — the same shape
+10 §5 uses for the KV-store driver. The endpoint table never changes after startup: no dynamic
+binding, no `generation` bump past the first one. No groups (09 §3.8): five devices, shown as one flat list.
 
 ## 3. Host and identity facts — `info`
 
@@ -46,11 +46,11 @@ directly for `unipi-*` entries; never `dpkg -l` (§8).
 
 ### 3.1. Hardware identity is borrowed, not detected here
 
-`model`/`family`/`serialNumber` are 08's job (register 1004 and its census fallback) — this driver
+`model`/`family`/`serialNumber` are 14's job (register 1004 and its census fallback) — this driver
 never talks to Modbus. They appear only when this driver's own config names a `hardwareDriver` id,
-reached through a declared link (01 §7, 02 §4) with one `CALL` against whatever 08 exposes for this.
-No configured link, or a link with nothing to report ⇒ `hardware` is absent — 05 §2's "no value yet"
-rule, never a guessed default. **Open** — the exact endpoint this calls on `driver-onboard` is 08's to
+reached through a declared link (01 §7, 02 §6) with one `CALL` against whatever 14 exposes for this.
+No configured link, or a link with nothing to report ⇒ `hardware` is absent — 08 §2's "no value yet"
+rule, never a guessed default. **Open** — the exact endpoint this calls on `driver-onboard` is 14's to
 define; this file only commits to the shape of asking.
 
 ## 4. Loads — `load`
@@ -66,8 +66,8 @@ const SystemLoad = Values.struct({
 });
 ```
 
-`subscribe: true`, refreshed by an ordinary `scheduleRepeating` scan (04 §5.2), `overrunPolicy:
-'skip'` — a late CPU/RAM read next tick is harmless, the same reasoning 05 §4 gives for any read-only
+`subscribe: true`, refreshed by an ordinary `scheduleRepeating` scan (07 §5.2), `overrunPolicy:
+'skip'` — a late CPU/RAM read next tick is harmless, the same reasoning 08 §4 gives for any read-only
 scan. There is no separate "filesystem layout" endpoint: a mount's device/type and its usage numbers
 are one array entry, and a mount that disappears between scans simply drops out of the array on the
 next one, same as any other topology-shaped reading.
@@ -100,24 +100,24 @@ type Process = { pid: number; name: string; cpuPct: number; rssKb: number };
 Read straight from `/proc/<pid>/stat` and `/proc/<pid>/status` for every numeric entry under `/proc`
 — never `ps`, never any exec (§8). Deliberately minimal: no cmdline, no uid, no thread count. A
 client wanting more is asking for a different tool, not a bigger version of this one — the same
-framing 06 §3 gives `get`/`has`.
+framing 10 §3 gives `get`/`has`.
 
 ## 7. Logs — `log`
 
 | Method | Effect | Access | Args | Result | Notes |
 |---|---|---|---|---|---|
-| `log` | `none` | `call: 'manage'` (05a §3.1b) | `LogQuery` | `LogPage` | `errorKinds: ['source-not-found', 'cursor-invalid']` |
+| `log` | `none` | `call: 'manage'` (09 §3.2) | `LogQuery` | `LogPage` | `errorKinds: ['source-not-found', 'cursor-invalid']` |
 
 ```ts
 type LogCursor = string;   // opaque per source — a journald cursor, or "<inode>:<byteOffset>" for a file
 
 interface LogQuery {
-  readonly source: string;              // a ref of type system.logSource (05a §3.10)
+  readonly source: string;              // a ref of type system.logSource (09 §3.13)
   readonly since?: LogCursor;           // lines after it — following a source
   readonly before?: LogCursor;          // a page of lines before it — going back
   readonly limit?: number;              // default 200, at most 1000
-  readonly minLevel?: Level;            // 04 §3.6; a line without a level passes only when minLevel is absent
-  readonly instanceId?: string;         // only lines an instance wrote (04 §3.5)
+  readonly minLevel?: Level;            // 07 §3.6; a line without a level passes only when minLevel is absent
+  readonly instanceId?: string;         // only lines an instance wrote (07 §3.5)
 }
 
 interface LogPage {
@@ -140,7 +140,7 @@ interface LogLine {
 - **Filters apply in the driver**, so a page of 200 warnings is 200 warnings, however many info lines lie between.
 - `cursor-invalid` — never a silently empty read — covers a file source that rotated out from under an old offset; the client starts again without `since`. A cursor from one source used with another is `cursor-invalid` too.
 - **Levels.** A pino line (§7.1 `parse: pino`) brings its own. A journal line without one maps journald's `PRIORITY`: 0–2 `fatal`, 3 `error`, 4 `warn`, 5–6 `info`, 7 `debug`. A file line with `parse: none` has none.
-- Lines with a level below the daemon's `main.logging.level` (04 §3.3) were never written; the Logs app says so rather than showing an empty debug view as "nothing happened".
+- Lines with a level below the daemon's `main.logging.level` (07 §3.3) were never written; the Logs app says so rather than showing an empty debug view as "nothing happened".
 
 ### 7.1. Sources are configured, never named freely
 
@@ -159,9 +159,9 @@ drivers:
           unit: owserver.service         # journalctl --unit=..., --after-cursor for `since`
 ```
 
-- **`kapsle`** is built in and always first: the daemon's own log (04 §3.3) — `main.logging.file` when set, else the journal unit `kapsle.service` — parsed as pino. A configured source may not use the id `kapsle`.
-- **`parse`:** `pino` reads each line as 04 §3.5's fields; `none` keeps the raw line as `text`. A line that does not parse as pino is kept raw, never dropped.
-- **Sources are a ref type**, `system.logSource` (05a §3.10): `CALL SYS:$refs { type: 'system.logSource' }` lists them for a picker, with their ids as labels.
+- **`kapsle`** is built in and always first: the daemon's own log (07 §3.3) — `main.logging.file` when set, else the journal unit `kapsle.service` — parsed as pino. A configured source may not use the id `kapsle`.
+- **`parse`:** `pino` reads each line as 07 §3.5's fields; `none` keeps the raw line as `text`. A line that does not parse as pino is kept raw, never dropped.
+- **Sources are a ref type**, `system.logSource` (09 §3.13): `CALL SYS:$refs { type: 'system.logSource' }` lists them for a picker, with their ids as labels.
 
 A caller names a `source` id declared here; there is no path or unit a `CALL` can supply itself. This
 is the direct fix for the `modbus_slave.set(print_log=N)` shell-out research/01 §3 flags — no
@@ -179,7 +179,7 @@ host-level, not bus-level:
 - **No arbitrary file access.** Log sources are a closed, admin-configured allowlist (§7.1); nothing
   else on this driver accepts a path, a unit name, or a PID filter from a caller.
 - **Read-only.** No `channel`, no `SET`, no mutating `method` exists here in v1 (§1). Anything beyond
-  the five reads above answers `unknown-address` (03 §7), same as any other endpoint that doesn't
+  the five reads above answers `unknown-address` (05 §8), same as any other endpoint that doesn't
   exist.
 
 Any future write — restart the daemon, reboot the host — is a new `method`, `effect: 'mutates'`,
@@ -189,7 +189,7 @@ reviewed on its own terms against this section; it is not implied by anything al
 
 `worker_thread` (default). Nothing here is native code or CPU-heavy — a handful of `/proc` reads and
 a config-sized set of log sources — so 01 §8's `child_process` case for native-crash isolation doesn't
-apply, the same reasoning 06 §9 gives for the KV-store driver.
+apply, the same reasoning 10 §11 gives for the KV-store driver.
 
 ## 10. Testing
 
@@ -214,5 +214,5 @@ a bus:
 - Hardware identity link to `driver-onboard` (§3.1) — the concrete endpoint depends on 08.
 - Network: routes, DNS, event-driven refresh versus poll-only (§5).
 - Whether a user-settable `label` belongs on `info` at all, and if so where it's stored (the KV-store
-  driver, 06) and what write path exposes it — no driver has a write surface yet, so this is genuinely
+  driver, 10) and what write path exposes it — no driver has a write surface yet, so this is genuinely
   undecided, not merely deferred.

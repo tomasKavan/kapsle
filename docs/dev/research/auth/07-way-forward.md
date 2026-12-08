@@ -137,14 +137,14 @@ type Scope   = 'site' | `node:${string}` | `zone:${string}` | `device:${string}/
 | Where | Today | With §2 |
 |---|---|---|
 | design 13 §5 | api overwrites `actor` with its caller; `proof` per method; a rule passes no `actor` | add peer delegation (§2.7); rules and `proof` (D10) |
-| design 05a §3.1 | `proof?: true` | stays a boolean — the kinds asked are 30's policy; optional `privilege` per method (D15) |
+| design 09 §3.1 | `proof?: true` | stays a boolean — the kinds asked are 30's policy; optional `privilege` per method (D15) |
 | design 13 §2 | `onConnection`, `onRequest` | as §2.2; the WS API needs a wire error with a challenge (M3.8) |
 | WS API, Home API (M3.8, M5.4) | auth deferred | hello `auth`, in-band `auth`, `proofNeeded`, close codes |
 | new | — | `driver-auth` (driver), `api-auth` (HTTP api); both go into design 01 §11 and basics/01 |
 | `driver-auth` exposure | — | management tails (`administer`) may be relayed by the WS API; session and proof tails never (D17) |
 | design 06 §5a | sensitive keys, 0600 | PIN verifiers, node key, service-account token are sensitive; storage D18 |
 | design 19 §9 | level → room → group | zone names on hierarchy nodes (D8) |
-| design 19 §7, 05a §3.8b, 07 §4.1 | credentials deferred | nonce signed by the node key + pinned TLS (§2.7) |
+| design 19 §7, 09 §3.12, 07 §4.1 | credentials deferred | nonce signed by the node key + pinned TLS (§2.7) |
 | design 21-09 §1.2 | Open: what proof asks | `uv` or `pin`; `ack` per D5 |
 | design 21-07 §6 | proof only for access kinds of one `Closure` type | D19 |
 | design 37 | own auth; DoorLock and access closures not exposed | unchanged (D23) |
@@ -190,5 +190,5 @@ type Scope   = 'site' | `node:${string}` | `zone:${string}` | `device:${string}/
 
 1. Tomas answers D1–D14.
 2. Designer: 30 — scope · components · directory and roles · sessions and tokens · levels and proof · WS extensions · `api-auth` · replica and offline · PLC to PLC · client contract (feeds M5.2) · storage and secrets · testing.
-3. Same change set: design 13 §5 (delegation, rules), 05a §3.1 (`privilege`, not relayable), 21-09 §1.2 and 21-07 §6 Opens, 19 §7 / 05a §3.8b / 07 §4.1 credentials, 19 §9 zones, the M3.6 task text, `STATUS.md`.
+3. Same change set: design 13 §5 (delegation, rules), 09 §3.1 (`privilege`, not relayable), 21-09 §1.2 and 21-07 §6 Opens, 19 §7 / 09 §3.12 / 07 §4.1 credentials, 19 §9 zones, the M3.6 task text, `STATUS.md`.
 4. GAPs to settle on hardware or by test: Patron RTC and TPM; `crypto.argon2` in the Node build on Unipi; the §2.4 table on a Cortex-A53; authentik `amr` after an in-flow step-up; authentik group API for incremental sync; the PIN attribute Access Commander reads over LDAP; Chrome LNA for WebSockets.

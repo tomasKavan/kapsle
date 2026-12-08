@@ -4,7 +4,7 @@
 
 Package: `packages/driver-almanac` (`@kapsle/driver-almanac`). Config `type: almanac`. Kinds `almanac.*`.
 
-The site's calendar, clock, sun and weather: what other drivers, templates and rules need to know about time and the outside. Its endpoints are raw driver-kit devices (05a), shown in the Inspector UI (34). The Home UI and rules see them through the home devices of 21-13; their templates are in the `@kapsle/driver-almanac/home` subpath.
+The site's calendar, clock, sun and weather: what other drivers, templates and rules need to know about time and the outside. Its endpoints are raw driver-kit devices (09), shown in the Inspector UI (34). The Home UI and rules see them through the home devices of 21-13; their templates are in the `@kapsle/driver-almanac/home` subpath.
 
 ```
 providers (Open-Meteo, ČHMÚ) ──► master almanac (basement PLC) ──RemoteLink──► replica almanac (each other PLC)
@@ -62,7 +62,7 @@ interface MasterConfig {
 
 interface ReplicaConfig {
   readonly role: 'replica';
-  readonly master: { readonly url: string; readonly driverId: string };   // the master's WS API and instance (05a §3.8b)
+  readonly master: { readonly url: string; readonly driverId: string };   // the master's WS API and instance (09 §3.12)
 }
 
 type AlmanacConfig = MasterConfig | ReplicaConfig;
@@ -238,7 +238,7 @@ export const Provider = device('almanac.provider', {
 
 ### 4.1. Clock
 
-- A tick at every full minute of the system clock, rescheduled from the clock each time (04 §5.2), never by adding 60 s.
+- A tick at every full minute of the system clock, rescheduled from the clock each time (07 §5.2), never by adding 60 s.
 - `now` is local wall time in `timeZone`; `hour` changes with the first tick of an hour.
 - Clocks are assumed in sync on every PLC. A jump of the system clock is followed at the next tick; ticks in between are not invented.
 - DST: the spring hour that doesn't exist has no ticks; the autumn hour that happens twice ticks twice with the same `hour`/`minute` and a different `at`. How rules treat it is 21-13 §1.2.
@@ -326,7 +326,7 @@ interface WarningsProvider { fetch(cisorp: number): Promise<Warning[]>; }
 
 | | Master | Replica |
 |---|---|---|
-| config | its own | the master's `status.config`, read over a `RemoteLink` (05a §3.8b) at each link-up, stored in KV |
+| config | its own | the master's `status.config`, read over a `RemoteLink` (09 §3.12) at each link-up, stored in KV |
 | calendar, clock, sun (position, phase, times, `ghiClear`) | computed | computed, the same |
 | providers, local sensors | yes | never |
 | `outdoor` | §4.5 | the master's values, `source` kept. Master down: the cached run's slot (`forecast`), then absent |
@@ -341,7 +341,7 @@ interface WarningsProvider { fetch(cisorp: number): Promise<Warning[]>; }
 
 ## 7. Storage
 
-The driver's KV namespace (06). No index, no history.
+The driver's KV namespace (10). No index, no history.
 
 | Key | Holds | Size | Written |
 |---|---|---|---|

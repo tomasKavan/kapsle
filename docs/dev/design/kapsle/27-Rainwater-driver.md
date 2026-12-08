@@ -4,7 +4,7 @@
 
 Package: `packages/driver-rainwater` (`@kapsle/driver-rainwater`). Config `type: rainwater`. Kinds `rainwater.*`.
 
-Runs a rainwater system: up to three tanks, their valves and the garden pump — refills, the transfer to an upper tank, the pump's cutoff, alarms. It is plant technology, not a user-facing device: its endpoints are raw driver-kit devices (05a), shown and controlled in the Inspector UI (34). The Home UI sees it through `RainwaterTank`, a supply valve and an alarm detector (21-11).
+Runs a rainwater system: up to three tanks, their valves and the garden pump — refills, the transfer to an upper tank, the pump's cutoff, alarms. It is plant technology, not a user-facing device: its endpoints are raw driver-kit devices (09), shown and controlled in the Inspector UI (34). The Home UI sees it through `RainwaterTank`, a supply valve and an alarm detector (21-11).
 
 ```
 rain ──► lower tank ──overflow──► retention tank ──sludge pump (own floats)──► sewer
@@ -26,7 +26,7 @@ garden pump in the lower tank ──► fill valve, irrigation zones, garden tap
 | descaler bypass | optional, needs the mains valve; on another PLC | — |
 | garden pump | required: its power | an RO's NO contact |
 
-The driver owns no transport. Its sources are other drivers' devices, reached as `RemoteDevice`s (05a §3.8a); the bypass over a `RemoteLink` (05a §3.8b). Its mode, settings and the mains lock live in its KV namespace (06).
+The driver owns no transport. Its sources are other drivers' devices, reached as `RemoteDevice`s (09 §3.11); the bypass over a `RemoteLink` (09 §3.12). Its mode, settings and the mains lock live in its KV namespace (10).
 
 **Not for:**
 
@@ -43,7 +43,7 @@ Static facts only: what the tanks are and which outputs and inputs drive them. E
 ```ts
 type Float = Address | { readonly address: Address; readonly invert: true };   // unipi.di; true = the float is up
 type LevelSource =
-  | Address                                                                          // dyp.ds1603da (07a §10.5) — mm above the bottom
+  | Address                                                                          // dyp.ds1603da (12 §11.5) — mm above the bottom
   | { readonly address: Address; readonly mA: [number, number]; readonly mm: [number, number] };   // unipi.ai in a current mode — linear
 
 interface Tank {
@@ -58,7 +58,7 @@ interface RainwaterConfig {
   readonly upper?: Tank & { readonly fill: Address; readonly drain: Address };         // unipi.ro | unipi.do
   readonly retention?: Tank & { readonly highFloat?: Float };
   readonly mains?: Address;                                                            // unipi.ro | unipi.do
-  readonly bypass?: { readonly url: string; readonly address: Address };               // RemoteLink (05a §3.8b); unipi.ro | unipi.do there
+  readonly bypass?: { readonly url: string; readonly address: Address };               // RemoteLink (09 §3.12); unipi.ro | unipi.do there
   readonly forecast?: Address;                                                         // almanac.forecast (22) — the local almanac, master or replica
 }
 ```
@@ -94,7 +94,7 @@ Fatal at `configure()`: `bypass` without `mains`; a `fullMm` above 2000 with a `
 
 ## 3. Settings — KV
 
-Tunable at runtime from the Inspector, which renders the form from the annotations (03a §4). One `SET` of `control.settings` (§4) persists them in KV before it answers, then they apply (06 §7). Nothing in KV ⇒ the defaults.
+Tunable at runtime from the Inspector, which renders the form from the annotations (06 §4). One `SET` of `control.settings` (§4) persists them in KV before it answers, then they apply (10 §9). Nothing in KV ⇒ the defaults.
 
 ```ts
 // @kapsle/driver-rainwater
@@ -128,7 +128,7 @@ const Settings = Values.struct({
 
 ## 4. Endpoints
 
-Bound once at `attach()` (05a §3.8); the table never changes. A part not configured is not bound — no `upper` without `upper:`, no `valve.bypass` without `bypass:`.
+Bound once at `attach()` (09 §3.10); the table never changes. A part not configured is not bound — no `upper` without `upper:`, no `valve.bypass` without `bypass:`.
 
 | Tail | Kind | What |
 |---|---|---|
@@ -257,7 +257,7 @@ bypass on ── bypassLeadS ──► mains open ── … ──► mains clo
 ```
 
 - Without `bypass` configured the mains valve opens at once.
-- **Bypass unreachable** — the link down, the endpoint not matching (05a §3.8b), a `SET` answering `unreachable` — ⇒ no mains refill, no exception: `refillFromMains` doesn't start; a running one closes the mains valve and ends. `alarm.bypass` is true while unreachable. A refill starts again when it comes back (§5.1).
+- **Bypass unreachable** — the link down, the endpoint not matching (09 §3.12), a `SET` answering `unreachable` — ⇒ no mains refill, no exception: `refillFromMains` doesn't start; a running one closes the mains valve and ends. `alarm.bypass` is true while unreachable. A refill starts again when it comes back (§5.1).
 - **`mainsMaxS`**, counted from the mains valve opening: the valve closes, `alarm.refillFailed` turns true, and no mains refill starts until `ack`. The lock is saved in KV (§8).
 - The bypass goes off after `bypassLagS` whenever the mains valve closes, for any reason.
 
@@ -302,7 +302,7 @@ The upper tank's pressure sensor sits on its outlet pipe: while the drain is ope
 
 ### 6.4. Sources not reachable
 
-- Each source is followed with `watchDevice` (05a §4b); a stale `polled` value counts as not reachable.
+- Each source is followed with `watchDevice` (09 §6); a stale `polled` value counts as not reachable.
 - A level not reachable, or with no value (§6.1): that tank's `mm`, `percent` and `litres` are absent; `alarm.sensor` is true.
 - A float not reachable: its field keeps its last value; §5.1 uses the level instead; `alarm.sensor` is true.
 - `forecast` not reachable, or its run past its horizon: no early transfer; nothing else changes. Not an alarm.
@@ -322,7 +322,7 @@ The upper tank's pressure sensor sits on its outlet pipe: while the drain is ope
 
 ## 8. Restart and persistence
 
-KV holds `{ mode, settings, refillLock }`, each written before the `SET` or the event that changed it answers (06 §7).
+KV holds `{ mode, settings, refillLock }`, each written before the `SET` or the event that changed it answers (10 §9).
 
 At daemon start:
 
@@ -332,7 +332,7 @@ At daemon start:
 
 ## 9. Commissioning
 
-- **DS1603DA addresses.** Every sensor ships as address 1 (research/15 §1.3). Re-address each one alone on the line with FC 6 on register 0x04, through a Raw Relay Driver (07 §6) on that line, before the extension driver takes it:
+- **DS1603DA addresses.** Every sensor ships as address 1 (research/15 §1.3). Re-address each one alone on the line with FC 6 on register 0x04, through a Raw Relay Driver (11 §6) on that line, before the extension driver takes it:
 
   ```
   CALL RS2RAW:raw.writeSingleRegister { "unit": 1, "address": 4, "value": 3 }

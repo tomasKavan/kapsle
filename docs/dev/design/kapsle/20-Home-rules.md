@@ -2,7 +2,7 @@
 
 ## 1. Scope
 
-A **rule** controls home devices (19 §2) when another home device changes. Rules are part of the home driver (19): same package, same KV namespace (06), same failure domain.
+A **rule** controls home devices (19 §2) when another home device changes. Rules are part of the home driver (19): same package, same KV namespace (10), same failure domain.
 
 - Only home devices, of any origin (19 §1), `exposed: false` and `controllable: false` ones included (19 §2.1). Never a plain driver-kit device: a rule that switches a relay uses the `OnOffLight` assembled from it.
 - A rule runs on the PLC that stores it. A `remote` device can be in a rule here; the remote's own rules stay the remote's (19 §7).
@@ -16,7 +16,7 @@ rule B:  hall timer elapsed       →  hall light off
 
 ## 2. Rule kinds
 
-A **rule kind** is the recipe: which devices may trigger a rule, which devices it controls, what a user fills in, and the function that runs. Like a template (19 §3), it is a plugin — kind `home-rule` (02b §5.2) — so a plugin package can add one without touching this package:
+A **rule kind** is the recipe: which devices may trigger a rule, which devices it controls, what a user fills in, and the function that runs. Like a template (19 §3), it is a plugin — kind `home-rule` (04 §5.2) — so a plugin package can add one without touching this package:
 
 ```json
 { "kind": "home-rule", "id": "toggle-on-press", "path": "./dist/index.js", "export": "TogglePress" }
@@ -25,11 +25,11 @@ A **rule kind** is the recipe: which devices may trigger a rule, which devices i
 ```ts
 // @kapsle/driver-home
 interface RuleKind<T extends Slots, A extends Slots, O> {
-  readonly kind: string;               // the plugin's id (02b §5.1)
-  readonly meta: PluginMeta;           // 02b §5.1
+  readonly kind: string;               // the plugin's id (04 §5.1)
+  readonly meta: PluginMeta;           // 04 §5.1
   readonly triggers: T;                // §3, at least one slot
   readonly actions: A;                 // §3, at least one slot
-  readonly options?: ValueType<O>;    // annotated (03a §4) — §3; absent ⇒ no options
+  readonly options?: ValueType<O>;    // annotated (06 §4) — §3; absent ⇒ no options
   readonly limit?: TriggerLimit;       // §5.4
   run(ctx: RuleContext<T, A, O>): Promise<void>;   // §4
 }
@@ -94,7 +94,7 @@ type Slots = Readonly<Record<string, Slot>>;    // slot key → slot
 
 - `fields` says which field changes trigger a run. Omitted: every field the slot's types declare beyond `CommonFields` (19 §2.1), so renaming a switch never triggers anything. `'*'`: every field, `reachable` included. A named field missing from any of the slot's `types`, or `fields` on an action slot, is a packaging mistake.
 - A device appears at most once per slot. It may be in a trigger slot and an action slot of the same rule at once.
-- Options are one annotated value type (03a §4). A **device option** is a member holding a `home.device` ref (19 §2.4) — one id, or an array of them. Its devices never trigger a run and are read-only in the function; they may also sit in a slot.
+- Options are one annotated value type (06 §4). A **device option** is a member holding a `home.device` ref (19 §2.4) — one id, or an array of them. Its devices never trigger a run and are read-only in the function; they may also sit in a slot.
 - The kind's form (19 §2.4) is built from `triggers`, `actions` and `options`; that is what a UI renders and what `createRule` is checked against.
 - A slot or device option may allow several types. Telling them apart is the function's job, by `kind` (§4).
 
@@ -138,7 +138,7 @@ interface RuleContext<T extends Slots, A extends Slots, O> {
   readonly actions:  { readonly [K in keyof A]: readonly ActionOf<A[K]>[] };
   readonly options:  OptionValues<O>;       // a device option ⇒ its snapshot(s)
   state: Value | undefined;                 // §5.5; undefined until the first save
-  readonly log: Logger;                     // 04 §3, scoped to this rule
+  readonly log: Logger;                     // 07 §3, scoped to this rule
 }
 ```
 
@@ -171,7 +171,7 @@ for (const l of ctx.actions.lights) {
 
 ### 5.2. Deadline
 
-`run` has 100 ms (04 §6). Writes are never awaited, so the time is the function's own. Past the deadline the run counts as an error (§5.3), and its action handles go inert: a later write is dropped and logged.
+`run` has 100 ms (07 §6). Writes are never awaited, so the time is the function's own. Past the deadline the run counts as an error (§5.3), and its action handles go inert: a later write is dropped and logged.
 
 ### 5.3. Errors
 
@@ -187,14 +187,14 @@ The kind's `limit`, overridden by `RuleRecord.limit`; `{ runs: 10, perMs: 1000 }
 
 ### 5.5. State
 
-- Opaque to the engine. JSON-shaped — the same data model as `Config` (02 §4); a state that doesn't encode is an error (§5.3).
+- Opaque to the engine. JSON-shaped — the same data model as `Config` (02 §6); a state that doesn't encode is an error (§5.3).
 - After a successful run, the encoded state is compared with the last saved one. Only if it differs is it written to KV, before the next run starts. It stays in memory between runs.
 - `updateRule` keeps it. A kind treats a state it doesn't recognise as absent — that also covers a plugin upgrade.
 - Removed with its rule.
 
 ### 5.6. Gaps and startup
 
-- Subscriptions may coalesce (03 §6.3): a run may see a later value without the ones between. The function must tolerate it; `switch.lastEvent.seq` shows the gap (21-03 §2).
+- Subscriptions may coalesce (05 §7.1): a run may see a later value without the ones between. The function must tolerate it; `switch.lastEvent.seq` shows the gap (21-03 §2).
 - The first value a subscription delivers is the baseline, never a trigger — so a restart triggers nothing.
 - A persistent `TimerRelay` resumes its countdown only after the engine has taken its baselines, so its expiry triggers even when little time was left (21-05 §3).
 
@@ -222,15 +222,15 @@ interface RuleSetRecord {
 ```
 
 - `id` is generated by this driver when the record is created (`crypto.randomUUID()`). It is opaque: it keys the record in KV and in management calls (§9). A user only ever sees `name`.
-- Each record, and each rule's state (§5.5), is its own key in this driver's KV namespace (06).
+- Each record, and each rule's state (§5.5), is its own key in this driver's KV namespace (10).
 - A rule refers to devices by tail only. It is a weak entity: it never blocks a device's removal (§8).
-- Removing a RuleSet clears `ruleSetId` on its rules, in one `batch` (06) with the removal.
+- Removing a RuleSet clears `ruleSetId` on its rules, in one `batch` (10) with the removal.
 
 ## 7. Rules that call `proof` methods
 
 A rule runs inside this driver, never through an api, so no api can ask for a proof when it fires (29 §5). It is checked when the rule is written instead:
 
-- **A rule needs consent** when one of its action slots takes a type with a method or channel marked `access.proof` (05a §3.1b) — an `AccessClosure`'s `open`, a `DoorLock`'s `unlock`.
+- **A rule needs consent** when one of its action slots takes a type with a method or channel marked `access.proof` (09 §3.2) — an `AccessClosure`'s `open`, a `DoorLock`'s `unlock`.
 - **`createRule` and `updateRule` take `by`**, an `actor` argument the api always fills with its caller (29 §5). Such a rule is accepted only when `by.level` is `l2` (30 §8.1); otherwise `consent-needed`, and nothing is stored.
 - **Recorded:** `consent` = that `by` and the time. An update that changes `actions` or `options` needs consent again; one that only renames or disables it does not, and keeps the old record.
 - A rule written without an api that fills `level` — none does today — can never call a `proof` method.
@@ -258,7 +258,7 @@ Same conventions as 19 §8: validate before anything is persisted, answer `domai
 type RuleStatus = 'ok' | 'errored' | 'throttled' | 'disabled' | 'device-removed';   // §8
 
 listRuleKinds(): readonly {
-  kind: string; meta: PluginMeta;        // 02b §5.1
+  kind: string; meta: PluginMeta;        // 04 §5.1
   form: ValueSchema;                     // 19 §2.4 — { triggers, actions, options }; format `schema` on the wire
   limit: TriggerLimit;                   // the effective default
 }[];
@@ -295,7 +295,7 @@ listRuleSets(): readonly RuleSetRecord[];
 - `invalid-options` — `options` fail the kind's form; for a device option, the same checks as `invalid-slots`.
 - `consent-needed` — a rule that can call a `proof` method, written without `by.level` `l2` (§7).
 
-Both are found by decoding the form and running `checkRefs` (05a §3.10).
+Both are found by decoding the form and running `checkRefs` (09 §3.13).
 
 ## 10. Testing
 

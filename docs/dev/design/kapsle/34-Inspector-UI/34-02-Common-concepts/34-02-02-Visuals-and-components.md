@@ -143,7 +143,7 @@ The SPA uses Nuxt UI's component; the kit draws an approximation of it.
 | badge | `UBadge variant="soft"` | a status word (§8) or a short fact (`static`, `driver-kit`) |
 | badge, outline | `UBadge variant="outline"` | a type or a kind, not a state |
 | dot | `UChip` | liveness next to a value or an item: live, stale, unreachable, never read |
-| gating marker | custom | why a control is limited: needs `manage`, needs a PIN, mutates, read-only (05a §3.1b) |
+| gating marker | custom | why a control is limited: needs `manage`, needs a PIN, mutates, read-only (09 §3.2) |
 | alert | `UAlert` | something about *this content*, inside it: a static entry, a left-out entry |
 
 An alert is part of the content; a banner is about the view (34-02-01 §7); a notification is about the session (34-02-01 §8).
@@ -154,14 +154,14 @@ An alert is part of the content; a banner is about the view (34-02-01 §7); a no
 |---|---|---|
 | form field | `UFormField` | every input: label, hint, error — never an input without a label |
 | input | `UInput` | text, numbers (with the schema's unit as a suffix) |
-| select | `USelect`, `USelectMenu` with search past ~10 options | a closed set, a ref (03a §4) |
+| select | `USelect`, `USelectMenu` with search past ~10 options | a closed set, a ref (06 §4) |
 | switch | `USwitch` | **acts at once**: a relay, a setting applied now |
 | checkbox | `UCheckbox` | a choice that a Save sends |
 | slider | `USlider` | a bounded number where the position matters more than the digit — always with the number next to it |
 | textarea | `UTextarea` | free text, JSON |
 
 - **Switch or checkbox is a safety rule**, not a style: the user must see from the control whether it acts now (34 §6).
-- Errors appear under the field, in `error`, after the first try to submit or when the server answers with an `Issue` (03a §5).
+- Errors appear under the field, in `error`, after the first try to submit or when the server answers with an `Issue` (06 §5).
 - Forms from a schema (the generic config form, 34 §4.1) use only these.
 
 ### 9.4. Data
@@ -177,7 +177,7 @@ An alert is part of the content; a banner is about the view (34-02-01 §7); a no
 | code | custom | JSON and messages, read-only, with a copy button |
 
 - **A value that changes flashes once**, briefly; never blinks.
-- "Value 0" and "no value yet" look different: `0` versus "—" (05a).
+- "Value 0" and "no value yet" look different: `0` versus "—" (09).
 
 ### 9.5. Containers and navigation
 

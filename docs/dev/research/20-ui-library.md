@@ -25,7 +25,7 @@ PrimeVue 4.x: security fixes only, no end date stated [V S3]. OpenVue — MIT fo
 
 - `@kapsle/ui` is published to npm and served by every node: the key ships in a public build. Whether a notice appears on deployed nodes after the key expires: [GAP].
 - kapsle's own license is not chosen (`LICENSE.md` is empty). "Non-commercial open source" is unclear when installers deploy kapsle commercially [I].
-- `inspector-panel` plugins (02b) are third parties developing against the SPA — may need an OEM license [I]. Gazetta has the same open question [V S4].
+- `inspector-panel` plugins (04) are third parties developing against the SPA — may need an OEM license [I]. Gazetta has the same open question [V S4].
 - Each contributor needs a key; Community covers up to 4 developers [V S2].
 
 ## 3. Candidates (all MIT)
@@ -45,7 +45,7 @@ PrimeVue 4.x: security fixes only, no end date stated [V S3]. OpenVue — MIT fo
 |---|---|---|
 | Dense live table | `DataTable`: sort, filter, frozen columns, groups, virtual scroll, cell edit — built in [I] | `UTable`: more own code (filter UI, grouping, edit); virtualization [I] |
 | Driver/device tree | `Tree`, `TreeTable` [I] | `UTree`, no tree table [I] |
-| Forms from schemas (03a §4) | `@primevue/forms` + resolvers [I] | `UForm`, Standard Schema [I] |
+| Forms from schemas (06 §4) | `@primevue/forms` + resolvers [I] | `UForm`, Standard Schema [I] |
 | App shell | own | Dashboard, Sidebar, Panel components [V S7] |
 | Charts | Chart in PRO Suite [V S8] | none — own (ECharts, uPlot…) |
 | v4 → v5 | no breaking public API; root font 14 → 16 px with compat presets [V S8] | — |

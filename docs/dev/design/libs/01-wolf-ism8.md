@@ -29,7 +29,7 @@ The ISM8i is a TCP **client**: it connects to one configured IP and port (defaul
 Pure functions and one stateful reader; no I/O, no clock.
 
 ```ts
-type Service = 'value' | 'ack' | 'write' | 'readAll';   // sub-service F0 06 · F0 86 · F0 C1 · F0 D0
+type Service = 'value' | 'ack' | 'write' | 'readAll';   // sub-service F0 10 · F0 86 · F0 C1 · F0 D0
 
 interface Item  { readonly id: number; readonly command: number; readonly raw: Uint8Array }
 interface Frame { readonly service: Service; readonly start: number; readonly items: readonly Item[]; readonly bytes: Uint8Array }
@@ -47,7 +47,7 @@ function encodeWrite(id: number, raw: Uint8Array): Uint8Array;
 Byte layout: research/19 §1.1. Rules:
 
 - **Reassembly.** `FrameReader` keeps a buffer across reads and cuts frames by the length field (bytes 4–5). A frame split over two TCP reads is joined, never dropped — the gap in wolf_ism8 and openHAB (research/19 §2).
-- **Resync.** Bytes that don't start with `06 20 F0 80`, a length below 16 or above 1024, or an item running past the frame's end: the reader skips to the next `06 20 F0 80` and counts the skipped bytes. One bad frame never stops the stream.
+- **Resync.** Bytes that don't start with `10 20 F0 80`, a length below 16 or above 1024, or an item running past the frame's end: the reader skips to the next `10 20 F0 80` and counts the skipped bytes. One bad frame never stops the stream.
 - **Items.** Walked from offset 16 by `p += 4 + len`; an item of length 0 is returned with an empty `raw`.
 - **Read-all** is sent as 12 bytes with the length field 22, as every implementation and the manual do (research/19 §1.3).
 
@@ -55,9 +55,9 @@ Example — a test vector, from research/19 §1.2:
 
 ```ts
 const r = new FrameReader();
-r.push(hex('06 20 F0 80 00 15 04 00 00 00 F0 06 01 74 00 01 01 74 03'));   // → { frames: [] }
+r.push(hex('10 20 F0 80 00 15 07 00 00 00 F0 10 01 74 00 01 01 74 05'));   // → { frames: [] }
 r.push(hex('01 00'));   // → { frames: [{ service: 'value', start: 372, items: [{ id: 372, command: 3, raw: [0x00] }] }] }
-encodeAck(372);         // → 06 20 F0 80 00 11 04 00 00 00 F0 86 01 74 00 00 00
+encodeAck(372);         // → 10 20 F0 80 00 11 07 00 00 00 F0 86 01 74 00 00 00
 ```
 
 ## 3. Datapoint types
@@ -140,7 +140,7 @@ interface ByteStream {
   close(): void;
 }
 
-interface Clock {                             // kapsle passes its own (04 §4); default: Date.now and timers
+interface Clock {                             // kapsle passes its own (07 §4); default: Date.now and timers
   now(): number;
   setTimeout(fn: () => void, ms: number): unknown;
   clearTimeout(handle: unknown): void;
@@ -179,7 +179,7 @@ class Ism8Session {
 
 | Event | Session does |
 |---|---|
-| a complete `F0 06` frame | sends `encodeAck(start)` **first**, then decodes its items — an item that fails to decode never holds back the ACK, so the ISM never resends because of it |
+| a complete `F0 10` frame | sends `encodeAck(start)` **first**, then decodes its items — an item that fails to decode never holds back the ACK, so the ISM never resends because of it |
 | an item in the table, decoded | `value`; `changed` false when equal to the last value. A repeat of the same frame (the ISM resends) is a `value` with `changed: false` |
 | an item not in the table, or failing to decode | `unknown` with its raw bytes; a `warning` once per ID |
 | DP 767 | not a `value`; sets `keepaliveSeen` and restarts the keepalive timer |

@@ -18,7 +18,7 @@ Wireframe: [`34-04-02-Drivers.html`](34-04-02-Drivers.html).
 
 ### 3.1. Rows
 
-Every driver instance in `main:instances` (02a §2.3), plus every left-out driver entry in `main:config`, so the list shows everything configured — not only what this api relays.
+Every driver instance in `main:instances` (03 §2.3), plus every left-out driver entry in `main:config`, so the list shows everything configured — not only what this api relays.
 
 | Row | Opens |
 |---|---|

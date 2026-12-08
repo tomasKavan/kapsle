@@ -89,7 +89,7 @@ export const AccessClosure = device('home.AccessClosure', {
 - `goTo` is bound only with `positioning: 'percent'`; `confirm` only when the template has a way to prove "closed".
 - `goTo` toward open is an opening: `blocked.open` refuses it.
 - `identify` is unbound — moving a window or a door to identify it is unsafe.
-- **`AccessClosure`'s `open` and `goTo` carry `access.proof`** (05a §3.1b): the api gets a proof first (30 §8.2); `close` and `stop` need none. A rule may open one only with its author's consent (20 §7).
+- **`AccessClosure`'s `open` and `goTo` carry `access.proof`** (09 §3.2): the api gets a proof first (30 §8.2); `close` and `stop` need none. A rule may open one only with its author's consent (20 §7).
 
 ## 3. Templates
 
@@ -296,5 +296,3 @@ With `positioning: 'percent'`, a Closure Panel `0x0231` child carries the %: Clo
 | `current` | once a second while moving, and at the stop |
 | `state`, `motion` | at every start, stop and confirmation |
 | `confirmed` | at every confirmation |
-
-## 6. REMOVED

@@ -1,14 +1,14 @@
-# 04 — Common services
+# 07 — Common services
 
 ## 1. Scope
 
-The shared runtime a module may lean on that is not messaging (03), config (02) or the KV-store driver (06): **logging, time, scheduling, deadlines/cancellation, and user-facing text.**
+The shared runtime a module may lean on that is not messaging (05), config (02) or the KV-store driver (10): **logging, time, scheduling, deadlines/cancellation, and user-facing text.**
 
-Error handling is decided elsewhere. The general shape — expected failure is a value, `throw` is for broken invariants, error kinds are string-literal unions — is `basics/02-Coding.md` §2. The one piece still open, how an error crosses the driver↔api envelope itself, is 03's, because it cannot be settled without the envelope shape it lives in.
+Error handling is decided elsewhere. The general shape — expected failure is a value, `throw` is for broken invariants, error kinds are string-literal unions — is `basics/02-Coding.md` §2. The one piece still open, how an error crosses the driver↔api envelope itself, is 05's, because it cannot be settled without the envelope shape it lives in.
 
 ## 2. Where this lives
 
-`@kapsle/module-sdk` (01 §11) is where `Logger`, `Clock`, `Deadline`, the scheduler helper and `LocalizedText` are typed and published — `InstanceContext` already lives there (02 §4), and a third-party plugin author needs these exactly as much as a built-in driver does. The actual sinks a `Logger` writes to — the pino instance(s), the file/stdout destinations — are constructed once, in `main`, because `main` is the only thing ever allowed to touch them (§3.2). A plugin author imports the interface, never a concrete pino handle.
+`@kapsle/module-sdk` (01 §11) is where `Logger`, `Clock`, `Deadline`, the scheduler helper and `LocalizedText` are typed and published — `InstanceContext` already lives there (02 §6), and a third-party plugin author needs these exactly as much as a built-in driver does. The actual sinks a `Logger` writes to — the pino instance(s), the file/stdout destinations — are constructed once, in `main`, because `main` is the only thing ever allowed to touch them (§3.2). A plugin author imports the interface, never a concrete pino handle.
 
 ## 3. Logging
 
@@ -29,11 +29,11 @@ interface Logger {
   warn(msg: string, fields?: Record<string, unknown>): void;
   error(msg: string, err?: unknown, fields?: Record<string, unknown>): void;
   fatal(msg: string, err?: unknown, fields?: Record<string, unknown>): void;
-  child(fields: Record<string, unknown>): Logger;   // e.g. { correlationId } from an envelope (03)
+  child(fields: Record<string, unknown>): Logger;   // e.g. { correlationId } from an envelope (05)
 }
 ```
 
-Only `main` ever holds a real pino instance. Every instance runs in its own `worker_thread` or `child_process` (01 §3), so `ctx.log` is always crossing that boundary: a log call becomes a message over the same channel as everything else crossing it (03), fire-and-forget, never awaited, queued with a bounded size and a drop-oldest policy under backpressure. A log line must never be able to block a scan — 01 §8 ("nothing on the driver↔api boundary may block") applies here too, even though a log call isn't a request/response.
+Only `main` ever holds a real pino instance. Every instance runs in its own `worker_thread` or `child_process` (01 §3), so `ctx.log` is always crossing that boundary: a log call becomes a message over the same channel as everything else crossing it (05), fire-and-forget, never awaited, queued with a bounded size and a drop-oldest policy under backpressure. A log line must never be able to block a scan — 01 §8 ("nothing on the driver↔api boundary may block") applies here too, even though a log call isn't a request/response.
 
 ### 3.3. Sinks and configuration
 
@@ -57,11 +57,11 @@ apis:
   # ...
 ```
 
-`logging` is one of `main:`'s keys (02 §3), checked by `main` itself — main's own operational setting, not a module default leaking in. Only the static file holds it (02 §3a).
+`logging` is one of `main:`'s keys (02 §3), checked by `main` itself — main's own operational setting, not a module default leaking in. Only the static file holds it (02 §4).
 
 #### 3.3.1. Bootstrap ordering
 
-`main.logging.file` cannot be read from a config that has not parsed yet, and a parse failure is exactly the thing most worth logging (02 §5, steps 2–3). So logging starts, before 02 §5's step 1, at stdout-only, level `info` — the one sink that needs no configuration to exist. Once config parsing (02 §5 steps 2–4) succeeds, `main` reconfigures the same `Logger` in place to add the file destination and any non-default level. A config that never parses is therefore still fully logged; it just never gets the file sink.
+`main.logging.file` cannot be read from a config that has not parsed yet, and a parse failure is exactly the thing most worth logging (02 §7, steps 2–3). So logging starts, before 02 §7's step 1, at stdout-only, level `info` — the one sink that needs no configuration to exist. Once config parsing (02 §7 steps 2–4) succeeds, `main` reconfigures the same `Logger` in place to add the file destination and any non-default level. A config that never parses is therefore still fully logged; it just never gets the file sink.
 
 ### 3.4. Format: one canonical shape, any number of views
 
@@ -77,7 +77,7 @@ Human-readability is a presentation concern layered on top, never a second store
 | `level` | One of §3.6's six. |
 | `instanceId` | The driver/api id from config (02 §3) — absent for a log line from `main` itself. |
 | `placement` | `worker_thread` \| `child_process` (01 §3), so a reader can tell which runner a line came through without needing to already know the config. |
-| `correlationId` | Present when the log call happened inside a request/response/event's scope (03) — a `child()` logger set it once, not threaded through every call site by hand. |
+| `correlationId` | Present when the log call happened inside a request/response/event's scope (05) — a `child()` logger set it once, not threaded through every call site by hand. |
 | `msg` | One line, imperative or descriptive, no interpolated values that belong in `fields` instead — that's what structured fields are for. |
 | `err` | Present on `error`/`fatal` calls that carry one, via `pino.stdSerializers.err` — a real stack, not `String(err)`. |
 
@@ -90,11 +90,11 @@ Pino's six standard levels are adopted as *the* severity vocabulary for this cod
 | `trace` | Step-by-step detail, off by default, never in production | one Modbus transaction's raw bytes |
 | `debug` | Detail useful while developing or diagnosing, off by default in production | a reload's prepare/commit barrier resolving |
 | `info` | Normal operation worth a record | instance started, reload applied, config change accepted |
-| `warn` | Degraded but not failed — 05's degradation levels report through here | a device unreachable, still retrying |
+| `warn` | Degraded but not failed — 08's degradation levels report through here | a device unreachable, still retrying |
 | `error` | A request or an operation failed; the instance survives | a write rejected, a parse failure on one message |
-| `fatal` | The instance (or the daemon) cannot continue — 05's "fatal is reserved, enumerate exactly what qualifies" is the same reservation here | a duplicate endpoint address, a manifest collision (02 §4) |
+| `fatal` | The instance (or the daemon) cannot continue — 08's "fatal is reserved, enumerate exactly what qualifies" is the same reservation here | a duplicate endpoint address, a manifest collision (02 §6) |
 
-The point of reusing pino's own six rather than inventing a parallel set: when 03 settles how a driver reports a health flip, or main escalates a fatal instance failure, the word it reaches for is already this file's word, not a second enum that happens to mean the same six things. `fatal` here and "fatal" in 05 name the same event, once.
+The point of reusing pino's own six rather than inventing a parallel set: when 05 settles how a driver reports a health flip, or main escalates a fatal instance failure, the word it reaches for is already this file's word, not a second enum that happens to mean the same six things. `fatal` here and "fatal" in 08 name the same event, once.
 
 ## 4. Time
 
@@ -111,7 +111,7 @@ interface Clock {
 
 `SystemClock` wraps `process.hrtime.bigint()` and is what `InstanceContext` actually hands out. A `FakeClock` — settable, advanceable by a test — is the only other implementation that should ever exist; nothing else needs a second one. Every duration and every staleness check in the codebase reads this clock, never the wall clock.
 
-One consequence worth stating plainly: `process.hrtime`'s reference point is chosen once, per process, and means nothing to any other process. Two instances always read *different* clocks now that every one runs in its own `worker_thread` or `child_process` (01 §3) — `now()` values, and anything built from one without going back through `remaining`/`deadlineFrom` first, are never comparable across that boundary. §6.2a is the consequence for `Deadline` specifically.
+One consequence worth stating plainly: `process.hrtime`'s reference point is chosen once, per process, and means nothing to any other process. Two instances always read *different* clocks now that every one runs in its own `worker_thread` or `child_process` (01 §3) — `now()` values, and anything built from one without going back through `remaining`/`deadlineFrom` first, are never comparable across that boundary. §6.3 is the consequence for `Deadline` specifically.
 
 ## 5. Scheduling
 
@@ -142,7 +142,7 @@ function scheduleRepeating(
 ): RepeatingTask;
 ```
 
-Ticks are scheduled against the *target* time — `start + n * intervalMs` — never against "whenever the last one finished," which is the drift correction §5.1 asks for. `overrunPolicy` is a choice the caller states explicitly every time, never a hidden default: `'skip'` fits a read-only scan where a stale reading next cycle is harmless; `'coalesce'` fits work that must eventually happen exactly once per real change, not once per missed tick. Which one a given scan loop should use is 05's/06's call to make, not this file's — this file only guarantees the primitive exists and that both choices are honest about what they do.
+Ticks are scheduled against the *target* time — `start + n * intervalMs` — never against "whenever the last one finished," which is the drift correction §5.1 asks for. `overrunPolicy` is a choice the caller states explicitly every time, never a hidden default: `'skip'` fits a read-only scan where a stale reading next cycle is harmless; `'coalesce'` fits work that must eventually happen exactly once per real change, not once per missed tick. Which one a given scan loop should use is 08's/10's call to make, not this file's — this file only guarantees the primitive exists and that both choices are honest about what they do.
 
 ## 6. Deadlines and cancellation
 
@@ -163,13 +163,13 @@ This is the concrete form of what 01 §5 already requires — "the deadline is p
 
 When a call spawns another — an api's request reaching a driver, that driver's own call into a shared transport it doesn't own outright (01 §7) — the inner call's deadline is `min(remaining(clock, outerDeadline), innerCall'sOwnDefaultTimeout)`, never longer than what the caller has left. A shared transport with its own generous timeout must not be able to make a caller wait past a budget the caller already set.
 
-### 6.2a. Crossing a link
+### 6.3. Crossing a link
 
-§4.1 already says why: `Clock`'s scale is per-process, so a `Deadline` — an absolute point on *some* `Clock`'s scale — means nothing on another process's `Clock`. Every messaging link (03 §10) crosses exactly this boundary now that every instance runs in its own `worker_thread` or `child_process` (01 §3), so the sender's raw `Deadline` can never be what actually travels the wire.
+§4.1 already says why: `Clock`'s scale is per-process, so a `Deadline` — an absolute point on *some* `Clock`'s scale — means nothing on another process's `Clock`. Every messaging link (05 §11) crosses exactly this boundary now that every instance runs in its own `worker_thread` or `child_process` (01 §3), so the sender's raw `Deadline` can never be what actually travels the wire.
 
 What crosses instead is `remaining(senderClock, deadline)` — a plain duration, already clamped to 0, meaningful regardless of which process reads it — and the receiver reconstructs its own local `Deadline` via `deadlineFrom(receiverClock, thatDuration)` before building the `Request` its own module code ever sees. Nothing new to build: both functions already exist for exactly this; this is a rule about calling them at every hop, not a new primitive. It composes the same way §6.2's propagation rule does across an inner call — a driver forwarding to a transport driver it shares (01 §7) reconstructs again at that hop, using its own already-reconstructed `Deadline` as the outer bound.
 
-### 6.3. Enforcement
+### 6.4. Enforcement
 
 Every wait races against the `AbortSignal` `signalFor` produces, derived from the injected `Clock` — never `AbortSignal.timeout()`, which reads the wall clock and inherits the same NTP-step problem §4.1 exists to avoid. This is the mechanism behind `basics/02-Coding.md` §4.1's "no unbounded loop, no promise without a timeout, no `setTimeout`/`setInterval` without an abort path tied to a lifecycle" — that rule states the requirement; this section states the one way it is satisfied, so there is a single pattern to review against rather than one per call site.
 
@@ -184,4 +184,4 @@ type LocalizedText = string | Readonly<Record<LanguageTag, string>>;    // a pla
 function resolveText(text: LocalizedText, langs: readonly LanguageTag[]): string;  // each tag, then its primary subtag; 'en' last
 ```
 
-Which language to ask for is the UI's choice. A module never picks one: `LocalizedText` travels in full, every language, inside the daemon, and the `l10n` WS extension resolves it for the session's languages at the edge (32). A value that is itself such text has the schema format `text` (03a §4).
+Which language to ask for is the UI's choice. A module never picks one: `LocalizedText` travels in full, every language, inside the daemon, and the `l10n` WS extension resolves it for the session's languages at the edge (32). A value that is itself such text has the schema format `text` (06 §4).

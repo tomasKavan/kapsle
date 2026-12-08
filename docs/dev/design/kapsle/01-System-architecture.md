@@ -2,7 +2,7 @@
 
 ## 1. Scope
 
-This file states the shape of the daemon: what kinds of component exist, how an instance of one is hosted regardless of where it runs, and the seams that keep those two questions independent of each other. It is deliberately silent on the concrete — how a specific driver polls a specific bus, what a specific api's wire format looks like, how configuration is parsed — which is 02's, 03's, 06's and 29's job, and further down, the numbered files under each. Read this file first; nothing later is allowed to contradict it.
+This file states the shape of the daemon: what kinds of component exist, how an instance of one is hosted regardless of where it runs, and the seams that keep those two questions independent of each other. It is deliberately silent on the concrete — how a specific driver polls a specific bus, what a specific api's wire format looks like, how configuration is parsed — which is 02's, 05's, 10's and 29's job, and further down, the numbered files under each. Read this file first; nothing later is allowed to contradict it.
 
 ## 2. Two component kinds, no third
 
@@ -10,7 +10,7 @@ Every running piece of kapsle is a **driver**, an **api**, or **main** — and m
 
 - **A driver owns transport endpoints** — a bus, a socket, a line, the filesystem, a process-exec surface; usually exactly one. It polls or listens, holds the only in-memory copy of what it knows, answers queries from that memory, and describes itself through introspection (§6). System configuration and user data are drivers too: their transport is the filesystem and a database file instead of Modbus, and that is the only difference that matters. What a driver must not do is open a resource another driver already owns (§7).
 - **An api is a stateless translator** between the internal message bus and one public protocol. It holds no device state and caches no readings. Whatever it does hold — subscriptions, sessions, a schema cache — is rebuilt on restart, never a second copy of what a driver already owns.
-- **main parses config, spawns, supervises and reloads** — drivers and apis, not itself. It sits on no request path: no client request and no scan result ever passes through main's own code. Its face on the bus is a built-in driver, `main` (02a): like any driver it runs in its own worker and is reached through an api; it talks to main itself over a control channel — config, instance state, apply, restart.
+- **main parses config, spawns, supervises and reloads** — drivers and apis, not itself. It sits on no request path: no client request and no scan result ever passes through main's own code. Its face on the bus is a built-in driver, `main` (03): like any driver it runs in its own worker and is reached through an api; it talks to main itself over a control channel — config, instance state, apply, restart.
 
 Anything that looks like it needs a third kind is a driver whose transport happens not to be Modbus.
 
@@ -37,15 +37,15 @@ The runner's job stops at hosting. What each lifecycle step must guarantee for a
 
 Everything a driver and an api exchange is one of three shapes: a **request** (read, write, invoke, introspect, subscribe), a **response** to one, or an **event** (a driver pushing readings, a topology change, a health flip). All three travel in an envelope carrying a correlation id, an origin and a deadline — the deadline is part of the envelope, not a per-call-site afterthought, so nothing on this boundary can wait forever.
 
-The concrete envelope schema, its versioning, and the introspection payload shape are 03's.
+The concrete envelope schema, its versioning, and the introspection payload shape are 05's.
 
 ## 6. Endpoints and addressing
 
 An **endpoint** is anything inside a driver that can be addressed: a single channel (a relay, a temperature reading), a structured reading with no single-scalar shape (a network status block), or a callable with an effect (`invoke` — a discovery scan, say). What unifies these is not their shape but that each is one addressable, introspectable thing the driver chooses to expose. A driver does not force everything it has into a channel just because that is the most common shape.
 
-An **address** is `<driverId>:<tail>`. The tail is owned by the driver that issued it and opaque to everyone else — nothing outside that driver parses it. A tail names what it addresses inside that driver: usually one endpoint, but it may also carry an endpoint-specific selector (a value versus its counter), a sub-operation (setting a debounce rather than reading it), or name several endpoints at once. The tail's grammar is entirely the driver's to define; 03 is where a concrete grammar gets specified, per driver class.
+An **address** is `<driverId>:<tail>`. The tail is owned by the driver that issued it and opaque to everyone else — nothing outside that driver parses it. A tail names what it addresses inside that driver: usually one endpoint, but it may also carry an endpoint-specific selector (a value versus its counter), a sub-operation (setting a debounce rather than reading it), or name several endpoints at once. The tail's grammar is entirely the driver's to define; 05 is where a concrete grammar gets specified, per driver class.
 
-**Introspection is a driver describing itself**, not only listing its endpoints: its type, its configuration, its capabilities, and the endpoints it has. It is always reachable — every driver answers it — and it is how an api discovers what a driver offers without knowing the driver exists at build time. What exactly an endpoint declares about itself — shape, data type, which operations it supports — is 03's job to define; this file only requires that the declaration exists and that an api can act on it generically.
+**Introspection is a driver describing itself**, not only listing its endpoints: its type, its configuration, its capabilities, and the endpoints it has. It is always reachable — every driver answers it — and it is how an api discovers what a driver offers without knowing the driver exists at build time. What exactly an endpoint declares about itself — shape, data type, which operations it supports — is 05's job to define; this file only requires that the declaration exists and that an api can act on it generically.
 
 One split is worth stating at this level, because it is what makes "generically" possible at all rather than a hope: **device kind is open** — any driver, built-in or plugin, can introduce one nobody else has — while the small vocabulary of value types a `kind` is built from is closed. A generic api acts on that closed vocabulary and never switches on `kind` itself, which is what lets a driver the api's author never heard of still render and validate correctly the first time.
 
@@ -55,15 +55,15 @@ One split is worth stating at this level, because it is what makes "generically"
 
 How many resources one driver owns is not limited. A driver owning several shares one failure domain and one placement (§3) across all of them — a fault in one part takes the others down with it — and that is a cost its own design states and accepts (19: a Matter controller and peer links beside its assembled devices).
 
-What the owning driver manages differs by resource, and that is the point of putting it there rather than in every caller. A **transport driver** arbitrates and routes: it owns a serial line, a TCP socket, an owserver connection, and resolves races between whichever device drivers share it — an air-quality sensor and an AC controller on one RS-485 line, written as separate plugins, say. A device driver on that line declares, in its own config, which transport driver it shares and its own address on that transport: addressing is the device driver's concern, arbitration is the transport driver's. A **KV-store driver** (06) manages no races at all; it separates callers by namespace, derived from the caller's own `Origin` (03 §2) — never something the caller states itself, so one caller can never reach into another's space by mistake or otherwise.
+What the owning driver manages differs by resource, and that is the point of putting it there rather than in every caller. A **transport driver** arbitrates and routes: it owns a serial line, a TCP socket, an owserver connection, and resolves races between whichever device drivers share it — an air-quality sensor and an AC controller on one RS-485 line, written as separate plugins, say. A device driver on that line declares, in its own config, which transport driver it shares and its own address on that transport: addressing is the device driver's concern, arbitration is the transport driver's. A **KV-store driver** (10) manages no races at all; it separates callers by namespace, derived from the caller's own `Origin` (05 §2) — never something the caller states itself, so one caller can never reach into another's space by mistake or otherwise.
 
-This is still the two-kind model: an owning driver is a driver like any other, distinguished only by what it exposes to other drivers, not by being a new kind. 07 has the concrete shape for Modbus; 06 has it for the KV store; 19 has it for a driver assembling devices from other drivers' own exposed devices.
+This is still the two-kind model: an owning driver is a driver like any other, distinguished only by what it exposes to other drivers, not by being a new kind. 11 has the concrete shape for Modbus; 10 has it for the KV store; 19 has it for a driver assembling devices from other drivers' own exposed devices.
 
 ## 8. Non-blocking as a structural rule
 
 Nothing on the driver↔api boundary may block: an api's query is answered from a driver's in-memory state, never from a live bus read, so a slow answer means the driver is genuinely wedged rather than that the bus was slow this once.
 
-This now holds structurally rather than by convention: every instance has its own event loop (§3), so a blocked promise or a slow handler wedges only that instance, never `main` and never another. `main` still has no logic here — it reads config and hands each component to the runner its config names, nothing more. The two remaining placements are not equally isolated, though: both share one OS process, so a native-code crash — a bug in a serial-port binding's C++ layer, say — takes the whole process down regardless of which thread it happened on; only `child_process`'s own separate process survives that. Choosing it over `worker_thread` is the config author's call; it is recommended for a component that leans on native code or computes for long stretches (29 §3, 06 §9). Nothing checks it.
+This now holds structurally rather than by convention: every instance has its own event loop (§3), so a blocked promise or a slow handler wedges only that instance, never `main` and never another. `main` still has no logic here — it reads config and hands each component to the runner its config names, nothing more. The two remaining placements are not equally isolated, though: both share one OS process, so a native-code crash — a bug in a serial-port binding's C++ layer, say — takes the whole process down regardless of which thread it happened on; only `child_process`'s own separate process survives that. Choosing it over `worker_thread` is the config author's call; it is recommended for a component that leans on native code or computes for long stretches (29 §3, 10 §11). Nothing checks it.
 
 ## 9. APIs choose their drivers
 
@@ -73,22 +73,22 @@ How open or fixed a given api's declared set is, and what it does with a driver 
 
 ## 10. Extension points
 
-kapsle can be extended without changing its own code, at two different levels. Both are plugins — one mechanism for every kind, built-in or not: a package declares them, and a kind's owner loads them (02b).
+kapsle can be extended without changing its own code, at two different levels. Both are plugins — one mechanism for every kind, built-in or not: a package declares them, and a kind's owner loads them (04).
 
 **A new component** is a driver plugin or an api plugin — each a manifest-loaded module, hosted by a runner (§4) exactly like a built-in driver or api, because nothing in §2 through §9 distinguishes "built-in" from "plugin".
 
-**New content inside an existing driver** does not add a component. A device type, a hardware definition, a Modbus binder, a DALI controller, a home template or rule extends what a driver already understands — each a plugin of the kind its owner defines (02b §5.2) — and a driver's package may also ship an Inspector view of it, beyond what generic introspection already shows (`inspector-driver`, 34 §4). Both stay inside the driver that declares them and leave §2's two kinds untouched.
+**New content inside an existing driver** does not add a component. A device type, a hardware definition, a Modbus binder, a DALI controller, a home template or rule extends what a driver already understands — each a plugin of the kind its owner defines (04 §5.2) — and a driver's package may also ship an Inspector view of it, beyond what generic introspection already shows (`inspector-driver`, 34 §4). Both stay inside the driver that declares them and leave §2's two kinds untouched.
 
 ## 11. Package ↔ component mapping
 
 | Package | Role |
 |---|---|
-| `module-sdk` | The module contract and the wire contract in one place: `ModuleDescriptor`, `ModuleInstance`, `InstanceContext` and the runtime guard a loaded module is checked against (02 §4); the plugin contract — `KindDefinition`, `PluginRegistry`, the `driver`, `api` and `device` kinds (02b); the envelope, addressing, methods and error kinds a module speaks through it (03); the common services every instance receives through `InstanceContext` — `Logger`, `Clock`, `Deadline`, the scheduler (04); the value vocabulary — `ValueType`, `Values`, `checkValue` (03a); and the endpoint-type vocabulary a driver and an api both need — the three `EndpointType` shapes and `device()` (05a §3). Depends on nothing of ours — root of the DAG. Published to npm, like `client`, for third-party plugin authors. |
-| `hw-definitions` | Platform facts — device/model definitions, generated inventory, address resolution. Depends on nothing but the module contract; never resolves a `kind` against a real `DeviceType` (07a §2). |
-| `modbus-kit` | The Modbus transport (07), *and* `hw-modbus-kit` (07a) — the binder that turns a `hw-definitions`-resolved definition into bound `driver-kit` devices for `driver-onboard`/`driver-extension`. The two stay in separate source subpaths; the package boundary no longer separates them. |
+| `module-sdk` | The module contract and the wire contract in one place: `ModuleDescriptor`, `ModuleInstance`, `InstanceContext` and the runtime guard a loaded module is checked against (02 §6); the plugin contract — `KindDefinition`, `PluginRegistry`, the `driver`, `api` and `device` kinds (04); the envelope, addressing, methods and error kinds a module speaks through it (05); the common services every instance receives through `InstanceContext` — `Logger`, `Clock`, `Deadline`, the scheduler (07); the value vocabulary — `ValueType`, `Values`, `checkValue` (06); and the endpoint-type vocabulary a driver and an api both need — the three `EndpointType` shapes and `device()` (09 §3). Depends on nothing of ours — root of the DAG. Published to npm, like `client`, for third-party plugin authors. |
+| `hw-definitions` | Platform facts — device/model definitions, generated inventory, address resolution. Depends on nothing but the module contract; never resolves a `kind` against a real `DeviceType` (12 §2). |
+| `modbus-kit` | The Modbus transport (11), *and* `hw-modbus-kit` (12) — the binder that turns a `hw-definitions`-resolved definition into bound `driver-kit` devices for `driver-onboard`/`driver-extension`. The two stay in separate source subpaths; the package boundary no longer separates them. |
 | `main` | Orchestration: config, the runner, spawn, supervise, reload. |
-| `driver-main` | The `main` driver: config, instance state, apply, restart, over a control channel to `main` (02a). |
-| `api-bootstrap` | Sets up the first WS API, then redirects to it (02a). |
+| `driver-main` | The `main` driver: config, instance state, apply, restart, over a control channel to `main` (03). |
+| `api-bootstrap` | Sets up the first WS API, then redirects to it (03). |
 | `driver-kit` | Shared driver machinery: scan scheduling, the endpoint dispatcher (`bind`/`unbind`/`attach`), handshake. |
 | `driver-onboard` | The transport driver for the controller's own onboard I/O. |
 | `driver-extension` | The transport driver for one RS-485/TCP (modbus) extension line. |

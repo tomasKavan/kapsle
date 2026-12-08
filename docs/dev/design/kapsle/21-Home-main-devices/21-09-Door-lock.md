@@ -41,7 +41,7 @@ Every `lock` and `unlock` records who did it in `lastOperation`:
 
 - **The caller comes as `by`**, an `actor` argument of `lock` and `unlock` (29 §5). The api always overwrites it with its own caller, so no client can name someone else. `lastOperation.user` is `by.id` and `by.name`.
 - **Source from `by`:** realm `matter` → `matter`; any other realm → `app`; no `by` → `rule`.
-- **`unlock` is marked `access.proof`** (05a §3.1b, 29 §5): the api gets proof before it relays the call. What the proof is — a confirmation by a logged-in user, a PIN the identity provider resolves to a user — is 30's. The device trusts the call it gets.
+- **`unlock` is marked `access.proof`** (09 §3.2, 29 §5): the api gets proof before it relays the call. What the proof is — a confirmation by a logged-in user, a PIN the identity provider resolves to a user — is 30's. The device trusts the call it gets.
 - Opened at the lock — a 2N keypad, card, exit button — the source and user come from the source (§3.2).
 
 What counts as proof — biometry, the PIN, or a confirmation shortly after biometry — is 30's.
@@ -89,7 +89,7 @@ export const DoorLock = device('home.DoorLock', {
   lastOperation: reading(LockOperation, { subscribe: true }),
   alarm:         reading(LockAlarm, { subscribe: true }),
   behavior:      reading(LockBehavior, { subscribe: true }),
-  unlock:        method('mutates', Values.void, Values.struct({ by: Values.actor() }), { errorKinds: ['blocked'], access: { proof: true } }),   // 05a §3.1b, 29 §5
+  unlock:        method('mutates', Values.void, Values.struct({ by: Values.actor() }), { errorKinds: ['blocked'], access: { proof: true } }),   // 09 §3.2, 29 §5
   lock:          method('mutates', Values.void, Values.struct({ by: Values.actor() })),
 });
 ```
@@ -98,7 +98,7 @@ export const DoorLock = device('home.DoorLock', {
 |---|---|
 | `blocked` | the lock refused — a 2N switch locked out or blocked after tamper (§3.2) |
 
-- `lastOperation` and `alarm` carry one value per operation or alarm; a gap in `seq` means a subscription coalesced values away (03 §6.3). No value until the first one.
+- `lastOperation` and `alarm` carry one value per operation or alarm; a gap in `seq` means a subscription coalesced values away (05 §7.1). No value until the first one.
 - `door` is bound only with a door contact. Without it, `forcedOpen` and `openTooLong` never occur.
 - `identify` is unbound — releasing a door to identify it is unsafe.
 

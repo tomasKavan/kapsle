@@ -55,7 +55,7 @@ apis:
 
 - **No auth on HTTP.** The SPA and every plugin module load without a session; data and control need one. Hashed assets are cached as immutable, `index.html` and `plugins.json` are not.
 - **Without the extension** a WS API serves no UI — a provisioned node may run headless.
-- **Plugin files.** `inspector` resolves each `inspector-*` plugin through `ctx.plugins` to its descriptor (§4.3) and serves only the directories its `module` and `styles` name, found by `locate` (02b §6.2). The version in the URL lets every plugin file be cached as immutable. The browser module itself is never imported in the daemon (34-02-03 §7).
+- **Plugin files.** `inspector` resolves each `inspector-*` plugin through `ctx.plugins` to its descriptor (§4.3) and serves only the directories its `module` and `styles` name, found by `locate` (04 §6.2). The version in the URL lets every plugin file be cached as immutable. The browser module itself is never imported in the daemon (34-02-03 §7).
 - **Config** is empty in v1. What an admin sets once may move here from shared data (§5) when the screens show it.
 
 ## 3. Connection and session
@@ -66,31 +66,31 @@ WS  /ws                  same origin as the page — 33 §2
 → hello { v: 1, client: 'inspector/<version>', …keys from inspector-extensions, e.g. lang }
    auth: a cookie → auth_ok at once; none → 4401 → the auth inspector-extension sends the browser to /auth/login (30 §7.2)
 ← hello { apiId, kapsleVersion, session, limits }
-→ SUBSCRIBE $links, then <driver>:$introspect of each linked driver (03 §5)
+→ SUBSCRIBE $links, then <driver>:$introspect of each linked driver (05 §5)
 ```
 
 - **Subscribe what is on screen.** Leaving a view unsubscribes it. Backpressure and coalescing are the server's (33 §6.3).
 - **A driver down in `$links`** freezes its values on screen (stale style) and shows a banner; up again, the fresh reads (33 §6.2) replace them.
-- **Introspection changes** (05a §4b) update an open view in place; a removed device shows as gone, not as an error.
-- **Connection lost:** banner, reconnect with backoff 1, 2, 5, 10, 30 s, then resubscribe. A config apply that touches the SPA's own api follows 02a §7.
+- **Introspection changes** (09 §6) update an open view in place; a removed device shows as gone, not as an error.
+- **Connection lost:** banner, reconnect with backoff 1, 2, 5, 10, 30 s, then resubscribe. A config apply that touches the SPA's own api follows 03 §7.
 - **Session renewal** belongs to the auth inspector-extension (30 §9.1).
 
 ## 4. Modules
 
 ### 4.1. Kinds
 
-Everything the Inspector shows is a module of one of four plugin kinds, owned by `ui` (02b §5.2). A built-in module is the same contract, shipped inside `ui`.
+Everything the Inspector shows is a module of one of four plugin kinds, owned by `ui` (04 §5.2). A built-in module is the same contract, shipped inside `ui`.
 
 | Kind | Built-in | Chosen by | Shown |
 |---|---|---|---|
 | `inspector-driver` | `generic` | the driver's `driverTypeName` | in the Drivers app, for that driver |
 | `inspector-app` | Overview, Drivers, Logs, Config, Plugins, Console | the user | in the main menu |
-| `inspector-config` | `generic` — a form from the schema (03a §4) | module type, app id or ws-extension id | in Config, for that entry |
+| `inspector-config` | `generic` — a form from the schema (06 §4) | module type, app id or ws-extension id | in Config, for that entry |
 | `inspector-extension` | — | a ws-extension id in the api's list | no screen of its own: hooks and slots (§4.4) |
 
-- **Two plugins for one target** (two `inspector-driver`s for `dali`) are a `conflict` (02b §7). Choosing one per driver instance → later.
-- **A plugin that fails to load** falls back to the built-in for its target, with a notice. The built-ins are fatal if broken, as every built-in (02b §7).
-- **A config plugin never writes.** It produces a value; Config sends it through `main`'s `validate` → `apply` (02a §3).
+- **Two plugins for one target** (two `inspector-driver`s for `dali`) are a `conflict` (04 §7). Choosing one per driver instance → later.
+- **A plugin that fails to load** falls back to the built-in for its target, with a notice. The built-ins are fatal if broken, as every built-in (04 §7).
+- **A config plugin never writes.** It produces a value; Config sends it through `main`'s `validate` → `apply` (03 §3).
 
 ### 4.2. Apps
 
@@ -119,10 +119,10 @@ A plugin of each `inspector-*` kind has two parts (34-02-03 §2):
 
 | Part | Imported by | Holds |
 |---|---|---|
-| descriptor — the manifest's export | the daemon (02b §5.1) | `meta`, the target (`for`), the browser `module` and `styles`; an app's menu, `instances` and config schema |
+| descriptor — the manifest's export | the daemon (04 §5.1) | `meta`, the target (`for`), the browser `module` and `styles`; an app's menu, `instances` and config schema |
 | browser module | the SPA | the code: an app's routes, a view's or a config editor's component, an extension's hooks |
 
-- `/ui/plugins.json` lists every `inspector-*` plugin of an `active` package (02b §7) that resolves; one that does not is left out and its target falls back to the built-in (§4.1).
+- `/ui/plugins.json` lists every `inspector-*` plugin of an `active` package (04 §7) that resolves; one that does not is left out and its target falls back to the built-in (§4.1).
 - **Order:** extensions before the WS hello; apps with an instance at start; the rest on first use (34-02-03 §8).
 - **Host libraries** — Vue, vue-router, Nuxt UI, the WS client, `@kapsle/ui-sdk` — are the host's, shared through an import map and never bundled into a plugin. `requires @kapsle/ui` in the manifest is the plugin's claim on that API (34-02-03 §6).
 - **The host's parts** — menu, header, notifications, banners, confirm, proof — are reached only through the host context (34-02-03 §5).
@@ -154,10 +154,10 @@ The Inspector's own data — not config, not readings — through the `inspector
 
 ## 6. Safety
 
-- **Access marks decide what is shown** (05a §3.1b): below `read` — hidden (acl already drops it, 30 §5.3); below `write` or `call` — the control is disabled and says what it needs.
+- **Access marks decide what is shown** (09 §3.2): below `read` — hidden (acl already drops it, 30 §5.3); below `write` or `call` — the control is disabled and says what it needs.
 - **Every write is explicit** — a button, a switch, Enter. Never on blur, hover or scroll.
 - **A method with `effect: 'mutates'` confirms**, showing the address and the arguments. A `proof` call goes through the auth extension's `proof` (§4.4).
-- **What is sent is what is shown:** the confirm shows the value in the unit of the schema, and the echo (05a §3.1) replaces the shown value.
+- **What is sent is what is shown:** the confirm shows the value in the unit of the schema, and the echo (09 §3.1) replaces the shown value.
 
 ## 7. The folder `34-Inspector-UI/`
 

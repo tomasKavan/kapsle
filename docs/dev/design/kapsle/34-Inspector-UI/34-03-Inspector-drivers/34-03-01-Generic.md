@@ -2,7 +2,7 @@
 
 ## 1. Scope
 
-The built-in `inspector-driver` (34 §4.1): what the Drivers app shows for a driver-kit driver that has no Inspector view of its own. Everything comes from the driver's introspection (05a §4) and the `main` driver's readings (02a §2.3); it knows no kind. A driver plugin may embed its endpoint table (§9).
+The built-in `inspector-driver` (34 §4.1): what the Drivers app shows for a driver-kit driver that has no Inspector view of its own. Everything comes from the driver's introspection (09 §4) and the `main` driver's readings (03 §2.3); it knows no kind. A driver plugin may embed its endpoint table (§9).
 
 Wireframes: [driver](34-03-01-Generic.html), [device](34-03-01-Generic-device.html).
 
@@ -23,8 +23,8 @@ Tabs are path segments of their own, so a tail named `info` (17 §2) never colli
 
 ## 3. Header
 
-- **Title** the driver id; **badge** its status word (34-02-02 §8) from `$links` and the driver's `$health` (03).
-- **Meta line:** `driverTypeName`, package and version, origin (`static` · `dynamic`), links — from the `main` driver's `instances` and `plugins` (02a §2.3).
+- **Title** the driver id; **badge** its status word (34-02-02 §8) from `$links` and the driver's `$health` (05).
+- **Meta line:** `driverTypeName`, package and version, origin (`static` · `dynamic`), links — from the `main` driver's `instances` and `plugins` (03 §2.3).
 - **Page actions:** Configure (its entry in Config) · "⋯": Restart (`main:restart`, confirmed), Copy id, Open in Console.
 - **Driver down:** a page banner "values frozen since 10:58" (34-02-01 §7); the Drivers app also raises a sticky notification.
 
@@ -41,7 +41,7 @@ Tabs are path segments of their own, so a tail named `info` (17 §2) never colli
 
 ### 5.1. Grouping
 
-From the driver's groups (05a §3.5b):
+From the driver's groups (09 §3.8):
 
 ```
 section    a level-1 group                       Unit 2 · xS51
@@ -76,11 +76,11 @@ A click on the row, outside its control, opens the device (§7).
 
 - **Only what is on screen is subscribed** (34 §3): the rows in view, and the open device's fields.
 - A value that changes flashes once. **Stale** is struck through in `text-muted`; **unknown** is "—"; an **unreachable** read shows the badge in the control's place and disables the control.
-- **Introspection changes** (05a §4b) update the table in place: a new device appears in its group, a removed one is taken out — an open slideover on it says "removed" and keeps its last values.
+- **Introspection changes** (09 §6) update the table in place: a new device appears in its group, a removed one is taken out — an open slideover on it says "removed" and keeps its last values.
 
 ## 6. Controls
 
-Picked from the field's shape and schema (05a §4); the same rules for the row and the device:
+Picked from the field's shape and schema (09 §4); the same rules for the row and the device:
 
 | Shape · schema | Control |
 |---|---|
@@ -95,14 +95,14 @@ Picked from the field's shape and schema (05a §4); the same rules for the row a
 | above the session's grant | disabled, with the gating marker (34-02-02 §9.2) |
 
 - No arming: every control is ready when the view opens. What protects plant equipment is that every write is explicit, a mutating call is confirmed and the grant decides (34 §6).
-- **The echo replaces the shown value** (05a §3.1). A failed write shows a toast with the error's kind and restores the last known value.
+- **The echo replaces the shown value** (09 §3.1). A failed write shows a toast with the error's kind and restores the last known value.
 
 ## 7. Device
 
 A slideover beside the list (34-02-01 §6); on a phone a full page with a back arrow.
 
 - **Header:** the tail (mono), label, group path ("Unit 1 › Analog outputs"), kind; Copy address, Open in Console.
-- **Fields:** every field of the kind — shape, value, control (§6); an `optional()` field the device left unbound (05a §4) is listed as unbound.
+- **Fields:** every field of the kind — shape, value, control (§6); an `optional()` field the device left unbound (09 §4) is listed as unbound.
 - **Field details** for the selected field: type, unit, range, access marks and whether this session can, `helpMd`.
 - **Seen since opened:** GETs, SETs and events of this device since the slideover opened — in this browser only, the last 50; the PLC keeps no history.
 - **Last event:** the last event as it came, with a copy button.

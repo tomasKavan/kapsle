@@ -19,7 +19,7 @@
 
 | Action / situation | Effect |
 |---|---|
-| `mode` SET | only a value in `behavior.supportedModes`; another answers `bad-payload` (`RejectedPayload`, 05a §3.5) |
+| `mode` SET | only a value in `behavior.supportedModes`; another answers `bad-payload` (`RejectedPayload`, 09 §3.6) |
 | `setpoint` SET | clamped to `behavior.limits`. When `heat` comes closer than `deadbandK` to `cool`, the other one moves — Matter's rule (research/matter/11 §1.1.3). Starts an override |
 | `raiseLower({ mode, deltaK })` | the user's tweak: the same as a `setpoint` SET of the current values ± `deltaK` |
 | override | a manual setpoint. Ends on the next `preset` SET, after `overrideMin`, or on `resume()` |
@@ -182,7 +182,7 @@ What the unit supports (modes, fan, swing, specials, setpoint range and step) co
 
 ### 3.3. The zone on another PLC
 
-The zone is the central-heating driver's, on the boiler-room PLC; the room device runs on the flat's PLC with its sensors and its AC (25 over 07's `modbus-remote`). Its `heating` source is `{ url, address }` and is reached over a `RemoteLink` (05a §3.8b, 19 §3). The contract, matched by 26:
+The zone is the central-heating driver's, on the boiler-room PLC; the room device runs on the flat's PLC with its sensors and its AC (25 over 11's `modbus-remote`). Its `heating` source is `{ url, address }` and is reached over a `RemoteLink` (09 §3.12, 19 §3). The contract, matched by 26:
 
 ```ts
 // the 26 zone, as the room sees it

@@ -4,7 +4,7 @@
 
 Package: `packages/driver-central-heating` (`@kapsle/driver-central-heating`). Config `type: central-heating`. Kinds `heating.*`.
 
-The building's hot-water heating as one system, on the boiler-room PLC: its circuits — one per mixer — and its zones — rooms, each with thermal actuators on relays. It answers the zone requests of the room devices (21-10 §3.3), drives the relays, and trims circuits 1–3 through the Wolf (24). Its endpoints are raw driver-kit devices (05a), shown and set in the Inspector (34).
+The building's hot-water heating as one system, on the boiler-room PLC: its circuits — one per mixer — and its zones — rooms, each with thermal actuators on relays. It answers the zone requests of the room devices (21-10 §3.3), drives the relays, and trims circuits 1–3 through the Wolf (24). Its endpoints are raw driver-kit devices (09), shown and set in the Inspector (34).
 
 ```
 room device (21-10, flat PLC) ──request {mode, level}──► heating.zone ──► relays (unipi.ro) ──► thermal actuators
@@ -14,7 +14,7 @@ reference zone's level ──► heating.circuit ──setpointCorrection──�
 
 - **It knows no room temperature.** The room loop is 21-10's; a zone only turns a `level` into valve time.
 - **The Wolf keeps its control:** heating curve, mixers, pumps. Circuits 1–3 get a setpoint correction from their reference zone (§6); circuits 4–5 are not reachable (24 §1) and run on the Wolf's curve alone.
-- **It is the only writer of its relays** (01 §2). They are other drivers' `unipi.ro` endpoints — onboard or extension — reached as `RemoteDevice`s (05a §3.8a). 21-08's `thermal-valve-from-output` is not used for heating; it stays for valves outside this system.
+- **It is the only writer of its relays** (01 §2). They are other drivers' `unipi.ro` endpoints — onboard or extension — reached as `RemoteDevice`s (09 §3.11). 21-08's `thermal-valve-from-output` is not used for heating; it stays for valves outside this system.
 - **Relays switch slowly on purpose** (§5.2): they are mechanical, and a hydronic system tolerates long periods.
 
 **Not for:**
@@ -172,7 +172,7 @@ export const Relay = device('heating.relay', {
 });
 ```
 
-- `request` is set by the room device; a `SET` answers its own value (05a §3.1) and takes effect at the next period (§5.2).
+- `request` is set by the room device; a `SET` answers its own value (09 §3.1) and takes effect at the next period (§5.2).
 - `season` and `available` are set in the Inspector. They are user decisions; nothing here changes them.
 
 ## 5. Zones
@@ -265,7 +265,7 @@ Each circuit has one reference zone, usually the living room.
 
 ## 7. Restart and persistence
 
-KV holds the settings, each circuit's `season`, `available` and `desired`, and the relay counts — each written before the `SET` or event that changed it answers (06 §7), the counts every 10 min.
+KV holds the settings, each circuit's `season`, `available` and `desired`, and the relay counts — each written before the `SET` or event that changed it answers (10 §9), the counts every 10 min.
 
 At daemon start:
 

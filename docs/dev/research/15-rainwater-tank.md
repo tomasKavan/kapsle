@@ -72,9 +72,9 @@ Source: the DYP datasheet "DS1603DA-V2.0 Series Sensor Module" (S1).
 
 ## 2. 4–20 mA pressure sensor on a Unipi AI
 
-- Patron/Neuron section 1 AI: U/I, two modes. Sections 2/3: U/I/R, six modes [V research/06 §2.6]. Which modes a given AI has comes from the hardware definition (07a §10.1).
+- Patron/Neuron section 1 AI: U/I, two modes. Sections 2/3: U/I/R, six modes [V research/06 §2.6]. Which modes a given AI has comes from the hardware definition (12 §11.1).
 - Unipi xS5x AI values are `float32` in engineering units [V research/02 §4.5]; in a current mode that is mA [I].
-- 07a §10.1 names the current mode `current20`. Edge's sheet states 4–20 mA [V research/06 §2.7]. Whether the Patron's current mode measures 0–20 or 4–20 mA, so whether a value below 4 mA is visible: [GAP] — to check on the unit.
+- 12 §11.1 names the current mode `current20`. Edge's sheet states 4–20 mA [V research/06 §2.7]. Whether the Patron's current mode measures 0–20 or 4–20 mA, so whether a value below 4 mA is visible: [GAP] — to check on the unit.
 - Patron AI resolution: [GAP]. Unipi 1.1 states 18 bits [V research/06 §2.8].
 - NAMUR NE 43 [V S4]:
 

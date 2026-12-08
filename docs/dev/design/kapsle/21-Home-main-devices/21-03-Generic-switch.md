@@ -58,7 +58,7 @@ export const GenericSwitch = device('home.GenericSwitch', {
 ```
 
 - `switch.position` is the position now: 0 after any release. Position and event are one value, so a consumer never sees one without the other.
-- `lastEvent` carries every event as a consecutive value. A gap in `seq` means a subscription coalesced events away (03 §6.3).
+- `lastEvent` carries every event as a consecutive value. A gap in `seq` means a subscription coalesced events away (05 §7.1).
 - `features` is the template's settings (§3) for a `local` switch, the device's own Switch cluster for a `matter` one. Timings are settings only — no consumer needs them (§4).
 - No `SET`: every field is a reading.
 
@@ -81,7 +81,7 @@ One push button on one digital input.
 
 `features`: `numberOfPositions` 2, `release` true, the rest from the settings.
 
-Workflow — on each `input` value (`{ value, counter }`, 07a §10.1), `pressed = value XOR invert`, every time is the value's `readAt`:
+Workflow — on each `input` value (`{ value, counter }`, 12 §11.1), `pressed = value XOR invert`, every time is the value's `readAt`:
 
 | Input | Does |
 |---|---|
@@ -93,8 +93,8 @@ Workflow — on each `input` value (`{ value, counter }`, 07a §10.1), `pressed 
 | `counter` rose by more than the rising edges seen since its last value | each missed press is replayed at once as a short one: `position` 1, `initialPress` (`multiPressOngoing`), `position` 0, `shortRelease` — before the edge seen in the same poll |
 | source unreachable | an open sequence is dropped without further events |
 
-- Timers run on the `Clock` (04 §4), measured from `readAt`.
-- **Timing is the poll's.** An edge is seen at the next poll — `fast`: 100 ms onboard (08 §8), 200 ms on an extension (15 §5). Every threshold is accurate to one poll period, and a press shorter than one poll is seen only through the counter, as a short press. Keep `longPressMs` and `multiPressWindowMs` about ten times the poll period. The user documentation states it.
+- Timers run on the `Clock` (07 §4), measured from `readAt`.
+- **Timing is the poll's.** An edge is seen at the next poll — `fast`: 100 ms onboard (14 §8), 200 ms on an extension (15 §5). Every threshold is accurate to one poll period, and a press shorter than one poll is seen only through the counter, as a short press. Keep `longPressMs` and `multiPressWindowMs` about ten times the poll period. The user documentation states it.
 - `counter` wraps at 2³² (research/02 §4.9); the delta is taken modulo 2³².
 - No state is saved (19 §3): after a restart the switch starts released or pressed as the input reads, with no event.
 - The DI's own `debounce` is the source's, left as it is.

@@ -4,19 +4,19 @@
 
 Package: `packages/driver-mimb19n` (`@kapsle/driver-mimb19n`). Config `type: mimb19n`. Kinds `mimb19n.*`.
 
-Runs the Samsung MIM-B19N modules of one flat — one per FJM outdoor unit — and their indoor units (research/18). Its endpoints are raw driver-kit devices (05a), shown and controlled in the Inspector UI (34). The Home UI sees an indoor unit through `RoomAirConditioner` (21-10); the templates are in the `@kapsle/driver-mimb19n/home` subpath (§6).
+Runs the Samsung MIM-B19N modules of one flat — one per FJM outdoor unit — and their indoor units (research/18). Its endpoints are raw driver-kit devices (09), shown and controlled in the Inspector UI (34). The Home UI sees an indoor unit through `RoomAirConditioner` (21-10); the templates are in the `@kapsle/driver-mimb19n/home` subpath (§6).
 
 ```
-RS-485 (basement PLC) ── Raw Relay Driver (07 §6, type modbus-kit)   owns the line, 9600 8E1
-                             │ modbus-remote (07 §4.1)
+RS-485 (basement PLC) ── Raw Relay Driver (11 §6, type modbus-kit)   owns the line, 9600 8E1
+                             │ modbus-remote (11 §4.1)
 flat PLC              driver-mimb19n                                  MIMs → mimb19n.module, .outdoor, .indoorUnit
                              │ role `unit`
                       room-ac-from-mimb19n (21-10 §3.2)  →  home.RoomAirConditioner
 ```
 
-- The driver embeds the Modbus engine (07 §7): one `ModbusTransport`, its typed methods. It never binds `MODBUS_RAW`; nothing above it sees a register address.
+- The driver embeds the Modbus engine (11 §7): one `ModbusTransport`, its typed methods. It never binds `MODBUS_RAW`; nothing above it sees a register address.
 - The register layer is the `mim-b19n` library, one client per MIM (§9).
-- Every flat's instance reaches the same line through the relay and polls only its own MIMs. The line's arbitration is the Raw Relay Driver's (07 §2); the gap a MIM needs is this driver's (§4).
+- Every flat's instance reaches the same line through the relay and polls only its own MIMs. The line's arbitration is the Raw Relay Driver's (11 §2); the gap a MIM needs is this driver's (§4).
 
 **Not for:**
 
@@ -35,7 +35,7 @@ interface IndoorUnitConfig {
 }
 
 interface MimB19nConfig {
-  readonly transport: ModbusTransportConfig;   // 07 §4 — modbus-remote in this house
+  readonly transport: ModbusTransportConfig;   // 11 §4 — modbus-remote in this house
   readonly gapMs?: number;                     // after every response of one MIM; default 50, min 10 (§4)
   readonly statusMs?: number;                  // indoor unit block; default 10 000
   readonly extrasMs?: number;                  // extra registers; default 30 000
@@ -89,7 +89,7 @@ Nothing is kept in KV. After a restart the room device restores and writes its o
 
 ## 3. Endpoints
 
-Bound at `attach()` (05a §3.8), one set per configured MIM and indoor unit; the table never changes. Tails start with the MIM's unit, as 15 §4's do.
+Bound at `attach()` (09 §3.10), one set per configured MIM and indoor unit; the table never changes. Tails start with the MIM's unit, as 15 §4's do.
 
 | Tail | Kind | What |
 |---|---|---|
@@ -162,7 +162,7 @@ export const IndoorUnit = device('mimb19n.indoorUnit', {
 
 | `SET` | Answer |
 |---|---|
-| a value the model doesn't support (mode, fan step, setpoint range), or `windFree: true` while the unit heats | `bad-payload` (`RejectedPayload`, 05a §3.5) |
+| a value the model doesn't support (mode, fan step, setpoint range), or `windFree: true` while the unit heats | `bad-payload` (`RejectedPayload`, 09 §3.6) |
 | `altMode` or `swingLeftRight` without `nasaWrites` | `bad-payload` |
 | the value last read | `ok`, nothing sent — the MIM sends every write on, repeats too (research/18 §2) |
 | the unit not ready (`comm` bits 0–2 ≠ 7), or the MIM not answering | `unreachable` |
@@ -177,7 +177,7 @@ The driver keeps, per field, the last value it wrote and when. A read value that
 
 ## 4. Polling
 
-- **One request in flight per MIM**, and `gapMs` after each of its responses. 07's t3.5 pacing is ≈ 4 ms at 9600 baud, below the manual's 10 ms; 50 ms was stable in practice (research/18 §6). Requests to different MIMs may interleave on the line.
+- **One request in flight per MIM**, and `gapMs` after each of its responses. 11's t3.5 pacing is ≈ 4 ms at 9600 baud, below the manual's 10 ms; 50 ms was stable in practice (research/18 §6). Requests to different MIMs may interleave on the line.
 - **Per MIM, in turn:**
 
   | What | Request | Every |
@@ -187,7 +187,7 @@ The driver keeps, per field, the last value it wrote and when. A read value that
   | module and outdoor | FC3 PDU 0 … 2; FC3 PDU 4 … 8 | `outdoorMs` |
 
 - **Writes first.** A write waits only for the request in flight; the read after a write goes next.
-- **Stale.** A field not refreshed within three of its periods marks its device stale (05a §4b), which folds into the home device's `reachable` (19 §5.2).
+- **Stale.** A field not refreshed within three of its periods marks its device stale (09 §6), which folds into the home device's `reachable` (19 §5.2).
 - **Budget.** One indoor unit ≈ 0.09 s for its block and 0.03 s for its extras, plus gaps (research/18 §6). This flat's six units take ≈ 1 s of line time per 10 s; the house's ~18 units, all flats together, ≈ 3–4 s per round.
 
 ## 5. Start and extras
@@ -259,7 +259,7 @@ A `TemperatureSensor` (21-04) from `mimb19n.outdoor.temperature`; role `outdoor`
 
 1. **SEG5 = 1** on every indoor unit, set with the wireless remote; then power-cycle the unit (research/18 §1.1).
 2. **Addresses.** Each indoor unit's MAIN address (FJM auto-addressing: E199, K1) is its `iu`. Each MIM's DIP and rotary switches give its `unit`; power-cycle it after a change.
-3. **The line.** A Raw Relay Driver on the basement PLC — `type: modbus-kit`, `modbus-rtu`, 9600 baud, even parity — listed in that PLC's `apis.ws.drivers` (07 §4.1).
+3. **The line.** A Raw Relay Driver on the basement PLC — `type: modbus-kit`, `modbus-rtu`, 9600 baud, even parity — listed in that PLC's `apis.ws.drivers` (11 §4.1).
 4. **Extras test**, on one MIM, through the Raw Relay Driver:
 
    ```
@@ -272,7 +272,7 @@ A `TemperatureSensor` (21-04) from `mimb19n.outdoor.temperature`; role `outdoor`
 
 ## 9. The `mim-b19n` library
 
-One `MimClient` per MIM, over an adapter from 07's `ModbusTransport`:
+One `MimClient` per MIM, over an adapter from 11's `ModbusTransport`:
 
 ```ts
 // @kapsle/driver-mimb19n — internal
@@ -284,7 +284,7 @@ function mimTransport(t: ModbusTransport, unitId: number, deadline: () => Deadli
   };
   return {
     isConnected: true,
-    connect: async () => {}, disconnect: async () => {},   // the line is 07's
+    connect: async () => {}, disconnect: async () => {},   // the line is 11's
     readHoldingRegisters:   (address, count)  => call(t.readHoldingRegisters({ unitId, address, count, deadline: deadline() })),
     readInputRegisters:     (address, count)  => call(t.readInputRegisters({ unitId, address, count, deadline: deadline() })),
     writeSingleRegister:    (address, value)  => call(t.writeSingleRegister({ unitId, address, value, deadline: deadline() })).then(() => {}),

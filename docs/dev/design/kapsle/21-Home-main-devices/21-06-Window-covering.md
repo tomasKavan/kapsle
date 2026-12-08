@@ -151,7 +151,7 @@ Example — `upMs` 60 000, `downMs` 55 000, `tiltMs` 1 500; from lift 0, tilt 0;
 | tilt 10000 → 3000 | `up` | 1 500 × 0.7 = 1 050 |
 
 - **Interlock.** The template never has both relays on. A run starts only after the other relay's off-write is acknowledged, and after `reversePauseMs` when it reverses.
-- **Time is counted from the acks.** A run's duration is measured from the on-write's ack to the off-write's ack, on the `Clock` (04 §4.1); `current` follows from it.
+- **Time is counted from the acks.** A run's duration is measured from the on-write's ack to the off-write's ack, on the `Clock` (07 §4.1); `current` follows from it.
 - **Merge.** A call during a run recomputes the plan from the current position; a reversal stops first and pauses.
 - **Reference after moves.** Every run that ends in the middle counts one; reaching an end resets the count. At `referenceAfterMoves`, the next middle `goTo` first runs to the end nearer its target, then on — as with an unknown position (§1.1).
 - A source that throws `SourceUnreachable` (19 §3): both relays are written off, the call answers `unreachable`, `current` becomes absent.

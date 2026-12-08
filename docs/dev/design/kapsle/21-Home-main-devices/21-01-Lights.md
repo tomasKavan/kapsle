@@ -121,7 +121,7 @@ export const ExtendedColorLight    = device('home.ExtendedColorLight',    { ...C
 - **State** (19 §3). Every light template saves `{ onOff, level, colorTemp, color, colorMode }` — whichever its type has — through `ctx.state`, so "the last level" survives a restart. A timed `onFor` is saved as off.
 - **`startUp`** is a setting. A relay or AO template applies it at daemon start from the saved state: `off`, `on` (at `startUpLevel`, else the last level), `toggle` (the opposite of the last state), `previous`. A DALI template doesn't — the gear kept its state — but mirrors `startUp` into its gear or group (`powerOnLevel`, `systemFailureLevel`, 18 §9.1, §9.4), so the gear does the same after its own power loss. DALI has no `toggle`, so DALI templates don't offer it.
 - **Its own echoes.** A source value equal to what the template just wrote is its own echo: no re-derivation, no emit. Any other source change — a wall switch, another DALI master — is re-derived into the device's fields and emitted.
-- **Ramps** — a fade the source can't do itself — run on `scheduleRepeating` (04 §5.2, `'skip'`), cancelled by `stop` or any later write.
+- **Ramps** — a fade the source can't do itself — run on `scheduleRepeating` (07 §5.2, `'skip'`), cancelled by `stop` or any later write.
 - **Identify** blinks: on/off once a second for `seconds`, then back to the state before.
 
 ### 3.2. `onoff-from-output`

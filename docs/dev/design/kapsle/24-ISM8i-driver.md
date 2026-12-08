@@ -4,7 +4,7 @@
 
 Package: `packages/driver-ism8i` (`@kapsle/driver-ism8i`). Config `type: ism8i`. Kinds `ism8i.*`.
 
-The Wolf heating system as seen through its ISM8i (research/19): the boiler, the BM-2 system, the direct circuit, mixer circuits and mixer modules 1–3. Its endpoints are raw driver-kit devices (05a), shown and controlled in the Inspector (34) and used by the central heating driver (26) on the same PLC. The protocol is the `wolf-ism8` library (design/libs 01); this driver adds config, endpoints and kapsle's rules.
+The Wolf heating system as seen through its ISM8i (research/19): the boiler, the BM-2 system, the direct circuit, mixer circuits and mixer modules 1–3. Its endpoints are raw driver-kit devices (09), shown and controlled in the Inspector (34) and used by the central heating driver (26) on the same PLC. The protocol is the `wolf-ism8` library (design/libs 01); this driver adds config, endpoints and kapsle's rules.
 
 ```
 Wolf eBus ── ISM8i ──TCP client──►  driver-ism8i  (boiler-room PLC)
@@ -155,7 +155,7 @@ export const MixerModule = device('ism8i.mixerModule', {
 | a session starts | `link.connected` true; the library sends one read-all if nothing comes within 60 s (design/libs 01 §5.2) |
 | keepalive (DP 767) not seen within 5 min of a session | warning `noKeepalive` — firmware below 1.9? (§7); liveness falls back to the library's silence check |
 | no keepalive for 120 s | the library closes the session; the ISM connects again |
-| `stale` from the library (silence) | every device but `link` stale (05a §4b) ⇒ not reachable for its consumers (19 §5.2) |
+| `stale` from the library (silence) | every device but `link` stale (09 §6) ⇒ not reachable for its consumers (19 §5.2) |
 | a new connection | replaces the old session (design/libs 01 §6); values stay and are refreshed |
 
 **A value that jumps.** A temperature that moves by more than 20 K from its last value is held back once: it is taken when the next report confirms it, or after 10 min. One warning per hold. This is the "jump to zero" seen in the field (research/19 §4); the filter is the driver's, not the library's (design/libs 01 §1).
@@ -164,7 +164,7 @@ export const MixerModule = device('ism8i.mixerModule', {
 
 ### 5.1. A `SET`
 
-As every driver (07a §5, 18 §9): a `SET` answers with the value set, once the write frame is sent; the field keeps showing what the ISM reported, until the ISM reports the new value.
+As every driver (12 §6, 18 §9): a `SET` answers with the value set, once the write frame is sent; the field keeps showing what the ISM reported, until the ISM reports the new value.
 
 | `SET` | Answer |
 |---|---|

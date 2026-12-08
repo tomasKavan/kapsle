@@ -140,7 +140,7 @@ Rules every valve template follows:
 - An output changed elsewhere is re-derived: `state` follows it. An opening started that way is untimed, `maxOpenS` still applies.
 - A `unipi.do` in `pwm` mode marks the device stale (19 §5.2), as 21-02 §3.
 - A write that throws `SourceUnreachable` answers `unreachable`; the timers stop (19 §3).
-- Countdowns are one-shot deadlines on the `Clock` (04 §4.1), as `onFor` (21-02 §3).
+- Countdowns are one-shot deadlines on the `Clock` (07 §4.1), as `onFor` (21-02 §3).
 
 ### 3.1. `valve-from-output`
 
