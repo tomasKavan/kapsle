@@ -44,8 +44,8 @@ Drop EVOK API compatibility and the config migration tool. Rewrite goals and non
 
 ### M3.2 — Home driver: finalize   `area/home`
 Templates and devices — general rules, what is stored, what the UI cannot control. Tails for `local`/`matter` origins. Management split by API kind (inspector vs controller). Device options as JSON in method argument types. Final driver name. Matter mapping table.
-**Done when:** 12a has no **Open:**; 20 (16a) holds the mapping table.
-**Refs:** 12a §2–§5 · 05a §3.1 · 16a
+**Done when:** 12a has no **Open:**; 37 holds the mapping table.
+**Refs:** 12a §2–§5 · 05a §3.1 · 37
 
 ### M3.3 — Home: main devices   `area/home`
 Deep dive per device type. Per type: intro (what it is for, what not), fields, templates and
@@ -58,19 +58,19 @@ Types: `GenericSwitch`, `OnOffLight`, `DimmableLight`, `ColorTemperatureLight`,
 `Thermostat` and `RoomAirConditioner` in their own step, M3.3b; `Fan` and `VentilationUnit` in M3.3f.
 `Pump` deferred: a relay pump is an `OnOffPlugInUnit`.
 One file per type group under `12c-Home-main-devices/`; 12c itself becomes their index as the last step.
-**Done when:** 12c covers every listed type; 12a §2.2, 16a's mapping table and 12b agree
+**Done when:** 12c covers every listed type; 12a §2.2, 37's mapping table and 12b agree
 with it; `research/matter/` holds a note per type with a Matter counterpart.
-**Refs:** 12a §2–§4a · 12b §2 · 16a · research/matter
+**Refs:** 12a §2–§4a · 12b §2 · 37 · research/matter
 
 ### M3.3a — Rainwater driver and tank   `area/home`
 `driver-rainwater`: the rainwater tanks, their valves and the garden pump — refills, transfer to the upper tank, cutoff, alarms — as raw endpoints shown and controlled in the Inspector. Plant in config, mode and settings in KV. Descaler bypass on another PLC over a WS link, a general driver-kit mechanism. Level sensor DS1603DA-3R as a shipped third-party definition. Home side: `RainwaterTank`, a supply valve as the irrigation master, the retention alarm as a `WaterLeakDetector`.
-**Done when:** 12i and 12c-11 designed; 05a §3.8b, 07a §10.5 and 09 §7 agree; 12c-08 §3.3 has no Open; 12a §2.2 and 16a agree.
+**Done when:** 12i and 12c-11 designed; 05a §3.8b, 07a §10.5 and 09 §7 agree; 12c-08 §3.3 has no Open; 12a §2.2 and 37 agree.
 **Refs:** research/15 · 12c-08 · 12a §3, §3a · 05a §3.8a · 07 §4.1 · 07a §10 · 09 §7
 
 ### M3.3b — Home: thermostat   `area/home`
 `Thermostat`: one per room, the room's controller — setpoint, actual temperature (a `TemperatureSensor` role), source policy (hydronic, AC, order, outdoor breakpoint), override, presets, Matter mapping. It runs the room loop and sends requests to its sources: a heating request (`mode`, `level` %) to a central-heating zone (12h), power/mode/compensated setpoint to an AC indoor unit (12g). Cooling lockout. `SamsungAc` device for the AC specialities (fan, swing, WindFree, quiet/fast/eco, filter, errors). Open: whether `RoomAirConditioner` stays a home type; on which PLC the thermostat runs, as zones live on the boiler-room PLC and a remote import carries home devices only (12a §4b).
-**Done when:** 12c has its file (12c-10); the request contract to 12g and 12h is fixed; 12a §2.2 and 16a agree with it.
-**Refs:** research/matter/11 · 12a §3, §4b · 12c-04 · 12c-08 · 16a
+**Done when:** 12c has its file (12c-10); the request contract to 12g and 12h is fixed; 12a §2.2 and 37 agree with it.
+**Refs:** research/matter/11 · 12a §3, §4b · 12c-04 · 12c-08 · 37
 
 ### M3.3c — MIM-B19N driver   `area/samsung`
 `driver-mimb19n`: Samsung MIM-B19N over Modbus RTU, raw devices per indoor unit and outdoor unit. Configuration and state it holds, indoor-unit list, write pacing, setup of custom NASA registers, local-change detection (remote, SmartThings), remote lock. AI mode: research gap first.
@@ -94,18 +94,18 @@ The ISM8i protocol as a library of its own, in its own repository `tomasKavan/wo
 
 ### M3.3f — AirGENIO driver and ventilation   `area/ventilation`
 `driver-airgenio`: a 2VV heat recovery unit with AirGENIO COMFORT control over Modbus RTU, through a Raw Relay Driver — raw devices `airgenio.unit`, `.service`, `.info`; polling, writes, external changes, the unit's timer and clock, service settings and software reset, commissioning. Home side: `Fan` for fans on Unipi outputs and `VentilationUnit` with demand control on the rooms' CO₂, boost, away, night ventilation; Matter as Fan.
-**Done when:** 12j and 12c-12 designed; 12a §2.2, 12a §3, 16a and 12c-02 agree.
+**Done when:** 12j and 12c-12 designed; 12a §2.2, 12a §3, 37 and 12c-02 agree.
 **Refs:** research/16 · research/matter/12 · 07 §4, §6, §7 · 07a §4, §8 · 12a §3 · 12c-10
 
 ### M3.4 — Almanac driver   `area/almanac`
 Calendar, clock, sun position, light %, weather forecast, warnings, air. Data sources, offline behaviour. One master per site, replicas on the other PLCs. Home devices `Calendar`, `Clock`, `Sun`, `WindSensor`, `RainSensor`, `Weather`; schedules are rules on `Clock`. A wind DeviceType for `WindowCovering`'s `wind` role (12c-06 §3.4). A rain forecast for the rainwater driver's early transfer (12i §11).
-**Done when:** 12d and 12c-13 designed; 12c-06 §3.4 and 12i §11 have no Open; 12c-05, 12c-08 and 12c-10 point schedules to rules on `Clock`; 12a §2.2 and 16a agree.
+**Done when:** 12d and 12c-13 designed; 12c-06 §3.4 and 12i §11 have no Open; 12c-05, 12c-08 and 12c-10 point schedules to rules on `Clock`; 12a §2.2 and 37 agree.
 **Refs:** research/17 · 05a · 12a · 12b · 12i · 12c-06
 
 ### M3.5 — APIs: common contract and API plugins   `area/api`
 What every api must do, whatever it speaks, and how a new one is written. Terms: API module, API plugin, WS extension, relay and mapping apis. State: translation state rebuilt, protocol identity state in `api.<id>`. The gate: auth and ACL in the api; `actor` and `proof` annotations for a driver that needs the user. Consuming drivers: `links()`/`onLink`, introspection, driver loss and return as a client sees it. Errors relayed or mapped. Listening without a declaration. Placement. `ws-kit` as the base of the WS API and the Home API. Writing an api, with MQTT as the example. Absorbs 18 API plugins.
 **Done when:** 13 designed; 18 holds the Home API memo; 01 §8, 03 §4, 05a §3.1/§3.1a/§4, 12c-09 §1.2 and M3.6, M3.8, M5.4 agree.
-**Refs:** 13 · 18 · 01 §2, §8, §9 · 02 §4–§5 · 03 · 05a §3.1a, §4b · 06 §5a · 12c-09 §1.2 · 16a
+**Refs:** 13 · 18 · 01 §2, §8, §9 · 02 §4–§5 · 03 · 05a §3.1a, §4b · 06 §5a · 12c-09 §1.2 · 37
 
 ### M3.6 — Auth & ACL framework   `area/auth`
 A library APIs use, not an API. Upstream identity provider (authentik). Users, roles, keys, devices, client credentials (PLC to PLC). Authentication: SSO, password, PIN, biometrics; local vs full. Assurance levels and how an API reacts (PIN for a lock): what 13's `proof` asks of a caller and how a WS extension fills `actor` (13 §5, 12c-09 §1.2). The same proof for an access closure's `open` (`AccessClosure`, 12c-07). `driver-auth` with its own SQLite file. Matter exposure of `DoorLock` and access closures moved to M5.6. Example flows, including mobile apps and biometrics.

@@ -2,9 +2,9 @@
 
 ## 1. Scope
 
-| DeviceType | Adds | Matter (16a) |
+| DeviceType | Adds | Matter (37) |
 |---|---|---|
-| `RainwaterTank` | the rainwater system at a glance: levels, what it does, alarms; mode and a few calls | none — 16a ignores it |
+| `RainwaterTank` | the rainwater system at a glance: levels, what it does, alarms; mode and a few calls | none — 37 ignores it |
 
 The system itself is the rainwater driver (12i). This file is its home side: one home type and three templates, all shipped with that driver.
 
@@ -129,7 +129,7 @@ anchor  rain:control   parts { lower: 'lower', upper: 'upper', retention: 'reten
 
 ## 4. Matter
 
-- **`RainwaterTank`:** none; 16a ignores it.
+- **`RainwaterTank`:** none; 37 ignores it.
 - **The supply valve** is a `WaterValve` (12c-08 §4); `fault.blocked` is `ValveFault.Blocked`.
 - **The retention alarm** is a `WaterLeakDetector` (12c-08 §4): an exposed one reaches Matter controllers, and their notifications.
 

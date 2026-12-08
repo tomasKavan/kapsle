@@ -2,7 +2,7 @@
 
 ## 1. Scope
 
-| DeviceType | Adds | Matter (16a) |
+| DeviceType | Adds | Matter (37) |
 |---|---|---|
 | `OnOffPlugInUnit` | on/off, timed on | On/Off Plug-in Unit `0x010A` |
 
@@ -66,7 +66,7 @@ One load on one or more relays or digital outputs.
 
 ## 4. Matter
 
-Part of the mapping table (16a, `driver-home/matter-map`). The On/Off cluster maps as on a light (12c-01 §4):
+Part of the mapping table (37, `driver-home/matter-map`). The On/Off cluster maps as on a light (12c-01 §4):
 
 | Matter | Home |
 |---|---|
@@ -77,7 +77,7 @@ Part of the mapping table (16a, `driver-home/matter-map`). The On/Off cluster ma
 | `OnWithTimedOff` | `onFor({ seconds: ⌈OnTime / 10⌉, onlyWhenOn: AcceptOnlyWhenOn })`; `OffWaitTime` ignored, reported 0 |
 | `OnTime` | `onForRemaining × 10` |
 | `StartUpOnOff` | `behavior.startUp` (`previous` = null); writes refused — `manage` only |
-| Identify | `identify` when bound; unbound ⇒ 16a counts `IdentifyTime` down with no effect — Identify is on every endpoint (16a) |
+| Identify | `identify` when bound; unbound ⇒ 37 counts `IdentifyTime` down with no effect — Identify is on every endpoint (37) |
 
 - No Level Control — optional on this device type.
 - **Device type: `0x010A` only.** Matter 1.4's Mounted On/Off Control `0x010F` fits a DIN-rail relay better, but controllers don't support it yet (research/matter/02 §4).

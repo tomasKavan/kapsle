@@ -2,7 +2,7 @@
 
 ## 1. Scope
 
-What every api must be, whatever it speaks. Each api's own file — 15 WS API, 18 Home API, 20 Matter bridge API (today 16a) — specialises this one and does not restate it. This file is also the guide for writing an api of your own (§10).
+What every api must be, whatever it speaks. Each api's own file — 15 WS API, 18 Home API, 37 Matter bridge API — specialises this one and does not restate it. This file is also the guide for writing an api of your own (§10).
 
 ```
 client (published: wire types, TS client)
@@ -68,7 +68,7 @@ An api holds no device state (01 §2). Everything it holds is one of two kinds:
 | Kind | Examples | Where | After a restart |
 |---|---|---|---|
 | **Translation state** | sessions, client subscriptions, the projection (§6), schema cache, the MQTT topic ↔ address map | memory | rebuilt |
-| **Protocol identity state** | Matter fabric table, operational keys, IPK, ACLs, fabric-scoped bindings, the tail → endpoint-number map, message counters (16a); a TLS key and certificate | KV, namespace `api.<id>` (06 §2); secrets as sensitive keys (06 §5a) | kept |
+| **Protocol identity state** | Matter fabric table, operational keys, IPK, ACLs, fabric-scoped bindings, the tail → endpoint-number map, message counters (37); a TLS key and certificate | KV, namespace `api.<id>` (06 §2); secrets as sensitive keys (06 §5a) | kept |
 | ~~Device state~~ | values, last known values | a driver | — |
 
 **The test.** Delete it and restart the api:
@@ -128,7 +128,7 @@ unlock: method('mutates', Values.void, Values.struct({ by: Values.actor() }), { 
 |---|---|
 | Home API (18) | yes, as written — no override |
 | WS API (15) | yes, as written — no override, the same for every client |
-| Matter bridge (16a) | no — Matter's own ACL and cluster spec |
+| Matter bridge (37) | no — Matter's own ACL and cluster spec |
 | an API plugin | its own choice |
 
 | Caller | `actor` reaches the driver as |

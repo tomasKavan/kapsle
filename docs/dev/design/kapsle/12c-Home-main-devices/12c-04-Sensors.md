@@ -2,7 +2,7 @@
 
 ## 1. Scope
 
-| DeviceType | Adds | Matter (16a) |
+| DeviceType | Adds | Matter (37) |
 |---|---|---|
 | `ContactSensor` | open / closed | Contact Sensor `0x0015` |
 | `OccupancySensor` | occupied, how it senses, hold time | Occupancy Sensor `0x0107` |
@@ -26,7 +26,7 @@ The fields follow Matter's device types (research/matter/04 §1). `vocIndex` is 
 
 - **Readings only.** A field changes when its source does; nothing is written.
 - **No value is better than a wrong one.** A source that is stale or says its value is invalid — `polled.stale`, xG18's `valid` false, VOC accuracy 0, an AI in a mode the template can't read — makes the template call `markStale(true)`: the device is not `reachable` (12a §4.2), its fields keep their last values.
-- **Units** are the human ones: °C, %, lx, ppm, µg/m³, float32. Matter's encodings are 16a's (§4).
+- **Units** are the human ones: °C, %, lx, ppm, µg/m³, float32. Matter's encodings are 37's (§4).
 - **No state is saved** (12a §3): after a restart a sensor reports what its source reports.
 - **`identify`** is unbound on every `local` sensor: none of these sources can show anything.
 
@@ -227,7 +227,7 @@ CALL home:manage.createBundle { "bundleKind": "iaq-unipi", "name": "Living room"
 
 ## 4. Matter
 
-Part of the mapping table (16a, `driver-home/matter-map`). Encodings per research/matter/04 §2.
+Part of the mapping table (37, `driver-home/matter-map`). Encodings per research/matter/04 §2.
 
 | DeviceType | Matter | Home |
 |---|---|---|
@@ -248,7 +248,7 @@ Part of the mapping table (16a, `driver-home/matter-map`). Encodings per researc
 
 - Every `Min`/`MaxMeasuredValue` is null — "not defined", which Matter allows. `Tolerance` is absent.
 - A measurement cluster is present only when its field is bound.
-- Apple Home doesn't show temperature or humidity on an Air Quality Sensor endpoint (research/matter/04 §6); 16a puts them on child endpoints (16a).
+- Apple Home doesn't show temperature or humidity on an Air Quality Sensor endpoint (research/matter/04 §6); 37 puts them on child endpoints (37).
 
 **`matter` origin** (12a §4a), the other direction:
 
@@ -258,7 +258,7 @@ Part of the mapping table (16a, `driver-home/matter-map`). Encodings per researc
 - Concentrations: a `MEA` value in another unit is converted (ppb → ppm, mg/m³ → µg/m³); a level-only (`LEV`) cluster is ignored.
 - `null` from a measurement cluster makes the device not `reachable` (12a §4.2).
 
-**Open:** an attribute a Matter controller may write — `HoldTime` here, a light's `behavior` (12c-01 §4) — should be writable through the device; only a setting with no Matter counterpart stays a template setting. Today every one is a template setting, changed through `manage`. Deferred to M5.6: the write path from 16a through the device is the bridge's design.
+**Open:** an attribute a Matter controller may write — `HoldTime` here, a light's `behavior` (12c-01 §4) — should be writable through the device; only a setting with no Matter counterpart stays a template setting. Today every one is a template setting, changed through `manage`. Deferred to M5.6: the write path from 37 through the device is the bridge's design.
 
 ## 5. Moving and target
 

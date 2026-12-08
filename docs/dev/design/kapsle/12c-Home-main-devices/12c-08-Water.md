@@ -2,7 +2,7 @@
 
 ## 1. Scope
 
-| DeviceType | Adds | Matter (16a) |
+| DeviceType | Adds | Matter (37) |
 |---|---|---|
 | `WaterValve` | open / close, timed opening, a safety cap, optional level | Water Valve `0x0042` |
 | `IrrigationSystem` | runs zones one at a time, with a master valve and a pump | Irrigation System `0x0040`, zones as child Water Valves |
@@ -74,7 +74,7 @@ const ValveState = Values.struct({
   target:  Values.string({ enumValues: ['closed', 'open'] }),
 });
 
-const ValveBehavior = Values.struct({        // settings a consumer must see (12a §2.3) — 16a reports them
+const ValveBehavior = Values.struct({        // settings a consumer must see (12a §2.3) — 37 reports them
   defaultOpenS: Values.optional(Values.uint32({ min: 1, unit: 's' })),   // absent ⇒ an open without seconds stays open
   maxOpenS:     Values.optional(Values.uint32({ min: 1, unit: 's' })),   // absent ⇒ no cap
 });
@@ -197,7 +197,7 @@ queue empty           master off → stopped
 
 - `pause`, `next`, `stop`, a zone opened elsewhere: pump off, then the active zone `close()`.
 - **Zone opened elsewhere** — the Home UI, Matter, a rule: the system sees it on the zone's `state`, closes the active zone, opens the master if it is off and starts the pump after `pumpLagS`. Its master opens after the zone here, not before.
-- **Master** as `unipi.ro`: switched on and off. As `home.WaterValve`: `open({ seconds: 0 })` and `close()`; its own `maxOpenS` may close it mid-run — the admin's to set high enough. 16a never makes the master a zone (§4).
+- **Master** as `unipi.ro`: switched on and off. As `home.WaterValve`: `open({ seconds: 0 })` and `close()`; its own `maxOpenS` may close it mid-run — the admin's to set high enough. 37 never makes the master a zone (§4).
 - **Pump** as `unipi.ro`: on and off as above.
 - A zone in the role order is a 1-based index; it becomes the zone's Matter tag (§4).
 - Nothing is saved (§1.2).
@@ -221,7 +221,7 @@ A leak module whose output switches a DI's supply (research/matter/09 §5.1).
 
 ## 4. Matter
 
-Part of the mapping table (16a, `driver-home/matter-map`).
+Part of the mapping table (37, `driver-home/matter-map`).
 
 **`WaterValve`** — Valve Configuration and Control; feature `LVL` when `level` is bound; never `TS` (research/matter/09 §1.2).
 
@@ -241,7 +241,7 @@ Part of the mapping table (16a, `driver-home/matter-map`).
 - No Flow Measurement: no source has one.
 - `matter` origin (12a §4a): an endpoint of `0x0042` maps to `WaterValve`; `LVL` binds `level`. `TS`'s `AutoCloseTime` is not mapped.
 
-**`IrrigationSystem`** — the parent endpoint of its zones (16a, composed bridged devices): Irrigation System `0x0040` with Operational State.
+**`IrrigationSystem`** — the parent endpoint of its zones (37, composed bridged devices): Irrigation System `0x0040` with Operational State.
 
 | Matter | Home |
 |---|---|

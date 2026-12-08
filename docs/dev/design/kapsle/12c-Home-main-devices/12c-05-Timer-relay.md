@@ -2,9 +2,9 @@
 
 ## 1. Scope
 
-| DeviceType | Adds | Matter (16a) |
+| DeviceType | Adds | Matter (37) |
 |---|---|---|
-| `TimerRelay` | a countdown that rules start and react to | none — 16a ignores it |
+| `TimerRelay` | a countdown that rules start and react to | none — 37 ignores it |
 
 **For:** waiting, in rules. A rule never waits (12b §1): one rule starts a timer, another reacts when it elapses — a light off after a delay, a fan that runs on. The UI calls it "Timer".
 
@@ -100,7 +100,7 @@ A virtual device, always `reachable` (12a §3).
 
 ## 4. Matter
 
-None. 16a ignores `TimerRelay`, and a `matter` origin never produces one: Matter has no timer device type and no timer cluster (research/matter/05 §1). A Matter controller's timed on is `OnWithTimedOff`, mapped to `onFor` (12c-01 §4).
+None. 37 ignores `TimerRelay`, and a `matter` origin never produces one: Matter has no timer device type and no timer cluster (research/matter/05 §1). A Matter controller's timed on is `OnWithTimedOff`, mapped to `onFor` (12c-01 §4).
 
 ## 5. Moving and target
 

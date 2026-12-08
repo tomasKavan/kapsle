@@ -1,6 +1,6 @@
 # 12c — Home main devices
 
-One section per home `DeviceType`: fields, built-in templates, Matter mapping, what it reports while it moves. 12a holds what every type shares (`CommonFields`, the template mechanism, the Matter binding rule); 16a holds the device-level mapping table. This file is the index of [`12c-Home-main-devices/`](12c-Home-main-devices/) and the conventions the types share.
+One section per home `DeviceType`: fields, built-in templates, Matter mapping, what it reports while it moves. 12a holds what every type shares (`CommonFields`, the template mechanism, the Matter binding rule); 37 holds the device-level mapping table. This file is the index of [`12c-Home-main-devices/`](12c-Home-main-devices/) and the conventions the types share.
 
 ## Index
 
@@ -31,7 +31,7 @@ Templates for these types shipped in other drivers' docs: `temperature-from-mimb
 | 1 Scope | what the device is for and what it is not; its behaviour per call |
 | 2 Fields | `device(...)` in TS, units, ranges |
 | 3 Templates | kind, roles, settings, and what it does on each source change and each `SET`/call |
-| 4 Matter | field ↔ attribute/command/event, value conversion — the per-type part of the mapping table (16a, `driver-home/matter-map`). A type with none says so |
+| 4 Matter | field ↔ attribute/command/event, value conversion — the per-type part of the mapping table (37, `driver-home/matter-map`). A type with none says so |
 | 5 Moving and target | what `GET`/subscribe report while the device moves to its target |
 | 6 Open | only when something is open |
 
@@ -51,9 +51,9 @@ What several types share and 12a doesn't say. A type file states only where it d
 
 ### 1.1. Units
 
-- **Natural units in the codec**, the unit in its `unit` annotation; 16a converts to Matter's encoding (exact rules: 12c-04 §4).
+- **Natural units in the codec**, the unit in its `unit` annotation; 37 converts to Matter's encoding (exact rules: 12c-04 §4).
 
-  | Value | Home field | Matter (16a converts) |
+  | Value | Home field | Matter (37 converts) |
   |---|---|---|
   | temperature | `float32` °C | `int16` 0.01 °C |
   | illuminance | `float32` lx | `uint16` 10 000 × log₁₀(lx) + 1 |
@@ -83,7 +83,7 @@ What several types share and 12a doesn't say. A type file states only where it d
 | `current` | once a second while moving, and at the stop |
 | `motion` | at every start and stop |
 
-- Used by `WindowCovering.lift`/`tilt`, `Closure.position` (with `state` beside it), `WaterValve.state`/`level` (no `motion`). 16a reports Matter's current attributes at most once a second.
+- Used by `WindowCovering.lift`/`tilt`, `Closure.position` (with `state` beside it), `WaterValve.state`/`level` (no `motion`). 37 reports Matter's current attributes at most once a second.
 - Where Matter splits setting and current into two attributes, the fields follow Matter: `Fan.percent` / `percentCurrent`.
 - A device that doesn't move answers a SET with the value taken — clamped, rounded, the deadband applied — and reports progress elsewhere (`Thermostat.temperature`, `running`).
 

@@ -168,12 +168,12 @@ What follows for `switch-from-di` [I]:
 | short press = `press` → `release` | with `MSM`: also `MultiPressComplete(1)` after the window | single press not defined with multi-press on |
 | `count`: presses so far | total 0 = overflow | no overflow value |
 | `position` uint8 | `NumberOfPositions` ≥ 2 | no position count (rotary) |
-| `multiPressMax` reading | `FeatureMap` says which events exist | no feature/capability field — 16a can't build `FeatureMap`; a `matter` device's features are not visible |
+| `multiPressMax` reading | `FeatureMap` says which events exist | no feature/capability field — 37 can't build `FeatureMap`; a `matter` device's features are not visible |
 
 ## 11. Proposals for 12c (not binding)
 
-- **P1 — Matter event names 1:1.** `lastEvent.type`: `initialPress`, `shortRelease`, `longPress`, `longRelease`, `multiPressOngoing`, `multiPressComplete`, `switchLatched`. Sequence rules = §3, incl. total 0 on overflow. 16a and a `matter` origin then translate nothing.
-- **P2 — a `features` reading.** Says which events the device produces; 16a builds `FeatureMap` from it, a `matter` device reports its own. Template: from settings.
+- **P1 — Matter event names 1:1.** `lastEvent.type`: `initialPress`, `shortRelease`, `longPress`, `longRelease`, `multiPressOngoing`, `multiPressComplete`, `switchLatched`. Sequence rules = §3, incl. total 0 on overflow. 37 and a `matter` origin then translate nothing.
+- **P2 — a `features` reading.** Says which events the device produces; 37 builds `FeatureMap` from it, a `matter` device reports its own. Template: from settings.
 
   ```ts
   features: reading(Values.struct({
@@ -186,7 +186,7 @@ What follows for `switch-from-di` [I]:
   numberOfPositions: reading(Values.uint8({ min: 2 })),
   ```
 
-- **P3 — one decision point for gestures.** The template decides (its settings, §9 limits); 16a emits the events from `lastEvent` and does not run matter.js's own state machine with its own timings. Alternative: feed `rawPosition` and copy the settings into matter.js — two clocks, plus poll delay. Needs the [GAP] in §5 closed.
+- **P3 — one decision point for gestures.** The template decides (its settings, §9 limits); 37 emits the events from `lastEvent` and does not run matter.js's own state machine with its own timings. Alternative: feed `rawPosition` and copy the settings into matter.js — two clocks, plus poll delay. Needs the [GAP] in §5 closed.
 - **P4 — templates.**
 
   | Template | Source | Settings |
@@ -196,7 +196,7 @@ What follows for `switch-from-di` [I]:
 
   Multi-press **off** by default [I]: single presses then come without the window delay.
 - **P5 — 12b `toggle-on-press`.** "A short press" needs an event: `shortRelease` (fast, fires on each press of a double) vs `multiPressComplete(1)` (exact, late by the window). For a latching source: toggle on every `switchLatched`.
-- **P6 — latching in Apple Home.** Apple refuses latching (§6). Option: 16a projects a latching home switch as momentary — each flip = `InitialPress` · `ShortRelease`. A choice for 16a.
+- **P6 — latching in Apple Home.** Apple refuses latching (§6). Option: 37 projects a latching home switch as momentary — each flip = `InitialPress` · `ShortRelease`. A choice for 37.
 - **P7 — tags.** 12a's `position`/`index` → Common Position / Common Number (§7); add a function tag → Switches namespace.
 
 ## 12. Open — [GAP]

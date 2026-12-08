@@ -43,7 +43,7 @@ Features: `TS` TimeSync (only with the Time Synchronization cluster) and `LVL` L
 | `ValveFault(ValveFault)` | event, optional | when a fault is registered or cleared |
 | status `FailureDueToFault` 0x02 | cluster status | "could not be performed due to a fault on the valve" |
 
-- **matter.js implements none of it:** `ValveConfigurationAndControlServer` is the bare generated behaviour (14 lines) — no countdown, no auto-close [V-src S3]. The bridge (16a) owns the timer [I].
+- **matter.js implements none of it:** `ValveConfigurationAndControlServer` is the bare generated behaviour (14 lines) — no countdown, no auto-close [V-src S3]. The bridge (37) owns the timer [I].
 - The countdown units match the `Clock`-based timers already designed: `onFor` (12c-02 §2), `TimerRelay` (12c-05). Its reporting rule is the same as in [05 §1.1](05-timer-relay.md) [V].
 
 ### 1.3. Irrigation System `0x0040`
@@ -70,7 +70,7 @@ master valve, pump:  no endpoint
 #### 1.3.2. Zone tags
 
 - With more than one zone, each Water Valve "shall include semantic tags from the common namespaces in the TagList attribute of the Descriptor cluster" [V S2].
-- `TagList` is a fixed-quality list of `SemanticTagStruct {MfgCode, NamespaceID, Tag, Label}`; `Label` is a nullable string [V-src S1]. Fixed ⇒ the tags name the terminal, not the user's lawn [I]. A user's zone name goes to a label cluster or, on a bridge, to the bridged device's name (16a) [I].
+- `TagList` is a fixed-quality list of `SemanticTagStruct {MfgCode, NamespaceID, Tag, Label}`; `Label` is a nullable string [V-src S1]. Fixed ⇒ the tags name the terminal, not the user's lawn [I]. A user's zone name goes to a label cluster or, on a bridge, to the bridged device's name (37) [I].
 - Common namespaces that fit [V-src S1, `namespaces/`]: Common Location `0x0006` tag `Zone` `0x0004` — "Element is a part of a location divided into zones (e.g. a yard irrigation zone)"; Common Number `0x0007` (`One`, `Two`, …); Common Area `0x0010` (`FrontYard`, `BackYard`, `Garden`, …).
 - Which combination controllers expect: [GAP] — the spec text in S2 gives none.
 
@@ -282,7 +282,7 @@ All [V] from the source named in the column. Loxone's room controller: [GAP] —
 | Where | What |
 |---|---|
 | 12c memo | `WaterValve`: "irrigation zones; Matter auto-close (`OpenDuration`); not supported by Apple Home". `WaterLeakDetector`: nothing yet. Irrigation is not a type: zones + rules (12b) + almanac (12d). `Thermostat` decides "what it adds over `TemperatureSensor` + `WaterValve`"; `Pump` deferred — a relay pump is an `OnOffPlugInUnit` |
-| 12a §2.2, 16a | neither type listed yet |
+| 12a §2.2, 37 | neither type listed yet |
 | 12c-02 §2 | `onFor({ seconds })` on a plug-in unit: a one-shot `Clock` timer; a timed `onFor` is saved as off |
 | 12c-05 | `TimerRelay`: `persistent` saves `remainingMs`, resumes after a restart; downtime not counted |
 | 12c-04 §3.2 | `contact-from-di`: `invert` setting; missed pulses replayed from the DI counter (§3.1) |
@@ -296,7 +296,7 @@ All [V] from the source named in the column. Loxone's room controller: [GAP] —
 - **P4 — `maxOpenS`.** A cap on every opening, timed or not, for irrigation and tank filling (Jandy, OpenSprinkler, §4.2, §4.4). Reaching it closes the valve and sets `GeneralFault` [I].
 - **P5 — level for heating.** Either the valve gets `LVL` (`level` 0–100 → software duty cycle, `periodS` 600, min on/off time) and `Thermostat` drives the level; or the valve stays on/off and `Thermostat` owns the duty cycle. Matter has no other place for a valve's opening (§1.5). Relay wear (§4.3) favours a DO (24 V DC actuators) or an SSR over a relay; the template could warn when bound to `unipi.ro` [I].
 - **P6 — exercise.** Setting `exerciseEveryDays` + `exerciseS` (MDT 6 d / 5 min, Möhlenhoff 14 d / 10 min). Skipped while open; for heating valves and the 3-way valve.
-- **P7 — irrigation.** Zones are `WaterValve`s; one zone at a time, master valve / pump with on/off delays, `valve_open_delay` or overlap, multiplier, rain delay (§4.2) — a 12b rule or a bundle (12a §3a) whose members are the zones. 16a could compose the bundle as Irrigation System `0x0040` (§1.3): parent = the bundle, children = the zones with `Location.Zone` + `Number.N` tags, the master valve and pump as hidden members the bundle switches (§1.3.3); Operational State only Running/Stopped, derived from the zones; Pause/Resume and `CountdownTime` only if the bundle can pause a zone (§1.3.4). HA ignores the parent, SmartThings maps it (§1.3.7). Rain / freeze skip: almanac (12d), or a Rain Sensor `0x0044` on a DI.
+- **P7 — irrigation.** Zones are `WaterValve`s; one zone at a time, master valve / pump with on/off delays, `valve_open_delay` or overlap, multiplier, rain delay (§4.2) — a 12b rule or a bundle (12a §3a) whose members are the zones. 37 could compose the bundle as Irrigation System `0x0040` (§1.3): parent = the bundle, children = the zones with `Location.Zone` + `Number.N` tags, the master valve and pump as hidden members the bundle switches (§1.3.3); Operational State only Running/Stopped, derived from the zones; Pause/Resume and `CountdownTime` only if the bundle can pause a zone (§1.3.4). HA ignores the parent, SmartThings maps it (§1.3.7). Rain / freeze skip: almanac (12d), or a Rain Sensor `0x0044` on a DI.
 - **P8 — Apple.** Apple Home never shows a Water Valve (§2). A per-device projection setting: `WaterValve` as Water Valve (default) or as On/Off Plug-in Unit (Apple's workaround; loses duration and state).
 - **P9 — tank filling and the 3-way valve are rules, not types.** Fill: a `WaterValve`, a level input (`ContactSensor` on a float switch or a Finder 72 output), open below low / close at high, a fill-time lockout (Jandy). The 3-way valve on one relay is a `WaterValve` whose "open" is the bypass position [I]; Matter has no diverter type (§1.5).
 - **P10 — faults.** A relay output reports nothing back; `ValveFault` stays 0 except P4's timeout [I]. A stale output source ⇒ not `reachable` (12a §4.2).

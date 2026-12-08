@@ -328,7 +328,7 @@ authentik's LDAP provider exposes users with `memberOf`, and "Any custom attribu
 |---|---|
 | 12a §2.2 | `DoorLock`: `state` `locked`/`unlocked`/`jammed`/`unknown`, `lock`, `unlock` — no unlatch, no door state |
 | 12c memo | `DoorLock`: "PIN and assurance level → 13a (M3.6)" |
-| 16a | `DoorLock` → Door Lock `0x000A` |
+| 37 | `DoorLock` → Door Lock `0x000A` |
 | M3.6 (13a) | assurance levels, "PIN for a lock"; users, roles, devices; local DB driver |
 | research/02 §4.8 | master watchdog: on expiry the section reboots into its saved default configuration |
 | research/matter/07 §5.2 | open needs more than close; Door Lock's `RequirePINforRemoteOperation` noted for 13a |
@@ -350,7 +350,7 @@ authentik's LDAP provider exposes users with `memberOf`, and "Any custom attribu
 - **P12 — PIN check path.** Either (a) a `LockAuth.Store` override holding the flat's PINs from the identity provider in recoverable form (§1.10); or (b) override `unlockDoor`/`lockDoor`, ask 13a to verify the PIN (async, hash-only possible), and redo lockout and events. (b) keeps PINs out of kapsle's Matter storage [I].
 - **P13 — the PIN must identify one person.** PINs unique per lock (Matter `Duplicate`, §1.10); the identity provider enforces uniqueness over everyone who can reach the same lock, e.g. a shared entrance in several flats' bridges [I]. A PIN that identifies a user without a role for this lock → `Failure` + `LockOperationError(InvalidCredential)`.
 - **P14 — Apple may not identify a person.** If Apple keeps the one-time access code and sends it itself (§2, GAP), every Apple user of that home unlocks as the same PIN owner. Requirement "user enters PIN to identify themselves" then holds for Google and HA, not for Apple [I]. To verify on a device.
-- **P15 — bridge per flat.** "A flat's devices in one bridge" means one Matter node per flat; 16a says "One bridge, always" — to resolve in 16a. A shared lock (entrance) is then in several bridges, each with its own user DB and its own wrong-code lockout (`WrongCodeEntryLimit` is per lock, not per user) [I].
+- **P15 — bridge per flat.** "A flat's devices in one bridge" means one Matter node per flat; 37 says "One bridge, always" — to resolve in 37. A shared lock (entrance) is then in several bridges, each with its own user DB and its own wrong-code lockout (`WrongCodeEntryLimit` is per lock, not per user) [I].
 - **P16 — 2N users from the identity provider.** P7 (b) via LDAP: authentik LDAP provider → Access Commander LDAP sync (roles → AC groups by name, PIN as a custom attribute) → 2N. kapsle never writes the 2N directory; it maps 2N `UserAuthenticated.uuid` back to the identity-provider user for events [I]. ID mapping across the chain: [GAP].
 
 ## 7. Sources

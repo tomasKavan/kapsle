@@ -2,7 +2,7 @@
 
 ## 1. Scope
 
-| DeviceType | Adds | Matter (16a) |
+| DeviceType | Adds | Matter (37) |
 |---|---|---|
 | `Closure` | a window: open / close / stop, optional % position, interlock state | Closure `0x0230`, tags from `kind`; Closure Panel `0x0231` child for the % |
 | `AccessClosure` | the same fields, for a garage door, gate or door; opening needs a proof | not exposed for now (§4) |
@@ -50,7 +50,7 @@ const Blocked = Values.struct({              // why a direction is refused now; 
   close: Values.optional(Values.string({ enumValues: ['interlock'] })),
 });
 
-const behavior = (kinds: readonly string[]) => Values.struct({   // settings a consumer must see (12a §2.3) — 16a reports them
+const behavior = (kinds: readonly string[]) => Values.struct({   // settings a consumer must see (12a §2.3) — 37 reports them
   kind:        Values.string({ enumValues: kinds }),
   positioning: Values.string({ enumValues: ['ends', 'percent'] }),
 });
@@ -176,7 +176,7 @@ One roof window and its cover on one KLF 150: two home devices, a `Closure` and 
   - The window shows it: `blocked.open: 'interlock'` while the cover isn't fully up.
   - Wind level 2 raises the cover (12c-06 §1.2); raising never needs the window.
   - A move from VELUX's own controls bypasses all of this (research/matter/10 §2.3).
-- 16a exposes the bundle as one bridged node with two children, Closure and Window Covering (16a, composed bridged devices).
+- 37 exposes the bundle as one bridged node with two children, Closure and Window Covering (37, composed bridged devices).
 
 ### 3.3. KLF 150 set-up
 
@@ -269,7 +269,7 @@ Commissioning test: stopwatch `openMs` and `closeMs`; the shortest `pulseMs` the
 
 ## 4. Matter
 
-Part of the mapping table (16a, `driver-home/matter-map`), for `Closure`; `AccessClosure` is not exposed for now (below). Closure `0x0230`; Closure Control with `PS`, and `PT` when the device can be blocked (an interlock peer, a gating lock).
+Part of the mapping table (37, `driver-home/matter-map`), for `Closure`; `AccessClosure` is not exposed for now (below). Closure `0x0230`; Closure Control with `PS`, and `PT` when the device can be blocked (an interlock peer, a gating lock).
 
 | Matter | Home |
 |---|---|
@@ -286,7 +286,7 @@ With `positioning: 'percent'`, a Closure Panel `0x0231` child carries the %: Clo
 
 - `matter` origin (12a §4a): an endpoint of `0x0230` maps to `AccessClosure` when its tags are `GarageDoor`, `Gate` or `Door`, else to `Closure`, `kind` from its tags; its Panel, if any, gives `current`. `blocked` stays empty.
 - Apple and Google support for Closure: unknown (research/matter/07 §2). No Window Covering fallback (§1).
-- **Access closures are not exposed for now.** 16a ignores `AccessClosure`: exposing one needs the same proof on `open` as `DoorLock.unlock`, and Closure Control carries no PIN (research/matter/07 §1.8). Deferred with Door Lock's exposure (12c-09 §4) to M5.6. Windows stay exposed.
+- **Access closures are not exposed for now.** 37 ignores `AccessClosure`: exposing one needs the same proof on `open` as `DoorLock.unlock`, and Closure Control carries no PIN (research/matter/07 §1.8). Deferred with Door Lock's exposure (12c-09 §4) to M5.6. Windows stay exposed.
 
 ## 5. Moving and target
 

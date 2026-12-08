@@ -207,14 +207,14 @@ C-80 VENTAL on rails is one class higher than C-80 up to 4800 mm; on cables the 
 |---|---|
 | 12a §2.2 | `WindowCovering`: `position` reading `{current, target, motion}` (%) · `goTo {percent}` · `stop`. No tilt |
 | 12b §2.1 | `one-button-window-cover`: `goTo` the end in the current direction, `stop` on `longRelease` |
-| 16a | `WindowCovering` → Window Covering `0x0202` |
+| 37 | `WindowCovering` → Window Covering `0x0202` |
 | 12a §3 | `ctx.state`, saved at most every 5 s — what a template persists across a restart |
 | 12c memo | "% direction (Matter: 0 = open); tilt for venetian blinds; position from travel time on two relays" |
 
 ## 6. Proposals for 12c (not binding)
 
-- **P1 — fields.** Two moving values, `lift` and `tilt`, each `{current, target, motion}`; `current` null = unknown (Matter nullable, Shelly null). Direction: Matter's 0 = open needs no conversion in 16a; Home Assistant's is the inverse (§2). One convention, stated once in 12c §1.
-- **P2 — one `goTo({ lift?, tilt? })`.** One call carries both, so "position, then tilt" is one request. Matter's separate `GoToLift…`/`GoToTilt…` (§1.3) would merge in 16a: a tilt target arriving during a lift move is applied after the lift [I]. Plus `up`, `down`, `stop`.
+- **P1 — fields.** Two moving values, `lift` and `tilt`, each `{current, target, motion}`; `current` null = unknown (Matter nullable, Shelly null). Direction: Matter's 0 = open needs no conversion in 37; Home Assistant's is the inverse (§2). One convention, stated once in 12c §1.
+- **P2 — one `goTo({ lift?, tilt? })`.** One call carries both, so "position, then tilt" is one request. Matter's separate `GoToLift…`/`GoToTilt…` (§1.3) would merge in 37: a tilt target arriving during a lift move is applied after the lift [I]. Plus `up`, `down`, `stop`.
 - **P3 — timing settings** (Tomas: device settings). `upMs`, `downMs` — measured end to end, tilt included; `tiltMs` — measured alone; lift time in a direction = `upMs − tiltMs` or `downMs − tiltMs`. Plus overrun (% of travel as MDT, or ms), `reversePauseMs` (500 in MDT and Loxone), `startDelayMs`, `minPulseMs`.
 - **P4 — sequence for `goTo({ lift, tilt })`**, on Tomas's mechanism:
 

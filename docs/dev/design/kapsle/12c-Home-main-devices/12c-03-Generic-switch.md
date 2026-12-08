@@ -2,7 +2,7 @@
 
 ## 1. Scope
 
-| DeviceType | Adds | Matter (16a) |
+| DeviceType | Adds | Matter (37) |
 |---|---|---|
 | `GenericSwitch` | press events of a momentary push button | Generic Switch `0x000F` |
 
@@ -42,7 +42,7 @@ const SwitchEvent = Values.struct({
   at:       Values.timestamp(),
 });
 
-const SwitchFeatures = Values.struct({        // what the switch produces — 16a builds the Matter FeatureMap from it
+const SwitchFeatures = Values.struct({        // what the switch produces — 37 builds the Matter FeatureMap from it
   numberOfPositions: Values.uint8({ min: 2 }),               // 0 = released; 2 for a plain button
   release:           Values.bool(),                          // shortRelease
   longPress:         Values.bool(),                          // longPress, longRelease
@@ -102,7 +102,7 @@ Workflow — on each `input` value (`{ value, counter }`, 07a §10.1), `pressed 
 
 ## 4. Matter
 
-Part of the mapping table (16a, `driver-home/matter-map`).
+Part of the mapping table (37, `driver-home/matter-map`).
 
 | Matter | Home |
 |---|---|
@@ -115,7 +115,7 @@ Part of the mapping table (16a, `driver-home/matter-map`).
 | `MultiPressOngoing(NewPosition, CurrentNumberOfPressesCounted)` | `multiPressOngoing`; `count` |
 | `MultiPressComplete(PreviousPosition, TotalNumberOfPressesCounted)` | `multiPressComplete`; `count` |
 
-- **16a emits the events from `lastEvent`**, one Matter event per value, through its own `SwitchBehavior.with(…)` (16a) — never matter.js's `SwitchServer` press detection, which would decide gestures a second time with its own timings (research/matter/03 §5). The template is the one place a gesture is decided, for rules and Matter controllers alike. A gap in `seq` is not filled in.
+- **37 emits the events from `lastEvent`**, one Matter event per value, through its own `SwitchBehavior.with(…)` (37) — never matter.js's `SwitchServer` press detection, which would decide gestures a second time with its own timings (research/matter/03 §5). The template is the one place a gesture is decided, for rules and Matter controllers alike. A gap in `seq` is not filled in.
 - **`matter` origin** (12a §4a): an endpoint with Switch `MS` maps to `GenericSwitch`; `LS` is of unknown type. FeatureMap → `features`, events → `lastEvent` as above, `seq` counted here, `at` from the event's timestamp.
 - **Tags** (12a §2.1): `position` → Common Position, `index` → Common Number, on each endpoint of a multi-button device (research/matter/03 §7).
 - Apple Home: momentary only; offers double press only with `MSM` (research/matter/03 §6).

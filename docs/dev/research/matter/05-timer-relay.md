@@ -30,7 +30,7 @@ Matter does **not** report a countdown every second. `RemainingDuration` is repo
 
 | Projection | Fits | Limits |
 |---|---|---|
-| none — not exposed | today's `Timer`: 16a ignores it (12a §1, 16a table) | — |
+| none — not exposed | today's `Timer`: 37 ignores it (12a §1, 37 table) | — |
 | On/Off Plug-in Unit + `OnWithTimedOff` | a timer that drives an output | ≈ 109 min max; no pause; the controller sees a plug, not a timer [I] |
 | Water Valve + `OpenDuration` | a timed output with a set default duration | Apple Home refuses `0x0042` ([README §2](README.md)) [V] |
 | Operational State | running/paused/stopped + countdown + completion event | only on appliance and irrigation device types; no generic host [V-src S1]. Apple Home support for those types: [GAP] |
@@ -117,7 +117,7 @@ The `Clock` (04 §4.1) is monotonic and per process, "never comparable across th
 | 12b §1 | rules never wait; a `Timer` is how they do: rule A starts it, rule B acts on `elapsed` |
 | 12a §2.1 | a hall `Timer` used only by rules: `exposed: false`, `controllable: false` |
 | 12c-01 §2, 12c-02 §2 | `onFor({seconds, onlyWhenOn})`, `onForRemaining` emitting once a second; mapped to `OnWithTimedOff`; saved as off |
-| 16a table | `Timer` ignored |
+| 37 table | `Timer` ignored |
 
 ## 7. Proposals for 12c (not binding)
 

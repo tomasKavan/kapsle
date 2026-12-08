@@ -2,14 +2,14 @@
 
 ## 1. Scope
 
-| DeviceType | Adds | Matter (16a) |
+| DeviceType | Adds | Matter (37) |
 |---|---|---|
-| `Calendar` | today and tomorrow: day kind, holidays, DST | none — 16a ignores it |
-| `Clock` | the minute tick — what time-based rules trigger on | none — 16a ignores it |
-| `Sun` | position, phase, today's times, light % | none — 16a ignores it |
-| `WindSensor` | wind now (gust with its time) and the gust forecast | none — 16a ignores it |
+| `Calendar` | today and tomorrow: day kind, holidays, DST | none — 37 ignores it |
+| `Clock` | the minute tick — what time-based rules trigger on | none — 37 ignores it |
+| `Sun` | position, phase, today's times, light % | none — 37 ignores it |
+| `WindSensor` | wind now (gust with its time) and the gust forecast | none — 37 ignores it |
 | `RainSensor` | raining now, past and coming rain | Rain Sensor `0x0044` |
-| `Weather` | the site's weather at a glance: now, today, tomorrow, warnings, air | none — 16a ignores it |
+| `Weather` | the site's weather at a glance: now, today, tomorrow, warnings, air | none — 37 ignores it |
 
 The source is the almanac driver (12d). The home types are declared in `driver-home`, as every home type; the templates and the bundle are in `@kapsle/driver-almanac/home` (12a §3).
 
@@ -195,7 +195,7 @@ On the basement PLC the bundle's devices are created with `exposed` false (12d �
 
 - **`RainSensor`** → Rain Sensor `0x0044` (Matter 1.3; research/matter/09): BooleanState `StateValue` = `raining`. Controller support not known — no product found (research/matter/09). Tested in M5.6.
 - **`temperature-from-almanac`, `humidity-from-almanac`** are a `TemperatureSensor` and a `HumiditySensor`: mapped as 12c-04 §4.
-- **`Calendar`, `Clock`, `Sun`, `WindSensor`, `Weather`:** no Matter counterpart; 16a ignores them.
+- **`Calendar`, `Clock`, `Sun`, `WindSensor`, `Weather`:** no Matter counterpart; 37 ignores them.
 
 ## 5. Moving and target
 

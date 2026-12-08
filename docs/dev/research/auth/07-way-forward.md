@@ -147,7 +147,7 @@ type Scope   = 'site' | `node:${string}` | `zone:${string}` | `device:${string}/
 | design 12a §4b, 05a §3.8b, 07 §4.1 | credentials deferred | nonce signed by the node key + pinned TLS (§2.7) |
 | design 12c-09 §1.2 | Open: what proof asks | `uv` or `pin`; `ack` per D5 |
 | design 12c-07 §6 | proof only for access kinds of one `Closure` type | D19 |
-| design 16a | own auth; DoorLock and access closures not exposed | unchanged (D23) |
+| design 37 | own auth; DoorLock and access closures not exposed | unchanged (D23) |
 | design 01 §2 | an api is a stateless translator | holds: state is in `driver-auth`; `api-auth` translates HTTP |
 | M3.6 task | authentik upstream; "local DB as a new driver kind" | matches `driver-auth`; the two situations to be added to the task text |
 

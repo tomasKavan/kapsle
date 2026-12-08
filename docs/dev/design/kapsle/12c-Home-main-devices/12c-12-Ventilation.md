@@ -2,7 +2,7 @@
 
 ## 1. Scope
 
-| DeviceType | Adds | Matter (16a) |
+| DeviceType | Adds | Matter (37) |
 |---|---|---|
 | `Fan` | on/off, a mode (low, medium, high), a speed in % | Fan `0x002B` |
 | `VentilationUnit` | a heat recovery unit: the `Fan` fields plus auto (demand control), boost, away, night ventilation, temperatures, filter, fault | Fan `0x002B` |
@@ -247,7 +247,7 @@ A 2VV unit through driver-airgenio (12j). Shipped in `@kapsle/driver-airgenio/ho
 
 ## 4. Matter
 
-Part of the mapping table (16a, `driver-home/matter-map`). `Fan` and `VentilationUnit` → Fan `0x002B` with On/Off and Fan Control.
+Part of the mapping table (37, `driver-home/matter-map`). `Fan` and `VentilationUnit` → Fan `0x002B` with On/Off and Fan Control.
 
 | Matter | Home |
 |---|---|

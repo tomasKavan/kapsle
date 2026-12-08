@@ -36,8 +36,8 @@ Structure, logic, typical users, wireframes, mobile vs desktop vs kiosk, framewo
 
 ### M5.6 — Matter bridge API   `area/api`
 Exposes home devices as Matter bridged devices. Exposure of `DoorLock` and `AccessClosure` with their proof (12c-09 §4, 12c-07 §4, research/auth/07 D23).
-**Done when:** 20 designed (from 16a).
-**Refs:** 16a · 12a · 12c · 13
+**Done when:** 37 designed.
+**Refs:** 37 · 12a · 12c · 13
 
 ### M5.7 — Testing: 1-Wire and DALI simulators   `area/testing`
 On M3.17's Modbus simulator: 1-Wire buses, DALI buses.

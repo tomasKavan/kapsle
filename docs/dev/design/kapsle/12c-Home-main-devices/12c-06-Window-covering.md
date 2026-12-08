@@ -2,7 +2,7 @@
 
 ## 1. Scope
 
-| DeviceType | Adds | Matter (16a) |
+| DeviceType | Adds | Matter (37) |
 |---|---|---|
 | `WindowCovering` | lift, optional tilt, wind protection | Window Covering `0x0202` |
 
@@ -16,7 +16,7 @@
 
 ### 1.1. Behaviour
 
-Positions are Matter's: **0.01 % closed**, `0` = fully open (up), `10000` = fully closed (down). Tilt the same: `0` = slats open, `10000` = slats closed. 16a maps them 1:1; UI components show them as %.
+Positions are Matter's: **0.01 % closed**, `0` = fully open (up), `10000` = fully closed (down). Tilt the same: `0` = slats open, `10000` = slats closed. 37 maps them 1:1; UI components show them as %.
 
 | Action | Effect |
 |---|---|
@@ -68,7 +68,7 @@ const Wind = Values.struct({
   gust:   Values.optional(MetresPerSecond),
 });
 
-const CoverBehavior = Values.struct({     // settings a consumer must see (12a §2.3) — 16a reports them
+const CoverBehavior = Values.struct({     // settings a consumer must see (12a §2.3) — 37 reports them
   endProductType: Values.string({ enumValues: ['exteriorVenetianBlind', 'interiorVenetianBlind', 'rollerShutter', 'rollerShade', 'awning'] }),
   protection:     Values.string({ enumValues: ['none', 'level1', 'level2', 'both'] }),
 });
@@ -112,7 +112,7 @@ One motor on two relays, no feedback (research/matter/06 §3). The motor stops i
 | `startDelayMs` | 0 | motor start lag, added to every run |
 | `minPulseMs` | 100 | a run shorter than this is skipped |
 | `referenceAfterMoves` | 20 | after this many moves without reaching an end, the next middle `goTo` runs to the nearer end first; 0 = never |
-| `endProductType` | `exteriorVenetianBlind` | → `behavior`, 16a |
+| `endProductType` | `exteriorVenetianBlind` | → `behavior`, 37 |
 | `protection` | `both` | which wind levels act (§1.2) → `behavior` |
 | `level1`, `level2` | required with `wind` | gust thresholds, m/s; `level1` < `level2` |
 | `hysteresisPct` | 20 | |
@@ -213,7 +213,7 @@ A VELUX io-homecontrol roller shutter, awning or blind behind a VELUX KLF 150 �
 
 ## 4. Matter
 
-Part of the mapping table (16a, `driver-home/matter-map`). Device type Window Covering `0x0202`; features `LF`, `PA_LF`, and `TL`, `PA_TL` when `tilt` is bound (research/matter/06 §1).
+Part of the mapping table (37, `driver-home/matter-map`). Device type Window Covering `0x0202`; features `LF`, `PA_LF`, and `TL`, `PA_TL` when `tilt` is bound (research/matter/06 §1).
 
 | Matter | Home |
 |---|---|
@@ -241,4 +241,4 @@ Part of the mapping table (16a, `driver-home/matter-map`). Device type Window Co
 | `current` | once a second while a run is on, and at every stop |
 | `motion` | at every start and stop |
 
-16a reports `CurrentPosition…` at most once a second.
+37 reports `CurrentPosition…` at most once a second.

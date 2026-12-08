@@ -4,7 +4,7 @@
 
 Who the caller is, how sure we are of it, and what they may do — for every api on `ws-kit` (15, 18). One driver, `driver-auth`, and two WS extensions, `auth` and `acl`.
 
-It assumes 13 §5 (the gate, `actor`), 05a §3.1b (access marks), 12a §6 (zones) and 15 (the extension contract). Not here: an api with its own auth model keeps it — the Matter bridge's fabrics (16a), a plugin's own scheme (13 §5). The shell app's side is 13b; this file states what it must do (§7, §14).
+It assumes 13 §5 (the gate, `actor`), 05a §3.1b (access marks), 12a §6 (zones) and 15 (the extension contract). Not here: an api with its own auth model keeps it — the Matter bridge's fabrics (37), a plugin's own scheme (13 §5). The shell app's side is 13b; this file states what it must do (§7, §14).
 
 ## 2. Terms
 

@@ -4,7 +4,7 @@
 
 Four home `DeviceType`s for luminaires, each a superset of the one before — the same chain as Matter's (research/matter/01 §1):
 
-| DeviceType | Adds | Matter (16a) |
+| DeviceType | Adds | Matter (37) |
 |---|---|---|
 | `OnOffLight` | on/off, timed on | On/Off Light `0x0100` |
 | `DimmableLight` | level | Dimmable Light `0x0101` |
@@ -16,7 +16,7 @@ Four home `DeviceType`s for luminaires, each a superset of the one before — th
 **Not for:**
 
 - A load that isn't a light — a socket, a pump: `OnOffPlugInUnit` (12c-02).
-- Scenes and effects. Matter's `OffWithEffect` is a plain off; scenes, groups and colour loop are not home features. 16a holds what Matter needs of them.
+- Scenes and effects. Matter's `OffWithEffect` is a plain off; scenes, groups and colour loop are not home features. 37 holds what Matter needs of them.
 - Warm dimming (Matter `CoupleColorTempToLevel`).
 
 ### 1.1. Behaviour every light shares
@@ -46,7 +46,7 @@ const Mired      = Values.uint16({ min: 1, max: 65279, unit: 'mired' });   // 1 
 const Xy         = Values.struct({ x: Values.float32({ min: 0, max: 1 }), y: Values.float32({ min: 0, max: 1 }) });   // CIE 1931
 const Transition = Values.optional(Values.uint32({ unit: 'ms' }));          // absent ⇒ the default fade
 
-const Behavior = Values.struct({            // settings a consumer must see (12a §2.3) — 16a reports them as Matter attributes
+const Behavior = Values.struct({            // settings a consumer must see (12a §2.3) — 37 reports them as Matter attributes
   onLevel:          Values.optional(Level),      // absent ⇒ the last level
   startUp:          Values.string({ enumValues: ['off', 'on', 'toggle', 'previous'] }),
   startUpLevel:     Values.optional(Level),      // absent ⇒ the last level
@@ -241,7 +241,7 @@ An RGB or RGBW strip on three or four DALI DT6 channels.
 
 ## 4. Matter
 
-Part of the mapping table (16a, `driver-home/matter-map`). Values per research/matter/01. Fixed: `MinLevel` 1, `MaxLevel` 254, `ColorCapabilities` = the features below.
+Part of the mapping table (37, `driver-home/matter-map`). Values per research/matter/01. Fixed: `MinLevel` 1, `MaxLevel` 254, `ColorCapabilities` = the features below.
 
 | Matter | Home |
 |---|---|
@@ -269,11 +269,11 @@ Part of the mapping table (16a, `driver-home/matter-map`). Values per research/m
 | `StartUpColorTemperatureMireds` | `behavior.startUpColorTemp` |
 | `CurrentX`, `CurrentY` | `color.x`, `color.y` × 65536 |
 | `MoveToColor`, `StepColor` | `moveToColor` |
-| `MoveColor` | 16a steps `moveToColor` once a second — translation state only |
+| `MoveColor` | 37 steps `moveToColor` once a second — translation state only |
 | `ColorMode`, `EnhancedColorMode` | `colorMode`; always `colorTemp` on a `ColorTemperatureLight` |
 
-- Writes to the attributes backed by `behavior` are refused by 16a: settings change through `manage` only (12a §2.3).
-- `ExtendedColorLight` exposes XY and CT, Matter's mandatory features. If a controller needs HS, 16a converts HS ↔ xy; home keeps xy.
+- Writes to the attributes backed by `behavior` are refused by 37: settings change through `manage` only (12a §2.3).
+- `ExtendedColorLight` exposes XY and CT, Matter's mandatory features. If a controller needs HS, 37 converts HS ↔ xy; home keeps xy.
 - Matter `TransitionTime` on `MoveToColor…` is not nullable: 0 there means instant, never the default fade.
 
 ## 5. Moving and target
@@ -281,6 +281,6 @@ Part of the mapping table (16a, `driver-home/matter-map`). Values per research/m
 | Action | What `level`, `colorTemp`, `color` report |
 |---|---|
 | any SET, `moveTo…`, `onOff` | the target at once, whatever the fade (12a §4a) |
-| `move`, `moveColorTemp` | each step as it happens; 16a reports at most once a second |
+| `move`, `moveColorTemp` | each step as it happens; 37 reports at most once a second |
 | a source changed elsewhere, fading on its own | each value the source reports |
 | `onFor` | `onOff` true at once; `onForRemaining` counts down |

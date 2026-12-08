@@ -2,9 +2,9 @@
 
 ## 1. Scope
 
-| DeviceType | Adds | Matter (16a) |
+| DeviceType | Adds | Matter (37) |
 |---|---|---|
-| `DoorLock` | a door released for a time by a signal, locked again by itself; door contact; who operated it | Door Lock `0x000A`, mapped in §4 — 16a ignores it for now |
+| `DoorLock` | a door released for a time by a signal, locked again by itself; door contact; who operated it | Door Lock `0x000A`, mapped in §4 — 37 ignores it for now |
 
 **For:** a door whose lock a signal releases for a time the lock itself keeps — a motor lock's opener input, an electric strike, a 2N access unit's switch. The handle then opens the door; the lock locks again when the time ends and the door is shut.
 
@@ -155,7 +155,7 @@ One switch of a 2N Access Unit 2.0 or IP Verso 2.0, through the 2N driver (12e).
 
 ## 4. Matter
 
-Part of the mapping table (16a, `driver-home/matter-map`), **not exposed for now**: 16a ignores `DoorLock`. A remote PIN, Matter's user database and a bridge per flat are deferred (research/matter/08 P11–P16).
+Part of the mapping table (37, `driver-home/matter-map`), **not exposed for now**: 37 ignores `DoorLock`. A remote PIN, Matter's user database and a bridge per flat are deferred (research/matter/08 P11–P16).
 
 Door Lock `0x000A`. Features: `DPS` when `door` is bound; no `UBOLT`, `USR`, `PIN`, `COTA`.
 

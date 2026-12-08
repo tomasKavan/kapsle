@@ -29,7 +29,7 @@ Devices are never declared in config. They are created, edited and removed at ru
 
 **Rules.** This driver also runs rules: a change on one of its devices controls others. They are designed in 12b.
 
-**Matter compatibility.** Not every `DeviceType` has a Matter counterpart — `TimerRelay` (12c-05) has none — and the Matter bridge api (16a) ignores those that don't. Which `DeviceType` maps to which Matter device type is one table, designed in 16a and implemented once in `@kapsle/driver-home/matter-map`: this driver's controller (§4a) and 16a import it, each reading it from its own side. Each one that does is shaped so 16a can project it onto that Matter device type without holding device state of its own (13): every value a Matter attribute or event needs is present as a field, and every value a Matter controller may write has a field to land on. Cluster mapping, Descriptor/Identify/label clusters, semantic tags, Matter-side length limits and bridging are 16a's. This driver holds none of the bridge's data — the bridge's bindings, groups, scenes, ACLs, fabric tables and keys live in 16a (13's protocol identity state). What it does hold is its own controller's fabric (§4a): there this driver is the client, and that fabric is its user data.
+**Matter compatibility.** Not every `DeviceType` has a Matter counterpart — `TimerRelay` (12c-05) has none — and the Matter bridge api (37) ignores those that don't. Which `DeviceType` maps to which Matter device type is one table, designed in 37 and implemented once in `@kapsle/driver-home/matter-map`: this driver's controller (§4a) and 37 import it, each reading it from its own side. Each one that does is shaped so 37 can project it onto that Matter device type without holding device state of its own (13): every value a Matter attribute or event needs is present as a field, and every value a Matter controller may write has a field to land on. Cluster mapping, Descriptor/Identify/label clusters, semantic tags, Matter-side length limits and bridging are 37's. This driver holds none of the bridge's data — the bridge's bindings, groups, scenes, ACLs, fabric tables and keys live in 37 (13's protocol identity state). What it does hold is its own controller's fabric (§4a): there this driver is the client, and that fabric is its user data.
 
 ## 2. DeviceType catalogue
 
@@ -79,20 +79,20 @@ Two flags say who else may use a device. Neither hides it from this PLC's rules 
 
 | Flag | `false` means |
 |---|---|
-| `exposed` | the device never leaves this PLC: 16a ignores it, and no peer imports it (§4b) |
+| `exposed` | the device never leaves this PLC: 37 ignores it, and no peer imports it (§4b) |
 | `controllable` | the Home UI lists it and lets a user put it in rules, but offers no control for it |
 
 A hall `TimerRelay` used only by rules: `exposed: false`, `controllable: false`. Both default to `true` (§5).
 
 `product` is the vendor, product name and serial number a Matter bridge reports for the device. A `matter` device's comes from its own Basic Information (§4a); a `local` one's from its template, when the template can read one (§3), or from `manage`; empty strings when nobody knows.
 
-Tags are kapsle vocabulary — `position` (`left`/`right`/`top`/`bottom`/`middle`), `index` (1-based) — plus anything else a user finds useful. No length limits here; 16a maps the keys it knows to Matter semantic tags, ignores the rest, and truncates labels to whatever Matter allows.
+Tags are kapsle vocabulary — `position` (`left`/`right`/`top`/`bottom`/`middle`), `index` (1-based) — plus anything else a user finds useful. No length limits here; 37 maps the keys it knows to Matter semantic tags, ignores the rest, and truncates labels to whatever Matter allows.
 
 ### 2.2. Device types
 
 No home `DeviceType` declares `'@'` — every field is named. The whole device is still one round trip: `GET` with `returnFields: '*'` (05a §3.5a, `RemoteDevice.getAll`, 05a §3.8a) for a snapshot, `SUBSCRIBE` on the device's own tail (05a §6) for every field's changes.
 
-| DeviceType | Matter counterpart (16a) | Defined in |
+| DeviceType | Matter counterpart (37) | Defined in |
 |---|---|---|
 | `GenericSwitch` | Generic Switch | 12c-03 §2 |
 | `OnOffLight` | On/Off Light | 12c-01 §2 |
@@ -115,16 +115,16 @@ No home `DeviceType` declares `'@'` — every field is named. The whole device i
 | `LightSensor` | Light Sensor | 12c-04 §2 |
 | `Thermostat` | Thermostat | 12c-10 §2 |
 | `RoomAirConditioner` | Room Air Conditioner | 12c-10 §2 |
-| `TimerRelay` | — (16a ignores it) | 12c-05 §2 |
-| `RainwaterTank` | — (16a ignores it) | 12c-11 §2 |
+| `TimerRelay` | — (37 ignores it) | 12c-05 §2 |
+| `RainwaterTank` | — (37 ignores it) | 12c-11 §2 |
 | `Fan` | Fan | 12c-12 §2 |
 | `VentilationUnit` | Fan | 12c-12 §2 |
-| `Calendar` | — (16a ignores it) | 12c-13 §2 |
-| `Clock` | — (16a ignores it) | 12c-13 §2 |
-| `Sun` | — (16a ignores it) | 12c-13 §2 |
-| `WindSensor` | — (16a ignores it) | 12c-13 §2 |
+| `Calendar` | — (37 ignores it) | 12c-13 §2 |
+| `Clock` | — (37 ignores it) | 12c-13 §2 |
+| `Sun` | — (37 ignores it) | 12c-13 §2 |
+| `WindSensor` | — (37 ignores it) | 12c-13 §2 |
 | `RainSensor` | Rain Sensor | 12c-13 §2 |
-| `Weather` | — (16a ignores it) | 12c-13 §2 |
+| `Weather` | — (37 ignores it) | 12c-13 §2 |
 
 Every reading and channel above is `subscribe: true`. A source's own staleness never appears per field — it folds into `reachable` (§4.2). Each type in full — fields, templates, Matter, moving — is its file in 12c; the conventions they share are 12c §1.
 
@@ -132,7 +132,7 @@ A function a device type has no kapsle equivalent for yet is simply not a field 
 
 ### 2.3. Settings live in management, not on the device
 
-How a device *behaves or is assembled* — a `GenericSwitch` template's long-press threshold and multi-press window, a DALI-sourced light's fade time (the template writes it to the gear's own `fadeTime`, 12 §9.1) — is a **setting**: declared by the template as an annotated value type (§3, 03a §4), stored in `DeviceRecord.settings` (§4), edited only through `manage` (§5), never a device field. A device field is only what a consumer needs to read or control at runtime. A setting a consumer still needs to *see* — a switch's `multiPressMax`, which 16a must report — is additionally exposed in a plain `reading` (`features`, 12c-03 §2) whose value comes from `settings`; it is never writable through the device.
+How a device *behaves or is assembled* — a `GenericSwitch` template's long-press threshold and multi-press window, a DALI-sourced light's fade time (the template writes it to the gear's own `fadeTime`, 12 §9.1) — is a **setting**: declared by the template as an annotated value type (§3, 03a §4), stored in `DeviceRecord.settings` (§4), edited only through `manage` (§5), never a device field. A device field is only what a consumer needs to read or control at runtime. A setting a consumer still needs to *see* — a switch's `multiPressMax`, which 37 must report — is additionally exposed in a plain `reading` (`features`, 12c-03 §2) whose value comes from `settings`; it is never writable through the device.
 
 ### 2.4. Forms
 
@@ -298,7 +298,7 @@ interface TemplateBundle<S = unknown> {
 - **Each member is validated as `createDevice` validates it** (§5): its template's form, `home.source`'s `has`. A bundle is created whole or not at all — one failing member fails the call, nothing is persisted.
 - **After creation each member is an ordinary `local` device**, with `bundle` set (§4.1): edited and removed on its own, its template's settings changed through `updateDevice`. Only the bundle's name and membership are the bundle's.
 - **Members see each other.** `ctx.peer(member, type)` (§3) is a `RemoteDevice` (05a §3.8a) on another member's tail: its last values and its methods — how two members keep an interlock (12c-07 §3.2). `undefined` when the device is in no bundle, the member was not created or was removed, or its kind isn't `type`. A peer is never a source: it doesn't count toward `reachable`, and the template answers for it not being there.
-- **A `matter` node needs no bundle**: its devices are already one product, linked by `origin.nodeId` (§4.1). 16a uses either link the same way (16a).
+- **A `matter` node needs no bundle**: its devices are already one product, linked by `origin.nodeId` (§4.1). 37 uses either link the same way (37).
 - A bundle is a `home-bundle` plugin, like a template (§3, 02b §5.2): `{ "kind": "home-bundle", "id": "iaq-unipi", … }`.
 
 ## 4. Device storage and lifecycle
@@ -363,7 +363,7 @@ Tails are `device.<origin>.<origin-specific>`:
 | `local`, `matter` | a number from one counter per driver instance, kept in KV, never reused | `device.local.17`, `device.matter.18` |
 | `remote` | `<remoteId>.<driverId>.<tail>` — the remote's tail carried, never parsed (01 §6) | `device.remote.garden.home.device.local.5` |
 
-A tail never changes: not on `updateDevice`, not when a Matter bridge renumbers its endpoints (§4a). A removed device's number is never reused, so a rule (12b) or 16a's tail → endpoint map that still names it never reaches a new device. A `remote` origin is another kapsle (§4b); 05a's `RemoteDevice` is only the handle a `local` device uses to reach a source in this daemon.
+A tail never changes: not on `updateDevice`, not when a Matter bridge renumbers its endpoints (§4a). A removed device's number is never reused, so a rule (12b) or 37's tail → endpoint map that still names it never reaches a new device. A `remote` origin is another kapsle (§4b); 05a's `RemoteDevice` is only the handle a `local` device uses to reach a source in this daemon.
 
 `configure()` replays every stored `DeviceRecord`. A `local` one the same way 12-DALI-driver's own stored gears are replayed (12 §10.1, 05a §3.6): resolve `templateKind` → `AssemblyTemplate`, build one `remoteDevice(ctx, address, type)` (05a §3.8a) per source address — `link.remoteDevice(address, type)` for one on another PLC (05a §3.8b) —, `type` being the one of `role.types` its kind matches, call `assemble()`, and `bindDevice()` the result under its tail. A `matter` or `remote` one is bound the same way, ahead of its node or peer link, so which `optional()` fields it binds comes from `optionalBound`, recorded at commissioning or import. When the node's or the remote's own description changes it, the device is re-bound under the same tail. A device is bound whether or not its sources are up yet, so start order never matters; until they are, the device is simply not `reachable`. A record without `deviceType` is never bound.
 
@@ -409,7 +409,7 @@ This driver runs one Matter controller, on its own fabric, built on matter.js. I
 - **Storage** is a matter.js `StorageDriver` backed by this driver's KV namespace (06) — never matter.js's own file storage, which would make this driver a second owner of the filesystem (01 §7). Multi-key writes go through `batch`; keys are sensitive (06 §5a). matter.js process-level defaults are switched off: signal handlers, argv/env mapping, config-file loading, default storage path.
 - **One node, several devices.** A device maps to an endpoint, by its Descriptor's device type list — never to a node. Root and aggregator endpoints are not devices. The node's PartsList is followed: a new endpoint becomes a device, a vanished one becomes `missing` (§4.3).
 - **Identity** is `BridgedDeviceBasicInformation.uniqueId` when the endpoint has one — a Matter bridge may renumber its endpoints — and the endpoint number otherwise.
-- **Unknown device type** — no home `DeviceType` matches: stored and listed, never bound, never exposed (16a). It can only be unpaired.
+- **Unknown device type** — no home `DeviceType` matches: stored and listed, never bound, never exposed (37). It can only be unpaired.
 - **Unpairing** calls `decommission()`, which removes this fabric from the device. If the device can't be reached, `delete()` drops it locally only, and the answer says so — the device may need a factory reset.
 
 **Binding.** Which home `DeviceType` an endpoint becomes, and which cluster attribute, command or event each field maps to, is the mapping table (§1). Details per device type: §4 of the type's file in 12c. For every type:

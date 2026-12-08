@@ -252,7 +252,7 @@ Open grants access; close removes it but can hurt someone [I].
 | 12a §2.2 | no `GarageDoor`; `WindowCovering`, `DoorLock` (`state` locked/unlocked/jammed/unknown) |
 | 12c memo | no `GarageDoor`; `DoorLock`: "PIN and assurance level → 13a (M3.6)" |
 | research/matter/04 §3 | garage door, door and window are all one Contact Sensor |
-| 16a | `WindowCovering` → Window Covering, `DoorLock` → Door Lock |
+| 37 | `WindowCovering` → Window Covering, `DoorLock` → Door Lock |
 
 ## 7. Proposals for 12c (not binding)
 

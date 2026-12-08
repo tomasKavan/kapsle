@@ -2,7 +2,7 @@
 
 ## 1. Scope
 
-| DeviceType | Adds | Matter (16a) |
+| DeviceType | Adds | Matter (37) |
 |---|---|---|
 | `Thermostat` | the controller of a room without an AC: mode, setpoints, preset, a heating zone | Thermostat `0x0301` |
 | `RoomAirConditioner` | the controller of a room with an AC: the same fields, plus the AC unit, a source policy and boost | Room Air Conditioner `0x0072` |
@@ -82,7 +82,7 @@ const Preset     = Values.string({ enumValues: ['occupied', 'unoccupied', 'sleep
 const Reason     = Values.string({ enumValues: ['summer', 'lockout', 'window', 'fault', 'unreachable', 'defrost', 'modeConflict'] });   // the last two: the AC's outdoor unit (12g §6.1)
 const Avail      = Values.struct({ ok: Values.bool(), reason: Values.optional(Reason) });
 
-const ThermostatBehavior = Values.struct({   // settings a consumer must see (12a §2.3) — 16a reports them
+const ThermostatBehavior = Values.struct({   // settings a consumer must see (12a §2.3) — 37 reports them
   supportedModes:    Values.array(SystemMode),
   deadbandK:         Values.float32({ min: 0, max: 12.7, unit: 'K' }),
   limits:            Values.struct({ heatMin: Celsius, heatMax: Celsius,
@@ -196,7 +196,7 @@ running:   reading<boolean>
 
 ## 4. Matter
 
-Part of the mapping table (16a, `driver-home/matter-map`). `Thermostat` → Thermostat `0x0301`; `RoomAirConditioner` → Room Air Conditioner `0x0072`, to be tested with the controllers (§6).
+Part of the mapping table (37, `driver-home/matter-map`). `Thermostat` → Thermostat `0x0301`; `RoomAirConditioner` → Room Air Conditioner `0x0072`, to be tested with the controllers (§6).
 
 | Matter | Home |
 |---|---|
@@ -221,7 +221,7 @@ Part of the mapping table (16a, `driver-home/matter-map`). `Thermostat` → Ther
 | `ACErrorCode` | bits from `fault`, where the template knows the code's meaning |
 
 - Not on Matter: `policy`, `available`, `boost`, `special`, `running.hydronicLevel`, `localChange`, `resume`, `filter`, `clearFilter`.
-- Writes to `Presets`, the limits and `MinSetpointDeadBand` are refused by 16a: settings change through `manage` only (12a §2.3).
+- Writes to `Presets`, the limits and `MinSetpointDeadBand` are refused by 37: settings change through `manage` only (12a §2.3).
 - `matter` origin (12a §4a): an endpoint of `0x0301` maps to `Thermostat`; one of `0x0072`, or of `0x0301` with On/Off and Fan Control — as ACs ship (research/matter/11 §3) — to `RoomAirConditioner`. Only the Matter fields bind; no `policy`, no `boost`.
 
 ## 5. Moving and target
