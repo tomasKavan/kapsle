@@ -4,7 +4,7 @@
 
 The WS API (`api-ws`, config `type: ws`) is kapsle's own api. It relays internal messaging (03) over a WebSocket to the Inspector UI (16), the shell app (13b), other PLCs (05a §3.8b, 12a §4b) and scripts. It is a relay api (13 §2): this file specialises 13 and does not restate it.
 
-`ws-kit` is its base, and the Home API's (18): connection, messages, relay, subscriptions and the extension host. §2–§7 are `ws-kit`; what belongs only to the WS API says so.
+`ws-kit` is its base, and the Home API's (35): connection, messages, relay, subscriptions and the extension host. §2–§7 are `ws-kit`; what belongs only to the WS API says so.
 
 **Not here:**
 
@@ -350,7 +350,7 @@ const WsApiConfig = Values.struct({
 
 - **`publicUrl`** is the origin for the `Origin` check (§2), the session cookie, the OIDC redirect and the passkey RP ID (13a §12). Absent: `http(s)://<hostname>:<port>`.
 - Bootstrap creates a WS API with `listen`, `publicUrl` and the `inspector` extension (02a §6.3); the SPA derives its URL from them (02a §7).
-- The Home API's config is its own (18); it reuses `listen`, `publicUrl`, `trustedProxies`, `mdns` and `limits` with its own defaults.
+- The Home API's config is its own (35); it reuses `listen`, `publicUrl`, `trustedProxies`, `mdns` and `limits` with its own defaults.
 
 ## 11. Keepalive and limits
 

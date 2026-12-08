@@ -2,7 +2,7 @@
 
 ## 1. Scope
 
-Who the caller is, how sure we are of it, and what they may do — for every api on `ws-kit` (15, 18). One driver, `driver-auth`, and two WS extensions, `auth` and `acl`.
+Who the caller is, how sure we are of it, and what they may do — for every api on `ws-kit` (15, 35). One driver, `driver-auth`, and two WS extensions, `auth` and `acl`.
 
 It assumes 13 §5 (the gate, `actor`), 05a §3.1b (access marks), 12a §6 (zones) and 15 (the extension contract). Not here: an api with its own auth model keeps it — the Matter bridge's fabrics (37), a plugin's own scheme (13 §5). The shell app's side is 13b; this file states what it must do (§7, §14).
 
@@ -90,7 +90,7 @@ const AuthConfig = Values.struct({
 | `auth` | `onConnection`, `httpRoutes`, `onClose` | the hello and in-band renewal (§9.1); `/auth/*` on the api's own listener, so cookie, `Origin` and the OIDC redirect share `publicUrl` (§12); leaves `session.state.auth` = principal, grants, level, sid |
 | `acl` | `beforeRequest`, `afterIntrospect`, `onPush` | the check (§5.3) and proof (§8.2); fills `actor` (13 §5) |
 
-The Home API fixes both (18); the WS API lists them in config (15). Both take `{ idp: <driver-auth id> }` and declare it as a private link.
+The Home API fixes both (35); the WS API lists them in config (15). Both take `{ idp: <driver-auth id> }` and declare it as a private link.
 
 ## 4. Directory
 

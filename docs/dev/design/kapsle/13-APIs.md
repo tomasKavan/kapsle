@@ -2,7 +2,7 @@
 
 ## 1. Scope
 
-What every api must be, whatever it speaks. Each api's own file — 15 WS API, 18 Home API, 37 Matter bridge API — specialises this one and does not restate it. This file is also the guide for writing an api of your own (§10).
+What every api must be, whatever it speaks. Each api's own file — 15 WS API, 35 Home API, 37 Matter bridge API — specialises this one and does not restate it. This file is also the guide for writing an api of your own (§10).
 
 ```
 client (published: wire types, TS client)
@@ -126,7 +126,7 @@ unlock: method('mutates', Values.void, Values.struct({ by: Values.actor() }), { 
 
 | Api | Uses the privilege marks |
 |---|---|
-| Home API (18) | yes, as written — no override |
+| Home API (35) | yes, as written — no override |
 | WS API (15) | yes, as written — no override, the same for every client |
 | Matter bridge (37) | no — Matter's own ACL and cluster spec |
 | an API plugin | its own choice |
@@ -213,7 +213,7 @@ Mapping guidance:
 
 ## 9. Listening
 
-- **Defaults, not config.** Transport and port are each api's own (15, 18, 20); `listen` in config is optional and only overrides the port, host or TLS.
+- **Defaults, not config.** Transport and port are each api's own (15, 35, 37); `listen` in config is optional and only overrides the port, host or TLS.
 - **No declaration to `main`.** A port clash reports itself: `bind` fails, `start` rejects naming the port, `main` logs it. 02 §7's parse-time warning stays for drivers, whose serial lines do not refuse a second opener.
 - Two apis cannot share one port.
 

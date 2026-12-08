@@ -17,7 +17,7 @@ PINs: the identity provider drives Access Commander's directory, the clear PIN r
 ### M5.2 — Shell app (mobile/desktop)   `area/shell-app`
 What it is and how it's used. Multi-user, multi-PLC, multi-app: what an app (inspector, Home UI) must provide to load in the shell. Platforms, framework. Authorization via 13a, biometrics. Push notifications, Matter BLE pairing. Route choice — LAN by mDNS, else the canonical name — discovery of advertised nodes and enrolment by the node key (13a).
 **Done when:** 13b designed; framework research doc exists.
-**Refs:** 13a · 16 · 19
+**Refs:** 13a · 16 · 36
 
 ### M5.3 — Inspector UI: driver views   `area/ui`
 `inspector-driver`s on M3.9's contract (16 §4): system, extension, onboard, 1-Wire, DALI (with commissioning workflow); Home config and control.
@@ -26,13 +26,13 @@ What it is and how it's used. Multi-user, multi-PLC, multi-app: what an app (ins
 
 ### M5.4 — Home API   `area/api`
 On `ws-kit` (13 §2); understands only the home driver. Relays the subset of management 12a §5 lists. Storage for WS clients not served by their own extension — scripts, the shell app (13 §6).
-**Done when:** 18 designed; 13 §6 has no Open.
+**Done when:** 35 designed; 13 §6 has no Open.
 **Refs:** 15 · 12a · 12b · 13a
 
 ### M5.5 — Home UI   `area/ui`
 Structure, logic, typical users, wireframes, mobile vs desktop vs kiosk, frameworks, design guide. UX is the priority. Grouping (rooms, topics). Limited set of controls, all defined. Rule definition. Matter pairing.
-**Done when:** 19 designed, wireframes committed.
-**Refs:** 18 · 12a §6 · 12b · 12c · 13b
+**Done when:** 36 designed, wireframes committed.
+**Refs:** 35 · 12a §6 · 12b · 12c · 13b
 
 ### M5.6 — Matter bridge API   `area/api`
 Exposes home devices as Matter bridged devices. Exposure of `DoorLock` and `AccessClosure` with their proof (12c-09 §4, 12c-07 §4, research/auth/07 D23).
