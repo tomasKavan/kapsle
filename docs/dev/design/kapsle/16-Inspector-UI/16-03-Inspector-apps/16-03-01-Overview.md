@@ -16,7 +16,7 @@ Wireframe: [`16-03-01-Overview.html`](16-03-01-Overview.html).
 | `$links`, each driver's `$health` | SUBSCRIBE | down, degraded (15 §4, 03) |
 | `<system>:load` | SUBSCRIBE | CPU, RAM, storage (11 §4) |
 | `<system>:info`, `<system>:network` | GET once, SUBSCRIBE | host facts, `bootTime`, address (11 §3, §5) |
-| `<system>:log` | CALL while visible | Recent problems — only when lines carry a level (§5) |
+| `<system>:log` | CALL every 10 s while visible | Recent problems (§5) — needs `manage` (11 §7) |
 
 `<system>` is the relayed driver of type `system`; without one, the tiles and This PLC are left out and the rest stays.
 
@@ -65,7 +65,7 @@ A meter turns `warning` at 90 % and `error` at 95 %.
 | Card | Shows |
 |---|---|
 | Drivers | problems first, then by id; at most 5; "All N" opens the Drivers app |
-| Recent problems | the last 5 lines of level warn or error from the system driver's log sources, with "Logs" to open the Logs app. Shown only when log lines carry a level — decided with the Logs app (16 §8). |
+| Recent problems | `log { source: 'kapsle', limit: 5, minLevel: 'warn' }` (16-03-03 §8), with "Logs" to open the Logs app; absent without `manage` |
 | This PLC | hostname, address (the first non-loopback IPv4), model and serial, OS, kapsle version, booted |
 | Configuration | mode and revision, instance counts and left-out, static entries (read-only), plugins locked or not; "Open" goes to Config |
 
@@ -80,4 +80,4 @@ Tier 1 (basics/03), against fixture readings:
 - Each condition of §4 gives its entry, tone and target; none gives the success line; entries order by tone, then time.
 - A meter at 89, 90 and 95 % renders neutral, `warning`, `error`.
 - Without a `system` driver the tiles and This PLC are absent and Needs attention still works.
-- Recent problems is absent when the log lines have no level.
+- Recent problems is absent without `manage`, and asks for at most 5 lines of `warn` or above.

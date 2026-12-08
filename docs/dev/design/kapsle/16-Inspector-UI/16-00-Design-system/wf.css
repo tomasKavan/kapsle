@@ -536,6 +536,20 @@ code, .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monosp
   .tbl.ep-cols th:nth-child(3) { width: 22%; } .tbl.ep-cols th:nth-child(4) { width: 20%; }
 }
 
+/* the Logs app: rows are links, a load-older bar on top, a new-lines pill at the bottom */
+.log.logs-app > a { display: grid; grid-template-columns: 116px 52px 90px 1fr; gap: 10px; padding: 4px 12px; border-bottom: 1px solid var(--ui-border); }
+.log.logs-app > a:hover { background: var(--ui-bg-muted); }
+.log.logs-app > a.sel { background: color-mix(in oklab, var(--ui-primary) 8%, transparent); box-shadow: inset 2px 0 0 var(--ui-primary); }
+.log-more { display: flex; align-items: center; gap: 10px; padding: 6px 12px; border-bottom: 1px solid var(--ui-border); background: var(--ui-bg-muted); }
+.newlines { position: sticky; bottom: 12px; display: flex; justify-content: center; pointer-events: none; }
+.newlines .btn { pointer-events: auto; box-shadow: var(--ui-shadow); border-radius: 999px; }
+@media (max-width: 767px) {
+  .log.logs-app > a { grid-template-columns: auto auto 1fr; grid-template-rows: auto auto; row-gap: 2px; }
+  .log.logs-app > a > span:nth-child(3) { display: block; grid-column: 3; text-align: right; }
+  .log.logs-app > a > span:nth-child(4) { grid-column: 1 / -1; }
+  .newlines { bottom: 72px; }
+}
+
 /* ---- color modifiers — last, so they win over each block's default --c */
 .success { --c: var(--ui-success); } .warning { --c: var(--ui-warning); } .error { --c: var(--ui-error); }
 .info { --c: var(--ui-info); } .neutral { --c: var(--ui-neutral); } .primary { --c: var(--ui-primary); }

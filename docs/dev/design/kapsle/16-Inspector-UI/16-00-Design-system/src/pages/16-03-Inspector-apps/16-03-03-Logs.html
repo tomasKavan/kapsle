@@ -1,0 +1,25 @@
+<!--@ shell-start {"title":"Logs","active":"logs"} -->
+<!--@ header {"title":"Logs","actions":"<a class=\"btn sm ghost only-desktop\" href=\"#\"><i class=\"ico i-download\"></i>Export</a><a class=\"btn icon sm ghost only-mobile\" href=\"#\" title=\"Export\"><i class=\"ico i-more\"></i></a>"} -->
+<main class="content">
+<!-- 16-03-03. The system driver's log method (11 §7) — source kapsle is the daemon's own pino log.
+     Follow on: CALL log { since } every 2 s, appended at the bottom. -->
+<div class="toolbar">
+  <div class="select sm" style="min-width:150px"><span class="v">kapsle</span></div>
+  <span class="pills only-desktop"><a href="#">Error</a><a href="#">Warn</a><a href="#">Info</a><a class="on" href="#">Debug</a></span>
+  <div class="select sm only-desktop" style="min-width:130px"><span class="ph">All drivers</span></div>
+  <div class="input sm"><i class="ico i-search dimmed"></i><span class="ph">Search loaded lines…</span></div>
+  <a class="btn sm outline only-mobile" href="#"><i class="ico i-filter"></i>Filters</a>
+  <span class="spacer"></span>
+  <span class="row small muted"><span class="dot success live"></span>Follow</span><span class="switch on"></span>
+</div>
+
+<div class="card"><div class="card-b flush">
+  <div class="log-more"><a class="btn xs ghost" href="#"><i class="ico sm i-history"></i>Load older</a><span class="small muted">200 lines · from Yesterday 18:02</span></div>
+  <div class="log logs-app">
+<a href="16-03-03-Logs-detail.html" class=""><span class="ts">Yesterday 18:02</span><span class="lv warn">WARN</span><span class="src">dali1</span><span>2 gear without a short address</span></a><a href="16-03-03-Logs-detail.html" class=""><span class="ts">Yesterday 22:58</span><span class="lv error">ERROR</span><span class="src">acme-hp</span><span>link down: heatpump stopped answering</span></a><a href="16-03-03-Logs-detail.html" class=""><span class="ts">13:12:44.020</span><span class="lv info">INFO</span><span class="src">main</span><span>instance dali1 restarted</span></a><a href="16-03-03-Logs-detail.html" class=""><span class="ts">13:40:02.551</span><span class="lv warn">WARN</span><span class="src">ow1</span><span>28-0316a2: CRC error, value kept</span></a><a href="16-03-03-Logs-detail.html" class=""><span class="ts">13:58:10.001</span><span class="lv error">ERROR</span><span class="src">acme-hp</span><span>connect ECONNREFUSED 10.0.0.40:502</span></a><a href="16-03-03-Logs-detail.html" class=""><span class="ts">13:58:40.001</span><span class="lv error">ERROR</span><span class="src">acme-hp</span><span>connect ECONNREFUSED 10.0.0.40:502</span></a><a href="16-03-03-Logs-detail.html" class=""><span class="ts">14:02:09.880</span><span class="lv info">INFO</span><span class="src">main</span><span>config rev 14 applied</span></a><a href="16-03-03-Logs-detail.html" class=""><span class="ts">14:02:11.204</span><span class="lv warn">WARN</span><span class="src">dali1</span><span>bus 0: gear 12 no answer (3 tries)</span></a><a href="16-03-03-Logs-detail.html" class=""><span class="ts">14:05:58.950</span><span class="lv debug">DEBUG</span><span class="src">ext1</span><span>poll 1.di: 4 ms</span></a><a href="16-03-03-Logs-detail.html" class=""><span class="ts">14:06:02.118</span><span class="lv info">INFO</span><span class="src">api ws</span><span>session opened · tomas</span></a><a href="16-03-03-Logs-detail.html" class=""><span class="ts">14:06:12.402</span><span class="lv info">INFO</span><span class="src">ext1</span><span>SET 1.unipi.ro.01 = true</span></a>
+  </div>
+</div></div>
+<div class="newlines"><a class="btn sm" href="#"><i class="ico sm i-chevron-down"></i>3 new lines</a></div>
+</main>
+
+<!--@ shell-end -->

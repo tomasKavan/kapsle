@@ -19,7 +19,7 @@ other; §8 states why that stays one-directional for now.
 | `load` | reading | scan loop | CPU, RAM, storage usage and mount layout together — §4 |
 | `network` | reading | scan loop | interfaces and addresses — §5 |
 | `processes` | method | on call | live process snapshot — §6 |
-| `log` | method | on call | additive read from a configured journal or file source — §7 |
+| `log` | method | on call | pages of a log source, newest last, filtered by level and instance — §7 |
 
 Five single-`'@'`-field devices (05a §3.3), all bound once at `attach()` (05a §3.8) — the same shape
 06 §4 uses for the KV-store driver. The endpoint table never changes after startup: no dynamic
@@ -104,20 +104,43 @@ framing 06 §3 gives `get`/`has`.
 
 ## 7. Logs — `log`
 
-| Method | Effect | Args | Result | Notes |
-|---|---|---|---|---|
-| `log` | `none` | `{ source: string, since?: LogCursor }` | `{ lines: LogLine[], cursor: LogCursor }` | `errorKinds: ['source-not-found', 'cursor-invalid']` |
+| Method | Effect | Access | Args | Result | Notes |
+|---|---|---|---|---|---|
+| `log` | `none` | `call: 'manage'` (05a §3.1b) | `LogQuery` | `LogPage` | `errorKinds: ['source-not-found', 'cursor-invalid']` |
 
 ```ts
 type LogCursor = string;   // opaque per source — a journald cursor, or "<inode>:<byteOffset>" for a file
-type LogLine   = { time: Date; text: string };
+
+interface LogQuery {
+  readonly source: string;              // a ref of type system.logSource (05a §3.10)
+  readonly since?: LogCursor;           // lines after it — following a source
+  readonly before?: LogCursor;          // a page of lines before it — going back
+  readonly limit?: number;              // default 200, at most 1000
+  readonly minLevel?: Level;            // 04 §3.6; a line without a level passes only when minLevel is absent
+  readonly instanceId?: string;         // only lines an instance wrote (04 §3.5)
+}
+
+interface LogPage {
+  readonly lines: readonly LogLine[];   // oldest first
+  readonly cursor: LogCursor;           // after the newest line — the next `since`
+  readonly older?: LogCursor;           // before the oldest line — the next `before`; absent at the start of what is kept
+}
+
+interface LogLine {
+  readonly time: Date;
+  readonly text: string;                         // a pino line's msg, or the raw line
+  readonly level?: Level;                        // pino's level, or journald's PRIORITY (below); absent for a plain line
+  readonly instanceId?: string;
+  readonly correlationId?: string;
+  readonly fields?: Readonly<Record<string, Value>>;   // the rest of a pino line — placement, err with its stack, the call's own fields
+}
 ```
 
-Additive by construction: call once with no `since`, get back `{lines, cursor}`; every following call
-passes that `cursor` to get only what's new. `since` omitted means "from the start of what we still
-retain," never "from the beginning of time" for a journal that outlives its own retention.
-`cursor-invalid` — never a silently empty read — covers a file source that rotated out from under an
-old offset; it's the client's own signal to restart from an empty `since`.
+- **Without `since` and `before`** the page is the last `limit` lines that pass the filters. **`since`** gives what is new — at most `limit`, and a `cursor` to continue; **`before`** gives the `limit` lines before it.
+- **Filters apply in the driver**, so a page of 200 warnings is 200 warnings, however many info lines lie between.
+- `cursor-invalid` — never a silently empty read — covers a file source that rotated out from under an old offset; the client starts again without `since`. A cursor from one source used with another is `cursor-invalid` too.
+- **Levels.** A pino line (§7.1 `parse: pino`) brings its own. A journal line without one maps journald's `PRIORITY`: 0–2 `fatal`, 3 `error`, 4 `warn`, 5–6 `info`, 7 `debug`. A file line with `parse: none` has none.
+- Lines with a level below the daemon's `main.logging.level` (04 §3.3) were never written; the Logs app says so rather than showing an empty debug view as "nothing happened".
 
 ### 7.1. Sources are configured, never named freely
 
@@ -127,13 +150,18 @@ drivers:
     type: system
     log:
       sources:
-        - id: daemon
-          kind: journal
-          unit: kapsle.service        # journalctl --unit=..., --after-cursor for `since`
         - id: unipitcp
           kind: file
           path: /var/log/unipitcp.log    # cursor is "<inode>:<offset>"
+          parse: none                    # default for a file — pino for the built-in kapsle source
+        - id: owserver
+          kind: journal
+          unit: owserver.service         # journalctl --unit=..., --after-cursor for `since`
 ```
+
+- **`kapsle`** is built in and always first: the daemon's own log (04 §3.3) — `main.logging.file` when set, else the journal unit `kapsle.service` — parsed as pino. A configured source may not use the id `kapsle`.
+- **`parse`:** `pino` reads each line as 04 §3.5's fields; `none` keeps the raw line as `text`. A line that does not parse as pino is kept raw, never dropped.
+- **Sources are a ref type**, `system.logSource` (05a §3.10): `CALL SYS:$refs { type: 'system.logSource' }` lists them for a picker, with their ids as labels.
 
 A caller names a `source` id declared here; there is no path or unit a `CALL` can supply itself. This
 is the direct fix for the `modbus_slave.set(print_log=N)` shell-out research/01 §3 flags — no
@@ -173,7 +201,11 @@ a bus:
   a crash.
 - `processes` against a fixture `/proc`-shaped directory tree — never the real one.
 - `log`: additive read-then-resume against a fixture journal export and a fixture file, including the
-  rotated-file case answering `cursor-invalid`; a `source` not in config answers `source-not-found`.
+  rotated-file case answering `cursor-invalid`; a `source` not in config answers `source-not-found`;
+  without `since`/`before` the last `limit` lines; `before` pages back to the start, where `older` is
+  absent; `minLevel` and `instanceId` filter before `limit` counts; a pino line yields level, instance,
+  correlation and fields, a malformed one stays raw; journald `PRIORITY` maps as §7; `kapsle` exists
+  without config and cannot be redefined; `system.logSource` lists every source.
 - Permissions: assert no test double for `child_process.exec`/`spawn` is ever invoked by this
   package — a standing guard, not a one-off assertion.
 
