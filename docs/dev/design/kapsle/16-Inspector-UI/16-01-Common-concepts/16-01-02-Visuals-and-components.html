@@ -35,7 +35,6 @@
 
 <div class="main">
 
-<div class="banner"><i class="ico sm i-unlink"></i>Connection lost · reconnecting in 4 s <span class="spacer"></span><a class="btn xs outline" href="#">Retry now</a></div>
 <header class="header">
   
   <div class="title"><span class="crumbs only-desktop">Wireframe kit<i class="ico i-chevron-right"></i></span><h1>Visuals and components</h1></div>
@@ -49,9 +48,85 @@
 
 <div class="page-h">
   <div class="grow">
-    <h1>Component kit</h1>
-    <p class="muted">Every block a screen is built from. Names in grey are the Nuxt UI v4 counterpart. Theme follows the OS; the sun/moon in the header flips it.</p>
+    <h1>Visuals and components</h1>
+    <p class="muted">The foundations, then every block a screen is built from. Names in grey are the Nuxt UI v4 counterpart. Rules: 16-01-02. Theme follows the OS; the dashed pill at the top flips it.</p>
   </div>
+</div>
+
+
+<!-- ============ FOUNDATIONS ============ -->
+<h2 class="section-h">Type</h2>
+<div class="wf-spec">
+  <div class="type-row"><span class="small muted">18 · 600</span><span style="font-size:18px;font-weight:600">Page title — plc-hall</span><code>h1</code></div>
+  <div class="type-row"><span class="small muted">15 · 600</span><span style="font-size:15px;font-weight:600">Section, card title — Drivers</span><code>h2</code></div>
+  <div class="type-row"><span class="small muted">14 · 400</span><span>Body, form controls, list rows — the default</span><code>body</code></div>
+  <div class="type-row"><span class="small muted">13 · 400</span><span style="font-size:13px">Dense tables, small buttons, alert text</span><code>.tbl.dense</code></div>
+  <div class="type-row"><span class="small muted">12 · 400</span><span style="font-size:12px" class="muted">Meta — hints, time, origin, table headers</span><code>.small</code></div>
+  <div class="type-row"><span class="small muted">11 · 600</span><span style="font-size:11px;letter-spacing:.04em;text-transform:uppercase" class="muted">Menu group labels</span><code>.nav-group</code></div>
+  <div class="type-row"><span class="small muted">12.5 mono</span><span class="mono">ext1:1.ao.1 · 6.20 V · {"method":"GET"}</span><code>.mono .val .code</code></div>
+</div>
+
+<h2 class="section-h">Colour</h2>
+<div class="grid fit" style="--min:110px">
+  <div class="swatch" style="--c:var(--ui-bg)"><i></i>bg</div>
+  <div class="swatch" style="--c:var(--ui-bg-muted)"><i></i>bg-muted — page</div>
+  <div class="swatch" style="--c:var(--ui-bg-elevated)"><i></i>bg-elevated</div>
+  <div class="swatch" style="--c:var(--ui-bg-accented)"><i></i>bg-accented</div>
+  <div class="swatch" style="--c:var(--ui-border)"><i></i>border</div>
+  <div class="swatch" style="--c:var(--ui-text)"><i></i>text</div>
+  <div class="swatch" style="--c:var(--ui-text-muted)"><i></i>text-muted</div>
+  <div class="swatch" style="--c:var(--ui-text-dimmed)"><i></i>text-dimmed — no info</div>
+</div>
+<div class="wf-spec">
+  <table class="tbl">
+    <thead><tr><th>Tone</th><th>Means</th><th>Example</th></tr></thead>
+    <tbody>
+      <tr><td><span class="badge primary">primary</span></td><td>the main action; live</td><td><a class="btn sm" href="#">Apply</a> <span class="dot primary live"></span></td></tr>
+      <tr><td><span class="badge success">success</span></td><td>works as it should</td><td><span class="badge success"><span class="dot"></span>running</span></td></tr>
+      <tr><td><span class="badge warning">warning</span></td><td>works, but needs a look; may be out of date</td><td><span class="badge warning"><span class="dot"></span>degraded</span> <span class="badge warning">stale 40 s</span></td></tr>
+      <tr><td><span class="badge error">error</span></td><td>does not work; destroys; invalid</td><td><span class="badge error"><span class="dot"></span>down</span> <a class="btn sm danger" href="#">Remove</a></td></tr>
+      <tr><td><span class="badge info">info</span></td><td>pending, in progress, for your information</td><td><span class="badge info">staged</span></td></tr>
+      <tr><td><span class="badge neutral">neutral</span></td><td>a fact, no judgement</td><td><span class="badge neutral">static</span> <span class="badge neutral">disabled</span></td></tr>
+    </tbody>
+  </table>
+  <p class="wf-note">Colour is never the only signal: a badge has a word, an alert an icon and a title.</p>
+</div>
+
+<h2 class="section-h">Spacing, shape, elevation</h2>
+<div class="wf-spec">
+  <div class="row wrap" style="gap:16px;align-items:flex-end">
+    <div class="swatch"><i style="width:4px;height:24px;background:var(--ui-primary)"></i>4</div>
+    <div class="swatch"><i style="width:8px;height:24px;background:var(--ui-primary)"></i>8</div>
+    <div class="swatch"><i style="width:12px;height:24px;background:var(--ui-primary)"></i>12</div>
+    <div class="swatch"><i style="width:16px;height:24px;background:var(--ui-primary)"></i>16</div>
+    <div class="swatch"><i style="width:20px;height:24px;background:var(--ui-primary)"></i>20</div>
+    <span class="spacer"></span>
+    <div class="swatch"><i style="width:48px;border-radius:5px;--c:var(--ui-bg-elevated)"></i>5 badge</div>
+    <div class="swatch"><i style="width:48px;border-radius:6px;--c:var(--ui-bg-elevated)"></i>6 control</div>
+    <div class="swatch"><i style="width:48px;border-radius:8px;--c:var(--ui-bg-elevated)"></i>8 card</div>
+    <div class="swatch"><i style="width:48px;border-radius:10px;--c:var(--ui-bg-elevated)"></i>10 overlay</div>
+    <div class="swatch"><i style="width:48px;border-radius:14px 14px 0 0;--c:var(--ui-bg-elevated)"></i>14 sheet</div>
+  </div>
+  <div class="row wrap" style="gap:16px">
+    <div class="card" style="padding:12px 16px">card — border, no shadow</div>
+    <div class="card" style="padding:12px 16px;box-shadow:var(--ui-shadow)">overlay — border + shadow</div>
+  </div>
+</div>
+
+<h2 class="section-h">Icons</h2>
+<div class="wf-spec">
+  <div class="icon-grid"><div><i class="ico lg i-overview"></i>overview</div><div><i class="ico lg i-driver"></i>driver</div><div><i class="ico lg i-api"></i>api</div><div><i class="ico lg i-config"></i>config</div><div><i class="ico lg i-package"></i>package</div><div><i class="ico lg i-logs"></i>logs</div><div><i class="ico lg i-console"></i>console</div><div><i class="ico lg i-search"></i>search</div><div><i class="ico lg i-menu"></i>menu</div><div><i class="ico lg i-more"></i>more</div><div><i class="ico lg i-chevron-right"></i>chevron-right</div><div><i class="ico lg i-chevron-down"></i>chevron-down</div><div><i class="ico lg i-alert"></i>alert</div><div><i class="ico lg i-check"></i>check</div><div><i class="ico lg i-x"></i>x</div><div><i class="ico lg i-close"></i>close</div><div><i class="ico lg i-info"></i>info</div><div><i class="ico lg i-sun"></i>sun</div><div><i class="ico lg i-moon"></i>moon</div><div><i class="ico lg i-user"></i>user</div><div><i class="ico lg i-refresh"></i>refresh</div><div><i class="ico lg i-zap"></i>zap</div><div><i class="ico lg i-lock"></i>lock</div><div><i class="ico lg i-globe"></i>globe</div><div><i class="ico lg i-link"></i>link</div><div><i class="ico lg i-unlink"></i>unlink</div><div><i class="ico lg i-bulb"></i>bulb</div><div><i class="ico lg i-plus"></i>plus</div><div><i class="ico lg i-play"></i>play</div><div><i class="ico lg i-eye"></i>eye</div><div><i class="ico lg i-history"></i>history</div><div><i class="ico lg i-download"></i>download</div><div><i class="ico lg i-upload"></i>upload</div><div><i class="ico lg i-filter"></i>filter</div><div><i class="ico lg i-pin"></i>pin</div><div><i class="ico lg i-key"></i>key</div><div><i class="ico lg i-board"></i>board</div><div><i class="ico lg i-copy"></i>copy</div><div><i class="ico lg i-edit"></i>edit</div><div><i class="ico lg i-back"></i>back</div><div><i class="ico lg i-pause"></i>pause</div><div><i class="ico lg i-bell"></i>bell</div><div><i class="ico lg i-grid"></i>grid</div><div><i class="ico lg i-gear"></i>gear</div><div><i class="ico lg i-logout"></i>logout</div><div><i class="ico lg i-braces"></i>braces</div></div>
+  <p class="wf-note">14 in small buttons and meta, 16 by default, 20 in the phone bar. Bundled — nothing fetched.</p>
+</div>
+
+<h2 class="section-h">Charts</h2>
+<div class="wf-spec">
+  <div class="grid fit" style="--min:90px">
+    <div class="swatch c1"><i></i>chart-1</div><div class="swatch c2"><i></i>chart-2</div><div class="swatch c3"><i></i>chart-3</div>
+    <div class="swatch c4"><i></i>chart-4</div><div class="swatch c5"><i></i>chart-5</div><div class="swatch c6"><i></i>chart-6</div>
+  </div>
+  <div class="chart-bars"><i class="c1" style="height:40%"></i><i class="c2" style="height:70%"></i><i class="c3" style="height:55%"></i><i class="c4" style="height:90%"></i><i class="c5" style="height:30%"></i><i class="c6" style="height:62%"></i></div>
+  <p class="wf-note">Series in this order. No green or red in a series — those mean success and error. A threshold line may use a tone.</p>
 </div>
 
 <!-- ============ ACTIONS ============ -->
@@ -66,6 +141,7 @@
       <a class="btn ghost" href="#">Ghost</a>
       <a class="btn danger" href="#">Remove</a>
       <a class="btn outline disabled" href="#"><i class="ico i-lock"></i>Gated</a>
+      <a class="btn disabled" href="#"><span class="spin"></span>Applying…</a>
     </div>
     <div class="row wrap">
       <a class="btn sm outline" href="#">sm</a>
@@ -93,7 +169,7 @@
       <span class="row"><span class="dot error"></span>unreachable</span>
       <span class="row"><span class="dot hollow neutral"></span>never read</span>
     </div>
-    <p class="wf-note">Status words are fixed: running · degraded · down · disabled · missing · staged.</p>
+    <p class="wf-note">Status words are fixed: running · degraded · down · disabled · missing · staged · unreachable · stale.</p>
   </div>
 
   <div class="wf-spec">
@@ -130,6 +206,7 @@
   <div class="wf-spec">
     <div class="wf-name"><b>Switch · Checkbox · Slider · Search</b><code>USwitch · UCheckbox · USlider · UInput</code></div>
     <div class="row wrap"><span class="switch on"></span><span class="switch"></span><span class="switch disabled"></span><span class="check on"></span><span class="check"></span></div>
+    <p class="wf-note">Switch: acts at once (a relay, a setting applied now). Checkbox: a choice a Save sends.</p>
     <div class="slider" style="--v:62%"><span class="track"><i></i></span><span class="val">62<span class="unit">%</span></span></div>
     <div class="input"><i class="ico i-search dimmed"></i><span class="ph">Filter endpoints…</span><span class="kbd">/</span></div>
     <div class="row wrap"><span class="pills"><a class="on" href="#">Table</a><a href="#">Visual</a></span><span class="pills"><a class="on" href="#">All</a><a href="#">Changed</a><a href="#">Errors</a></span></div>
@@ -234,6 +311,79 @@
     <div class="wf-name" style="margin-top:8px"><b>Connection banner</b><code>top of page</code></div>
     <div class="banner error" style="border-radius:6px"><i class="ico sm i-unlink"></i>ws-main went down · data is frozen</div>
     <div class="banner info" style="border-radius:6px"><i class="ico sm i-refresh"></i>Applying config rev 15 · the connection will drop briefly</div>
+  </div>
+</div>
+
+
+<!-- ============ LOADING ============ -->
+<h2 class="section-h">Loading</h2>
+<div class="grid" style="--min:340px">
+  <div class="wf-spec">
+    <div class="wf-name"><b>Skeleton rows</b><code>USkeleton</code></div>
+    <div class="card"><div class="list">
+      <div><span class="skel w25"></span><span class="spacer"></span><span class="skel w40"></span></div>
+      <div><span class="skel w40"></span><span class="spacer"></span><span class="skel w25"></span></div>
+      <div><span class="skel w25"></span><span class="spacer"></span><span class="skel w60"></span></div>
+    </div></div>
+    <p class="wf-note">On a first load only, in the shape of what comes. Never a page-wide spinner.</p>
+  </div>
+  <div class="wf-spec">
+    <div class="wf-name"><b>Spinner</b><code>in UButton · notification</code></div>
+    <div class="row wrap"><a class="btn sm disabled" href="#"><span class="spin"></span>Saving…</a><span class="row small muted"><span class="spin"></span>npm install…</span></div>
+    <p class="wf-note">Only inside a button that waits for its answer, or a notification with <code>progress: 'spinner'</code>.</p>
+  </div>
+</div>
+
+<!-- ============ LAYOUT PARTS ============ -->
+<h2 class="section-h">Notifications, banners, menus — 16-01-01</h2>
+<div class="grid" style="--min:380px">
+  <div class="wf-spec">
+    <div class="wf-name"><b>Notification center</b><code>UPopover · custom</code></div>
+    <div class="popover static">
+      <div class="notif info"><i class="ico i-bulb"></i><span class="t">Scanning DALI bus 0</span><span class="when">now</span>
+        <span class="d">23 of 64 short addresses checked</span><span class="prog"><span class="meter" style="--v:36%"><i></i></span>36 %</span>
+        <span class="src"><i class="ico sm i-driver"></i>Drivers · dali1</span></div>
+      <div class="notif sticky error"><i class="ico i-alert"></i><span class="t">Inverter alarm E21</span><span class="when">11:40</span>
+        <span class="d">Clears when the inverter reports OK.</span><span class="src"><i class="ico sm i-sun"></i>Roof PV</span></div>
+      <div class="notif warning"><i class="ico i-bulb"></i><span class="t">2 gear without an address</span><span class="when">Yesterday 18:02</span>
+        <span class="src"><i class="ico sm i-driver"></i>Drivers · dali1</span>
+        <span class="acts"><a class="btn xs outline" href="#">Later</a><a class="btn xs" href="#">Assign now</a></span></div>
+    </div>
+    <p class="wf-note">Progress or spinner · sticky (coloured edge, no close) · confirm (buttons).</p>
+  </div>
+  <div class="wf-spec">
+    <div class="wf-name"><b>Toast — a flash notification</b><code>UToast</code></div>
+    <div class="toasts static"><div class="toast success"><i class="ico i-check"></i><div><div class="t">Settings saved</div><div class="d">Roof PV · peak 10 kW</div></div></div>
+      <div class="toast error"><i class="ico i-x"></i><div><div class="t">Set failed</div><div class="d">ext1:3.ro.1 — unreachable</div></div></div></div>
+    <div class="wf-name" style="margin-top:8px"><b>Banners</b><code>host · page</code></div>
+    <div class="banner" style="border-radius:6px"><i class="ico sm i-unlink"></i>Connection lost · reconnecting in 4 s<span class="spacer"></span><a class="btn xs outline" href="#">Retry now</a></div>
+    <div class="banner error" style="border-radius:6px"><i class="ico sm i-unlink"></i>acme-hp is down · values frozen since 10:58</div>
+  </div>
+  <div class="wf-spec">
+    <div class="wf-name"><b>Slideover</b><code>USlideover</code></div>
+    <aside class="slideover static">
+      <div class="so-h"><h2 class="mono">1.ao.1</h2><span class="badge outline neutral">unipi.ao</span><a class="btn ghost icon sm" href="#"><i class="ico i-close"></i></a></div>
+      <div class="so-b"><dl class="kv"><dt>Value</dt><dd class="val">6.20 V</dd><dt>Mode</dt><dd>voltage</dd></dl></div>
+      <div class="so-f"><a class="btn outline" href="#">Cancel</a><a class="btn" href="#">Save</a></div>
+    </aside>
+  </div>
+  <div class="wf-spec">
+    <div class="wf-name"><b>Bottom sheet — a modal on a phone</b><code>UDrawer</code></div>
+    <div class="sheet-demo"><div class="modal sheet">
+      <div class="m-h"><i class="ico i-zap" style="color:var(--ui-warning)"></i><h2>Set 1.ro.1 to on?</h2></div>
+      <div class="m-b"><p class="muted">This switches a physical relay.</p></div>
+      <div class="m-f"><a class="btn outline" href="#">Cancel</a><a class="btn" href="#">Set</a></div>
+    </div></div>
+  </div>
+  <div class="wf-spec">
+    <div class="wf-name"><b>Menu popover</b><code>UDropdownMenu</code></div>
+    <div class="menu-pop static">
+      <div class="menu-h"><i class="ico i-gear muted"></i><b>Settings</b></div>
+      <div class="list">
+        <div><i class="ico i-globe"></i><span class="grow">Language</span><div class="select sm" style="width:110px"><span class="v">Čeština</span></div></div>
+        <div><i class="ico i-sun"></i><span class="grow">Theme</span><span class="pills"><a href="#">Light</a><a class="on" href="#">Auto</a><a href="#">Dark</a></span></div>
+      </div>
+    </div>
   </div>
 </div>
 
