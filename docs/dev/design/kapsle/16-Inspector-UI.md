@@ -177,10 +177,11 @@ Each design is a pair: a Markdown file that binds, and an HTML wireframe that il
 | [16-01-02 Visuals and components](16-Inspector-UI/16-01-Common-concepts/16-01-02-Visuals-and-components.md) | type, colour and its meaning, contrast, spacing, icons, dark mode, density, status words; the components and when to use each | [kit](16-Inspector-UI/16-01-Common-concepts/16-01-02-Visuals-and-components.html) |
 | [16-01-05 Plugins](16-Inspector-UI/16-01-Common-concepts/16-01-05-Plugins.md) | descriptors, browser modules, host context, build, serving, loading, routing, data, failures | — |
 | [16-02-00 Generic](16-Inspector-UI/16-02-Inspector-drivers/16-02-00-Generic.md) | the built-in driver view: URLs, tabs, grouping, controls by shape, live values, the device | [driver](16-Inspector-UI/16-02-Inspector-drivers/16-02-00-Generic.html), [device](16-Inspector-UI/16-02-Inspector-drivers/16-02-00-Generic-device.html) |
-| 16-03-01 Overview | | [screen](16-Inspector-UI/16-03-Inspector-apps/16-03-01-Overview.html) |
-| 16-03-02 Drivers | | [screen](16-Inspector-UI/16-03-Inspector-apps/16-03-02-Drivers.html) |
+| [16-03-01 Overview](16-Inspector-UI/16-03-Inspector-apps/16-03-01-Overview.md) | the landing page: what needs attention now, tiles, this PLC | [screen](16-Inspector-UI/16-03-Inspector-apps/16-03-01-Overview.html) |
+| [16-03-02 Drivers](16-Inspector-UI/16-03-Inspector-apps/16-03-02-Drivers.md) | every driver, its status, and the host of the driver views | [screen](16-Inspector-UI/16-03-Inspector-apps/16-03-02-Drivers.html) |
 
 ## 8. Open
 
 - **App instances and other admin settings:** shared data (§5) or the extension's config (§2) — decided with the Config and app screens.
 - **Who uses a plugin** before it is removed (02b §12) → 16-03-05.
+- **Log levels:** the system driver's `LogLine` has no level (11 §7), so Overview's Recent problems and a level filter cannot exist yet → decided with the Logs app (16-03-03).

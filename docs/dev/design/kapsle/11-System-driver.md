@@ -35,6 +35,7 @@ const SystemInfo = Values.struct({
   osVersion:        Values.string(),                  // /etc/os-release, PRETTY_NAME
   packages:         Values.array(Values.struct({ name: Values.string(), version: Values.string() })),  // unipi-* entries, dpkg status db
   hardware:         Values.struct({ model: Values.string(), family: Values.string(), serialNumber: Values.string() }),  // §3.1 — absent when unresolved
+  bootTime:         Values.timestamp(),               // /proc/stat btime — the Inspector's "booted 12 d ago" (16-03-01)
 });
 const Info = device('info', { '@': reading(SystemInfo, { subscribe: false }) });
 ```
