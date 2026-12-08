@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Plugins · Kapsle Inspector (wireframe)</title>
+<link rel="stylesheet" href="../16-00-Design-system/wf.css">
+</head>
+
+<body data-active="plugins">
+<input type="checkbox" id="theme" hidden>
+<div class="app">
+<aside class="sidebar">
+  <div class="brand"><span class="logo"></span><span class="lbl">Kapsle</span> <span class="badge outline neutral">Inspector</span></div>
+  <div class="node-pick" title="plc-hall · Patron M207"><span class="dot success live"></span><span class="lbl"><b>plc-hall</b> <span class="muted">· Patron M207</span></span></div>
+  <a class="nav-item" data-nav="overview" href="../16-03-Inspector-apps/16-03-01-Overview.html" title="Overview"><i class="ico i-overview"></i><span class="lbl">Overview</span></a>
+  <a class="nav-item" data-nav="drivers" href="../16-03-Inspector-apps/16-03-02-Drivers.html" title="Drivers"><i class="ico i-driver"></i><span class="lbl">Drivers</span><span class="count badge error">3</span></a>
+  <div class="nav-group">Apps</div>
+  <a class="nav-item" data-nav="app-roof" href="../16-01-Common-concepts/16-01-01-Layout-a-app.html" title="Roof PV"><i class="ico i-sun"></i><span class="lbl">Roof PV</span><span class="count badge error">1</span></a>
+  <a class="nav-item" data-nav="app-garage" href="#" title="Garage PV"><i class="ico i-sun"></i><span class="lbl">Garage PV</span></a>
+  <a class="nav-item" data-nav="app-heating" href="#" title="Heating"><i class="ico i-zap"></i><span class="lbl">Heating</span></a>
+  <div class="nav-group">Manage</div>
+  <a class="nav-item" data-nav="config" href="../16-03-Inspector-apps/16-03-04-Config.html" title="Config"><i class="ico i-config"></i><span class="lbl">Config</span></a>
+  <a class="nav-item" data-nav="plugins" href="../16-03-Inspector-apps/16-03-05-Plugins.html" title="Plugins"><i class="ico i-package"></i><span class="lbl">Plugins</span><span class="count badge info">2</span></a>
+  <div class="nav-group">Diagnose</div>
+  <a class="nav-item" data-nav="logs" href="../16-03-Inspector-apps/16-03-03-Logs.html" title="Logs"><i class="ico i-logs"></i><span class="lbl">Logs</span></a>
+  <a class="nav-item" data-nav="console" href="../16-03-Inspector-apps/16-03-06-Console.html" title="Console"><i class="ico i-console"></i><span class="lbl">Console</span></a>
+  <div class="sidebar-foot">
+    <div class="foot-row">
+      <a class="nav-item" data-nav="me" href="../16-01-Common-concepts/16-01-01-Layout-e-user.html" title="tomas — the auth extension's menu"><i class="ico i-user"></i><span class="lbl">tomas</span><span class="count badge outline neutral lbl">admin</span></a>
+      <a class="btn ghost icon sm gear" data-nav="gear" href="../16-01-Common-concepts/16-01-01-Layout-d-settings.html" title="Settings"><i class="ico i-gear"></i></a>
+    </div>
+  </div>
+</aside>
+
+<div class="main">
+
+<header class="header">
+  
+  <div class="title"><h1>Plugins</h1></div>
+  <span class="spacer"></span>
+  <a class="btn sm outline only-desktop" href="16-03-05-Plugins-install.html"><i class="ico i-plus"></i>Install package</a><a class="btn icon sm ghost" href="#" title="Roll back packages · Check all plugins"><i class="ico i-more"></i></a>
+  <a class="btn ghost icon sm bell" href="../16-01-Common-concepts/16-01-01-Layout-a-app.html" title="Notifications"><i class="ico i-bell"></i><span class="n">6</span></a>
+</header>
+<label class="wf-theme theme-toggle" for="theme" title="Wireframe only — flips light/dark. In the UI, theme is in the gear menu."><i class="ico sm i-sun"></i><i class="ico sm i-moon"></i>wireframe theme</label>
+
+<main class="content">
+<!-- 16-03-05. main:packages — every package of the three roots. Problems first (not active, load-failed), then pending, then by name.
+     Staged changes live on the server (next generation): the action bar only offers Discard and Restart. -->
+<div class="toolbar">
+  <div class="input"><i class="ico i-search dimmed"></i><span class="ph">Filter packages…</span><span class="kbd only-desktop">/</span></div>
+  <span class="pills"><a class="on" href="#">All 9</a><a href="#">Problems 3</a><a href="#">Staged 2</a></span>
+</div>
+<div class="card"><div class="card-b flush">
+<table class="tbl cards compact">
+  <thead><tr><th>Package</th><th>Version</th><th>Source</th><th>Status</th><th class="num">Plugins</th><th class="num">Used by</th></tr></thead>
+  <tbody>
+    <tr><td><a href="16-03-05-Plugins-package.html"><b>@acme/solar</b></a><div class="small muted">requires @kapsle/ui ^2 — this is 1.0</div></td><td data-label="Version" class="m-sub mono">2.0.1</td><td data-label="Source" class="m-hide"><span class="badge neutral">user</span></td><td data-label="Status" class="m-side"><span class="row"><span class="badge error"><span class="dot"></span>incompatible</span></span></td><td data-label="Plugins" class="m-hide num">2</td><td data-label="Used by" class="m-hide num">1</td></tr>
+    <tr><td><a href="16-03-05-Plugins-package.html"><b>@acme/kapsle-wm3f</b></a><div class="small muted">update — active after restart</div></td><td data-label="Version" class="m-sub mono">1.4.0 <span class="muted">→ 1.4.2</span></td><td data-label="Source" class="m-hide"><span class="badge neutral">user</span></td><td data-label="Status" class="m-side"><span class="badge info">staged</span></td><td data-label="Plugins" class="m-hide num">3</td><td data-label="Used by" class="m-hide num">2</td></tr>
+    <tr><td><a href="16-03-05-Plugins-package.html"><b>@acme/kapsle-heatpump</b></a><div class="small muted">acme.heatpump: Cannot find module 'crc'</div></td><td data-label="Version" class="m-sub mono">1.2.0</td><td data-label="Source" class="m-hide"><span class="badge neutral">user</span></td><td data-label="Status" class="m-side"><span class="row"><span class="badge success"><span class="dot"></span>active</span><span class="badge warning" title="plugins that failed to load">1 load-failed</span></span></td><td data-label="Plugins" class="m-hide num">2</td><td data-label="Used by" class="m-hide num">1</td></tr>
+    <tr><td><a href="16-03-05-Plugins-package.html"><b>@other/solar-profiles</b></a></td><td data-label="Version" class="m-sub mono">2.1.0</td><td data-label="Source" class="m-hide"><span class="badge neutral">user</span></td><td data-label="Status" class="m-side"><span class="badge success"><span class="dot"></span>active</span></td><td data-label="Plugins" class="m-hide num">6</td><td data-label="Used by" class="m-hide num">0</td></tr>
+    <tr><td><a href="16-03-05-Plugins-package.html"><b>@kapsle/plugin-unipi</b></a><div class="small muted">enable after restart</div></td><td data-label="Version" class="m-sub mono">1.0.0</td><td data-label="Source" class="m-hide"><span class="badge neutral">system</span></td><td data-label="Status" class="m-side"><span class="badge neutral">disabled</span></td><td data-label="Plugins" class="m-hide num">9</td><td data-label="Used by" class="m-hide num">0</td></tr>
+    <tr><td><a href="16-03-05-Plugins-package.html"><b>@kapsle/driver-dali</b></a></td><td data-label="Version" class="m-sub mono">1.0.0</td><td data-label="Source" class="m-hide"><span class="badge neutral">builtin</span></td><td data-label="Status" class="m-side"><span class="badge success"><span class="dot"></span>active</span></td><td data-label="Plugins" class="m-hide num">4</td><td data-label="Used by" class="m-hide num">1</td></tr>
+    <tr><td><a href="16-03-05-Plugins-package.html"><b>@kapsle/driver-home</b></a></td><td data-label="Version" class="m-sub mono">1.0.0</td><td data-label="Source" class="m-hide"><span class="badge neutral">builtin</span></td><td data-label="Status" class="m-side"><span class="badge success"><span class="dot"></span>active</span></td><td data-label="Plugins" class="m-hide num">58</td><td data-label="Used by" class="m-hide num">0</td></tr>
+    <tr><td><a href="16-03-05-Plugins-package.html"><b>@kapsle/driver-onewire</b></a></td><td data-label="Version" class="m-sub mono">1.0.0</td><td data-label="Source" class="m-hide"><span class="badge neutral">builtin</span></td><td data-label="Status" class="m-side"><span class="badge success"><span class="dot"></span>active</span></td><td data-label="Plugins" class="m-hide num">2</td><td data-label="Used by" class="m-hide num">1</td></tr>
+    <tr><td><a href="16-03-05-Plugins-package.html"><b>@kapsle/ui</b></a></td><td data-label="Version" class="m-sub mono">1.0.0</td><td data-label="Source" class="m-hide"><span class="badge neutral">builtin</span></td><td data-label="Status" class="m-side"><span class="badge success"><span class="dot"></span>active</span></td><td data-label="Plugins" class="m-hide num">9</td><td data-label="Used by" class="m-hide num">0</td></tr>
+  </tbody>
+</table></div></div>
+<div class="actionbar"><i class="ico i-package"></i><span><b>2 changes staged</b> · active after restart</span><span class="spacer"></span><a class="btn sm outline" href="16-03-05-Plugins.html">Discard</a><a class="btn sm" href="16-03-05-Plugins-restart.html">Restart…</a></div>
+</main>
+</div>
+</div>
+<nav class="bottom-nav">
+  <a data-nav="overview" href="../16-03-Inspector-apps/16-03-01-Overview.html"><i class="ico lg i-overview"></i>Overview</a>
+  <a data-nav="drivers" href="../16-03-Inspector-apps/16-03-02-Drivers.html"><span class="ico-wrap"><i class="ico lg i-driver"></i><span class="dotn error"></span></span>Drivers</a>
+  <a data-nav="config" href="../16-03-Inspector-apps/16-03-04-Config.html"><i class="ico lg i-config"></i>Config</a>
+  <a data-nav="apps" href="../16-01-Common-concepts/16-01-01-Layout-f-more.html"><span class="ico-wrap"><i class="ico lg i-grid"></i><span class="dotn error"></span></span>Apps</a>
+  <a data-nav="more" href="../16-01-Common-concepts/16-01-01-Layout-f-more.html"><i class="ico lg i-more"></i>More</a>
+</nav>
+</body>
+</html>
+

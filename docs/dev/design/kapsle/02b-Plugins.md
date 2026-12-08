@@ -100,6 +100,7 @@ interface KindDefinition<T> {
   readonly kind: string;                          // equals the manifest's defines[].kind
   readonly meta: PluginMeta;                      // the kind itself — "Home template", for grouping in the UI
   readonly nestable?: true;                       // T is Configurable and may sit in a module's config — §8
+  readonly keptOutside?: true;                    // data outside config names its plugins (KV) — removing the package leaves them dangling; the Inspector warns (16-03-05 §4.2)
   guard(mod: unknown, id: string): T;             // throws on a bad shape or an id disagreement
   metaOf?(p: T): PluginMeta;                      // default: p.meta
   forms?(p: T): Readonly<Record<string, ValueSchema>>;   // describe (§6.2): 'settings', 'options'… — 'config' of a Configurable is added for it
@@ -407,4 +408,4 @@ Tier 1 (unit; `basics/03-Testing.md`) — `module-sdk` and `main`, fixture packa
 ## 12. Open
 
 - **Package bootstrapping** → M3.15: how a generation finds the host's `@kapsle/*`; `npm` on the PLC (a dependency of the Debian package); the daemon's own install path.
-- **Usage outside config** → M3.9 (16 §8): a removed home template still named by device records shows as `missing` devices (12a §4.2), but nothing tells the Inspector before the removal. A "who uses this plugin" query for kind owners is not designed.
+- **Counting usage outside config** — which devices or rules use a plugin — is not designed: the Inspector only warns, by `keptOutside` (16-03-05 §4.2).

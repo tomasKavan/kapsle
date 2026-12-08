@@ -70,6 +70,7 @@ type InstanceInfo = {
 
 packages: {                                           // 02b §6.1, §9 — nothing imported
   pending: boolean;                                   // staged changes wait for a restart
+  hasPrevious: boolean;                               // a previous generation exists — rollbackPackages (02b §9.2)
   locked: boolean;                                    // main.plugins.locked — 02b §9.5
   declared?: Readonly<Record<string, string>>;        // main.plugins.packages, when set
   list: readonly PackageInfo[];
@@ -81,8 +82,10 @@ type PackageInfo = {
   next?: string;                                      // the staged version — pending 'install' or 'update'
   requires: Readonly<Record<string, string>>;
   defines: readonly { kind: string; label?: LocalizedText }[];
+  usedBy: readonly InstanceKey[];                     // config entries whose type or nested plugin (02b §8) is in this package
   plugins: readonly { kind: string; id: string; label?: LocalizedText;   // label once described
-                      status: PluginStatus; detail?: string }[];
+                      status: PluginStatus; detail?: string;
+                      keptOutside?: true }[];           // its kind's KindDefinition says so — 02b §5.1
 };
 ```
 
@@ -354,6 +357,7 @@ Tier 1 (unit; `basics/03-Testing.md`), against a fake `MainControl` and a fixtur
 - Readings follow `snapshot`/`onChange`; a left-out entry shows `state: 'left-out'` with its issues.
 - `apply`: a stale `baseRevision` is `conflict`; a second apply while one runs is `busy`; `invalid` writes nothing; the answer precedes the first prepare.
 - A fixture plugin that throws on import: `describe` answers `load-failed`, its status in `packages` turns `load-failed`, and the fake `main` never resolves it.
+- `usedBy` in `packages` follows the config: a dynamic entry's type puts its key in the package's list, a nested plugin too; `keptOutside` follows the kind; `hasPrevious` is false until a generation was replaced.
 - Packages (§2.5), against a fake npm: `installPackage` stages `next` and never writes `current`; a would-be `conflict` answers `not-active` and stages nothing; removing a package a static entry uses is `in-use`, one a dynamic entry uses is staged with `usedBy`; a built-in is `builtin`; a second install while one runs is `busy`; `discardStaged` and `rollbackPackages` move only `next`.
 - Write order (§5.2): stopped after each step, the files on disk read back consistent; the missing revision copy is written at startup.
 - Revisions: `revision` returns a kept revision's file with refs only and `unknown-revision` for a pruned one; `changed` lists the entries that differ from the revision before; pruning beyond `keepRevisions`; a secret survives while a kept revision refers to it; `rollback` makes a new revision.

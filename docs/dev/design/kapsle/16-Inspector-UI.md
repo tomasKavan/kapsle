@@ -181,7 +181,8 @@ Each design is a pair: a Markdown file that binds, and an HTML wireframe that il
 | [16-03-02 Drivers](16-Inspector-UI/16-03-Inspector-apps/16-03-02-Drivers.md) | every driver, its status, and the host of the driver views | [screen](16-Inspector-UI/16-03-Inspector-apps/16-03-02-Drivers.html) |
 | [16-03-03 Logs](16-Inspector-UI/16-03-Inspector-apps/16-03-03-Logs.md) | the PLC's logs: sources, level and driver filters, follow, line detail | [list](16-Inspector-UI/16-03-Inspector-apps/16-03-03-Logs.html), [line](16-Inspector-UI/16-03-Inspector-apps/16-03-03-Logs-detail.html) |
 | [16-03-04 Config](16-Inspector-UI/16-03-Inspector-apps/16-03-04-Config.md) | driver and api entries, the draft, validate and apply, history and rollback, app instances | [entries](16-Inspector-UI/16-03-Inspector-apps/16-03-04-Config.html), [apply](16-Inspector-UI/16-03-Inspector-apps/16-03-04-Config-apply.html), [driver](16-Inspector-UI/16-03-Inspector-apps/16-03-04-Config-entry.html), [api](16-Inspector-UI/16-03-Inspector-apps/16-03-04-Config-entry-api.html), [apps](16-Inspector-UI/16-03-Inspector-apps/16-03-04-Config-apps.html), [history](16-Inspector-UI/16-03-Inspector-apps/16-03-04-Config-history.html) |
+| [16-03-05 Plugins](16-Inspector-UI/16-03-Inspector-apps/16-03-05-Plugins.md) | plugin packages: list, a package, install and update, restart, roll back, locked mode | [packages](16-Inspector-UI/16-03-Inspector-apps/16-03-05-Plugins.html), [package](16-Inspector-UI/16-03-Inspector-apps/16-03-05-Plugins-package.html), [install](16-Inspector-UI/16-03-Inspector-apps/16-03-05-Plugins-install.html), [restart](16-Inspector-UI/16-03-Inspector-apps/16-03-05-Plugins-restart.html) |
 
 ## 8. Open
 
-- **Who uses a plugin** before it is removed (02b §12) → 16-03-05.
+None.
