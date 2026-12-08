@@ -500,3 +500,15 @@ tr.sel td:first-child { box-shadow: inset 2px 0 0 var(--ui-primary); }
 .diff .h { color: var(--ui-text-muted); padding-top: 4px; }
 .diff .add { background: color-mix(in oklab, var(--ui-success) 14%, transparent); }
 .diff .del { background: color-mix(in oklab, var(--ui-error) 14%, transparent); }
+
+/* ==== console (16-03-06): composer and transcript ==== */
+.msgs { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; }
+.msgs > div { display: grid; grid-template-columns: 92px 18px 1fr; gap: 8px; padding: 4px 12px; border-bottom: 1px solid var(--ui-border); }
+.msgs > div:hover { background: var(--ui-bg-muted); }
+.msgs > div.sel { background: color-mix(in oklab, var(--ui-primary) 8%, transparent); box-shadow: inset 2px 0 0 var(--ui-primary); }
+.msgs .ts { color: var(--ui-text-muted); }
+.msgs .dir { font-weight: 700; text-align: center; }
+.msgs .out { color: var(--ui-info); } .msgs .ok { color: var(--ui-success); } .msgs .err { color: var(--ui-error); } .msgs .ev { color: var(--ui-text-muted); }
+.msgs .addr { font-weight: 600; } .msgs .lat { color: var(--ui-text-muted); }
+.msgs .body { grid-column: 3; margin: 2px 0 4px; color: var(--ui-text-muted); white-space: pre-wrap; overflow-wrap: anywhere; }
+@media (max-width: 767px) { .msgs > div { grid-template-columns: 70px 16px 1fr; } }
