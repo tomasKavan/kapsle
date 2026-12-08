@@ -1,6 +1,6 @@
 # 05 — Replica and offline
 
-**Research, not design.** How a node replica gets data from the site IdP, how other systems authenticate when the central authority is down, what a replica can hold for each factor, and revocation while offline. Feeds 13a (M3.6).
+**Research, not design.** How a node replica gets data from the site IdP, how other systems authenticate when the central authority is down, what a replica can hold for each factor, and revocation while offline. Feeds 30 (M3.6).
 
 Checked 2026-10-30. Versions in use: authentik docs 2026.8 (API client 2026.8.5), Keycloak 26.8.x, WebAuthn Level 3 (W3C Recommendation 2026-08-25).
 
@@ -154,7 +154,7 @@ Offline validation of expiry, delays and day counters needs trusted time. The Ed
 - **Degraded policy:** Entra resilience defaults choose, per policy, between *block* and *use the evaluation from session start* for conditions it cannot evaluate. Those conditions include group and role membership, risk and location [V S28].
 - No system was found that issues an explicitly reduced-*permission* token during an outage [GAP]. Treat it as [I] design space.
 
-## 7. Proposals for 13a (not binding)
+## 7. Proposals for 30 (not binding)
 
 - **P1 — Pull is authoritative, push is the fast path.** The replica reconciles by polling the IdP admin API: on start, on reconnect, and every N minutes. It also takes an optional SCIM receiver (no PATCH, bulk or filter) for authentik push. This covers Keycloak (no outbound SCIM) and nodes the IdP cannot reach.
 - **P2 — What the replica syncs:** user id, username, display name, active flag; groups and membership; role and parameter attributes (04); device public keys as a custom attribute. No passwords.

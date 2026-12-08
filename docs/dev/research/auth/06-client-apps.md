@@ -1,6 +1,6 @@
 # 06 — Client apps
 
-**Research, not design.** How browser, shell (mobile/desktop) and wall-panel clients sign in, hold sessions and prove biometry to a node; passkeys and TLS on a LAN; many sites and nodes; enrolment. Feeds 13a (M3.6).
+**Research, not design.** How browser, shell (mobile/desktop) and wall-panel clients sign in, hold sessions and prove biometry to a node; passkeys and TLS on a LAN; many sites and nodes; enrolment. Feeds 30 (M3.6).
 
 Framework choice is M5.2. Here only auth capabilities matter.
 
@@ -196,7 +196,7 @@ Precedent — **HA "external auth"**: the frontend loads with `?external_auth=1`
 - The QR fingerprint also solves TOFU: the first TLS connection is pinned to a value the user scanned. [I]
 - Optional at enrolment, when online: App Attest / Key Attestation over the step-up public key (§2.4). [I]
 
-## 10. Proposals for 13a (not binding)
+## 10. Proposals for 30 (not binding)
 
 - **P1 — Two hardware keys per app install per site.** A session key with no user auth (session binding / DPoP, 02) and a step-up key (`biometryCurrentSet` / `AUTH_BIOMETRIC_STRONG`, per use). The node stores both public keys; the replica copies them to the site's nodes.
 - **P2 — Step-up = signed node challenge.** Nonce + node + session + method address + args hash, short TTL, single use. It is verifiable offline and gives the `proof` evidence for a driver call.

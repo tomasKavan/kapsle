@@ -8,7 +8,7 @@ Input from Tomas (2026-10-25):
 - UAP relays K01 (end position open) and K02 (end position closed) go to two `unipi.di`.
 - Three `unipi.ro` give open, close and stop — each a short closing of a potential-free contact (NO pulse), stop included.
 - K03 could go to a third DI.
-- Later: security like `DoorLock` (13a, M3.6).
+- Later: security like `DoorLock` (30, M3.6).
 - Gate idea: a virtual Door Lock next to the door. Open only while it is unlocked; close always; it relocks after a set time.
 
 Spec data from connectedhomeip `data_model/1.5/` and `1.7/` (S1); spec prose from matter.js's generated cluster docs, which cite Matter 1.6.1 (S2).
@@ -236,7 +236,7 @@ All [V] from the source in the row.
 | Apple (users, 2019) | authentication in location automations | none [V S5] |
 | UL 325 | — | 5 s warning [V S24] |
 | Matter | timed invoke, same privilege both ways | same [V-src S1] |
-| Door Lock (for 13a) | `RequirePINforRemoteOperation` attribute exists [V-src S1] | — |
+| Door Lock (for 30) | `RequirePINforRemoteOperation` attribute exists [V-src S1] | — |
 
 Open grants access; close removes it but can hurt someone [I].
 
@@ -250,7 +250,7 @@ Open grants access; close removes it but can hurt someone [I].
 | Where | What |
 |---|---|
 | 12a §2.2 | no `GarageDoor`; `WindowCovering`, `DoorLock` (`state` locked/unlocked/jammed/unknown) |
-| 12c memo | no `GarageDoor`; `DoorLock`: "PIN and assurance level → 13a (M3.6)" |
+| 12c memo | no `GarageDoor`; `DoorLock`: "PIN and assurance level → 30 (M3.6)" |
 | research/matter/04 §3 | garage door, door and window are all one Contact Sensor |
 | 37 | `WindowCovering` → Window Covering, `DoorLock` → Door Lock |
 
@@ -262,7 +262,7 @@ Open grants access; close removes it but can hurt someone [I].
 - **P4 — timeout.** No end reached within `travelMs` + margin ⇒ `fault` (ESPHome `max_duration`); K01 = K02 = 1 ⇒ `fault`.
 - **P5 — moves from elsewhere** update `state` from the relays; a command in flight is not assumed done until an end is reached [I].
 - **P6 — Matter projection.** Closure `0x0230`, tag `GarageDoor`, features `PS` (+ `PT` for lockouts; `VT` if a vent RO is added); `SecureState` = closed; `MainState` from `motion`; `PhysicallyBlocked` from `obstructed`. Window Covering fallback only behind a setting, given §2. Apple support: unknown (§2).
-- **P7 — access (to 13a).** Open needs the higher assurance level, close the lower one (§5.2); rules may close freely, opening by a rule needs explicit consent. Remote close warns first — the drive's own pre-warning (menus 32/33) covers every source, a light/buzzer role does not [I]. On Matter (§1.8): B — a virtual Door Lock child (PIN, `AutoRelockTime`) gates `MoveTo(open)`; close is never gated; the lock is checked when a command arrives, not during the move. A as an alternative without PIN. Moves from the drive's own inputs are never gated (§3.3).
+- **P7 — access (to 30).** Open needs the higher assurance level, close the lower one (§5.2); rules may close freely, opening by a rule needs explicit consent. Remote close warns first — the drive's own pre-warning (menus 32/33) covers every source, a light/buzzer role does not [I]. On Matter (§1.8): B — a virtual Door Lock child (PIN, `AutoRelockTime`) gates `MoveTo(open)`; close is never gated; the lock is checked when a command arrives, not during the move. A as an alternative without PIN. Moves from the drive's own inputs are never gated (§3.3).
 - **P8 — lockouts.** A `locked` setting/role blocks kapsle's commands (Loxone `Off`/`DisPc`); the drive's own inputs stay active (§3.3).
 
 ## 8. Sources

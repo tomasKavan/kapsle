@@ -1,6 +1,6 @@
 # 02 — Sessions and tokens
 
-**Research, not design.** Token formats, refresh, revocation, proof-of-possession, node-limited tokens, auth over WebSocket, PLC-to-PLC credentials and clocks. Feeds 13a (M3.6).
+**Research, not design.** Token formats, refresh, revocation, proof-of-possession, node-limited tokens, auth over WebSocket, PLC-to-PLC credentials and clocks. Feeds 30 (M3.6).
 
 ## 1. Token formats
 
@@ -205,7 +205,7 @@ Requirement: PLC-to-PLC links keep working with the IdP down.
 | `macaroon` | 3.0.4 (2022) | stale [V S43] |
 | Node 24 | 24.22.2 LTS (2026-10-28) | [V S44] |
 
-## 9. Proposals for 13a (not binding)
+## 9. Proposals for 30 (not binding)
 
 - **P1 — Node-signed access tokens.** Replica and local IdP issue the same short JWT (`at+jwt`, EdDSA, `iss` = `aud` = node, 5–15 min) from their session table; IdP tokens stay between replica and IdP. Node-only by construction; offline refresh uses the same path.
 - **P2 — Stateful check in `onConnection`.** Token carries session id; the replica's in-memory table decides validity (HA / Kubernetes pattern). Revocation is then immediate on the node.

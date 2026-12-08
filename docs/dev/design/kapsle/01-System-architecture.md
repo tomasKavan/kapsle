@@ -2,7 +2,7 @@
 
 ## 1. Scope
 
-This file states the shape of the daemon: what kinds of component exist, how an instance of one is hosted regardless of where it runs, and the seams that keep those two questions independent of each other. It is deliberately silent on the concrete — how a specific driver polls a specific bus, what a specific api's wire format looks like, how configuration is parsed — which is 02's, 03's, 06's and 13's job, and further down, the numbered files under each. Read this file first; nothing later is allowed to contradict it.
+This file states the shape of the daemon: what kinds of component exist, how an instance of one is hosted regardless of where it runs, and the seams that keep those two questions independent of each other. It is deliberately silent on the concrete — how a specific driver polls a specific bus, what a specific api's wire format looks like, how configuration is parsed — which is 02's, 03's, 06's and 29's job, and further down, the numbered files under each. Read this file first; nothing later is allowed to contradict it.
 
 ## 2. Two component kinds, no third
 
@@ -63,13 +63,13 @@ This is still the two-kind model: an owning driver is a driver like any other, d
 
 Nothing on the driver↔api boundary may block: an api's query is answered from a driver's in-memory state, never from a live bus read, so a slow answer means the driver is genuinely wedged rather than that the bus was slow this once.
 
-This now holds structurally rather than by convention: every instance has its own event loop (§3), so a blocked promise or a slow handler wedges only that instance, never `main` and never another. `main` still has no logic here — it reads config and hands each component to the runner its config names, nothing more. The two remaining placements are not equally isolated, though: both share one OS process, so a native-code crash — a bug in a serial-port binding's C++ layer, say — takes the whole process down regardless of which thread it happened on; only `child_process`'s own separate process survives that. Choosing it over `worker_thread` is the config author's call; it is recommended for a component that leans on native code or computes for long stretches (13 §3, 06 §9). Nothing checks it.
+This now holds structurally rather than by convention: every instance has its own event loop (§3), so a blocked promise or a slow handler wedges only that instance, never `main` and never another. `main` still has no logic here — it reads config and hands each component to the runner its config names, nothing more. The two remaining placements are not equally isolated, though: both share one OS process, so a native-code crash — a bug in a serial-port binding's C++ layer, say — takes the whole process down regardless of which thread it happened on; only `child_process`'s own separate process survives that. Choosing it over `worker_thread` is the config author's call; it is recommended for a component that leans on native code or computes for long stretches (29 §3, 06 §9). Nothing checks it.
 
 ## 9. APIs choose their drivers
 
 An api declares which driver ids it consumes; it is wired to those and nothing else — wiring is configuration, not discovery. What it does with a driver it does not recognise is the api's own business: skip it, not refuse the whole config.
 
-How open or fixed a given api's declared set is, and what it does with a driver outside it, is that api's own business to state — each concrete api's own file (15 onwards) answers this.
+How open or fixed a given api's declared set is, and what it does with a driver outside it, is that api's own business to state — each concrete api's own file (33 onwards) answers this.
 
 ## 10. Extension points
 
@@ -92,10 +92,10 @@ kapsle can be extended without changing its own code, at two different levels. B
 | `driver-kit` | Shared driver machinery: scan scheduling, the endpoint dispatcher (`bind`/`unbind`/`attach`), handshake. |
 | `driver-onboard` | The transport driver for the controller's own onboard I/O. |
 | `driver-extension` | The transport driver for one RS-485/TCP (modbus) extension line. |
-| `api-ws` | The WS API — every driver, serves the inspector (15). |
-| `ws-kit` | The server side of the WS protocol, the base of the WS API and the Home API: sessions, hello, relay, fan-out, WS extensions (13 §1, 15). |
+| `api-ws` | The WS API — every driver, serves the inspector (33). |
+| `ws-kit` | The server side of the WS protocol, the base of the WS API and the Home API: sessions, hello, relay, fan-out, WS extensions (29 §1, 33). |
 | `simulator` | Test-only stand-in for hardware transports. |
-| `client` | Wire types and the TS client of the apis on `ws-kit` (15). |
+| `client` | Wire types and the TS client of the apis on `ws-kit` (33). |
 | `ui` | The Inspector SPA and the `inspector` WS extension that serves it from `api-ws` (34 §2). |
 | `rig` | The hardware-in-the-loop test instrument, deliberately outside the messaging graph. |
 

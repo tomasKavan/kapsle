@@ -4,7 +4,7 @@
 
 The Inspector is the SPA that makes a running node observable, testable and configurable — in that order of confidence. The other end of its controls is plant equipment, so nothing writes by accident (§6).
 
-It is a client of the WS API (15) and speaks only what any client may: no private channel, no privileged endpoint. It is served and stored by its own WS extension, `inspector` (§2).
+It is a client of the WS API (33) and speaks only what any client may: no private channel, no privileged endpoint. It is served and stored by its own WS extension, `inspector` (§2).
 
 This file holds what every part of the Inspector shares. The UI itself — layout, visuals, components, driver views and apps — is designed in the folder [`34-Inspector-UI/`](34-Inspector-UI/), indexed in §7.
 
@@ -30,11 +30,11 @@ This file holds what every part of the Inspector shares. The UI itself — layou
 | J7 | Developer | Debug a driver: introspection → Console: SUBSCRIBE, CALL with args, see the messages |
 | J8 | Power user | Change a driver's setting; own preferences in the user menu |
 
-**Not in v1:** home devices (Home UI, M5.4; an Inspector view may reuse it later) · remote PLCs from one Inspector (needs 13a's multi-node model) · a PLC shell (M5 or later) · inspecting `kv` (not relayed, 13 §6) · drivers not built on driver-kit (the WS API ignores them, 15 §5).
+**Not in v1:** home devices (Home UI, M5.4; an Inspector view may reuse it later) · remote PLCs from one Inspector (needs 30's multi-node model) · a PLC shell (M5 or later) · inspecting `kv` (not relayed, 29 §6) · drivers not built on driver-kit (the WS API ignores them, 33 §5).
 
 ## 2. The `inspector` extension
 
-The SPA, its plugins and its data come from one WS extension (15 §7), package `ui`, plugin id `inspector`.
+The SPA, its plugins and its data come from one WS extension (33 §7), package `ui`, plugin id `inspector`.
 
 ```yaml
 apis:
@@ -51,7 +51,7 @@ apis:
 |---|---|
 | `httpRoutes` | `/` → 302 `/ui/` · `/ui/*` the SPA, any other path `index.html` · `/ui/plugins.json` the browser plugins (§4.3) · `/ui/plugins/<package>@<version>/<path>` their files |
 | `apiAddresses` | `$ext.inspector.user.*` and `$ext.inspector.shared.*` (§5) |
-| `onApiRequest` | answers them from `ctx.kv` (15 §7) |
+| `onApiRequest` | answers them from `ctx.kv` (33 §7) |
 
 - **No auth on HTTP.** The SPA and every plugin module load without a session; data and control need one. Hashed assets are cached as immutable, `index.html` and `plugins.json` are not.
 - **Without the extension** a WS API serves no UI — a provisioned node may run headless.
@@ -62,18 +62,18 @@ apis:
 
 ```
 GET /ui/                 SPA, then GET /ui/plugins.json
-WS  /ws                  same origin as the page — 15 §2
+WS  /ws                  same origin as the page — 33 §2
 → hello { v: 1, client: 'inspector/<version>', …keys from inspector-extensions, e.g. lang }
-   auth: a cookie → auth_ok at once; none → 4401 → the auth inspector-extension sends the browser to /auth/login (13a §7.2)
+   auth: a cookie → auth_ok at once; none → 4401 → the auth inspector-extension sends the browser to /auth/login (30 §7.2)
 ← hello { apiId, kapsleVersion, session, limits }
 → SUBSCRIBE $links, then <driver>:$introspect of each linked driver (03 §5)
 ```
 
-- **Subscribe what is on screen.** Leaving a view unsubscribes it. Backpressure and coalescing are the server's (15 §6.3).
-- **A driver down in `$links`** freezes its values on screen (stale style) and shows a banner; up again, the fresh reads (15 §6.2) replace them.
+- **Subscribe what is on screen.** Leaving a view unsubscribes it. Backpressure and coalescing are the server's (33 §6.3).
+- **A driver down in `$links`** freezes its values on screen (stale style) and shows a banner; up again, the fresh reads (33 §6.2) replace them.
 - **Introspection changes** (05a §4b) update an open view in place; a removed device shows as gone, not as an error.
 - **Connection lost:** banner, reconnect with backoff 1, 2, 5, 10, 30 s, then resubscribe. A config apply that touches the SPA's own api follows 02a §7.
-- **Session renewal** belongs to the auth inspector-extension (13a §9.1).
+- **Session renewal** belongs to the auth inspector-extension (30 §9.1).
 
 ## 4. Modules
 
@@ -129,13 +129,13 @@ A plugin of each `inspector-*` kind has two parts (34-02-03 §2):
 
 ### 4.4. Extensions
 
-The browser half of a ws-extension; auth and l10n are the v1 ones. It may add keys to the hello (l10n's `lang`), react to its ws-extension's control messages and close codes (auth: 4401 → `/auth/login`), answer a `proof` before a call (auth: passkey or PIN, 13a §8.2), draw the user item (auth) and add items to the settings menu (l10n: language) — 34-02-03 §4.
+The browser half of a ws-extension; auth and l10n are the v1 ones. It may add keys to the hello (l10n's `lang`), react to its ws-extension's control messages and close codes (auth: 4401 → `/auth/login`), answer a `proof` before a call (auth: passkey or PIN, 30 §8.2), draw the user item (auth) and add items to the settings menu (l10n: language) — 34-02-03 §4.
 
 The user item and its menu are wholly the auth extension's; the gear beside it opens the settings menu — theme and about built in, then the extensions' items (34-02-01 §9). With neither extension there is no login and no language choice.
 
 ## 5. Client data
 
-The Inspector's own data — not config, not readings — through the `inspector` extension into the api's `kv` namespace (15 §7):
+The Inspector's own data — not config, not readings — through the `inspector` extension into the api's `kv` namespace (33 §7):
 
 | Address | Methods | Access | Stored as (in `api.<apiId>`) |
 |---|---|---|---|
@@ -147,14 +147,14 @@ The Inspector's own data — not config, not readings — through the `inspector
 ← { "re": "4", "ok": true, "body": { "pinned": ["dali1", "ext1"] } }
 ```
 
-- **user** needs `session.state.auth` (13a §9.1). Without an auth extension it is refused: `{ kind: 'inspector', code: 'no-user' }`. Only shared is served.
+- **user** needs `session.state.auth` (30 §9.1). Without an auth extension it is refused: `{ kind: 'inspector', code: 'no-user' }`. Only shared is served.
 - **SUBSCRIBE** keeps two tabs in step: a SET is published to every session subscribed to that address — for user data, only that user's sessions.
 - **Settings** from the gear menu are user data under `settings.*` with an auth extension, and stay in the browser's `localStorage` without one (34-02-01 §9).
 - A value is any `Value`, at most 64 KiB; keys match `[a-z0-9._-]{1,64}`.
 
 ## 6. Safety
 
-- **Access marks decide what is shown** (05a §3.1b): below `read` — hidden (acl already drops it, 13a §5.3); below `write` or `call` — the control is disabled and says what it needs.
+- **Access marks decide what is shown** (05a §3.1b): below `read` — hidden (acl already drops it, 30 §5.3); below `write` or `call` — the control is disabled and says what it needs.
 - **Every write is explicit** — a button, a switch, Enter. Never on blur, hover or scroll.
 - **A method with `effect: 'mutates'` confirms**, showing the address and the arguments. A `proof` call goes through the auth extension's `proof` (§4.4).
 - **What is sent is what is shown:** the confirm shows the value in the unit of the schema, and the echo (05a §3.1) replaces the shown value.

@@ -212,7 +212,7 @@ interface RuleRecord {
   readonly actions:  Readonly<Record<string, readonly string[]>>;
   readonly options:  Readonly<Record<string, Value>>;               // the form's `options`, defaults filled
   readonly limit?: TriggerLimit;                                    // §5.4
-  readonly consent?: { readonly by: Actor; readonly at: Date };     // §6a; Actor: 13 §5
+  readonly consent?: { readonly by: Actor; readonly at: Date };     // §6a; Actor: 29 §5
 }
 
 interface RuleSetRecord {
@@ -228,10 +228,10 @@ interface RuleSetRecord {
 
 ## 6a. Rules that call `proof` methods
 
-A rule runs inside this driver, never through an api, so no api can ask for a proof when it fires (13 §5). It is checked when the rule is written instead:
+A rule runs inside this driver, never through an api, so no api can ask for a proof when it fires (29 §5). It is checked when the rule is written instead:
 
 - **A rule needs consent** when one of its action slots takes a type with a method or channel marked `access.proof` (05a §3.1b) — an `AccessClosure`'s `open`, a `DoorLock`'s `unlock`.
-- **`createRule` and `updateRule` take `by`**, an `actor` argument the api always fills with its caller (13 §5). Such a rule is accepted only when `by.level` is `l2` (13a §8.1); otherwise `consent-needed`, and nothing is stored.
+- **`createRule` and `updateRule` take `by`**, an `actor` argument the api always fills with its caller (29 §5). Such a rule is accepted only when `by.level` is `l2` (30 §8.1); otherwise `consent-needed`, and nothing is stored.
 - **Recorded:** `consent` = that `by` and the time. An update that changes `actions` or `options` needs consent again; one that only renames or disables it does not, and keeps the old record.
 - A rule written without an api that fills `level` — none does today — can never call a `proof` method.
 
@@ -270,7 +270,7 @@ createRule(args: {
   enabled?: boolean;                     // omitted ⇒ true
   ruleSetId?: string;
   limit?: TriggerLimit;
-  by?: Actor;                            // `actor` (13 §5) — filled by the api, §6a
+  by?: Actor;                            // `actor` (29 §5) — filled by the api, §6a
 }): RuleRecord;
 updateRule(args: { id: string; patch: {
   name?: string; enabled?: boolean; ruleSetId?: string | null;

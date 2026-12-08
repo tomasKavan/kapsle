@@ -1,10 +1,10 @@
-# 13a — Auth and ACL
+# 30 — Auth and ACL
 
 ## 1. Scope
 
-Who the caller is, how sure we are of it, and what they may do — for every api on `ws-kit` (15, 35). One driver, `driver-auth`, and two WS extensions, `auth` and `acl`.
+Who the caller is, how sure we are of it, and what they may do — for every api on `ws-kit` (33, 35). One driver, `driver-auth`, and two WS extensions, `auth` and `acl`.
 
-It assumes 13 §5 (the gate, `actor`), 05a §3.1b (access marks), 12a §6 (zones) and 15 (the extension contract). Not here: an api with its own auth model keeps it — the Matter bridge's fabrics (37), a plugin's own scheme (13 §5). The shell app's side is 13b; this file states what it must do (§7, §14).
+It assumes 29 §5 (the gate, `actor`), 05a §3.1b (access marks), 12a §6 (zones) and 33 (the extension contract). Not here: an api with its own auth model keeps it — the Matter bridge's fabrics (37), a plugin's own scheme (29 §5). The shell app's side is 31; this file states what it must do (§7, §14).
 
 ## 2. Terms
 
@@ -15,7 +15,7 @@ It assumes 13 §5 (the gate, `actor`), 05a §3.1b (access marks), 12a §6 (zones
 | **IdP** | the authoritative directory: users, groups, grants, nodes, clients. A **site IdP** is external — authentik first; a **local IdP** is `driver-auth` itself |
 | **Replica** | `driver-auth` on a node with a site IdP: a synced, read-only copy of the directory plus its own sessions |
 | **Principal** | who a session acts for: `user:<id>`, `node:<nodeId>` (another PLC), `client:<id>` (an enrolled kiosk) |
-| **Shell** | the mobile app hosting the web apps (13b); holds the site's IdP session and the phone's keys |
+| **Shell** | the mobile app hosting the web apps (31); holds the site's IdP session and the phone's keys |
 | **Session** | a node's own login of one principal on that node; never valid on another node |
 
 ## 3. Components
@@ -27,7 +27,7 @@ It assumes 13 §5 (the gate, `actor`), 05a §3.1b (access marks), 12a §6 (zones
     │ node tokens, proofs            │
     ▼                                │
   node ── ws-kit api (WS API, Home API)
-            ext auth  ── /auth/* HTTP routes, hello, sessions ──┐ private link (15)
+            ext auth  ── /auth/* HTTP routes, hello, sessions ──┐ private link (33)
             ext acl   ── per-request check, filtering ──────────┤
                                                                 ▼
                                                            driver-auth ── directory copy, sessions,
@@ -38,7 +38,7 @@ It assumes 13 §5 (the gate, `actor`), 05a §3.1b (access marks), 12a §6 (zones
 
 - **One driver, two directory sources** (`mode`): `local` — it is the IdP, edited in the Inspector; `site` — a replica of the site IdP.
 - **Storage:** its own SQLite file, mode 0600 — it owns its data (01 §7); not the KV driver.
-- **Reached by the extensions over their private link** (15). An api that lists `auth` in `drivers:` relays only what is not marked `inClients: 'forbidden'` (05a §3.1b) — the management below.
+- **Reached by the extensions over their private link** (33). An api that lists `auth` in `drivers:` relays only what is not marked `inClients: 'forbidden'` (05a §3.1b) — the management below.
 
 ```ts
 // @kapsle/driver-auth — kinds auth.*; `inClients: 'forbidden'` = never relayed to clients (05a §3.1b)
@@ -85,12 +85,12 @@ const AuthConfig = Values.struct({
 
 ### 3.3. The extensions
 
-| Extension | Hooks (15) | Does |
+| Extension | Hooks (33) | Does |
 |---|---|---|
 | `auth` | `onConnection`, `httpRoutes`, `onClose` | the hello and in-band renewal (§9.1); `/auth/*` on the api's own listener, so cookie, `Origin` and the OIDC redirect share `publicUrl` (§12); leaves `session.state.auth` = principal, grants, level, sid |
-| `acl` | `beforeRequest`, `afterIntrospect`, `onPush` | the check (§5.3) and proof (§8.2); fills `actor` (13 §5) |
+| `acl` | `beforeRequest`, `afterIntrospect`, `onPush` | the check (§5.3) and proof (§8.2); fills `actor` (29 §5) |
 
-The Home API fixes both (35); the WS API lists them in config (15). Both take `{ idp: <driver-auth id> }` and declare it as a private link.
+The Home API fixes both (35); the WS API lists them in config (33). Both take `{ idp: <driver-auth id> }` and declare it as a private link.
 
 ## 4. Directory
 
@@ -142,7 +142,7 @@ The Home API fixes both (35); the WS API lists them in config (15). Both take `{
 
 ### 5.1. Privileges and marks
 
-`view < operate < manage < administer`. What each operation needs is the type's access mark, or its default (05a §3.1b); 13a never redefines a mark. The WS API and the Home API use the marks as written, for every client (13 §5).
+`view < operate < manage < administer`. What each operation needs is the type's access mark, or its default (05a §3.1b); 30 never redefines a mark. The WS API and the Home API use the marks as written, for every client (29 §5).
 
 ### 5.2. Scopes
 
@@ -174,7 +174,7 @@ allowed = privilege(session, address) >= markOrDefault(element)        // 05a §
 
 | Hook | Checks |
 |---|---|
-| `beforeRequest` | every GET, SET, SUBSCRIBE, CALL; refused ⇒ `{ kind: 'auth', code: 'forbidden' }` (a refusal, 15 §3), the driver never sees it. ws-kit's api addresses (`$links`, `$upload` — 15 §4) need only an open session; an extension's (`$ext.<id>.…`, 15 §7) need the privilege its declaration names for the method, from a `site` or `node:<this node>` grant |
+| `beforeRequest` | every GET, SET, SUBSCRIBE, CALL; refused ⇒ `{ kind: 'auth', code: 'forbidden' }` (a refusal, 33 §3), the driver never sees it. ws-kit's api addresses (`$links`, `$upload` — 33 §4) need only an open session; an extension's (`$ext.<id>.…`, 33 §7) need the privilege its declaration names for the method, from a `site` or `node:<this node>` grant |
 | `afterIntrospect` | drops devices below `view`, and fields below their `read` |
 | `onPush` | drops values and introspection changes for what the session may no longer see |
 
@@ -269,11 +269,11 @@ Two keys per install and site, both in hardware: **K** — the session key, no u
 | `l1` | a password, a site login with `amr` `pwd`, a refreshed session, the PIN |
 | `l2` | the device key with biometry, a passkey with user verification, a site login with MFA |
 
-Freshness is kept apart, as the time of each factor (`auth_time`), not as more levels. The level goes into `actor.level` (13 §5).
+Freshness is kept apart, as the time of each factor (`auth_time`), not as more levels. The level goes into `actor.level` (29 §5).
 
 ### 8.2. Proof
 
-`access.proof` is binding: an api that cannot get a proof refuses the call (13 §5). A proof is for **one call**:
+`access.proof` is binding: an api that cannot get a proof refuses the call (29 §5). A proof is for **one call**:
 
 ```jsonc
 → { "id": 7, "call": "home:device.local.12.unlock" }
@@ -300,7 +300,7 @@ A rule runs inside the home driver, never through an api. A rule whose actions m
 
 ### 9.1. `auth`
 
-Message framing is 15's; the content below is binding.
+Message framing is 33's; the content below is binding.
 
 ```jsonc
 ← { "type": "auth_required", "node": "house", "nonce": "n1", "time": 1793376000 }   // first, after the upgrade
@@ -312,7 +312,7 @@ Message framing is 15's; the content below is binding.
 
 - **Nothing before `auth_ok`.** 10 s to authenticate; the `Origin` allowlist (`publicUrl`) is checked at the upgrade; no token ever in a URL.
 - **A browser** with a valid cookie gets `auth_ok` at once, without `auth_required`.
-- **Renewal in-band:** another `auth` with a fresh token on the open socket — a control message the extension owns (15 §7). Without one, the api closes at `exp` + 30 s.
+- **Renewal in-band:** another `auth` with a fresh token on the open socket — a control message the extension owns (33 §7). Without one, the api closes at `exp` + 30 s.
 
 | Close | When |
 |---|---|
@@ -326,7 +326,7 @@ Message framing is 15's; the content below is binding.
 
 ### 9.2. `acl`
 
-§5.3 and §8.2. It also fills every `actor` member (13 §5) from `session.state.auth`, or from the PIN's user for that call, or — from a delegating peer — keeps the one it was sent (§11.4).
+§5.3 and §8.2. It also fills every `actor` member (29 §5) from `session.state.auth`, or from the PIN's user for that call, or — from a delegating peer — keeps the one it was sent (§11.4).
 
 ## 10. Enrolled clients
 
@@ -375,14 +375,14 @@ A new key is published beside the old one; both are accepted until the old one i
 
 A call relayed for a user — Petr unlocks a `DoorLock` imported from `garden`: `house`'s api checks Petr and his proof, `house`'s home driver forwards the call over its peer link, and `garden` sees `node:house`.
 
-- **A peer with `kapsle.delegate: true`** may pass a user on. `garden` keeps the `actor` members it was sent, sets `via: 'node:house'` (13 §5), and treats `access.proof` as met: the calling node's copy of the device has the same type, so its own gate asked for the proof.
+- **A peer with `kapsle.delegate: true`** may pass a user on. `garden` keeps the `actor` members it was sent, sets `via: 'node:house'` (29 §5), and treats `access.proof` as met: the calling node's copy of the device has the same type, so its own gate asked for the proof.
 - Its own grants are still checked: `node:house` needs `operate` on the lock at `garden`.
 - A peer without the flag gets `actor` overwritten with itself, and a `proof` call is refused.
 
 ## 12. Names and TLS
 
-- **One canonical name per node** (`byt3.t86.cz`), its `publicUrl` (15) — one origin, so one cookie, one passkey, one redirect URI. At home, split-horizon DNS points it to the LAN address; hairpin NAT is the fallback.
-- **The node holds its own certificate** for that name — Let's Encrypt via DNS-01, no open port — so the LAN never depends on a reverse proxy. A reverse proxy for the public side is optional; `X-Forwarded-*` is believed only from `trustedProxies` (15).
+- **One canonical name per node** (`byt3.t86.cz`), its `publicUrl` (33) — one origin, so one cookie, one passkey, one redirect URI. At home, split-horizon DNS points it to the LAN address; hairpin NAT is the fallback.
+- **The node holds its own certificate** for that name — Let's Encrypt via DNS-01, no open port — so the LAN never depends on a reverse proxy. A reverse proxy for the public side is optional; `X-Forwarded-*` is believed only from `trustedProxies` (33).
 - **`.local`** (mDNS) only for discovery and a redirect to `publicUrl` — never a second login origin.
 - **The shell** finds a node on the LAN by mDNS (`_evok._tcp`, with `nodeId` and the key fingerprint), connects to its LAN address and checks it as the canonical name (SNI) or by the pinned node key; elsewhere it uses `publicUrl`. It offers advertised nodes to add, confirmed by the fingerprint.
 - **IP + self-signed** (signed by the node key) stays possible: secure in the shell by pinning; a plain browser gets a warning and no passkeys.

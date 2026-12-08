@@ -64,7 +64,7 @@ A `channel`'s `SET` always returns exactly what it was given — `TSet` — neve
 
 ### 3.1b. Access marks
 
-A type may state what a caller needs for each of its operations. The marks are the type author's requirements, written once for every api. **The driver never checks them** — an api does, if it wishes (13 §5).
+A type may state what a caller needs for each of its operations. The marks are the type author's requirements, written once for every api. **The driver never checks them** — an api does, if it wishes (29 §5).
 
 | Shape | Mark | Operation | Default |
 |---|---|---|---|
@@ -76,8 +76,8 @@ A type may state what a caller needs for each of its operations. The marks are t
 | any | `inClients` | all | `'allowed'` |
 
 - **`Privilege`** is ordered: `view < operate < manage < administer`. A caller may use an operation when the privilege it holds for the address is at least the mark.
-- **`proof`**: before relaying, the api gets a proof from its caller for this one call. Which proof counts is the api's auth (13a §8.2).
-- **`inClients`** (`'allowed' | 'forbidden'`): binding, like `proof` — every api follows it, unlike the privileges. `'forbidden'`: an api never relays the field to its clients and leaves it out of their introspection, even with the driver in its `drivers:`. It is reached only by a WS extension's private link (15) and by other drivers — `driver-auth`'s sessions and proofs (13a §3.1).
+- **`proof`**: before relaying, the api gets a proof from its caller for this one call. Which proof counts is the api's auth (30 §8.2).
+- **`inClients`** (`'allowed' | 'forbidden'`): binding, like `proof` — every api follows it, unlike the privileges. `'forbidden'`: an api never relays the field to its clients and leaves it out of their introspection, even with the driver in its `drivers:`. It is reached only by a WS extension's private link (33) and by other drivers — `driver-auth`'s sessions and proofs (30 §3.1).
 - Mark only what differs from the default:
 
 ```ts
@@ -88,7 +88,7 @@ setUser: method('mutates', Values.void, User, { access: { call: 'administer' } }
 check:   method('none', SessionState, CheckArgs, { access: { inClients: 'forbidden' } }),   // extensions and drivers only
 ```
 
-- Who holds which privilege where — users, roles, scopes, auth levels — is 13a's, never the type's.
+- Who holds which privilege where — users, roles, scopes, auth levels — is 30's, never the type's.
 - On the wire, `FieldEntry.access` (§4) carries the marks as declared; an api fills in the defaults itself.
 
 ### 3.2. Building one without repeating the type
@@ -349,7 +349,7 @@ A driver may sort its devices into groups for a UI — the Inspector's generic v
 // @kapsle/module-sdk
 type GroupId = Brand<string, 'GroupId'>;   // a driver's own, e.g. '2', '2/ro', 'bus.0/gear'
 interface GroupEntry {
-  readonly label: LocalizedText;           // 04 §7 — resolved by l10n (13c §4)
+  readonly label: LocalizedText;           // 04 §7 — resolved by l10n (32 §4)
   readonly parent?: GroupId;               // at most two levels: a parent has no parent
   readonly order?: number;                 // lower first; then by label
 }
@@ -450,12 +450,12 @@ function remoteDevice<F extends Record<string, EndpointType | OptionalEndpointTy
 
 ### 3.8b. Reaching another PLC: `RemoteLink`
 
-§3.8a's handles reach a driver in the same daemon. A `RemoteLink` gives the same handles for an endpoint on another kapsle, over that PLC's WS API (15) — a relay output on the house PLC that the garden PLC's rainwater driver switches (12i §5.3).
+§3.8a's handles reach a driver in the same daemon. A `RemoteLink` gives the same handles for an endpoint on another kapsle, over that PLC's WS API (33) — a relay output on the house PLC that the garden PLC's rainwater driver switches (12i §5.3).
 
 ```ts
 // @kapsle/driver-kit
 interface RemoteLinkConfig {
-  readonly url: string;          // the other PLC's WS API (15)
+  readonly url: string;          // the other PLC's WS API (33)
   readonly timeoutMs?: number;   // for a call sent with no deadline; default 5000
 }
 
@@ -494,7 +494,7 @@ drivers:
 - **What is reachable** is what the other PLC's api instance lists in its `drivers` (02 §3) — nothing to set up there beyond that.
 - A handle is a §3.8a handle: a consumer can't tell a link endpoint from a local one, except by `unreachable` lasting longer.
 - 07 §4.1's `modbus-remote` is built on this link. 12a §4b's peer link imports home devices and is not this.
-- **Credentials:** the link authenticates with the node key in the other PLC's hello (13a §11.2); the other PLC's directory decides what this node may reach.
+- **Credentials:** the link authenticates with the node key in the other PLC's hello (30 §11.2); the other PLC's directory decides what this node may reach.
 
 ### 3.9. REMOVED
 
@@ -647,7 +647,7 @@ Each guard is duck-typed, the same reasoning as `isDeviceType`/`isModuleDescript
 
 ## 4b. Following introspection for change
 
-`$introspect` is `SUBSCRIBE`-able (03 §5a) so a consumer can follow a driver's table continuously rather than check it once at startup — the driver behind a `RemoteDevice` can be reloaded with a new, incompatible table while something still holds that handle. Two helpers, both built only on `IntrospectionSource` — never on `ctx`/`InstanceContext` directly — so the same logic works for a driver, an api, or a browser script talking to `api-ws` (15):
+`$introspect` is `SUBSCRIBE`-able (03 §5a) so a consumer can follow a driver's table continuously rather than check it once at startup — the driver behind a `RemoteDevice` can be reloaded with a new, incompatible table while something still holds that handle. Two helpers, both built only on `IntrospectionSource` — never on `ctx`/`InstanceContext` directly — so the same logic works for a driver, an api, or a browser script talking to `api-ws` (33):
 
 ```ts
 // @kapsle/module-sdk

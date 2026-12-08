@@ -119,7 +119,7 @@ interface InspectorExtensionModule {                       // the browser half o
   hello?(out: Record<string, Value>): void;                // l10n adds lang
   onControl?(msg: Control, host: ExtensionHost): void;
   onClose?(code: number, host: ExtensionHost): void;       // auth: 4401 → location.assign('/auth/login')
-  proof?(req: ProofRequest, host: ExtensionHost): Promise<Proof>;   // auth: passkey or PIN (13a §8.2)
+  proof?(req: ProofRequest, host: ExtensionHost): Promise<Proof>;   // auth: passkey or PIN (30 §8.2)
   readonly slots?: {
     readonly user?: () => Promise<VueComponent>;           // auth: the user item and its whole menu (34-02-01 §9)
     readonly settings?: readonly SettingItem[];            // l10n: language — in the gear menu

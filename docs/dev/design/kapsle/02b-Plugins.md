@@ -4,7 +4,7 @@
 
 How kapsle is extended without changing its own code: packages, the plugins they contribute, the kinds those belong to. How a package declares them, how they are found, checked and loaded, how a plugin sits inside a module's config, and how packages are installed. Each kind's own doc states only its type and its guard (§5.2); everything they share is here.
 
-It assumes 02 (config, startup §5, runner §6) and 03a (values). Not here: what a driver or an api must do (05, 13); the `main` driver's methods that manage packages (02a §2.5).
+It assumes 02 (config, startup §5, runner §6) and 03a (values). Not here: what a driver or an api must do (05, 29); the `main` driver's methods that manage packages (02a §2.5).
 
 ## 2. Terms
 
@@ -145,9 +145,9 @@ export const wm3f = { meta: { label: { en: 'WM-3F' } }, definition: readDefiniti
 | Kind | Owner | Nestable | Resolves to | Doc |
 |---|---|---|---|---|
 | `driver` | `module-sdk` | top level | `ModuleDescriptor` | 02 §4, 05 |
-| `api` | `module-sdk` | top level | `ModuleDescriptor` | 02 §4, 13 |
+| `api` | `module-sdk` | top level | `ModuleDescriptor` | 02 §4, 29 |
 | `device` | `module-sdk` | — | `DeviceType` | 05a §3.3, §3.5 |
-| `ws-extension` | `ws-kit` | yes | `WsExtensionDescriptor` | 15 |
+| `ws-extension` | `ws-kit` | yes | `WsExtensionDescriptor` | 33 |
 | `modbus-binder` | `modbus-kit` | — | `ModbusKindBinder` | 07a §7 |
 | `modbus-handshake` | `modbus-kit` | — | `ModbusHandshake` | 07a §9 |
 | `hw-definition` | `hw-definitions` | — | `{ meta, definition }` — a hardware definition, parsed | 07a §3, 09 §7, 10 §4 |
@@ -278,14 +278,14 @@ apis:
   ws:
     type: ws
     drivers: ['*', main]
-    extensions:                                          # 15
+    extensions:                                          # 33
       - { use: auth, config: { idp: auth } }
       - { use: acl,  config: { idp: auth } }
 ```
 
 - **Only a `nestable` kind.** `Values.plugin` of another kind is rejected when the value type is built. The schema is a struct `{ use: string, config: json }` annotated `plugin: { kind }` (03a §2).
 - **`main` checks it like a body**, wherever it sits in a module's config (02 §5 step 4): resolve `use` under `kind`; `checkValue` the `config` against the plugin's `config`, binding; decode; `rules`. Issue paths continue the ref's — `['ctrl', 'config', 'unitId']`. A nested plugin's config may hold `Values.plugin` in turn.
-- **Links.** A nested plugin's `declaredLinks` join its module's links (03 §8). An api relays to its clients only its own `drivers:` (13 §3).
+- **Links.** A nested plugin's `declaredLinks` join its module's links (03 §8). An api relays to its clients only its own `drivers:` (29 §3).
 - **The module gets `{ use, config }`** with `config` still plain data. It resolves `use` through `ctx.plugins` and decodes `config` with that plugin's own value type.
 - **Forms.** A picker lists the kind's plugins with their labels (02a §2.3), then shows the chosen plugin's `config` form (`describe`).
 - **Equality.** The module's `isConfigEqual` and `rules` see the ref as plain data. A changed nested config is a changed module config (02 §5.1).

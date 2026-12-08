@@ -114,7 +114,7 @@ interface MessagingHandle {
 }
 ```
 
-`links()` is what the runner wired this handle from (§9) — for an api, its `drivers:`, which never reaches its own `Config`. `up` is the link's connection (§10). `onLink` fires on every change: on `false` when the connection drops, on `true` after the want-list replay (§6.3) has been sent, so a `GET` issued from the callback sees the subscriptions in place. A link added or removed by a reload fires `true` or `false` too. 13 §7 is what an api does with it.
+`links()` is what the runner wired this handle from (§9) — for an api, its `drivers:`, which never reaches its own `Config`. `up` is the link's connection (§10). `onLink` fires on every change: on `false` when the connection drops, on `true` after the want-list replay (§6.3) has been sent, so a `GET` issued from the callback sees the subscriptions in place. A link added or removed by a reload fires `true` or `false` too. 29 §7 is what an api does with it.
 
 A handler's own `Response.id` and `re` are never load-bearing — the runtime mints the real `id` and sets `re: req.id` itself before anything reaches the wire, overwriting whatever the handler supplied. Keeping the full `Response` shape as the handler's return type, rather than a narrower success/failure pair, is deliberate: a handler that wants `id`/`re` for its own logging can still have them, even though nothing downstream trusts the values it chose.
 
@@ -215,7 +215,7 @@ This is why the mechanism needs no new `Envelope` kind, no new `ErrorKind`, and 
 
 ## 7. Failure
 
-Expected failure is always a `Response` value; nothing on this boundary throws (`basics/02-Coding.md` §2.1, §2.2). `ErrorKind` is a string-literal union (§2.4), grouped by whose problem it is, mirroring HTTP's caller/environment/us split without borrowing its numeric codes — an api translates these to its own wire-level codes at its own boundary (13):
+Expected failure is always a `Response` value; nothing on this boundary throws (`basics/02-Coding.md` §2.1, §2.2). `ErrorKind` is a string-literal union (§2.4), grouped by whose problem it is, mirroring HTTP's caller/environment/us split without borrowing its numeric codes — an api translates these to its own wire-level codes at its own boundary (29):
 
 ```ts
 type ErrorKind =
@@ -246,7 +246,7 @@ A link is opened once, by `main`, never by a module and never at message time (0
 
 - **An api's links are `main`'s own, generic, parsed field** — `drivers:` on an `apis:` entry (02 §3), sibling to `type`/`run`. 01 §9 frames "an api declares which driver ids it consumes" as a rule for every api, not a per-api convention, so the field is standardized at `main`'s level.
 - **A driver's links are its own descriptor's business** — `ModuleDescriptor.declaredLinks(config)` (02 §4), because 01 §7 already frames a shared-transport declaration as living inside the depending driver's own schema, bundled with whatever else that relationship needs (its own address on the shared bus, say). A generic field couldn't carry that extra context without `main` having to understand it, which is exactly what stays opaque.
-- **A nested plugin declares its own the same way** — `declaredLinks(config)` of any `Values.plugin` in a module's config (02b §8), a WS extension's (15) the common case. `main` adds them to that module's links; an api relays only `drivers:` to its clients.
+- **A nested plugin declares its own the same way** — `declaredLinks(config)` of any `Values.plugin` in a module's config (02b §8), a WS extension's (33) the common case. `main` adds them to that module's links; an api relays only `drivers:` to its clients.
 
 ```ts
 // @kapsle/module-sdk

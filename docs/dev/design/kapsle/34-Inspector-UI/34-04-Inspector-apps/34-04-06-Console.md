@@ -4,7 +4,7 @@
 
 The built-in, `fixed` app for sending raw WS messages — GET, SET, CALL, SUBSCRIBE — to any address the session sees, and reading what comes back. For a driver developer and an installer who needs the exact message, not a control. J7.
 
-It speaks only the WS API (15). It is not a shell on the PLC (M5 or later), and it reaches nothing the session may not reach: the same relay, the same marks, the same refusals as any client.
+It speaks only the WS API (33). It is not a shell on the PLC (M5 or later), and it reaches nothing the session may not reach: the same relay, the same marks, the same refusals as any client.
 
 Wireframes: [Console](34-04-06-Console.html), [confirm](34-04-06-Console-confirm.html).
 
@@ -25,18 +25,18 @@ The app needs `manage` on the node. Below it, the menu item stays and the page s
 
 | Control | Holds |
 |---|---|
-| Address | `<driver>:<tail>`, or an api address (`$links`, `$ext.…`, 15 §4) |
+| Address | `<driver>:<tail>`, or an api address (`$links`, `$ext.…`, 33 §4) |
 | Method | GET · SET · CALL · SUBSCRIBE |
 | Payload | JSON; disabled for GET and SUBSCRIBE |
 | Options | JSON, hidden until "+ Options": `since`, `returnFields` (05a §3.5a) |
-| Timeout | ms, default `limits.defaultTimeoutMs`, at most `maxTimeoutMs` (15 §2) |
+| Timeout | ms, default `limits.defaultTimeoutMs`, at most `maxTimeoutMs` (33 §2) |
 | Send | one click; Enter in the address or timeout field never sends |
 
 - **Completion.** The address field offers the relayed drivers (`$links`), then, after `driver:`, the tails of that driver's introspection (05a §4), and the reserved tails — `$introspect`, `$health`, `$refs`, `$subscriptions` (03 §3). A tail the introspection does not list can be typed anyway.
 - **Known field.** When the address matches a field or method of an introspection, a line under Payload shows its shape: the schema, unit, limits, `effect` and the access it needs (05a §3.1b). A template payload is offered for a `CALL`: its arguments with their defaults.
 - **Checking is advisory** (03a §5.1): `checkValue` marks a payload that does not fit the schema and says why, but Send stays enabled. Console is raw on purpose — a driver's `bad-payload` answer is part of what a developer looks for. Invalid JSON is the one thing that blocks Send.
 - **`SUBSCRIBE`** adds a subscription (§6) and sends nothing to the transcript but its response and the events.
-- **No file upload** in v1; a payload may name a `{ "$upload": ref }` typed by hand (15 §9).
+- **No file upload** in v1; a payload may name a `{ "$upload": ref }` typed by hand (33 §9).
 
 ### 4.1. What Send needs
 
@@ -64,10 +64,10 @@ Every message of the session's Console use, in order, newest at the bottom:
 |---|---|
 | `→` | a request the user sent, with its client `id` |
 | `←` | its response — `ok` or the error — with the round-trip time |
-| `◇` | an event of a subscription: `seq` and value; "api read" when it has no `seq` (15 §6.2) |
+| `◇` | an event of a subscription: `seq` and value; "api read" when it has no `seq` (33 §6.2) |
 
-- **Errors** show `kind`, `domainErrorKind` and `detail` as received. An `internal-error` shows only its `ref` — the detail never leaves the daemon (13 §8).
-- **A line opens** in place with the whole payload or body, pretty-printed in the code style (34-02-02 §9.4). **Raw wire** shows each message as the JSON frame (15 §3) instead of the summary.
+- **Errors** show `kind`, `domainErrorKind` and `detail` as received. An `internal-error` shows only its `ref` — the detail never leaves the daemon (29 §8).
+- **A line opens** in place with the whole payload or body, pretty-printed in the code style (34-02-02 §9.4). **Raw wire** shows each message as the JSON frame (33 §3) instead of the summary.
 - **A request line** has "Load into composer", which fills address, method, payload and options again.
 - **Filter** on address or text, and pills All · Requests · Events · Errors. **Pause** stops adding lines; messages still arrive and are held, up to the limit, and added when it is off. **Clear** empties the transcript, not the subscriptions.
 - **Export** saves the loaded lines, as filtered, as NDJSON of the raw frames.
@@ -78,9 +78,9 @@ Every message of the session's Console use, in order, newest at the bottom:
 
 A panel (below the composer on a phone) lists what Console has subscribed: the address, the number of events, the time of the last one, and **Stop** (`UNSUBSCRIBE`). Leaving the app stops them all.
 
-- **Events are the session's view.** Under load an event may replace a waiting one (15 §6.3), and a `seq` may jump without a loss. The panel says so once.
-- **A driver down** in `$links` marks its subscriptions "frozen"; when it is back the fresh read arrives as an "api read" line (15 §6.2).
-- Subscriptions count toward `maxSubscriptions` (15 §2); `too-many-subscriptions` is shown like any error.
+- **Events are the session's view.** Under load an event may replace a waiting one (33 §6.3), and a `seq` may jump without a loss. The panel says so once.
+- **A driver down** in `$links` marks its subscriptions "frozen"; when it is back the fresh read arrives as an "api read" line (33 §6.2).
+- Subscriptions count toward `maxSubscriptions` (33 §2); `too-many-subscriptions` is shown like any error.
 
 ## 7. Recent
 

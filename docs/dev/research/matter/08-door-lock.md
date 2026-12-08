@@ -1,6 +1,6 @@
 # 08 — Door lock
 
-**Research, not design.** What Matter defines for a door lock, what controllers do with it, how relay-driven locks (electric strike, motor lock) behave, and how a 2N Access Unit 2.0 / IP Verso 2.0 is controlled and observed over its HTTP API — including its user directory, for the deferred user management. Feeds 12c's `DoorLock` section and 13a (M3.6).
+**Research, not design.** What Matter defines for a door lock, what controllers do with it, how relay-driven locks (electric strike, motor lock) behave, and how a 2N Access Unit 2.0 / IP Verso 2.0 is controlled and observed over its HTTP API — including its user directory, for the deferred user management. Feeds 12c's `DoorLock` section and 30 (M3.6).
 
 Input from Tomas (2026-10-25):
 
@@ -8,7 +8,7 @@ Input from Tomas (2026-10-25):
 - User management is deferred, but how kapsle will cooperate with the 2N access API on users must be known now.
 - Tomas's locks behave the same in both relay variants: a pulse releases the lock for a time set in the lock; the handle then opens it; closing the door locks it. Two states — `locked` / `unlocked` — are enough.
 - Every door has a door contact on a DI.
-- Identity and access (for 13a, M3.6):
+- Identity and access (for 30, M3.6):
   - one central identity provider; users get roles; a role grants access to devices, usually by the home hierarchy — role "tenant flat 1" controls every device in flat 1's rooms;
   - no user is created or edited from any Matter fabric;
   - the Home UI may ask for biometrics or a PIN before a lock operates; the PIN lives in the identity provider;
@@ -327,11 +327,11 @@ authentik's LDAP provider exposes users with `memberOf`, and "Any custom attribu
 | Where | What |
 |---|---|
 | 12a §2.2 | `DoorLock`: `state` `locked`/`unlocked`/`jammed`/`unknown`, `lock`, `unlock` — no unlatch, no door state |
-| 12c memo | `DoorLock`: "PIN and assurance level → 13a (M3.6)" |
+| 12c memo | `DoorLock`: "PIN and assurance level → 30 (M3.6)" |
 | 37 | `DoorLock` → Door Lock `0x000A` |
-| M3.6 (13a) | assurance levels, "PIN for a lock"; users, roles, devices; local DB driver |
+| M3.6 (30) | assurance levels, "PIN for a lock"; users, roles, devices; local DB driver |
 | research/02 §4.8 | master watchdog: on expiry the section reboots into its saved default configuration |
-| research/matter/07 §5.2 | open needs more than close; Door Lock's `RequirePINforRemoteOperation` noted for 13a |
+| research/matter/07 §5.2 | open needs more than close; Door Lock's `RequirePINforRemoteOperation` noted for 30 |
 
 ## 6. Proposals for 12c (not binding)
 
@@ -341,13 +341,13 @@ authentik's LDAP provider exposes users with `memberOf`, and "Any custom attribu
 - **P3 — template `lock-from-relay`.** Roles: `release` (`unipi.ro`/`unipi.do`), `door` (DI, required). Settings: `pulseMs` (relay on), `releaseMs` (the lock's own release time), `inverted` (fail-safe strike, maglock). `lock` while `unlocked`: switches the relay off; the lock's own release cycle cannot be cut short, so the reply is success and `state` follows P2a [I]. `hold` mode (permanently unlocked) not needed now.
 - **P4 — 2N as a source.** A network driver for 2N (its own endpoints: switches, door, tamper, auth events over `log/pull`), and a home template mapping one switch to a `DoorLock` — keeps the one-owner rule (12a, 01 §2). `unlock` → `switch/ctrl action=trigger` (or `grantaccess` for a named user); lock → `off`; 2N `lock`/`unlock` (lock-out) → a separate setting or `OperatingMode NoRemoteLockUnlock` [I]; `SwitchesBlocked`/tamper → `DoorLockAlarm` candidates.
 - **P5 — event link.** Long-poll `log/pull` with `timeout` ≈ 30 s; on failure re-subscribe with `include=-<s since last seen>`, dedupe on (`utcTime`, `id`, `event`), then re-read `switch/status` (§4.5). `door` from the 2N's `DoorStateChanged` when the contact is on the 2N input, else from a `unipi.di` [I]. One API account, Digest over HTTPS, minimal privileges; `System Control` only once users are synced.
-- **P6 — PIN and Google.** *(See P11–P15 for Tomas's identity input.)* Without `PIN` + `COTA` + `USR`, Google Home will not unlock remotely; Apple and HA will (§2). Start without PIN, or with PINs checked by kapsle (matter.js stores them, §1.10) — a 2N cannot check a PIN for us (§4.7). Decision for 13a.
-- **P7 — user cooperation with 2N (13a).** (a) kapsle owns users and pushes them with `dir/create`, `owner: "kapsle"`, cleanup by `dir/delete {owner}`; (b) 2N / Access Commander owns them, kapsle mirrors with `dir/query` and maps 2N users to Matter `UserIndex` for `LockOperation`; (c) disjoint — 2N authenticates its own users, kapsle only reports `UserAuthenticated` names. (a) conflicts with Access Commander (§4.7).
+- **P6 — PIN and Google.** *(See P11–P15 for Tomas's identity input.)* Without `PIN` + `COTA` + `USR`, Google Home will not unlock remotely; Apple and HA will (§2). Start without PIN, or with PINs checked by kapsle (matter.js stores them, §1.10) — a 2N cannot check a PIN for us (§4.7). Decision for 30.
+- **P7 — user cooperation with 2N (30).** (a) kapsle owns users and pushes them with `dir/create`, `owner: "kapsle"`, cleanup by `dir/delete {owner}`; (b) 2N / Access Commander owns them, kapsle mirrors with `dir/query` and maps 2N users to Matter `UserIndex` for `LockOperation`; (c) disjoint — 2N authenticates its own users, kapsle only reports `UserAuthenticated` names. (a) conflicts with Access Commander (§4.7).
 - **P8 — who opened.** `LockOperation.OperationSource`: 2N keypad → `Keypad`, card → `RFID`, finger → `Biometric`, exit button → `Button`, kapsle rule → `Auto`, Matter → `Remote`. `UserIndex` only with `USR` [I].
 - **P9 — failure state.** Fail-secure on `unipi.ro`: watchdog default off = locked. Fail-safe / maglock (inverted): watchdog default off = **open**; the section's saved default must be on, or the template refuses an inverted role without it [I] (research/02 §4.8).
-- **P10 — open vs close** as in 07 §5.2: `unlock` needs the higher assurance level, `lock` the lower one; rules that unlock need explicit consent (13a).
+- **P10 — open vs close** as in 07 §5.2: `unlock` needs the higher assurance level, `lock` the lower one; rules that unlock need explicit consent (30).
 - **P11 — Matter user DB is a mirror.** Per bridge (per flat), kapsle fills the Door Lock user DB from the identity provider: one Matter user per person whose roles grant this lock, one PIN credential each; `SetUser`, `SetCredential`, `ClearUser`, `ClearCredential` from any fabric answer `Failure` (or `UnsupportedAccess` [GAP]). How Apple's access-code prompt (§2) reacts to a refused `SetCredential`: [GAP].
-- **P12 — PIN check path.** Either (a) a `LockAuth.Store` override holding the flat's PINs from the identity provider in recoverable form (§1.10); or (b) override `unlockDoor`/`lockDoor`, ask 13a to verify the PIN (async, hash-only possible), and redo lockout and events. (b) keeps PINs out of kapsle's Matter storage [I].
+- **P12 — PIN check path.** Either (a) a `LockAuth.Store` override holding the flat's PINs from the identity provider in recoverable form (§1.10); or (b) override `unlockDoor`/`lockDoor`, ask 30 to verify the PIN (async, hash-only possible), and redo lockout and events. (b) keeps PINs out of kapsle's Matter storage [I].
 - **P13 — the PIN must identify one person.** PINs unique per lock (Matter `Duplicate`, §1.10); the identity provider enforces uniqueness over everyone who can reach the same lock, e.g. a shared entrance in several flats' bridges [I]. A PIN that identifies a user without a role for this lock → `Failure` + `LockOperationError(InvalidCredential)`.
 - **P14 — Apple may not identify a person.** If Apple keeps the one-time access code and sends it itself (§2, GAP), every Apple user of that home unlocks as the same PIN owner. Requirement "user enters PIN to identify themselves" then holds for Google and HA, not for Apple [I]. To verify on a device.
 - **P15 — bridge per flat.** "A flat's devices in one bridge" means one Matter node per flat; 37 says "One bridge, always" — to resolve in 37. A shared lock (entrance) is then in several bridges, each with its own user DB and its own wrong-code lockout (`WrongCodeEntryLimit` is per lock, not per user) [I].

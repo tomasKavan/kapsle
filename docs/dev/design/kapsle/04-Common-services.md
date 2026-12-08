@@ -184,4 +184,4 @@ type LocalizedText = string | Readonly<Record<LanguageTag, string>>;    // a pla
 function resolveText(text: LocalizedText, langs: readonly LanguageTag[]): string;  // each tag, then its primary subtag; 'en' last
 ```
 
-Which language to ask for is the UI's choice. A module never picks one: `LocalizedText` travels in full, every language, inside the daemon, and the `l10n` WS extension resolves it for the session's languages at the edge (13c). A value that is itself such text has the schema format `text` (03a §4).
+Which language to ask for is the UI's choice. A module never picks one: `LocalizedText` travels in full, every language, inside the daemon, and the `l10n` WS extension resolves it for the session's languages at the edge (32). A value that is itself such text has the schema format `text` (03a §4).

@@ -2,7 +2,7 @@
 
 ## 1. Scope
 
-This file is `main`'s whole job: how the config — one static file, optionally merged with a dynamic one (§3a) — becomes a running, live set of driver and api instances, and how that set changes without a restart. It states the runner (01 §4) concretely, and the parse and reload machinery that spawns and replaces instances through it; how a `type` is found — plugins and their manifest — is 02b. It does not state: the envelope a running instance actually speaks (03), the shared runtime a module may lean on (04), what a driver or api must guarantee on its own terms (05, 13), how user data is actually stored (06), how a hardware definition is shaped (07), or how a specific driver's own config dict interprets `autogen` (08, 09, 10) — `main` never sees those keys, so this file cannot describe them either. The `main` driver, which reads and writes the dynamic part for a UI, and the bootstrap api are 02a's.
+This file is `main`'s whole job: how the config — one static file, optionally merged with a dynamic one (§3a) — becomes a running, live set of driver and api instances, and how that set changes without a restart. It states the runner (01 §4) concretely, and the parse and reload machinery that spawns and replaces instances through it; how a `type` is found — plugins and their manifest — is 02b. It does not state: the envelope a running instance actually speaks (03), the shared runtime a module may lean on (04), what a driver or api must guarantee on its own terms (05, 29), how user data is actually stored (06), how a hardware definition is shaped (07), or how a specific driver's own config dict interprets `autogen` (08, 09, 10) — `main` never sees those keys, so this file cannot describe them either. The `main` driver, which reads and writes the dynamic part for a UI, and the bootstrap api are 02a's.
 
 ## 2. The four kinds of data
 
@@ -99,7 +99,7 @@ drivers:
 - **Linked from every instance.** Every driver and api — the `main` driver and the bootstrap api too (02a) — gets a link to `kv`; `kv` itself links nothing. It is an ordinary link and shows in `links()`/`onLink` (03 §4). Naming `kv` in `drivers:` or `declaredLinks` as well is the same link, once.
 - **Configured first** at startup (§5 step 6), so a consumer reading KV in its `configure` is not answered `not-ready`.
 - **Reload as any entry** (§5.1): `kv` changes only when its own entry does (06 §8). Removing the entry changes it back to the defaults; it is never a removal. No other instance is relinked.
-- **Linked is not exposed.** What an api shows its clients is the api's decision (13 §6).
+- **Linked is not exposed.** What an api shows its clients is the api's decision (29 §6).
 
 ## 4. Module definition
 

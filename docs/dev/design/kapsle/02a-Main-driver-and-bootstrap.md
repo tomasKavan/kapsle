@@ -4,7 +4,7 @@
 
 The `main` driver is main's face on the bus: it shows the config, the running instances and the plugin packages, validates and applies changes to the dynamic config (02 §3a), and installs and removes packages (02b §9). The bootstrap api sets up the first WS API. This file also states the dynamic file's own rules — revisions, secrets, write order, where the files live, backup — and what the inspector SPA does when the api serving it reloads.
 
-It assumes 02 (config, merge §3a, startup §5, reload §5.1), 02b (plugins, packages) and 03a (values, `checkValue`, `Issue`). Not here: who may call the `main` driver — that is the api's auth and ACL (13 §5, 13a).
+It assumes 02 (config, merge §3a, startup §5, reload §5.1), 02b (plugins, packages) and 03a (values, `checkValue`, `Issue`). Not here: who may call the `main` driver — that is the api's auth and ACL (29 §5, 30).
 
 ## 2. The `main` driver
 
@@ -191,7 +191,7 @@ apply(cs)
 
 **`apply` answers before the reload runs**, for two reasons:
 
-- An apply relayed by an api the reload stops would wait forever: drain waits for the call in flight (13 §3), the call waits for the reload, until its deadline.
+- An apply relayed by an api the reload stops would wait forever: drain waits for the call in flight (29 §3), the call waits for the reload, until its deadline.
 - The result survives a reconnect: progress lives in `config.reload` and `instances`, not in a response that may never arrive.
 
 ```
@@ -284,7 +284,7 @@ systemctl start kapsle
 ```
 
 - The archive holds secrets in plain text — protect it.
-- Never restore one backup onto two boxes running at the same time: KV holds protocol identity — Matter fabrics, TLS keys (13 §4).
+- Never restore one backup onto two boxes running at the same time: KV holds protocol identity — Matter fabrics, TLS keys (29 §4).
 
 ## 6. The bootstrap api
 
@@ -329,13 +329,13 @@ POST /setup   { host?, port, tls?, publicUrl? }
               → 201 { url } | 409 a ws api already sees main | 422 { issues }
 ```
 
-`listen` (with `tls` inside, 13 §9) and `publicUrl` are api-ws's own keys (15); bootstrap knows them because it creates that api. The `inspector` extension serves the SPA (34 §2); without it the 302 would lead nowhere. It answers the POST first, and only then does a reload close its listener in `auto` mode (§3.1's reason).
+`listen` (with `tls` inside, 29 §9) and `publicUrl` are api-ws's own keys (33); bootstrap knows them because it creates that api. The `inspector` extension serves the SPA (34 §2); without it the 302 would lead nowhere. It answers the POST first, and only then does a reload close its listener in `auto` mode (§3.1's reason).
 
 ## 7. The SPA and the api serving it
 
 When a changeset touches the api the inspector (34 §3) is connected to:
 
-1. **Before.** `validate`'s plan names the SPA's own api — the hello carries `apiId` (15). The SPA says the connection will drop for a moment. If the change touches `listen` or `publicUrl`, it also says how to get back in if the api does not come back (§6.2).
+1. **Before.** `validate`'s plan names the SPA's own api — the hello carries `apiId` (33). The SPA says the connection will drop for a moment. If the change touches `listen` or `publicUrl`, it also says how to get back in if the api does not come back (§6.2).
 2. **After the answer.** Redirect only when the URL changes:
 
    ```ts

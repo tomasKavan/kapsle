@@ -1,6 +1,6 @@
 # 03 — Auth levels and step-up
 
-**Research, not design.** Assurance levels (NIST, eIDAS), OIDC `acr`/`amr`/step-up, what WebAuthn and phone biometry tell a server, session elevation vs per-operation proof, consumer precedents for locks and garage doors, and the rules for PINs and biometry. Feeds 13a (M3.6).
+**Research, not design.** Assurance levels (NIST, eIDAS), OIDC `acr`/`amr`/step-up, what WebAuthn and phone biometry tell a server, session elevation vs per-operation proof, consumer precedents for locks and garage doors, and the rules for PINs and biometry. Feeds 30 (M3.6).
 
 Already in the repo, not repeated here: Matter `RequirePINforRemoteOperation`, `WrongCodeEntryLimit`, Google Home refusing remote unlock of a Matter lock without a PIN, the Apple Home one-time access code prompt (research/matter/08). Tomas's decision, taken as input: in the Home UI an authenticated user only confirms, a person who is not authenticated gives a PIN, and unlock needs biometry or a PIN.
 
@@ -197,7 +197,7 @@ Consequence: a 2N keypad code is case (a). If the same code also confirms in the
 - NIST always requires a non-biometric alternative [V S3]. In practice that is the device passcode, so "biometry or PIN" is what the platforms deliver anyway [I].
 - Which flags the app used is invisible to the server without key attestation [GAP → 06].
 
-## 8. Proposals for 13a (not binding)
+## 8. Proposals for 30 (not binding)
 
 - **P1 — Few levels, named by meaning.** `l1` = password or a refreshed session (≈ AAL1). `l2` = a device-bound key with UV, or password + second factor (≈ AAL2). Keep freshness apart, as `auth_time` + `max_age`, not as more levels.
 - **P2 — Levels as `acr`, methods as `amr`.** Resources require an `acr` (+ `max_age`), never a specific `amr` (RFC 8176 §3). With authentik, the replica derives `acr` from `amr` + its own proofs (§2.5).

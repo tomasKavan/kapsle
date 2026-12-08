@@ -12,7 +12,7 @@
 
 - A door that stays unlocked (a held relay, day mode) — not in this version.
 - A door that moves by a motor — `AccessClosure` (12c-07).
-- Users, roles, PINs and who may unlock — 13a and the identity provider. The 2N's users come from the identity provider through Access Commander, never from kapsle (research/matter/08 P16).
+- Users, roles, PINs and who may unlock — 30 and the identity provider. The 2N's users come from the identity provider through Access Commander, never from kapsle (research/matter/08 P16).
 
 ### 1.1. Behaviour
 
@@ -39,12 +39,12 @@ The **release window** starts at an unlock and lasts `releaseMs` — the lock's 
 
 Every `lock` and `unlock` records who did it in `lastOperation`:
 
-- **The caller comes as `by`**, an `actor` argument of `lock` and `unlock` (13 §5). The api always overwrites it with its own caller, so no client can name someone else. `lastOperation.user` is `by.id` and `by.name`.
+- **The caller comes as `by`**, an `actor` argument of `lock` and `unlock` (29 §5). The api always overwrites it with its own caller, so no client can name someone else. `lastOperation.user` is `by.id` and `by.name`.
 - **Source from `by`:** realm `matter` → `matter`; any other realm → `app`; no `by` → `rule`.
-- **`unlock` is marked `access.proof`** (05a §3.1b, 13 §5): the api gets proof before it relays the call. What the proof is — a confirmation by a logged-in user, a PIN the identity provider resolves to a user — is 13a's. The device trusts the call it gets.
+- **`unlock` is marked `access.proof`** (05a §3.1b, 29 §5): the api gets proof before it relays the call. What the proof is — a confirmation by a logged-in user, a PIN the identity provider resolves to a user — is 30's. The device trusts the call it gets.
 - Opened at the lock — a 2N keypad, card, exit button — the source and user come from the source (§3.2).
 
-What counts as proof — biometry, the PIN, or a confirmation shortly after biometry — is 13a's.
+What counts as proof — biometry, the PIN, or a confirmation shortly after biometry — is 30's.
 
 ## 2. Fields
 
@@ -89,7 +89,7 @@ export const DoorLock = device('home.DoorLock', {
   lastOperation: reading(LockOperation, { subscribe: true }),
   alarm:         reading(LockAlarm, { subscribe: true }),
   behavior:      reading(LockBehavior, { subscribe: true }),
-  unlock:        method('mutates', Values.void, Values.struct({ by: Values.actor() }), { errorKinds: ['blocked'], access: { proof: true } }),   // 05a §3.1b, 13 §5
+  unlock:        method('mutates', Values.void, Values.struct({ by: Values.actor() }), { errorKinds: ['blocked'], access: { proof: true } }),   // 05a §3.1b, 29 §5
   lock:          method('mutates', Values.void, Values.struct({ by: Values.actor() })),
 });
 ```

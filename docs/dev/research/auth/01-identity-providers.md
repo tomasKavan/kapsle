@@ -1,6 +1,6 @@
 # 01 — Identity providers
 
-**Research, not design.** External IdPs as the site IdP (authentik focus; Keycloak, Kanidm, Zitadel, Authelia, Pocket ID, Rauthy briefly) and Node libraries for kapsle's own local IdP and replica. Feeds 13a (M3.6).
+**Research, not design.** External IdPs as the site IdP (authentik focus; Keycloak, Kanidm, Zitadel, Authelia, Pocket ID, Rauthy briefly) and Node libraries for kapsle's own local IdP and replica. Feeds 30 (M3.6).
 
 Versions checked 2026-10-30: authentik 2026.8.5, Keycloak 26.8.1, Kanidm 1.11.2, Zitadel 4.20.0, Authelia 4.39.28, Pocket ID 2.19.1, Rauthy 0.37.2, oidc-provider 9.13.3, Node 24.22.x. Paths in tags such as `providers/scim` are files under the docs or source tree named in the source entry.
 
@@ -212,7 +212,7 @@ return {"kapsle_roles": roles}
 | Revocation push to replica | Back-channel logout (node must be reachable over HTTPS), logout webhooks, SSF (Ent.), polling `last_updated__gt` (§5, §6) | Usable as hints. The replica still needs short token lifetimes [I]. See (05). |
 | IdP down | Outposts keep only cached modes (§7) | The replica carries the node [I]. |
 
-## 12. Proposals for 13a (not binding)
+## 12. Proposals for 30 (not binding)
 
 - **P1 — authentik as authority only.** Use it for users, groups and role assignment, and as the online OIDC login. Keep auth levels, PIN and node passkeys in the kapsle replica.
 - **P2 — Roles as group attributes first.** A group (for example "Flat 3 tenants") carries `kapsle_roles: [{role, flat}]`. SCIM can push groups, and a scope mapping can emit the same claim. Application entitlements are cleaner per app, but they need API polling for the replica.

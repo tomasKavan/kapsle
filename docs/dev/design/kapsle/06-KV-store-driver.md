@@ -85,7 +85,7 @@ drivers:
 
 ## 5a. Sensitive values — note, not yet designed
 
-Some callers have to persist material whose leak is worse than a wrong label: 37's Matter operational private keys, IPK and group keys, and setup passcode — an api's protocol identity state (13); and the same kind of keys for 12a's own Matter controller fabric — a driver's user data (12a §4a). Direction, to be designed together with 37 and 12a §4a:
+Some callers have to persist material whose leak is worse than a wrong label: 37's Matter operational private keys, IPK and group keys, and setup passcode — an api's protocol identity state (29); and the same kind of keys for 12a's own Matter controller fabric — a driver's user data (12a §4a). Direction, to be designed together with 37 and 12a §4a:
 
 - `set`, and `batch`'s `set` op, gain an optional `sensitive: true`. A sensitive key lives in a second sqlite file beside the first (`path` with `.db` → `.secrets.db`), created with mode `0600`. `get`/`has`/`delete`/`list` work across both files unchanged, so a caller never has to remember where a key went; re-setting a key with the other flag moves it.
 - A sensitive value is never logged, never part of an export or backup by default, and never shown by the Inspector UI (34) — only its key is.

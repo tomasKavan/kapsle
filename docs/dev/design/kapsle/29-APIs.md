@@ -1,13 +1,13 @@
-# 13 — APIs
+# 29 — APIs
 
 ## 1. Scope
 
-What every api must be, whatever it speaks. Each api's own file — 15 WS API, 35 Home API, 37 Matter bridge API — specialises this one and does not restate it. This file is also the guide for writing an api of your own (§10).
+What every api must be, whatever it speaks. Each api's own file — 33 WS API, 35 Home API, 37 Matter bridge API — specialises this one and does not restate it. This file is also the guide for writing an api of your own (§10).
 
 ```
 client (published: wire types, TS client)
    ▲ types
-ws-kit ── sessions, hello, relay to messaging, subscription fan-out, WS extensions      designed in 15
+ws-kit ── sessions, hello, relay to messaging, subscription fan-out, WS extensions      designed in 33
    ▲                                   ▲
 api-ws ── every driver, serves the inspector     api-home ── home driver only, 12a §5 subset
 api-matter-bridge ── on its own, not on ws-kit
@@ -17,9 +17,9 @@ api-<plugin> ── e.g. MQTT (§10)
 **Not for:**
 
 - A wire protocol. That is each api's own file.
-- Authentication, users, roles, proof. That is 13a; this file only says where it sits (§5).
+- Authentication, users, roles, proof. That is 30; this file only says where it sits (§5).
 
-**Must not depend on:** `main`, any driver package except for a driver's published types (`DeviceType`s an api for one driver knows — 12a's for 18 and 20).
+**Must not depend on:** `main`, any driver package except for a driver's published types (`DeviceType`s an api for one driver knows — 12a's for 35 and 37).
 
 ## 2. Terms
 
@@ -28,7 +28,7 @@ api-<plugin> ── e.g. MQTT (§10)
 | **api** | an instance under `apis:` in config | — |
 | **API module** | the package code behind an api's `type` | `api` |
 | **API plugin** | an API module we do not ship — same sense as a driver plugin (01 §10) | `api` |
-| **WS extension** | a plugin inside a `ws-kit` api, created once at its start, with its own config and links; hooks on connection, request, introspection and outgoing pushes (auth, ACL, localization) — 15 | `ws-extension` |
+| **WS extension** | a plugin inside a `ws-kit` api, created once at its start, with its own config and links; hooks on connection, request, introspection and outgoing pushes (auth, ACL, localization) — 33 | `ws-extension` |
 | **relay api** | speaks our messaging model on the wire: addresses, methods, `ResponseError` (WS API, Home API) | — |
 | **mapping api** | translates to a foreign model (Matter, MQTT, a REST plugin) | — |
 
@@ -38,7 +38,7 @@ Packages are named `api-<name>`.
 
 An API module is a module like a driver (02 §4): a `ModuleDescriptor`, a `ModuleInstance`, an `api` plugin (02b), hosted by the runner. Two differences:
 
-- **Its links are `drivers:`** (03 §8), main's own field, stripped before the module's schema runs. Nothing else in its config says which drivers its clients reach. An api on `ws-kit` also gets its extensions' own links (15, 03 §8), never relayed to clients.
+- **Its links are `drivers:`** (03 §8), main's own field, stripped before the module's schema runs. Nothing else in its config says which drivers its clients reach. An api on `ws-kit` also gets its extensions' own links (33, 03 §8), never relayed to clients.
 - **Nothing addresses it.** Only a `DriverId` is addressable (03 §3), so an api never calls `onRequest` (03 §4).
 
 ```yaml
@@ -93,7 +93,7 @@ if (fabrics === undefined) openCommissioningWindow()
 
 ## 5. The gate
 
-**Every message to a driver has passed an api's authentication and ACL.** A driver trusts the call it gets. There is no user model shared by all apis: each api authenticates in its own way (13a for apis on `ws-kit`, fabrics for Matter, whatever a plugin brings).
+**Every message to a driver has passed an api's authentication and ACL.** A driver trusts the call it gets. There is no user model shared by all apis: each api authenticates in its own way (30 for apis on `ws-kit`, fabrics for Matter, whatever a plugin brings).
 
 - `Origin.client` (03 §2) is for logs and debugging. Nothing decides on it.
 - A refusal by the gate is the api's own wire error, not an `ErrorKind` (03 §7): the driver never sees the call.
@@ -103,11 +103,11 @@ if (fabrics === undefined) openCommissioningWindow()
 ```ts
 // @kapsle/module-sdk
 interface Actor {
-  readonly realm: string;    // whose user namespace: 'idp' (13a's identity provider), 'matter', a plugin's own
+  readonly realm: string;    // whose user namespace: 'idp' (30's identity provider), 'matter', a plugin's own
   readonly id?: string;      // the user in that namespace; absent = no user known
   readonly name?: string;
-  readonly level?: 'l1' | 'l2';   // how sure the api is of the user (13a §8.1); absent when the api has no levels
-  readonly via?: string;      // the delegating peer a user's call came through, e.g. 'node:house' (13a §11.4)
+  readonly level?: 'l1' | 'l2';   // how sure the api is of the user (30 §8.1); absent when the api has no levels
+  readonly via?: string;      // the delegating peer a user's call came through, e.g. 'node:house' (30 §11.4)
 }
 Values.actor(): ValueType<Actor | undefined>   // an optional struct member, schema annotated `actor: true` (03a §4)
 
@@ -117,8 +117,8 @@ unlock: method('mutates', Values.void, Values.struct({ by: Values.actor() }), { 
 
 | Annotation | On | The api |
 |---|---|---|
-| `actor` | a struct member of a method's arguments | **always overwrites it** with its own caller: realm, user, level; or removes it. What the client sent there is never relayed — except from a delegating peer, whose `actor` is kept with `via` set (13a §11.4). |
-| `access.proof` | a channel's SET or a method (05a §3.1b) | gets the extra proof its auth asks for (13a §8.2: biometry, a PIN, a confirmation) before relaying; an api that cannot obtain proof refuses the call. A delegating peer's call counts as proven (13a §11.4) |
+| `actor` | a struct member of a method's arguments | **always overwrites it** with its own caller: realm, user, level; or removes it. What the client sent there is never relayed — except from a delegating peer, whose `actor` is kept with `via` set (30 §11.4). |
+| `access.proof` | a channel's SET or a method (05a §3.1b) | gets the extra proof its auth asks for (30 §8.2: biometry, a PIN, a confirmation) before relaying; an api that cannot obtain proof refuses the call. A delegating peer's call counts as proven (30 §11.4) |
 | `access.inClients: 'forbidden'` | any field (05a §3.1b) | never relays it and leaves it out of its clients' introspection — binding for every api |
 | `access` privileges | any operation (05a §3.1b) | uses them if it wishes, as the type wrote them — below |
 
@@ -127,22 +127,22 @@ unlock: method('mutates', Values.void, Values.struct({ by: Values.actor() }), { 
 | Api | Uses the privilege marks |
 |---|---|
 | Home API (35) | yes, as written — no override |
-| WS API (15) | yes, as written — no override, the same for every client |
+| WS API (33) | yes, as written — no override, the same for every client |
 | Matter bridge (37) | no — Matter's own ACL and cluster spec |
 | an API plugin | its own choice |
 
 | Caller | `actor` reaches the driver as |
 |---|---|
 | WS or Home API, logged-in user | `{ realm: 'idp', id: 'u-42', name: 'Tomas', level: 'l2' }` |
-| WS or Home API, PIN | the user the PIN resolves to, `level: 'l1'` (13a §8.2) |
-| WS API, a delegating peer | the `actor` the peer passed, with `via: 'node:house'` (13a §11.4) |
+| WS or Home API, PIN | the user the PIN resolves to, `level: 'l1'` (30 §8.2) |
+| WS API, a delegating peer | the `actor` the peer passed, with `via: 'node:house'` (30 §11.4) |
 | Matter bridge | `{ realm: 'matter' }`, plus the user when Matter supplies one |
 | MQTT plugin with no users | `{ realm: 'mqtt' }` |
 | a rule or another driver | what that caller passes; a rule passes none. A rule calls a `proof` method only with its author's consent, checked when it is created (12b §6a) |
 
 A driver forwarding the call passes the argument on as it got it — 12c-09's `lock-from-2n` hands `by` to the 2N driver's `grantaccess`, whose argument is annotated `actor` too. A driver that maps users accepts only realms it knows (12e maps `idp`).
 
-For a relay api, `actor` and `proof` are handled by WS extensions (15): the auth extension knows the session's user, the ACL extension reacts to `access`.
+For a relay api, `actor` and `proof` are handled by WS extensions (33): the auth extension knows the session's user, the ACL extension reacts to `access`.
 
 ## 6. Consuming drivers
 
@@ -160,7 +160,7 @@ ctx.messaging.onLink((driver, up) => …)
 - Cross-driver reads go through `module-sdk`'s fan-in helper (03 §2); typed access through `remote`/`remoteDevice` (05a §3.8a).
 - **Linked is not exposed.** An api relays only what its clients should see; hiding the rest is the api's job. ws-kit never relays `kv`: a client's call carries the api's `Origin`, so it would land in the api's own namespace (06 §2). Another `kv-store` an api links is relayed like any driver.
 
-**Clients' own data.** A client served by its own WS extension keeps it in the api's `kv` namespace through that extension (`ctx.kv`, `$ext.<id>.…` — 15 §7); the Inspector does (34 §5).
+**Clients' own data.** A client served by its own WS extension keeps it in the api's `kv` namespace through that extension (`ctx.kv`, `$ext.<id>.…` — 33 §7); the Inspector does (34 §5).
 
 **Open:** storage for other WS clients' own data — scripts, the shell app → M5.4.
 
@@ -213,7 +213,7 @@ Mapping guidance:
 
 ## 9. Listening
 
-- **Defaults, not config.** Transport and port are each api's own (15, 35, 37); `listen` in config is optional and only overrides the port, host or TLS.
+- **Defaults, not config.** Transport and port are each api's own (33, 35, 37); `listen` in config is optional and only overrides the port, host or TLS.
 - **No declaration to `main`.** A port clash reports itself: `bind` fails, `start` rejects naming the port, `main` logs it. 02 §7's parse-time warning stays for drivers, whose serial lines do not refuse a second opener.
 - Two apis cannot share one port.
 

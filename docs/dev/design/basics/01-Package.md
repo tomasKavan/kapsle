@@ -30,7 +30,7 @@ Relevant to the tool:
 - **[`driver-onboard`](/packages/driver-onboard)** - the controller's own I/O sections, over Modbus TCP. Documented in [08-Onboard-driver.md](/docs/dev/design/kapsle/08-Onboard-driver.md).
 - **[`driver-extension`](/packages/driver-extension)** - Unipi RTU extensions, one instance per RS-485 line. For docu see [09-Extension-driver.md](/docs/dev/design/kapsle/09-Extension-driver.md).
 - **[`driver-dali`](/packages/driver-dali)** - pluggable DALI controllers (Foxtron ASCII built in), raw bus access, stored gears/groups, commissioning. See [12-DALI-driver.md](/docs/dev/design/kapsle/12-DALI-driver.md).
-- **[`api-ws`](/packages/api-ws)** - The WS API: every driver over WebSocket, serves the inspector. Documented in [15-WS-API.md](/docs/dev/design/kapsle/15-WS-API.md).
+- **[`api-ws`](/packages/api-ws)** - The WS API: every driver over WebSocket, serves the inspector. Documented in [33-WS-API.md](/docs/dev/design/kapsle/33-WS-API.md).
 - **[`driver-main`](/packages/driver-main)** - the `main` driver: config, instance state, apply, restart. See [02a](/docs/dev/design/kapsle/02a-Main-driver-and-bootstrap.md).
 - **[`api-bootstrap`](/packages/api-bootstrap)** - sets up the first WS API, then redirects to it. See [02a](/docs/dev/design/kapsle/02a-Main-driver-and-bootstrap.md).
 - **[`ui`](/packages/ui)** - the web SPA, over the WS API. Described in [34-Inspector-UI.md](/docs/dev/design/kapsle/34-Inspector-UI.md).
@@ -121,7 +121,7 @@ The daemon runs as the system user **`kapsle`**, never as root by default: a plu
 User=kapsle
 Group=kapsle
 SupplementaryGroups=dialout                 # serial lines, RS-485
-AmbientCapabilities=CAP_NET_BIND_SERVICE    # an api on a port below 1024 (13 §9)
+AmbientCapabilities=CAP_NET_BIND_SERVICE    # an api on a port below 1024 (29 §9)
 ExecStart=/usr/bin/kapsle run
 ExecReload=/bin/kill -HUP $MAINPID          # 02 §5.1
 Restart=always                              # restartDaemon exits — 02b §9.4

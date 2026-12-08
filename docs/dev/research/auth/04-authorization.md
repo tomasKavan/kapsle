@@ -1,6 +1,6 @@
 # 04 — Authorization
 
-**Research, not design.** Authorization models (RBAC, parametric roles, ReBAC, ABAC), in-process engines for Node 24, fast per-message checks, where roles live, an action vocabulary taken from Matter, home-automation permission models, and what a role scope could point to in kapsle. Feeds 13a (M3.6).
+**Research, not design.** Authorization models (RBAC, parametric roles, ReBAC, ABAC), in-process engines for Node 24, fast per-message checks, where roles live, an action vocabulary taken from Matter, home-automation permission models, and what a role scope could point to in kapsle. Feeds 30 (M3.6).
 
 ## 1. Models
 
@@ -218,7 +218,7 @@ Inheritance and exceptions:
 
 Devices outside their room's rule (e.g. a boiler-room valve shown in flat 3, a shared staircase light): (a) place them in a hierarchy node that matches the boundary, (b) add a device-level grant, (c) deny / "restricted" mark at a node [I]. Imported devices: whether the importing node's hierarchy or the source node decides scope is open; PLC-to-PLC callers are in 02 [I].
 
-## 8. Proposals for 13a (not binding)
+## 8. Proposals for 30 (not binding)
 
 - **P1 — Assignment = (subject, role, scope).** Roles are plain names with a privilege set; the parameter is a scope path (site / node / driver / home hierarchy node / device); scope covers its subtree.
 - **P2 — Matter-style privileges.** `view < operate < manage < administer`; default from method metadata (GET/SUBSCRIBE/`effect: 'none'` → view, `mutates` → operate); optional per-method override (`privilege: 'manage'`).

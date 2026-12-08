@@ -103,34 +103,34 @@ Calendar, clock, sun position, light %, weather forecast, warnings, air. Data so
 **Refs:** research/17 · 05a · 12a · 12b · 12i · 12c-06
 
 ### M3.5 — APIs: common contract and API plugins   `area/api`
-What every api must do, whatever it speaks, and how a new one is written. Terms: API module, API plugin, WS extension, relay and mapping apis. State: translation state rebuilt, protocol identity state in `api.<id>`. The gate: auth and ACL in the api; `actor` and `proof` annotations for a driver that needs the user. Consuming drivers: `links()`/`onLink`, introspection, driver loss and return as a client sees it. Errors relayed or mapped. Listening without a declaration. Placement. `ws-kit` as the base of the WS API and the Home API. Writing an api, with MQTT as the example. Absorbs 18 API plugins.
-**Done when:** 13 designed; 35 holds the Home API memo; 01 §8, 03 §4, 05a §3.1/§3.1a/§4, 12c-09 §1.2 and M3.6, M3.8, M5.4 agree.
-**Refs:** 13 · 35 · 01 §2, §8, §9 · 02 §4–§5 · 03 · 05a §3.1a, §4b · 06 §5a · 12c-09 §1.2 · 37
+What every api must do, whatever it speaks, and how a new one is written. Terms: API module, API plugin, WS extension, relay and mapping apis. State: translation state rebuilt, protocol identity state in `api.<id>`. The gate: auth and ACL in the api; `actor` and `proof` annotations for a driver that needs the user. Consuming drivers: `links()`/`onLink`, introspection, driver loss and return as a client sees it. Errors relayed or mapped. Listening without a declaration. Placement. `ws-kit` as the base of the WS API and the Home API. Writing an api, with MQTT as the example. Absorbs 35 API plugins.
+**Done when:** 29 designed; 35 holds the Home API memo; 01 §8, 03 §4, 05a §3.1/§3.1a/§4, 12c-09 §1.2 and M3.6, M3.8, M5.4 agree.
+**Refs:** 29 · 35 · 01 §2, §8, §9 · 02 §4–§5 · 03 · 05a §3.1a, §4b · 06 §5a · 12c-09 §1.2 · 37
 
 ### M3.6 — Auth & ACL framework   `area/auth`
-A library APIs use, not an API. Upstream identity provider (authentik). Users, roles, keys, devices, client credentials (PLC to PLC). Authentication: SSO, password, PIN, biometrics; local vs full. Assurance levels and how an API reacts (PIN for a lock): what 13's `proof` asks of a caller and how a WS extension fills `actor` (13 §5, 12c-09 §1.2). The same proof for an access closure's `open` (`AccessClosure`, 12c-07). `driver-auth` with its own SQLite file. Matter exposure of `DoorLock` and access closures moved to M5.6. Example flows, including mobile apps and biometrics.
-**Done when:** 13a designed; research doc for the identity provider exists.
-**Refs:** 13 · 15 · 06 §5a · 12a §4b, §6 · 12c-07 §6 · 12c-09 §1.2
+A library APIs use, not an API. Upstream identity provider (authentik). Users, roles, keys, devices, client credentials (PLC to PLC). Authentication: SSO, password, PIN, biometrics; local vs full. Assurance levels and how an API reacts (PIN for a lock): what 29's `proof` asks of a caller and how a WS extension fills `actor` (29 §5, 12c-09 §1.2). The same proof for an access closure's `open` (`AccessClosure`, 12c-07). `driver-auth` with its own SQLite file. Matter exposure of `DoorLock` and access closures moved to M5.6. Example flows, including mobile apps and biometrics.
+**Done when:** 30 designed; research doc for the identity provider exists.
+**Refs:** 29 · 33 · 06 §5a · 12a §4b, §6 · 12c-07 §6 · 12c-09 §1.2
 
 ### M3.7a — Main driver, dynamic config and bootstrap   `area/main`
 Configuration written from the Inspector; a static-only configuration stays possible. The static and the dynamic file merged by instance id; static instances are read-only; `drivers: ['*']`. The `main` driver: one per system, in a worker, with a control channel to `main` — config, instances, plugins; validate, apply, revisions, rollback, restart, reload. Secrets marked `sensitive`, kept in a secrets file, read back as refs. The bootstrap api sets up the first WS API and then redirects to it. Values and schemas in their own chapter, used for config too: `ValueType` replaces zod; `checkValue`, `rules`, `helpMd`. What the SPA does when the api serving it reloads. Backup as an admin procedure, stated for developers to write the user docs from. Plugin install: shape only.
-**Done when:** 02a and 03a designed; 01, 02, 03 §8, 04 §3, 05a, 08 §2, 13 and the 15 and 34 memos agree; `TypedCodec`/`Codecs` renamed to `ValueType`/`Values` everywhere; 02a states the backup procedure.
-**Refs:** 01 §2–§4 · 02 · 03 §8–§11 · 04 §3, §7 · 03a · 05a §3.1 · 06 §5a · 08 §2 · 13 · 15 · 16
+**Done when:** 02a and 03a designed; 01, 02, 03 §8, 04 §3, 05a, 08 §2, 29 and the 33 and 34 memos agree; `TypedCodec`/`Codecs` renamed to `ValueType`/`Values` everywhere; 02a states the backup procedure.
+**Refs:** 01 §2–§4 · 02 · 03 §8–§11 · 04 §3, §7 · 03a · 05a §3.1 · 06 §5a · 08 §2 · 29 · 33 · 34
 
 ### M3.7b — Plugins: general rules   `area/plugins`
 Every plugin kind in the system in one place — drivers, apis, WS extensions, device types, templates, rule kinds, UI plugins — and the rules they share: manifest, descriptor, config, links, versions. Nested plugin config — a plugin's config inside a module's config (DALI `ctrl`, a WS api's extensions) — and how `validate` and the forms see it. Plugin packages managed from the Inspector: install, update, remove. Then each plugin kind's doc is refined against these rules.
 **Done when:** 02b designed; the docs of each plugin kind agree with it; the nested-config Open in STATUS is closed.
-**Refs:** 01 §10 · 02 §4 · 02a · 03 §8 · 03a · 05a · 12 · 12a · 13 §2 · 15
+**Refs:** 01 §10 · 02 §4 · 02a · 03 §8 · 03a · 05a · 12 · 12a · 29 §2 · 33
 
 ### M3.8 — WS API   `area/api`
-Renamed from nextgen. Relays internal messaging. `ws-kit` (13 §2): sessions, hello, relay, fan-out, WS extensions (the contract in 15). The Home API is built on it too. Auth and ACL as WS extensions using 13a, reacting to `actor` and `proof` (13 §5). The hello advertises `kapsleVersion` (12a §4b). Session language (`hello.lang`, `Accept-Language`, `setLang`) and resolving `LocalizedText` at the edge (03a §4, 04 §7) as the `l10n` WS extension, in 13c. Message size, for a `.tgz` uploaded to `installPackage` (02b §12).
-**Done when:** 15 and 13c designed; 15 renamed; `api-nextgen` renamed in docs.
-**Refs:** 03 · 04 §7 · 03a §4 · 13 · 13a · 15
+Renamed from nextgen. Relays internal messaging. `ws-kit` (29 §2): sessions, hello, relay, fan-out, WS extensions (the contract in 33). The Home API is built on it too. Auth and ACL as WS extensions using 30, reacting to `actor` and `proof` (29 §5). The hello advertises `kapsleVersion` (12a §4b). Session language (`hello.lang`, `Accept-Language`, `setLang`) and resolving `LocalizedText` at the edge (03a §4, 04 §7) as the `l10n` WS extension, in 32. Message size, for a `.tgz` uploaded to `installPackage` (02b §12).
+**Done when:** 33 and 32 designed; 33 renamed; `api-nextgen` renamed in docs.
+**Refs:** 03 · 04 §7 · 03a §4 · 29 · 30 · 33
 
 ### M3.9 — Inspector UI: basics and plugin contract   `area/ui`
 Users and journeys, the `inspector` WS extension (SPA, plugin assets, client data), connection, module kinds, safety (34). In `34-Inspector-UI/`: the design system and wireframes; common concepts (34-02: layout, visuals and components, the plugin contract — `inspector-driver`, `-app`, `-config`, `-extension`); the generic driver view (34-03-01); the built-in apps (34-04: Overview, Drivers, Logs, Config, Plugins, Console). Generic forms from annotated schemas and `$refs` (03a §4, 05a §3.10); a ref filter that depends on another field of the same form (DALI bus → gear). Plugin management (02a §2.5); who uses a plugin outside config (02b §12). A standalone SPA — loading in the shell app is M5.2. The driver views are M5.3.
 **Done when:** 34 has no Open left undeferred; 34-02, 34-03-01 and 34-04 designed, each with its wireframe.
-**Refs:** 15 · 02a §2.5 · 02b · 05a · 04 · 11 · 13a · 13c
+**Refs:** 33 · 02a §2.5 · 02b · 05a · 04 · 11 · 30 · 32
 
 ### M3.14 — Documentation revision   `area/docs`
 Numbering and reorganisation per the map above, M5's docs included — before code cites sections. Memo text removed from every doc designed in M3. Links, forward references. Brevity, examples, binding definitions. AGENTS.md: the Tester role.

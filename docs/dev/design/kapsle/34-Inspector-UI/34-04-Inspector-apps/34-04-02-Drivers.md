@@ -24,7 +24,7 @@ Every driver instance in `main:instances` (02a §2.3), plus every left-out drive
 |---|---|
 | a relayed driver | its driver view |
 | `main` | Config — "shown as Config" |
-| a driver this api does not relay (`kv`, 13 §6; a driver outside driver-kit, 15 §5) | nothing — greyed, "not relayed by this api" |
+| a driver this api does not relay (`kv`, 29 §6; a driver outside driver-kit, 33 §5) | nothing — greyed, "not relayed by this api" |
 | a left-out entry | its Config entry |
 
 ### 3.2. Status

@@ -79,7 +79,7 @@ A page action opens the install slideover, in two steps.
 ```
 1  Source   ( npm | file )
            npm   name · version range, default latest              → Inspect
-           file  a .tgz — upload over `$upload` and `/upload` (15 §9), up to `upload.maxBytes`   → Inspect
+           file  a .tgz — upload over `$upload` and `/upload` (33 §9), up to `upload.maxBytes`   → Inspect
 2  Report   inspectPackage → PackageReport                         → Install and stage
 ```
 

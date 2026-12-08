@@ -16,8 +16,8 @@ Home, Google Home, …) can control them.
   (12a §2.1), never a device of unknown type (12a §4a). Bridged endpoints are added and removed as
   12a's devices and their `exposed` change.
 - **No device state, no exposure state.** Values come from 12a's devices by subscription; nothing
-  beyond translation state (13).
-- **Protocol identity state — the one thing it persists** (13): fabric table, operational keys,
+  beyond translation state (29).
+- **Protocol identity state — the one thing it persists** (29): fabric table, operational keys,
   IPK and group keys, setup passcode, ACLs, fabric-scoped bindings/groups/scenes, the
   tail → endpoint-number map, message counters. Losing it un-pairs every controller; a changed
   endpoint number loses the device's rooms and automations in the controller. Stored in `api.<id>`
@@ -28,7 +28,7 @@ Home, Google Home, …) can control them.
 - **Writes to an unreachable device:** 12a answers `unreachable` (12a §3); which Matter status that
   becomes.
 
-**Inputs:** 12a · 13 · 06 §5a
+**Inputs:** 12a · 29 · 06 §5a
 
 - **Target vs current.** 12a stores a `SET`'s target at once (12a §4a); Matter's `CurrentLevel` and
   its like mean the current value. How each is reported while a device moves: §5 of the type's file in 12c (12c §1.3).

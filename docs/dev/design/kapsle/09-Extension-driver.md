@@ -10,7 +10,7 @@ This driver owns transport lifecycle (`open`/`close`) and unit/line topology onl
 
 ## 2. Configuration
 
-No autogen path exists for this driver at all — `13 §1`: `type: extension` is "always declared; autogen is not allowed." A line's units are never discovered, only declared:
+No autogen path exists for this driver at all — `29 §1`: `type: extension` is "always declared; autogen is not allowed." A line's units are never discovered, only declared:
 
 ```ts
 interface ExtensionConfig {
@@ -35,13 +35,13 @@ Rules, checked at config-parse time, needing no handshake — the same class as 
 
 - **`unit` is unique per line.** Two configured units on the same `EXT` instance naming the same `unit` is fatal at config-parse — never a precedence question, never a silent last-write-wins. This is `06 §3`'s duplicate-address lesson (R04-2) applied one level up, before any wire traffic, rather than discovered as a wrong-relay bug on hardware.
 - **`devices: []` is legal.** A line with nothing configured on it yet is a normal, not incomplete, configuration — no different from `08 §7`'s "zero onboard sections is legal."
-- **Every `definition` must resolve**, the same fatal-at-`configure()` check `08 §6` already states for onboard: a `devices:` entry naming an id with no matching file anywhere (shipped or custom, `13 §1`'s two namespaces) rejects `configure()` outright, before any transport opens.
+- **Every `definition` must resolve**, the same fatal-at-`configure()` check `08 §6` already states for onboard: a `devices:` entry naming an id with no matching file anywhere (shipped or custom, `29 §1`'s two namespaces) rejects `configure()` outright, before any transport opens.
 
 ## 3. Addressing
 
 A unit's address lives on the physical module, set by DIP switches or a software register — this driver never assigns one, only expects one. The precedence is a real trap worth stating plainly rather than assuming an installer already knows it (research/02 §5): the module reads its DIP switches once, at its own startup; if **any** switch is ON, the DIP address wins, at **even** parity; if **all** are OFF, the factory software default applies instead — address **15**, **no** parity. Moving a module between the two silently changes its parity, not just its address. This driver has no way to observe which mode a given module is in — the config's `unit` is a claim about what a client will find there, checked only at handshake (§5), never derived or corrected by this file.
 
-Units are declared, never discovered. There is no bus-scan mode, deliberately: a full 1–254 sweep on top of every already-configured unit's own scan traffic is exactly the kind of bus-time cost `§4` exists to keep visible and bounded, for a capability (auto-discovery) `13 §1` doesn't offer in the first place. Two failure shapes fall out of this, both already covered by existing machinery rather than needing new vocabulary:
+Units are declared, never discovered. There is no bus-scan mode, deliberately: a full 1–254 sweep on top of every already-configured unit's own scan traffic is exactly the kind of bus-time cost `§4` exists to keep visible and bounded, for a capability (auto-discovery) `29 §1` doesn't offer in the first place. Two failure shapes fall out of this, both already covered by existing machinery rather than needing new vocabulary:
 
 - **A collision** — two configured units claiming the same `unit` — is `§2`'s config-parse check; it never reaches a handshake attempt.
 - **A silent unit** — a configured `unit` nothing answers, or something else entirely answers at census/hardware-ID level — is a handshake failure (§5), and `§8` states what this driver does about it: never fatal, never mistaken for a healthy unit reading zero.

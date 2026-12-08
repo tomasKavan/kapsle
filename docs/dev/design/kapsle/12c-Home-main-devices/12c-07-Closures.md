@@ -7,7 +7,7 @@
 | `Closure` | a window: open / close / stop, optional % position, interlock state | Closure `0x0230`, tags from `kind`; Closure Panel `0x0231` child for the % |
 | `AccessClosure` | the same fields, for a garage door, gate or door; opening needs a proof | not exposed for now (§4) |
 
-**For:** a motorised opening a person or a rule opens and closes. `Closure` is a roof or facade window; `AccessClosure` a garage door, a gate or a door — opening one lets someone in, so its `open` and `goTo` need a proof (13a §8.2). The two share every field; `kind` tells them apart within a type, as Matter's tags do (research/matter/10 §3).
+**For:** a motorised opening a person or a rule opens and closes. `Closure` is a roof or facade window; `AccessClosure` a garage door, a gate or a door — opening one lets someone in, so its `open` and `goTo` need a proof (30 §8.2). The two share every field; `kind` tells them apart within a type, as Matter's tags do (research/matter/10 §3).
 
 **Not for:**
 
@@ -89,7 +89,7 @@ export const AccessClosure = device('home.AccessClosure', {
 - `goTo` is bound only with `positioning: 'percent'`; `confirm` only when the template has a way to prove "closed".
 - `goTo` toward open is an opening: `blocked.open` refuses it.
 - `identify` is unbound — moving a window or a door to identify it is unsafe.
-- **`AccessClosure`'s `open` and `goTo` carry `access.proof`** (05a §3.1b): the api gets a proof first (13a §8.2); `close` and `stop` need none. A rule may open one only with its author's consent (12b §6a).
+- **`AccessClosure`'s `open` and `goTo` carry `access.proof`** (05a §3.1b): the api gets a proof first (30 §8.2); `close` and `stop` need none. A rule may open one only with its author's consent (12b §6a).
 
 ## 3. Templates
 

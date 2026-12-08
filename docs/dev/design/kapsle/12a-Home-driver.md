@@ -29,7 +29,7 @@ Devices are never declared in config. They are created, edited and removed at ru
 
 **Rules.** This driver also runs rules: a change on one of its devices controls others. They are designed in 12b.
 
-**Matter compatibility.** Not every `DeviceType` has a Matter counterpart — `TimerRelay` (12c-05) has none — and the Matter bridge api (37) ignores those that don't. Which `DeviceType` maps to which Matter device type is one table, designed in 37 and implemented once in `@kapsle/driver-home/matter-map`: this driver's controller (§4a) and 37 import it, each reading it from its own side. Each one that does is shaped so 37 can project it onto that Matter device type without holding device state of its own (13): every value a Matter attribute or event needs is present as a field, and every value a Matter controller may write has a field to land on. Cluster mapping, Descriptor/Identify/label clusters, semantic tags, Matter-side length limits and bridging are 37's. This driver holds none of the bridge's data — the bridge's bindings, groups, scenes, ACLs, fabric tables and keys live in 37 (13's protocol identity state). What it does hold is its own controller's fabric (§4a): there this driver is the client, and that fabric is its user data.
+**Matter compatibility.** Not every `DeviceType` has a Matter counterpart — `TimerRelay` (12c-05) has none — and the Matter bridge api (37) ignores those that don't. Which `DeviceType` maps to which Matter device type is one table, designed in 37 and implemented once in `@kapsle/driver-home/matter-map`: this driver's controller (§4a) and 37 import it, each reading it from its own side. Each one that does is shaped so 37 can project it onto that Matter device type without holding device state of its own (29): every value a Matter attribute or event needs is present as a field, and every value a Matter controller may write has a field to land on. Cluster mapping, Descriptor/Identify/label clusters, semantic tags, Matter-side length limits and bridging are 37's. This driver holds none of the bridge's data — the bridge's bindings, groups, scenes, ACLs, fabric tables and keys live in 37 (29's protocol identity state). What it does hold is its own controller's fabric (§4a): there this driver is the client, and that fabric is its user data.
 
 ## 2. DeviceType catalogue
 
@@ -428,9 +428,9 @@ A **remote** is another kapsle with a home driver. This driver imports that driv
 ```ts
 interface RemoteRecord {
   readonly id: string;         // local handle, e.g. 'garden' — appears in tails (§4.1)
-  readonly url: string;        // the remote's WS API (15)
+  readonly url: string;        // the remote's WS API (33)
   readonly driverId: string;   // the remote's home driver instance
-}                              // no credentials here: the link authenticates with the node key (13a §11.2)
+}                              // no credentials here: the link authenticates with the node key (30 §11.2)
 
 interface RemoteOverrides {        // this PLC's own, written through updateDevice (§5)
   readonly exposed?: boolean;      // absent ⇒ the remote's
@@ -441,7 +441,7 @@ interface RemoteOverrides {        // this PLC's own, written through updateDevi
 
 - Added and removed at runtime (§5), stored in KV — never in config.
 - This driver is a client of the remote's WS API and owns that connection (01 §7).
-- **Version.** The WS API's hello carries the remote's `kapsleVersion` (15, 11 §3). This driver supports one range of it, `{ min, max }`, fixed in code. Out of range, the link stays down and `listRemotes` reports `incompatible`; nothing is imported. In range, a device whose kind is unknown here, or fails `matchesDeviceType` (05a §4a), is not imported.
+- **Version.** The WS API's hello carries the remote's `kapsleVersion` (33, 11 §3). This driver supports one range of it, `{ min, max }`, fixed in code. Out of range, the link stays down and `listRemotes` reports `incompatible`; nothing is imported. In range, a device whose kind is unknown here, or fails `matchesDeviceType` (05a §4a), is not imported.
 - **Import.** It follows the remote driver's introspection (05a §4b) and imports every device that is `exposed` there, of any origin — automatically, no picking. Loops and duplicates are the admin's to avoid, with `exposed`: two PLCs importing each other's imports, or one device bridged to Matter by two PLCs.
 - **Binding.** An imported device binds the `DeviceType` the remote reports. Values come from one `SUBSCRIBE` on the remote device's tail, plus one `getAll` each time the link comes up (§2.2); `onGet` answers the last value the link delivered. A `SET` or call — `name` and `userLabels` included — is forwarded and the remote's answer passed through; one that can't reach the remote answers `unreachable` (§3). `identify` is bound when the remote device has it.
 - **Mirrored, except overrides.** Values, `name`, `userLabels` and `info` are the remote's. `exposed` and `controllable` are the remote's, changed by `overrides`:
@@ -456,7 +456,7 @@ interface RemoteOverrides {        // this PLC's own, written through updateDevi
 
 ## 5. Management endpoints
 
-Listing an assembled device's own fields is `$introspect`/`kit.list()` (05a §3.5), same as any other driver — never duplicated here. What needs its own surface is managing records, Matter nodes, remotes and the hierarchy: one device, `manage` (kind `home.Manage`, no `'@'`), whose fields are the methods below — `home:manage.createDevice`. Each takes one args struct (none when it has no arguments) and is shaped for the WS API (15) and its Inspector UI plugin (34), never Matter-shaped:
+Listing an assembled device's own fields is `$introspect`/`kit.list()` (05a §3.5), same as any other driver — never duplicated here. What needs its own surface is managing records, Matter nodes, remotes and the hierarchy: one device, `manage` (kind `home.Manage`, no `'@'`), whose fields are the methods below — `home:manage.createDevice`. Each takes one args struct (none when it has no arguments) and is shaped for the WS API (33) and its Inspector UI plugin (34), never Matter-shaped:
 
 ```ts
 type DeviceStatus = 'ok' | 'unreachable' | 'missing';   // §4.3
@@ -555,7 +555,7 @@ Every method validates before anything is persisted or bound, and answers `domai
 - `zone-cycle` — a `parentId` that would make a zone its own ancestor.
 - `pairing-failed` — `commission` couldn't pair: bad or expired code, device not found on the network.
 
-Every method is reachable through the WS API (15) and its Inspector UI. The Home API relays a subset, for the Home UI:
+Every method is reachable through the WS API (33) and its Inspector UI. The Home API relays a subset, for the Home UI:
 
 | Methods | Home API |
 |---|---|
@@ -569,7 +569,7 @@ Every method is reachable through the WS API (15) and its Inspector UI. The Home
 | rules (12b §8) | yes |
 | `$refs` (§2.4) | yes |
 
-**Access marks** (05a §3.1b). The list methods and `hierarchyRev` keep the default `view`. The zone methods and the remote methods (`addRemote`, `removeRemote`, `attachRemote`, `detachRemote`) are marked `call: 'administer'` — a zone is an access boundary (13a). Every other method is marked `call: 'manage'`. A call is checked against this driver's `manage` address itself — a `site`, `node:` or `device:` grant reaches it — so management is per home driver: a flat gets its own manager by having its own home driver, the others importing its devices (§4b; 13a).
+**Access marks** (05a §3.1b). The list methods and `hierarchyRev` keep the default `view`. The zone methods and the remote methods (`addRemote`, `removeRemote`, `attachRemote`, `detachRemote`) are marked `call: 'administer'` — a zone is an access boundary (30). Every other method is marked `call: 'manage'`. A call is checked against this driver's `manage` address itself — a `site`, `node:` or `device:` grant reaches it — so management is per home driver: a flat gets its own manager by having its own home driver, the others importing its devices (§4b; 30).
 
 The Home API itself is designed in M5.4 (35).
 
@@ -601,11 +601,11 @@ zone "flat3"
 Room "Boiler room"  (no zone)
 ```
 
-- **A zone** has an `id` the admin chooses. It is site-wide: grants name it (`zone:<id>`, 13a), so the same id on two nodes is the same zone. Its `parentId` is this node's own — the same id may have another parent elsewhere; that is the admin's to keep consistent. A cycle is refused (`zone-cycle`).
+- **A zone** has an `id` the admin chooses. It is site-wide: grants name it (`zone:<id>`, 30), so the same id on two nodes is the same zone. Its `parentId` is this node's own — the same id may have another parent elsewhere; that is the admin's to keep consistent. A cycle is refused (`zone-cycle`).
 - **A room** is in at most one zone, and so are its groups and their devices — in that zone and every zone above it. A room with no zone is in none.
 - **A level** only labels rooms for the UIs — "2nd floor", "Basement". Its `story` orders levels: lower first, negative below ground; levels with the same `story` are the same story, in no particular order ("2nd floor" and "2nd floor — courtyard wing", both 2). It plays no part in the tree or in access.
 
-A `DeviceRecord` (§4) belongs to at most one `Group` via its own `groupId` — an imported one via `overrides.groupId` (§4b); a device with no group is simply ungrouped, never an error. Nothing about this hierarchy is Matter's own Groups/Scenes cluster — a name lives once, on its record, never per-device. It organises devices for a human in the Home UI and the Inspector UI, and the zones draw access boundaries (13a); it plays no part in how a device's own fields are assembled or addressed.
+A `DeviceRecord` (§4) belongs to at most one `Group` via its own `groupId` — an imported one via `overrides.groupId` (§4b); a device with no group is simply ungrouped, never an error. Nothing about this hierarchy is Matter's own Groups/Scenes cluster — a name lives once, on its record, never per-device. It organises devices for a human in the Home UI and the Inspector UI, and the zones draw access boundaries (30); it plays no part in how a device's own fields are assembled or addressed.
 
 **`hierarchyRev`** — a `reading` on `manage` (`uint32`, subscribed): +1 on every change to what `listHierarchy` answers — a node, a member, a warning, an attached node following its remote. A client re-reads `listHierarchy` when it changes.
 

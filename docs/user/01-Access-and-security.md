@@ -1,6 +1,6 @@
 # 01 — Access and security at a glance
 
-> Written ahead of the code, from the design in [`design/kapsle/13a`](../dev/design/kapsle/13a-Auth-and-ACL.md). Not implemented yet.
+> Written ahead of the code, from the design in [`design/kapsle/30`](../dev/design/kapsle/30-Auth-and-ACL.md). Not implemented yet.
 
 ## 1. How it fits together
 

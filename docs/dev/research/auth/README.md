@@ -1,6 +1,6 @@
 # Auth research
 
-**Research, not design.** Facts for 13a — auth and ACL (M3.6). Evidence tags as in [`../README.md`](../README.md): [V], [V-src], [I], [GAP]. Numbers called *measured* or *local test* come from a test run for the note and named in its sources; they are not published figures.
+**Research, not design.** Facts for 30 — auth and ACL (M3.6). Evidence tags as in [`../README.md`](../README.md): [V], [V-src], [I], [GAP]. Numbers called *measured* or *local test* come from a test run for the note and named in its sources; they are not published figures.
 
 Compiled 2026-10-30.
 

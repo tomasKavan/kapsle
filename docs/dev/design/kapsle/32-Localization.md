@@ -1,10 +1,10 @@
-# 13c — Localization
+# 32 — Localization
 
 ## 1. Scope
 
-The `l10n` WS extension (15 §7): it picks a language for each session and resolves every `LocalizedText` (04 §7) the session receives. Drivers always answer in every language, so introspection stays one payload shared by all sessions; l10n turns it into one language at the edge.
+The `l10n` WS extension (33 §7): it picks a language for each session and resolves every `LocalizedText` (04 §7) the session receives. Drivers always answer in every language, so introspection stays one payload shared by all sessions; l10n turns it into one language at the edge.
 
-It assumes 04 §7 (`LocalizedText`, `resolveText`), 03a §4 (annotations, formats `text` and `schema`) and 15 (the extension contract).
+It assumes 04 §7 (`LocalizedText`, `resolveText`), 03a §4 (annotations, formats `text` and `schema`) and 33 (the extension contract).
 
 **Not here:**
 
@@ -36,7 +36,7 @@ function resolveText(text: LocalizedText, langs: readonly LanguageTag[]): string
 
 ## 3. Control messages
 
-l10n owns `lang` and `setLang` (15 §7):
+l10n owns `lang` and `setLang` (33 §7):
 
 ```jsonc
 ← { "type": "lang", "lang": ["cs", "en"] }     // in onConnection, before the server hello; again after each setLang
@@ -69,7 +69,7 @@ Only what a schema marks, so l10n never guesses which string is text:
 
 ## 5. Order and cache
 
-- **l10n is listed after `acl`.** After-hooks run in reverse list order (15 §7), so l10n resolves first and `acl` filters the resolved payload per session.
+- **l10n is listed after `acl`.** After-hooks run in reverse list order (33 §7), so l10n resolves first and `acl` filters the resolved payload per session.
 - **One resolved introspection per `(driver, generation, langs)`,** in memory, shared by every session with that language list. At most `cacheEntries`; the least recently used goes. A new `generation` (03 §5a) replaces the driver's entries.
 - **Values** are resolved per message; nothing is cached.
 

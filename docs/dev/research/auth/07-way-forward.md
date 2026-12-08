@@ -1,6 +1,6 @@
 # 07 — Way forward
 
-**Research, not design.** Notes 01–06 read against Tomas's input (README §1) and today's design (README §3): a proposed shape, how it fits the design, what Tomas must decide, and what comes next. **Everything here is a proposal — not binding.** Feeds 13a (M3.6).
+**Research, not design.** Notes 01–06 read against Tomas's input (README §1) and today's design (README §3): a proposed shape, how it fits the design, what Tomas must decide, and what comes next. **Everything here is a proposal — not binding.** Feeds 30 (M3.6).
 
 Design documents are written `design 06 §5a`; bare numbers (`02 §4`, `05 P3`) are the notes in this folder.
 
@@ -137,7 +137,7 @@ type Scope   = 'site' | `node:${string}` | `zone:${string}` | `device:${string}/
 | Where | Today | With §2 |
 |---|---|---|
 | design 13 §5 | api overwrites `actor` with its caller; `proof` per method; a rule passes no `actor` | add peer delegation (§2.7); rules and `proof` (D10) |
-| design 05a §3.1 | `proof?: true` | stays a boolean — the kinds asked are 13a's policy; optional `privilege` per method (D15) |
+| design 05a §3.1 | `proof?: true` | stays a boolean — the kinds asked are 30's policy; optional `privilege` per method (D15) |
 | design 13 §2 | `onConnection`, `onRequest` | as §2.2; the WS API needs a wire error with a challenge (M3.8) |
 | WS API, Home API (M3.8, M5.4) | auth deferred | hello `auth`, in-band `auth`, `proofNeeded`, close codes |
 | new | — | `driver-auth` (driver), `api-auth` (HTTP api); both go into design 01 §11 and basics/01 |
@@ -153,7 +153,7 @@ type Scope   = 'site' | `node:${string}` | `zone:${string}` | `device:${string}/
 
 ## 4. Decisions for Tomas
 
-**Before 13a** — they shape its structure:
+**Before 30** — they shape its structure:
 
 | # | Decide | Options | Proposal |
 |---|---|---|---|
@@ -172,7 +172,7 @@ type Scope   = 'site' | `node:${string}` | `zone:${string}` | `device:${string}/
 | D13 | Device keys | registered at each node where the app opens a session · published in an authentik attribute to all nodes (05 P2, 06 P1) | per node — no IdP write path |
 | D14 | Offline clock | refuse offline login until time is synced · allow on the saved time (behind by the outage) | allow, logged |
 
-**Can wait** for the 13a write-up or later tasks:
+**Can wait** for the 30 write-up or later tasks:
 
 | # | Decide | Options | Proposal |
 |---|---|---|---|
@@ -189,6 +189,6 @@ type Scope   = 'site' | `node:${string}` | `zone:${string}` | `device:${string}/
 ## 5. Next steps
 
 1. Tomas answers D1–D14.
-2. Designer: 13a — scope · components · directory and roles · sessions and tokens · levels and proof · WS extensions · `api-auth` · replica and offline · PLC to PLC · client contract (feeds M5.2) · storage and secrets · testing.
+2. Designer: 30 — scope · components · directory and roles · sessions and tokens · levels and proof · WS extensions · `api-auth` · replica and offline · PLC to PLC · client contract (feeds M5.2) · storage and secrets · testing.
 3. Same change set: design 13 §5 (delegation, rules), 05a §3.1 (`privilege`, not relayable), 12c-09 §1.2 and 12c-07 §6 Opens, 12a §4b / 05a §3.8b / 07 §4.1 credentials, 12a §6 zones, the M3.6 task text, `STATUS.md`.
 4. GAPs to settle on hardware or by test: Patron RTC and TPM; `crypto.argon2` in the Node build on Unipi; the §2.4 table on a Cortex-A53; authentik `amr` after an in-flow step-up; authentik group API for incremental sync; the PIN attribute Access Commander reads over LDAP; Chrome LNA for WebSockets.
