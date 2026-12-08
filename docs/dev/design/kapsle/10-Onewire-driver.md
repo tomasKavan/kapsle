@@ -180,7 +180,7 @@ A `romId` discovered whose family code matches no catalog entry appears in the c
 
 Per adopted device, per enabled feature: resolve `feature.kind` as a `device` plugin (02b §5.2, 05a §3.5) to a real `DeviceType`, then `bindDevice()` it under a tail derived from the ROM id and the feature's own `attribute` — `2895DCD509000035.VDD` alongside `2895DCD509000035.VAD`, `.vis`, and so on; a chip with one feature binds a bare `2895DCD509000035`. `unbindDevice()` on `remove` tears all of a device's tails down together.
 
-**Groups** (05a §3.5b): each adopted chip is a level-1 group, id its ROM id, labelled by its record's `label`, else `<chip family> · <ROM id>` — "Boiler room", "DS2438 · 2895DCD509000035". There is no level 2. `discover`, `store` and `remove` are in the `driver` group. A chip with one feature is a group of one device; the UI shows it as a plain row (16-02-00).
+**Groups** (05a §3.5b): each adopted chip is a level-1 group, id its ROM id, labelled by its record's `label`, else `<chip family> · <ROM id>` — "Boiler room", "DS2438 · 2895DCD509000035". There is no level 2. `discover`, `store` and `remove` are in the `driver` group. A chip with one feature is a group of one device; the UI shows it as a plain row (34-03-01).
 
 Because `owserver` already decoded the value, there is no per-chip driver code and no register-block walk to write, the way 07a §6 needs for Modbus. One generic handler covers every feature of every chip: `onGet` is `ctx.tx.readAttribute(romId, feature.attribute)`, full stop. An escape hatch mirroring 07a §7's `ModbusKindBinder` stays reserved for a chip that genuinely needs more than "read one named attribute" — neither shipped chip family does, since `owserver` already does the hard part for both.
 

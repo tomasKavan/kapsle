@@ -160,7 +160,7 @@ ctx.messaging.onLink((driver, up) => …)
 - Cross-driver reads go through `module-sdk`'s fan-in helper (03 §2); typed access through `remote`/`remoteDevice` (05a §3.8a).
 - **Linked is not exposed.** An api relays only what its clients should see; hiding the rest is the api's job. ws-kit never relays `kv`: a client's call carries the api's `Origin`, so it would land in the api's own namespace (06 §2). Another `kv-store` an api links is relayed like any driver.
 
-**Clients' own data.** A client served by its own WS extension keeps it in the api's `kv` namespace through that extension (`ctx.kv`, `$ext.<id>.…` — 15 §7); the Inspector does (16 §5).
+**Clients' own data.** A client served by its own WS extension keeps it in the api's `kv` namespace through that extension (`ctx.kv`, `$ext.<id>.…` — 15 §7); the Inspector does (34 §5).
 
 **Open:** storage for other WS clients' own data — scripts, the shell app → M5.4.
 

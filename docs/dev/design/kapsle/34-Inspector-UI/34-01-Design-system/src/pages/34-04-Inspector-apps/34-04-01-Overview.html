@@ -1,0 +1,88 @@
+<!--@ shell-start {"title":"Overview","active":"overview"} -->
+<!--@ header {"title":"Overview"} -->
+<main class="content">
+
+<!-- 34-04-01. J1, J5. Answers one question first: is anything wrong now? Then: what is this PLC.
+     Needs attention is computed from state (main, system driver), not copied from notifications. -->
+<div class="page-h">
+  <div class="grow">
+    <h1>plc-hall</h1>
+    <p class="muted small">Unipi Patron M207 · kapsle 1.0.0 · booted 12 d ago · config rev 14</p>
+  </div>
+</div>
+
+<!-- Attention: only things that need a human. Empty → one green line. -->
+<div class="card">
+  <div class="card-h"><i class="ico i-alert" style="color:var(--ui-error)"></i><h2>Needs attention</h2><span class="badge error">4</span></div>
+  <div class="list">
+    <a href="../34-03-Inspector-drivers/34-03-06-DALI.html"><span class="dot warning"></span><span class="grow"><div class="t">dali1 is degraded</div><div class="s">Bus 0: gear 12 does not answer · since 14:02</div></span><i class="ico sm i-chevron-right dimmed"></i></a>
+    <a href="../34-03-Inspector-drivers/34-03-01-Generic.html"><span class="dot error"></span><span class="grow"><div class="t">acme-hp is down</div><div class="s">connect ECONNREFUSED 10.0.0.40:502 · retrying every 30 s</div></span><i class="ico sm i-chevron-right dimmed"></i></a>
+    <a href="../34-04-Inspector-apps/34-04-04-Config.html"><span class="dot error"></span><span class="grow"><div class="t">irrigation is left out</div><div class="s">Config: unknown-type driver-irrigation</div></span><i class="ico sm i-chevron-right dimmed"></i></a>
+    <a href="../34-04-Inspector-apps/34-04-05-Plugins.html"><span class="dot info"></span><span class="grow"><div class="t">2 package changes wait for a restart</div><div class="s">install @acme/kapsle-solar 1.4.1 · remove @acme/old-meter</div></span><i class="ico sm i-chevron-right dimmed"></i></a>
+  </div>
+</div>
+
+<!-- System driver (11): host facts as tiles. -->
+<div class="grid fit" style="--min:150px">
+  <div class="card stat"><span class="k"><i class="ico sm i-driver"></i>Drivers</span><span class="v">7<span class="muted" style="font-size:14px;font-weight:400"> / 10</span></span><span class="s">1 degraded · 1 down · 1 missing</span></div>
+  <div class="card stat"><span class="k"><i class="ico sm i-zap"></i>CPU load</span><span class="v">0.42</span><span class="s">1 / 5 / 15 min: 0.42 · 0.38 · 0.31</span></div>
+  <div class="card stat"><span class="k">RAM</span><span class="v">38<span class="muted" style="font-size:14px;font-weight:400"> %</span></span><div class="meter" style="--v:38%"><i></i></div><span class="s">390 of 1024 MB</span></div>
+  <div class="card stat"><span class="k">Storage</span><span class="v">61<span class="muted" style="font-size:14px;font-weight:400"> %</span></span><div class="meter" style="--v:61%"><i></i></div><span class="s">fullest: / · 4.4 of 7.2 GB</span></div>
+</div>
+
+<div class="split">
+  <div class="stack">
+    <!-- Drivers at a glance: problems first, then by id. Full list → Drivers. -->
+    <div class="card">
+      <div class="card-h"><i class="ico i-driver muted"></i><h2>Drivers</h2><span class="spacer"></span><a class="btn xs ghost" href="../34-04-Inspector-apps/34-04-02-Drivers.html">All 10<i class="ico sm i-chevron-right"></i></a></div>
+      <div class="list">
+        <a href="../34-03-Inspector-drivers/34-03-01-Generic.html"><span class="dot error"></span><span class="grow"><div class="t">acme-hp</div><div class="s">heatpump · generic</div></span><span class="badge error">down</span></a>
+        <a href="../34-04-Inspector-apps/34-04-04-Config.html"><span class="dot error"></span><span class="grow"><div class="t">irrigation</div><div class="s">left out · driver-irrigation not installed</div></span><span class="badge error">missing</span></a>
+        <a href="../34-03-Inspector-drivers/34-03-06-DALI.html"><span class="dot warning"></span><span class="grow"><div class="t">dali1</div><div class="s">dali · 2 buses · 31 gear</div></span><span class="badge warning">degraded</span></a>
+        <a href="../34-03-Inspector-drivers/34-03-01-Generic.html"><span class="dot success"></span><span class="grow"><div class="t">ext1</div><div class="s">extension · 3 units · 64 endpoints</div></span><span class="badge success">running</span></a>
+        <a href="../34-03-Inspector-drivers/34-03-01-Generic.html"><span class="dot success"></span><span class="grow"><div class="t">onboard</div><div class="s">onboard · 38 endpoints</div></span><span class="badge success">running</span></a>
+        
+      </div>
+    </div>
+
+    <!-- Recent warnings and errors only. -->
+    <div class="card">
+      <div class="card-h"><i class="ico i-logs muted"></i><h2>Recent problems</h2><span class="spacer"></span><a class="btn xs ghost" href="../34-04-Inspector-apps/34-04-03-Logs.html">Logs<i class="ico sm i-chevron-right"></i></a></div>
+      <div class="log">
+        <div><span class="ts">14:02:11</span><span class="lv warn">WARN</span><span class="src">dali1</span><span>bus 0: gear 12 no answer (3 tries)</span></div>
+        <div><span class="ts">13:58:40</span><span class="lv error">ERROR</span><span class="src">acme-hp</span><span>connect ECONNREFUSED 10.0.0.40:502</span></div>
+        <div><span class="ts">09:12:03</span><span class="lv warn">WARN</span><span class="src">ow1</span><span>28-0316a2: CRC error, value kept</span></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="stack">
+    <div class="card">
+      <div class="card-h"><i class="ico i-board muted"></i><h2>This PLC</h2></div>
+      <div class="card-b">
+        <dl class="kv">
+          <dt>Hostname</dt><dd>plc-hall.local</dd>
+          <dt>Address</dt><dd class="mono">10.0.0.21</dd>
+          <dt>Model</dt><dd>Patron M207 · s/n 1234</dd>
+          <dt>OS</dt><dd>Debian GNU/Linux 12</dd>
+          <dt>kapsle</dt><dd>1.0.0</dd>
+          <dt>Booted</dt><dd>2026-11-26 09:12 · 12 d ago</dd>
+        </dl>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-h"><i class="ico i-config muted"></i><h2>Config</h2><span class="spacer"></span><a class="btn xs ghost" href="../34-04-Inspector-apps/34-04-04-Config.html">Open<i class="ico sm i-chevron-right"></i></a></div>
+      <div class="card-b">
+        <dl class="kv">
+          <dt>Mode</dt><dd>dynamic · revision 14</dd>
+          <dt>Instances</dt><dd>9 drivers · 1 api · 1 left out</dd>
+          <dt>Static</dt><dd>4 entries <span class="badge neutral">read-only</span></dd>
+          <dt>Plugins</dt><dd>5 packages · not locked</dd>
+        </dl>
+      </div>
+    </div>
+  </div>
+</div>
+
+</main>
+<!--@ shell-end -->

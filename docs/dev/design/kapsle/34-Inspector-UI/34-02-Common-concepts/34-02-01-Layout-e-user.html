@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Overview · Kapsle Inspector (wireframe)</title>
+<link rel="stylesheet" href="../34-01-Design-system/wf.css">
+</head>
+
+<body data-active="user">
+<input type="checkbox" id="theme" hidden>
+<div class="app">
+<aside class="sidebar">
+  <div class="brand"><span class="logo"></span><span class="lbl">Kapsle</span> <span class="badge outline neutral">Inspector</span></div>
+  <div class="node-pick" title="plc-hall · Patron M207"><span class="dot success live"></span><span class="lbl"><b>plc-hall</b> <span class="muted">· Patron M207</span></span></div>
+  <a class="nav-item" data-nav="overview" href="../34-04-Inspector-apps/34-04-01-Overview.html" title="Overview"><i class="ico i-overview"></i><span class="lbl">Overview</span></a>
+  <a class="nav-item" data-nav="drivers" href="../34-04-Inspector-apps/34-04-02-Drivers.html" title="Drivers"><i class="ico i-driver"></i><span class="lbl">Drivers</span><span class="count badge error">3</span></a>
+  <div class="nav-group">Apps</div>
+  <a class="nav-item" data-nav="app-roof" href="../34-02-Common-concepts/34-02-01-Layout-a-app.html" title="Roof PV"><i class="ico i-sun"></i><span class="lbl">Roof PV</span><span class="count badge error">1</span></a>
+  <a class="nav-item" data-nav="app-garage" href="#" title="Garage PV"><i class="ico i-sun"></i><span class="lbl">Garage PV</span></a>
+  <a class="nav-item" data-nav="app-heating" href="#" title="Heating"><i class="ico i-zap"></i><span class="lbl">Heating</span></a>
+  <div class="nav-group">Manage</div>
+  <a class="nav-item" data-nav="config" href="../34-04-Inspector-apps/34-04-04-Config.html" title="Config"><i class="ico i-config"></i><span class="lbl">Config</span></a>
+  <a class="nav-item" data-nav="plugins" href="../34-04-Inspector-apps/34-04-05-Plugins.html" title="Plugins"><i class="ico i-package"></i><span class="lbl">Plugins</span><span class="count badge info">2</span></a>
+  <div class="nav-group">Diagnose</div>
+  <a class="nav-item" data-nav="logs" href="../34-04-Inspector-apps/34-04-03-Logs.html" title="Logs"><i class="ico i-logs"></i><span class="lbl">Logs</span></a>
+  <a class="nav-item" data-nav="console" href="../34-04-Inspector-apps/34-04-06-Console.html" title="Console"><i class="ico i-console"></i><span class="lbl">Console</span></a>
+  <div class="sidebar-foot">
+    <div class="foot-row">
+      <a class="nav-item" data-nav="me" href="../34-02-Common-concepts/34-02-01-Layout-e-user.html" title="tomas — the auth extension's menu"><i class="ico i-user"></i><span class="lbl">tomas</span><span class="count badge outline neutral lbl">admin</span></a>
+      <a class="btn ghost icon sm gear" data-nav="gear" href="../34-02-Common-concepts/34-02-01-Layout-d-settings.html" title="Settings"><i class="ico i-gear"></i></a>
+    </div>
+  </div>
+</aside>
+
+<div class="main">
+
+<header class="header">
+  
+  <div class="title"><h1>Overview</h1></div>
+  <span class="spacer"></span>
+  
+  <a class="btn ghost icon sm bell" href="../34-02-Common-concepts/34-02-01-Layout-a-app.html" title="Notifications"><i class="ico i-bell"></i><span class="n">6</span></a>
+</header>
+<label class="wf-theme theme-toggle" for="theme" title="Wireframe only — flips light/dark. In the UI, theme is in the gear menu."><i class="ico sm i-sun"></i><i class="ico sm i-moon"></i>wireframe theme</label>
+
+<main class="content">
+<!-- MOCK E — the user item and its menu belong to the auth inspector-extension: it draws the name, the menu and every
+     option in it. Without an auth extension there is no user item, only the gear. -->
+<div class="grid fit" style="--min:160px">
+  <div class="card stat"><span class="k">Drivers</span><span class="v">6 / 8</span><span class="s">1 degraded · 1 down</span></div>
+  <div class="card stat"><span class="k">CPU load</span><span class="v">0.42</span></div>
+  <div class="card stat"><span class="k">Memory</span><span class="v">38 %</span></div>
+</div>
+</main>
+
+<div class="menu-scrim"></div>
+<div class="menu-pop">
+  <div class="menu-h"><i class="ico lg i-user muted"></i><div class="grow"><b>Tomáš Kavan</b><div class="small muted">tomas · admin @ node:house · level l1</div></div></div>
+  <div class="list">
+    <a href="#"><i class="ico i-history"></i><span class="grow">Sessions</span><span class="small muted">3 active</span></a>
+    <a href="#"><i class="ico i-key"></i><span class="grow">Passkeys and PIN</span></a>
+    <a href="#" style="color:var(--ui-error)"><i class="ico i-logout"></i><span class="grow">Log out</span></a>
+  </div>
+  <div class="foot small dimmed" style="padding:8px 14px">from the auth extension</div>
+</div>
+</div>
+</div>
+<nav class="bottom-nav">
+  <a data-nav="overview" href="../34-04-Inspector-apps/34-04-01-Overview.html"><i class="ico lg i-overview"></i>Overview</a>
+  <a data-nav="drivers" href="../34-04-Inspector-apps/34-04-02-Drivers.html"><span class="ico-wrap"><i class="ico lg i-driver"></i><span class="dotn error"></span></span>Drivers</a>
+  <a data-nav="config" href="../34-04-Inspector-apps/34-04-04-Config.html"><i class="ico lg i-config"></i>Config</a>
+  <a data-nav="apps" href="../34-02-Common-concepts/34-02-01-Layout-f-more.html"><span class="ico-wrap"><i class="ico lg i-grid"></i><span class="dotn error"></span></span>Apps</a>
+  <a data-nav="more" href="../34-02-Common-concepts/34-02-01-Layout-f-more.html"><i class="ico lg i-more"></i>More</a>
+</nav>
+</body>
+</html>
+

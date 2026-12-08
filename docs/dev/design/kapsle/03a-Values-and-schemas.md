@@ -6,7 +6,7 @@ What a value is beyond the wire's `Value` (03 §2): its TypeScript type, the run
 
 | Who | Declares | Who reads the schema |
 |---|---|---|
-| a driver (05a §3.1) | endpoint values, method arguments and results | apis, the inspector (16) |
+| a driver (05a §3.1) | endpoint values, method arguments and results | apis, the inspector (34) |
 | a template, a rule kind (12a §3, 12b §2) | settings, options | the inspector's and the Home UI's forms |
 | a module (02 §4) | its config | `main` (validation), the inspector's config forms (02a) |
 | a nestable plugin (02b §8) — a DALI controller, a WS extension | its config, inside a module's | the same |

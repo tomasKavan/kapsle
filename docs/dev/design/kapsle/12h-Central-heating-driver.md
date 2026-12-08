@@ -4,7 +4,7 @@
 
 Package: `packages/driver-central-heating` (`@kapsle/driver-central-heating`). Config `type: central-heating`. Kinds `heating.*`.
 
-The building's hot-water heating as one system, on the boiler-room PLC: its circuits — one per mixer — and its zones — rooms, each with thermal actuators on relays. It answers the zone requests of the room devices (12c-10 §3.3), drives the relays, and trims circuits 1–3 through the Wolf (12f). Its endpoints are raw driver-kit devices (05a), shown and set in the Inspector (16).
+The building's hot-water heating as one system, on the boiler-room PLC: its circuits — one per mixer — and its zones — rooms, each with thermal actuators on relays. It answers the zone requests of the room devices (12c-10 §3.3), drives the relays, and trims circuits 1–3 through the Wolf (12f). Its endpoints are raw driver-kit devices (05a), shown and set in the Inspector (34).
 
 ```
 room device (12c-10, flat PLC) ──request {mode, level}──► heating.zone ──► relays (unipi.ro) ──► thermal actuators

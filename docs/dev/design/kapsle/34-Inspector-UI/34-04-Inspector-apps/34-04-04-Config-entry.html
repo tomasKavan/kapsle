@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Config · dali1 · Kapsle Inspector (wireframe)</title>
+<link rel="stylesheet" href="../34-01-Design-system/wf.css">
+</head>
+
+<body data-active="config">
+<input type="checkbox" id="theme" hidden>
+<div class="app">
+<aside class="sidebar">
+  <div class="brand"><span class="logo"></span><span class="lbl">Kapsle</span> <span class="badge outline neutral">Inspector</span></div>
+  <div class="node-pick" title="plc-hall · Patron M207"><span class="dot success live"></span><span class="lbl"><b>plc-hall</b> <span class="muted">· Patron M207</span></span></div>
+  <a class="nav-item" data-nav="overview" href="../34-04-Inspector-apps/34-04-01-Overview.html" title="Overview"><i class="ico i-overview"></i><span class="lbl">Overview</span></a>
+  <a class="nav-item" data-nav="drivers" href="../34-04-Inspector-apps/34-04-02-Drivers.html" title="Drivers"><i class="ico i-driver"></i><span class="lbl">Drivers</span><span class="count badge error">3</span></a>
+  <div class="nav-group">Apps</div>
+  <a class="nav-item" data-nav="app-roof" href="../34-02-Common-concepts/34-02-01-Layout-a-app.html" title="Roof PV"><i class="ico i-sun"></i><span class="lbl">Roof PV</span><span class="count badge error">1</span></a>
+  <a class="nav-item" data-nav="app-garage" href="#" title="Garage PV"><i class="ico i-sun"></i><span class="lbl">Garage PV</span></a>
+  <a class="nav-item" data-nav="app-heating" href="#" title="Heating"><i class="ico i-zap"></i><span class="lbl">Heating</span></a>
+  <div class="nav-group">Manage</div>
+  <a class="nav-item" data-nav="config" href="../34-04-Inspector-apps/34-04-04-Config.html" title="Config"><i class="ico i-config"></i><span class="lbl">Config</span></a>
+  <a class="nav-item" data-nav="plugins" href="../34-04-Inspector-apps/34-04-05-Plugins.html" title="Plugins"><i class="ico i-package"></i><span class="lbl">Plugins</span><span class="count badge info">2</span></a>
+  <div class="nav-group">Diagnose</div>
+  <a class="nav-item" data-nav="logs" href="../34-04-Inspector-apps/34-04-03-Logs.html" title="Logs"><i class="ico i-logs"></i><span class="lbl">Logs</span></a>
+  <a class="nav-item" data-nav="console" href="../34-04-Inspector-apps/34-04-06-Console.html" title="Console"><i class="ico i-console"></i><span class="lbl">Console</span></a>
+  <div class="sidebar-foot">
+    <div class="foot-row">
+      <a class="nav-item" data-nav="me" href="../34-02-Common-concepts/34-02-01-Layout-e-user.html" title="tomas — the auth extension's menu"><i class="ico i-user"></i><span class="lbl">tomas</span><span class="count badge outline neutral lbl">admin</span></a>
+      <a class="btn ghost icon sm gear" data-nav="gear" href="../34-02-Common-concepts/34-02-01-Layout-d-settings.html" title="Settings"><i class="ico i-gear"></i></a>
+    </div>
+  </div>
+</aside>
+
+<div class="main">
+
+<header class="header">
+  <a class="btn ghost icon sm only-mobile" href="34-04-04-Config.html"><i class="ico i-back"></i></a>
+  <div class="title"><nav class="crumbs only-desktop"><a href="34-04-04-Config.html">Config</a><i class="ico i-chevron-right"></i></nav><h1>dali1</h1><span class="badge warning">changed</span></div>
+  <span class="spacer"></span>
+  <a class="btn sm ghost only-desktop" href="34-04-04-Config.html"><i class="ico i-driver"></i>Open driver</a><a class="btn icon sm ghost" href="#" title="Duplicate · Logs · Open in Console · Remove"><i class="ico i-more"></i></a>
+  <a class="btn ghost icon sm bell" href="../34-02-Common-concepts/34-02-01-Layout-a-app.html" title="Notifications"><i class="ico i-bell"></i><span class="n">6</span></a>
+</header>
+<label class="wf-theme theme-toggle" for="theme" title="Wireframe only — flips light/dark. In the UI, theme is in the gear menu."><i class="ico sm i-sun"></i><i class="ico sm i-moon"></i>wireframe theme</label>
+
+<main class="content">
+<!-- 34-04-04 §4. A dynamic driver entry, form from describe (config schema). Edited in the draft.
+     The form is the generic one; an inspector-config plugin for module type dali would replace the Settings card. -->
+<div class="form" style="max-width:720px">
+<div class="card"><div class="card-h"><h2>Entry</h2></div><div class="card-b form cols">
+  <div class="field"><label>Id</label><div class="input readonly"><span class="v mono">dali1</span></div><span class="hint">An id is an identity — it cannot be renamed.</span></div>
+  <div class="field"><label>Type</label><div class="input readonly"><span class="v mono">dali</span></div><span class="hint">@kapsle/driver-dali 1.0.0</span></div>
+  <div class="field"><label>Placement</label><div class="select"><span class="v">worker_thread</span></div></div>
+</div></div>
+
+<div class="card"><div class="card-h"><h2>Settings</h2><span class="spacer"></span><span class="small muted">dali · from the driver's schema</span></div><div class="card-b form">
+  <div class="field"><label>Controller</label><div class="select"><span class="v">DALI Foxtron (ASCII)</span></div><span class="hint">A plugin of kind dali-controller — its form follows.</span></div>
+  <div class="card" style="box-shadow:none"><div class="card-b form cols">
+    <div class="field"><label>Unit id</label><div class="input"><span class="v">1</span></div></div>
+    <div class="field"><label>Buses</label><div class="input"><span class="v">2</span></div><span class="hint">was 1</span></div>
+  </div></div>
+  <div class="field"><label>Line</label><div class="select"><span class="v">serial</span></div></div>
+  <div class="form cols">
+    <div class="field"><label>Path</label><div class="input"><span class="v mono">/dev/ttyUSB0</span></div></div>
+    <div class="field"><label>Baud rate</label><div class="input invalid"><span class="v">192000</span><span class="muted">baud</span></div><span class="err">At most 115200</span></div>
+  </div>
+  <div class="field"><label>Reconnect delay</label><div class="input"><span class="v">5000</span><span class="muted">ms</span></div></div>
+  <div class="field"><label>Inverted logic</label><div class="row"><span class="check"></span><span class="small muted">applied with Save in the draft — a checkbox, not a switch</span></div></div>
+</div></div>
+<div class="alert error"><i class="ico i-alert"></i><div><div class="t">1 issue</div><div class="d">Baud rate: At most 115200 — shown here, and under the field.</div></div></div>
+</div>
+<div class="actionbar"><i class="ico i-config"></i><span><b>3 changes</b> · base rev 14</span><span class="spacer"></span><a class="btn sm outline" href="#">Revert this entry</a><a class="btn sm outline" href="34-04-04-Config.html">Back to list</a><a class="btn sm" href="34-04-04-Config-apply.html">Apply</a></div>
+</main>
+</div>
+</div>
+<nav class="bottom-nav">
+  <a data-nav="overview" href="../34-04-Inspector-apps/34-04-01-Overview.html"><i class="ico lg i-overview"></i>Overview</a>
+  <a data-nav="drivers" href="../34-04-Inspector-apps/34-04-02-Drivers.html"><span class="ico-wrap"><i class="ico lg i-driver"></i><span class="dotn error"></span></span>Drivers</a>
+  <a data-nav="config" href="../34-04-Inspector-apps/34-04-04-Config.html"><i class="ico lg i-config"></i>Config</a>
+  <a data-nav="apps" href="../34-02-Common-concepts/34-02-01-Layout-f-more.html"><span class="ico-wrap"><i class="ico lg i-grid"></i><span class="dotn error"></span></span>Apps</a>
+  <a data-nav="more" href="../34-02-Common-concepts/34-02-01-Layout-f-more.html"><i class="ico lg i-more"></i>More</a>
+</nav>
+</body>
+</html>
+

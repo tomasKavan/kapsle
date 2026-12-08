@@ -329,11 +329,11 @@ POST /setup   { host?, port, tls?, publicUrl? }
               → 201 { url } | 409 a ws api already sees main | 422 { issues }
 ```
 
-`listen` (with `tls` inside, 13 §9) and `publicUrl` are api-ws's own keys (15); bootstrap knows them because it creates that api. The `inspector` extension serves the SPA (16 §2); without it the 302 would lead nowhere. It answers the POST first, and only then does a reload close its listener in `auto` mode (§3.1's reason).
+`listen` (with `tls` inside, 13 §9) and `publicUrl` are api-ws's own keys (15); bootstrap knows them because it creates that api. The `inspector` extension serves the SPA (34 §2); without it the 302 would lead nowhere. It answers the POST first, and only then does a reload close its listener in `auto` mode (§3.1's reason).
 
 ## 7. The SPA and the api serving it
 
-When a changeset touches the api the inspector (16 §3) is connected to:
+When a changeset touches the api the inspector (34 §3) is connected to:
 
 1. **Before.** `validate`'s plan names the SPA's own api — the hello carries `apiId` (15). The SPA says the connection will drop for a moment. If the change touches `listen` or `publicUrl`, it also says how to get back in if the api does not come back (§6.2).
 2. **After the answer.** Redirect only when the URL changes:

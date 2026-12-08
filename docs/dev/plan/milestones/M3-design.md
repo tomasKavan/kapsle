@@ -30,7 +30,7 @@ Target numbering in `design/kapsle/`, M5's docs included. Renumbered in M3.14.
 | 14 | REMOVED | Compat API |
 | 15 | WS API | 15 |
 | 16 | Inspector UI | 16 |
-| 17 | REMOVED | Inspector UI plugins — now 16 §4 |
+| 17 | REMOVED | Inspector UI plugins — now 34 §4 |
 | 18 | Home API | 18 |
 | 19 | Home UI | new |
 | 20 | Matter bridge API | 16a |
@@ -114,7 +114,7 @@ A library APIs use, not an API. Upstream identity provider (authentik). Users, r
 
 ### M3.7a — Main driver, dynamic config and bootstrap   `area/main`
 Configuration written from the Inspector; a static-only configuration stays possible. The static and the dynamic file merged by instance id; static instances are read-only; `drivers: ['*']`. The `main` driver: one per system, in a worker, with a control channel to `main` — config, instances, plugins; validate, apply, revisions, rollback, restart, reload. Secrets marked `sensitive`, kept in a secrets file, read back as refs. The bootstrap api sets up the first WS API and then redirects to it. Values and schemas in their own chapter, used for config too: `ValueType` replaces zod; `checkValue`, `rules`, `helpMd`. What the SPA does when the api serving it reloads. Backup as an admin procedure, stated for developers to write the user docs from. Plugin install: shape only.
-**Done when:** 02a and 03a designed; 01, 02, 03 §8, 04 §3, 05a, 08 §2, 13 and the 15 and 16 memos agree; `TypedCodec`/`Codecs` renamed to `ValueType`/`Values` everywhere; 02a states the backup procedure.
+**Done when:** 02a and 03a designed; 01, 02, 03 §8, 04 §3, 05a, 08 §2, 13 and the 15 and 34 memos agree; `TypedCodec`/`Codecs` renamed to `ValueType`/`Values` everywhere; 02a states the backup procedure.
 **Refs:** 01 §2–§4 · 02 · 03 §8–§11 · 04 §3, §7 · 03a · 05a §3.1 · 06 §5a · 08 §2 · 13 · 15 · 16
 
 ### M3.7b — Plugins: general rules   `area/plugins`
@@ -128,8 +128,8 @@ Renamed from nextgen. Relays internal messaging. `ws-kit` (13 §2): sessions, he
 **Refs:** 03 · 04 §7 · 03a §4 · 13 · 13a · 15
 
 ### M3.9 — Inspector UI: basics and plugin contract   `area/ui`
-Users and journeys, the `inspector` WS extension (SPA, plugin assets, client data), connection, module kinds, safety (16). In `16-Inspector-UI/`: the design system and wireframes; common concepts (16-01: layout, visuals and components, the plugin contract — `inspector-driver`, `-app`, `-config`, `-extension`); the generic driver view (16-02-00); the built-in apps (16-03: Overview, Drivers, Logs, Config, Plugins, Console). Generic forms from annotated schemas and `$refs` (03a §4, 05a §3.10); a ref filter that depends on another field of the same form (DALI bus → gear). Plugin management (02a §2.5); who uses a plugin outside config (02b §12). A standalone SPA — loading in the shell app is M5.2. The driver views are M5.3.
-**Done when:** 16 has no Open left undeferred; 16-01, 16-02-00 and 16-03 designed, each with its wireframe.
+Users and journeys, the `inspector` WS extension (SPA, plugin assets, client data), connection, module kinds, safety (34). In `34-Inspector-UI/`: the design system and wireframes; common concepts (34-02: layout, visuals and components, the plugin contract — `inspector-driver`, `-app`, `-config`, `-extension`); the generic driver view (34-03-01); the built-in apps (34-04: Overview, Drivers, Logs, Config, Plugins, Console). Generic forms from annotated schemas and `$refs` (03a §4, 05a §3.10); a ref filter that depends on another field of the same form (DALI bus → gear). Plugin management (02a §2.5); who uses a plugin outside config (02b §12). A standalone SPA — loading in the shell app is M5.2. The driver views are M5.3.
+**Done when:** 34 has no Open left undeferred; 34-02, 34-03-01 and 34-04 designed, each with its wireframe.
 **Refs:** 15 · 02a §2.5 · 02b · 05a · 04 · 11 · 13a · 13c
 
 ### M3.14 — Documentation revision   `area/docs`

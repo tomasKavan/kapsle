@@ -177,7 +177,7 @@ Bus index is always part of the tail for anything bus-scoped, even when there's 
 | `bus.<i>.group.<0-15>` | `DaliGroup`, all 16 always bound | one set per bus — §9.4 |
 | `commissioning` | `discoverNextDevice`/`setShortAddress`/`freeShortAddress`/`freeAllShortAddresses`/`saveDevice`/`removeGear` | **not** bus-indexed by tail — every method takes `busIndex` as its own first argument instead — §11 |
 
-**Groups** (05a §3.5b), for a UI without an Inspector view for `dali` (16 §4.1), or in that view's generic tab:
+**Groups** (05a §3.5b), for a UI without an Inspector view for `dali` (34 §4.1), or in that view's generic tab:
 
 | Group | Label | Holds |
 |---|---|---|

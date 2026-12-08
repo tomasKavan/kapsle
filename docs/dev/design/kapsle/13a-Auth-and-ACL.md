@@ -322,7 +322,7 @@ Message framing is 15's; the content below is binding.
 | 4410 | token expired, not renewed |
 
 - On `auth_ok` it calls `grantsOf` and keeps the grants, the level and `sid` in `session.state.auth` for `acl`; `changes` keeps them current.
-- Other extensions read the user from `session.state.auth` too — the Inspector's user data (16 §5). They are listed after `auth`; without `auth` the key is absent.
+- Other extensions read the user from `session.state.auth` too — the Inspector's user data (34 §5). They are listed after `auth`; without `auth` the key is absent.
 
 ### 9.2. `acl`
 

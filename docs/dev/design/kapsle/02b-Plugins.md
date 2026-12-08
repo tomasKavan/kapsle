@@ -100,7 +100,7 @@ interface KindDefinition<T> {
   readonly kind: string;                          // equals the manifest's defines[].kind
   readonly meta: PluginMeta;                      // the kind itself — "Home template", for grouping in the UI
   readonly nestable?: true;                       // T is Configurable and may sit in a module's config — §8
-  readonly keptOutside?: true;                    // data outside config names its plugins (KV) — removing the package leaves them dangling; the Inspector warns (16-03-05 §4.2)
+  readonly keptOutside?: true;                    // data outside config names its plugins (KV) — removing the package leaves them dangling; the Inspector warns (34-04-05 §4.2)
   guard(mod: unknown, id: string): T;             // throws on a bad shape or an id disagreement
   metaOf?(p: T): PluginMeta;                      // default: p.meta
   forms?(p: T): Readonly<Record<string, ValueSchema>>;   // describe (§6.2): 'settings', 'options'… — 'config' of a Configurable is added for it
@@ -125,7 +125,7 @@ interface Configurable<C> {                       // driver, api, and every nest
 **One way to load.** Every plugin is an export of an ES module, `import()`ed in the process that asks. What the kind does with it is its consumer's business, not the plugin system's. A payload that is not code for this process — a browser module, a data file — is named by the export, and the consumer reads it:
 
 ```ts
-// inspector-driver — the export is a descriptor; the browser code is a separate file (16 §4.3)
+// inspector-driver — the export is a descriptor; the browser code is a separate file (34 §4.3)
 export const daliView = { meta: { label: { en: 'DALI view' } }, for: 'dali', module: './dist/inspector.js' };
 
 // hw-definition — the export carries the data
@@ -155,10 +155,10 @@ export const wm3f = { meta: { label: { en: 'WM-3F' } }, definition: readDefiniti
 | `home-template` | `driver-home` | — | `AssemblyTemplate` | 12a §3 |
 | `home-bundle` | `driver-home` | — | `TemplateBundle` | 12a §3a |
 | `home-rule` | `driver-home` | — | `RuleKind` | 12b §2 |
-| `inspector-driver` | `ui` | — | `InspectorPluginDescriptor` — an Inspector view of one driver type | 16 §4.1, 16-01-05 §3 |
-| `inspector-app` | `ui` | — | `InspectorAppDescriptor` — menu, instances, config schema; its module exports an `InspectorAppModule` | 16 §4.2, 16-01-05 §3 |
-| `inspector-config` | `ui` | — | `InspectorPluginDescriptor` — a config editor for one module type, app or ws-extension | 16 §4.1, 16-01-05 §3 |
-| `inspector-extension` | `ui` | — | `InspectorPluginDescriptor` — its module exports an `InspectorExtensionModule`, the browser half of a ws-extension | 16 §4.4, 16-01-05 §3 |
+| `inspector-driver` | `ui` | — | `InspectorPluginDescriptor` — an Inspector view of one driver type | 34 §4.1, 34-02-03 §3 |
+| `inspector-app` | `ui` | — | `InspectorAppDescriptor` — menu, instances, config schema; its module exports an `InspectorAppModule` | 34 §4.2, 34-02-03 §3 |
+| `inspector-config` | `ui` | — | `InspectorPluginDescriptor` — a config editor for one module type, app or ws-extension | 34 §4.1, 34-02-03 §3 |
+| `inspector-extension` | `ui` | — | `InspectorPluginDescriptor` — its module exports an `InspectorExtensionModule`, the browser half of a ws-extension | 34 §4.4, 34-02-03 §3 |
 
 `main` owns no kind. It resolves `driver` and `api` like any other consumer (02 §5).
 
@@ -408,4 +408,4 @@ Tier 1 (unit; `basics/03-Testing.md`) — `module-sdk` and `main`, fixture packa
 ## 12. Open
 
 - **Package bootstrapping** → M3.15: how a generation finds the host's `@kapsle/*`; `npm` on the PLC (a dependency of the Debian package); the daemon's own install path.
-- **Counting usage outside config** — which devices or rules use a plugin — is not designed: the Inspector only warns, by `keptOutside` (16-03-05 §4.2).
+- **Counting usage outside config** — which devices or rules use a plugin — is not designed: the Inspector only warns, by `keptOutside` (34-04-05 §4.2).

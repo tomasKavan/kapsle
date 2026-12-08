@@ -111,7 +111,7 @@ Common pattern: **one fan-like control for the whole unit** (power, level, a few
 
 ## 5. Fit: Matter Fan for the AirGENIO unit
 
-Register numbers from [16 §3](../16-airgenio.md).
+Register numbers from [34 §3](../16-airgenio.md).
 
 | Unit function | Matter element | Fit |
 |---|---|---|

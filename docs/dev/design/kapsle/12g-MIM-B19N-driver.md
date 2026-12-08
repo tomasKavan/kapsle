@@ -4,7 +4,7 @@
 
 Package: `packages/driver-mimb19n` (`@kapsle/driver-mimb19n`). Config `type: mimb19n`. Kinds `mimb19n.*`.
 
-Runs the Samsung MIM-B19N modules of one flat — one per FJM outdoor unit — and their indoor units (research/18). Its endpoints are raw driver-kit devices (05a), shown and controlled in the Inspector UI (16). The Home UI sees an indoor unit through `RoomAirConditioner` (12c-10); the templates are in the `@kapsle/driver-mimb19n/home` subpath (§6).
+Runs the Samsung MIM-B19N modules of one flat — one per FJM outdoor unit — and their indoor units (research/18). Its endpoints are raw driver-kit devices (05a), shown and controlled in the Inspector UI (34). The Home UI sees an indoor unit through `RoomAirConditioner` (12c-10); the templates are in the `@kapsle/driver-mimb19n/home` subpath (§6).
 
 ```
 RS-485 (basement PLC) ── Raw Relay Driver (07 §6, type modbus-kit)   owns the line, 9600 8E1

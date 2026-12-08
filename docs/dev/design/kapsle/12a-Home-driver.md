@@ -25,7 +25,7 @@ It owns several resources (01 §7): besides reaching other drivers' devices and 
 
 It depends on `driver-kit` (05a), on matter.js (§4a), and on the KV-store driver (06) for devices, templates, remotes, rules (12b), the Matter controller's storage and the hierarchy (§4, §6; 05a §3.6), and on whichever drivers its templates name as sources — reached as `RemoteDevice`s (05a §3.8a), sanctioned the same way reaching a shared transport or KV namespace is (01 §7).
 
-Devices are never declared in config. They are created, edited and removed at runtime through this driver's own management endpoints (§5) — never hand-authored by a config file. `local` devices and remotes come from the Inspector UI (16, 17); `matter` devices from pairing, in the Inspector UI or the Home UI (through the Home API, §5); `remote` devices from import (§4b), never by hand.
+Devices are never declared in config. They are created, edited and removed at runtime through this driver's own management endpoints (§5) — never hand-authored by a config file. `local` devices and remotes come from the Inspector UI (34); `matter` devices from pairing, in the Inspector UI or the Home UI (through the Home API, §5); `remote` devices from import (§4b), never by hand.
 
 **Rules.** This driver also runs rules: a change on one of its devices controls others. They are designed in 12b.
 
@@ -456,7 +456,7 @@ interface RemoteOverrides {        // this PLC's own, written through updateDevi
 
 ## 5. Management endpoints
 
-Listing an assembled device's own fields is `$introspect`/`kit.list()` (05a §3.5), same as any other driver — never duplicated here. What needs its own surface is managing records, Matter nodes, remotes and the hierarchy: one device, `manage` (kind `home.Manage`, no `'@'`), whose fields are the methods below — `home:manage.createDevice`. Each takes one args struct (none when it has no arguments) and is shaped for the WS API (15) and its Inspector UI plugin (16, 17), never Matter-shaped:
+Listing an assembled device's own fields is `$introspect`/`kit.list()` (05a §3.5), same as any other driver — never duplicated here. What needs its own surface is managing records, Matter nodes, remotes and the hierarchy: one device, `manage` (kind `home.Manage`, no `'@'`), whose fields are the methods below — `home:manage.createDevice`. Each takes one args struct (none when it has no arguments) and is shaped for the WS API (15) and its Inspector UI plugin (34), never Matter-shaped:
 
 ```ts
 type DeviceStatus = 'ok' | 'unreachable' | 'missing';   // §4.3

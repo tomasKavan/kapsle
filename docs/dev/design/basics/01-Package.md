@@ -33,7 +33,7 @@ Relevant to the tool:
 - **[`api-ws`](/packages/api-ws)** - The WS API: every driver over WebSocket, serves the inspector. Documented in [15-WS-API.md](/docs/dev/design/kapsle/15-WS-API.md).
 - **[`driver-main`](/packages/driver-main)** - the `main` driver: config, instance state, apply, restart. See [02a](/docs/dev/design/kapsle/02a-Main-driver-and-bootstrap.md).
 - **[`api-bootstrap`](/packages/api-bootstrap)** - sets up the first WS API, then redirects to it. See [02a](/docs/dev/design/kapsle/02a-Main-driver-and-bootstrap.md).
-- **[`ui`](/packages/ui)** - the web SPA, over the WS API. Described in [16-Inspector-UI.md](/docs/dev/design/kapsle/16-Inspector-UI.md).
+- **[`ui`](/packages/ui)** - the web SPA, over the WS API. Described in [34-Inspector-UI.md](/docs/dev/design/kapsle/34-Inspector-UI.md).
 
 Supporting, testing and other:
 - **[`simulator`](/packages/simulator)** - Tool to simulate modbus slave based on given static map and configurable event reaction. See [`design/simulator`](/docs/dev/design/simulator/README.md).

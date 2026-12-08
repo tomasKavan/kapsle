@@ -4,7 +4,7 @@
 
 Package: `packages/driver-ism8i` (`@kapsle/driver-ism8i`). Config `type: ism8i`. Kinds `ism8i.*`.
 
-The Wolf heating system as seen through its ISM8i (research/19): the boiler, the BM-2 system, the direct circuit, mixer circuits and mixer modules 1–3. Its endpoints are raw driver-kit devices (05a), shown and controlled in the Inspector (16) and used by the central heating driver (12h) on the same PLC. The protocol is the `wolf-ism8` library (design/libs 01); this driver adds config, endpoints and kapsle's rules.
+The Wolf heating system as seen through its ISM8i (research/19): the boiler, the BM-2 system, the direct circuit, mixer circuits and mixer modules 1–3. Its endpoints are raw driver-kit devices (05a), shown and controlled in the Inspector (34) and used by the central heating driver (12h) on the same PLC. The protocol is the `wolf-ism8` library (design/libs 01); this driver adds config, endpoints and kapsle's rules.
 
 ```
 Wolf eBus ── ISM8i ──TCP client──►  driver-ism8i  (boiler-room PLC)

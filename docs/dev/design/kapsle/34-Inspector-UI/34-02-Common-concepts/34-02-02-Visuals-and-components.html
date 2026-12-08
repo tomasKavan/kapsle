@@ -1,0 +1,414 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Visuals and components · Kapsle Inspector (wireframe)</title>
+<link rel="stylesheet" href="../34-01-Design-system/wf.css">
+</head>
+
+<body data-active="none">
+<input type="checkbox" id="theme" hidden>
+<div class="app">
+<aside class="sidebar">
+  <div class="brand"><span class="logo"></span><span class="lbl">Kapsle</span> <span class="badge outline neutral">Inspector</span></div>
+  <div class="node-pick" title="plc-hall · Patron M207"><span class="dot success live"></span><span class="lbl"><b>plc-hall</b> <span class="muted">· Patron M207</span></span></div>
+  <a class="nav-item" data-nav="overview" href="../34-04-Inspector-apps/34-04-01-Overview.html" title="Overview"><i class="ico i-overview"></i><span class="lbl">Overview</span></a>
+  <a class="nav-item" data-nav="drivers" href="../34-04-Inspector-apps/34-04-02-Drivers.html" title="Drivers"><i class="ico i-driver"></i><span class="lbl">Drivers</span><span class="count badge error">3</span></a>
+  <div class="nav-group">Apps</div>
+  <a class="nav-item" data-nav="app-roof" href="../34-02-Common-concepts/34-02-01-Layout-a-app.html" title="Roof PV"><i class="ico i-sun"></i><span class="lbl">Roof PV</span><span class="count badge error">1</span></a>
+  <a class="nav-item" data-nav="app-garage" href="#" title="Garage PV"><i class="ico i-sun"></i><span class="lbl">Garage PV</span></a>
+  <a class="nav-item" data-nav="app-heating" href="#" title="Heating"><i class="ico i-zap"></i><span class="lbl">Heating</span></a>
+  <div class="nav-group">Manage</div>
+  <a class="nav-item" data-nav="config" href="../34-04-Inspector-apps/34-04-04-Config.html" title="Config"><i class="ico i-config"></i><span class="lbl">Config</span></a>
+  <a class="nav-item" data-nav="plugins" href="../34-04-Inspector-apps/34-04-05-Plugins.html" title="Plugins"><i class="ico i-package"></i><span class="lbl">Plugins</span><span class="count badge info">2</span></a>
+  <div class="nav-group">Diagnose</div>
+  <a class="nav-item" data-nav="logs" href="../34-04-Inspector-apps/34-04-03-Logs.html" title="Logs"><i class="ico i-logs"></i><span class="lbl">Logs</span></a>
+  <a class="nav-item" data-nav="console" href="../34-04-Inspector-apps/34-04-06-Console.html" title="Console"><i class="ico i-console"></i><span class="lbl">Console</span></a>
+  <div class="sidebar-foot">
+    <div class="foot-row">
+      <a class="nav-item" data-nav="me" href="../34-02-Common-concepts/34-02-01-Layout-e-user.html" title="tomas — the auth extension's menu"><i class="ico i-user"></i><span class="lbl">tomas</span><span class="count badge outline neutral lbl">admin</span></a>
+      <a class="btn ghost icon sm gear" data-nav="gear" href="../34-02-Common-concepts/34-02-01-Layout-d-settings.html" title="Settings"><i class="ico i-gear"></i></a>
+    </div>
+  </div>
+</aside>
+
+<div class="main">
+
+<header class="header">
+  
+  <div class="title"><span class="crumbs only-desktop">Wireframe kit<i class="ico i-chevron-right"></i></span><h1>Visuals and components</h1></div>
+  <span class="spacer"></span>
+  
+  <a class="btn ghost icon sm bell" href="../34-02-Common-concepts/34-02-01-Layout-a-app.html" title="Notifications"><i class="ico i-bell"></i><span class="n">6</span></a>
+</header>
+<label class="wf-theme theme-toggle" for="theme" title="Wireframe only — flips light/dark. In the UI, theme is in the gear menu."><i class="ico sm i-sun"></i><i class="ico sm i-moon"></i>wireframe theme</label>
+
+<main class="content">
+
+<div class="page-h">
+  <div class="grow">
+    <h1>Visuals and components</h1>
+    <p class="muted">The foundations, then every block a screen is built from. Names in grey are the Nuxt UI v4 counterpart. Rules: 34-02-02. Theme follows the OS; the dashed pill at the top flips it.</p>
+  </div>
+</div>
+
+
+<!-- ============ FOUNDATIONS ============ -->
+<h2 class="section-h">Type</h2>
+<div class="wf-spec">
+  <div class="type-row"><span class="small muted">18 · 600</span><span style="font-size:18px;font-weight:600">Page title — plc-hall</span><code>h1</code></div>
+  <div class="type-row"><span class="small muted">15 · 600</span><span style="font-size:15px;font-weight:600">Section, card title — Drivers</span><code>h2</code></div>
+  <div class="type-row"><span class="small muted">14 · 400</span><span>Body, form controls, list rows — the default</span><code>body</code></div>
+  <div class="type-row"><span class="small muted">13 · 400</span><span style="font-size:13px">Dense tables, small buttons, alert text</span><code>.tbl.dense</code></div>
+  <div class="type-row"><span class="small muted">12 · 400</span><span style="font-size:12px" class="muted">Meta — hints, time, origin, table headers</span><code>.small</code></div>
+  <div class="type-row"><span class="small muted">11 · 600</span><span style="font-size:11px;letter-spacing:.04em;text-transform:uppercase" class="muted">Menu group labels</span><code>.nav-group</code></div>
+  <div class="type-row"><span class="small muted">12.5 mono</span><span class="mono">ext1:1.ao.1 · 6.20 V · {"method":"GET"}</span><code>.mono .val .code</code></div>
+</div>
+
+<h2 class="section-h">Colour</h2>
+<div class="grid fit" style="--min:110px">
+  <div class="swatch" style="--c:var(--ui-bg)"><i></i>bg</div>
+  <div class="swatch" style="--c:var(--ui-bg-muted)"><i></i>bg-muted — page</div>
+  <div class="swatch" style="--c:var(--ui-bg-elevated)"><i></i>bg-elevated</div>
+  <div class="swatch" style="--c:var(--ui-bg-accented)"><i></i>bg-accented</div>
+  <div class="swatch" style="--c:var(--ui-border)"><i></i>border</div>
+  <div class="swatch" style="--c:var(--ui-text)"><i></i>text</div>
+  <div class="swatch" style="--c:var(--ui-text-muted)"><i></i>text-muted</div>
+  <div class="swatch" style="--c:var(--ui-text-dimmed)"><i></i>text-dimmed — no info</div>
+</div>
+<div class="wf-spec">
+  <table class="tbl">
+    <thead><tr><th>Tone</th><th>Means</th><th>Example</th></tr></thead>
+    <tbody>
+      <tr><td><span class="badge primary">primary</span></td><td>the main action; live</td><td><a class="btn sm" href="#">Apply</a> <span class="dot primary live"></span></td></tr>
+      <tr><td><span class="badge success">success</span></td><td>works as it should</td><td><span class="badge success"><span class="dot"></span>running</span></td></tr>
+      <tr><td><span class="badge warning">warning</span></td><td>works, but needs a look; may be out of date</td><td><span class="badge warning"><span class="dot"></span>degraded</span> <span class="badge warning">stale 40 s</span></td></tr>
+      <tr><td><span class="badge error">error</span></td><td>does not work; destroys; invalid</td><td><span class="badge error"><span class="dot"></span>down</span> <a class="btn sm danger" href="#">Remove</a></td></tr>
+      <tr><td><span class="badge info">info</span></td><td>pending, in progress, for your information</td><td><span class="badge info">staged</span></td></tr>
+      <tr><td><span class="badge neutral">neutral</span></td><td>a fact, no judgement</td><td><span class="badge neutral">static</span> <span class="badge neutral">disabled</span></td></tr>
+    </tbody>
+  </table>
+  <p class="wf-note">Colour is never the only signal: a badge has a word, an alert an icon and a title.</p>
+</div>
+
+<h2 class="section-h">Spacing, shape, elevation</h2>
+<div class="wf-spec">
+  <div class="row wrap" style="gap:16px;align-items:flex-end">
+    <div class="swatch"><i style="width:4px;height:24px;background:var(--ui-primary)"></i>4</div>
+    <div class="swatch"><i style="width:8px;height:24px;background:var(--ui-primary)"></i>8</div>
+    <div class="swatch"><i style="width:12px;height:24px;background:var(--ui-primary)"></i>12</div>
+    <div class="swatch"><i style="width:16px;height:24px;background:var(--ui-primary)"></i>16</div>
+    <div class="swatch"><i style="width:20px;height:24px;background:var(--ui-primary)"></i>20</div>
+    <span class="spacer"></span>
+    <div class="swatch"><i style="width:48px;border-radius:5px;--c:var(--ui-bg-elevated)"></i>5 badge</div>
+    <div class="swatch"><i style="width:48px;border-radius:6px;--c:var(--ui-bg-elevated)"></i>6 control</div>
+    <div class="swatch"><i style="width:48px;border-radius:8px;--c:var(--ui-bg-elevated)"></i>8 card</div>
+    <div class="swatch"><i style="width:48px;border-radius:10px;--c:var(--ui-bg-elevated)"></i>10 overlay</div>
+    <div class="swatch"><i style="width:48px;border-radius:14px 14px 0 0;--c:var(--ui-bg-elevated)"></i>14 sheet</div>
+  </div>
+  <div class="row wrap" style="gap:16px">
+    <div class="card" style="padding:12px 16px">card — border, no shadow</div>
+    <div class="card" style="padding:12px 16px;box-shadow:var(--ui-shadow)">overlay — border + shadow</div>
+  </div>
+</div>
+
+<h2 class="section-h">Icons</h2>
+<div class="wf-spec">
+  <div class="icon-grid"><div><i class="ico lg i-overview"></i>overview</div><div><i class="ico lg i-driver"></i>driver</div><div><i class="ico lg i-api"></i>api</div><div><i class="ico lg i-config"></i>config</div><div><i class="ico lg i-package"></i>package</div><div><i class="ico lg i-logs"></i>logs</div><div><i class="ico lg i-console"></i>console</div><div><i class="ico lg i-search"></i>search</div><div><i class="ico lg i-menu"></i>menu</div><div><i class="ico lg i-more"></i>more</div><div><i class="ico lg i-chevron-right"></i>chevron-right</div><div><i class="ico lg i-chevron-down"></i>chevron-down</div><div><i class="ico lg i-alert"></i>alert</div><div><i class="ico lg i-check"></i>check</div><div><i class="ico lg i-x"></i>x</div><div><i class="ico lg i-close"></i>close</div><div><i class="ico lg i-info"></i>info</div><div><i class="ico lg i-sun"></i>sun</div><div><i class="ico lg i-moon"></i>moon</div><div><i class="ico lg i-user"></i>user</div><div><i class="ico lg i-refresh"></i>refresh</div><div><i class="ico lg i-zap"></i>zap</div><div><i class="ico lg i-lock"></i>lock</div><div><i class="ico lg i-globe"></i>globe</div><div><i class="ico lg i-link"></i>link</div><div><i class="ico lg i-unlink"></i>unlink</div><div><i class="ico lg i-bulb"></i>bulb</div><div><i class="ico lg i-plus"></i>plus</div><div><i class="ico lg i-play"></i>play</div><div><i class="ico lg i-eye"></i>eye</div><div><i class="ico lg i-history"></i>history</div><div><i class="ico lg i-download"></i>download</div><div><i class="ico lg i-upload"></i>upload</div><div><i class="ico lg i-filter"></i>filter</div><div><i class="ico lg i-pin"></i>pin</div><div><i class="ico lg i-key"></i>key</div><div><i class="ico lg i-board"></i>board</div><div><i class="ico lg i-copy"></i>copy</div><div><i class="ico lg i-edit"></i>edit</div><div><i class="ico lg i-back"></i>back</div><div><i class="ico lg i-pause"></i>pause</div><div><i class="ico lg i-bell"></i>bell</div><div><i class="ico lg i-grid"></i>grid</div><div><i class="ico lg i-gear"></i>gear</div><div><i class="ico lg i-logout"></i>logout</div><div><i class="ico lg i-braces"></i>braces</div></div>
+  <p class="wf-note">14 in small buttons and meta, 16 by default, 20 in the phone bar. Bundled — nothing fetched.</p>
+</div>
+
+<h2 class="section-h">Charts</h2>
+<div class="wf-spec">
+  <div class="grid fit" style="--min:90px">
+    <div class="swatch c1"><i></i>chart-1</div><div class="swatch c2"><i></i>chart-2</div><div class="swatch c3"><i></i>chart-3</div>
+    <div class="swatch c4"><i></i>chart-4</div><div class="swatch c5"><i></i>chart-5</div><div class="swatch c6"><i></i>chart-6</div>
+  </div>
+  <div class="chart-bars"><i class="c1" style="height:40%"></i><i class="c2" style="height:70%"></i><i class="c3" style="height:55%"></i><i class="c4" style="height:90%"></i><i class="c5" style="height:30%"></i><i class="c6" style="height:62%"></i></div>
+  <p class="wf-note">Series in this order. No green or red in a series — those mean success and error. A threshold line may use a tone.</p>
+</div>
+
+<!-- ============ ACTIONS ============ -->
+<h2 class="section-h">Actions &amp; status</h2>
+<div class="grid" style="--min:340px">
+  <div class="wf-spec">
+    <div class="wf-name"><b>Button</b><code>UButton</code></div>
+    <div class="row wrap">
+      <a class="btn" href="#"><i class="ico i-check"></i>Apply</a>
+      <a class="btn outline" href="#">Validate</a>
+      <a class="btn soft" href="#">Soft</a>
+      <a class="btn ghost" href="#">Ghost</a>
+      <a class="btn danger" href="#">Remove</a>
+      <a class="btn outline disabled" href="#"><i class="ico i-lock"></i>Gated</a>
+      <a class="btn disabled" href="#"><span class="spin"></span>Applying…</a>
+    </div>
+    <div class="row wrap">
+      <a class="btn sm outline" href="#">sm</a>
+      <a class="btn xs outline" href="#">xs</a>
+      <a class="btn icon outline" href="#"><i class="ico i-refresh"></i></a>
+      <a class="btn icon sm ghost" href="#"><i class="ico i-more"></i></a>
+      <span class="btn-group"><a class="btn sm outline" href="#">Off</a><a class="btn sm outline" href="#">On</a><a class="btn sm outline" href="#">Toggle</a></span>
+    </div>
+  </div>
+
+  <div class="wf-spec">
+    <div class="wf-name"><b>Badge &amp; status dot</b><code>UBadge · UChip</code></div>
+    <div class="row wrap">
+      <span class="badge success"><span class="dot"></span>running</span>
+      <span class="badge warning"><span class="dot"></span>degraded</span>
+      <span class="badge error"><span class="dot"></span>down</span>
+      <span class="badge info">staged</span>
+      <span class="badge neutral">static</span>
+      <span class="badge outline neutral">driver-kit</span>
+      <span class="badge outline primary">plugin</span>
+    </div>
+    <div class="row wrap small">
+      <span class="row"><span class="dot success live"></span>live</span>
+      <span class="row"><span class="dot warning"></span>stale</span>
+      <span class="row"><span class="dot error"></span>unreachable</span>
+      <span class="row"><span class="dot hollow neutral"></span>never read</span>
+    </div>
+    <p class="wf-note">Status words are fixed: running · degraded · down · disabled · missing · staged · unreachable · stale.</p>
+  </div>
+
+  <div class="wf-spec">
+    <div class="wf-name"><b>Alert</b><code>UAlert</code></div>
+    <div class="alert warning"><i class="ico i-alert"></i><div><div class="t">dali1 is degraded</div><div class="d">Bus 0: gear 12 does not answer since 14:02.</div></div></div>
+    <div class="alert info"><i class="ico i-info"></i><div><div class="t">Static entry</div><div class="d">Defined in kapsle.yaml — read-only here.</div></div></div>
+  </div>
+
+  <div class="wf-spec">
+    <div class="wf-name"><b>Gating markers</b><code>custom</code></div>
+    <div class="row wrap">
+      <span class="gate"><i class="ico i-lock"></i>needs manage</span>
+      <span class="gate"><i class="ico i-key"></i>needs PIN</span>
+      <span class="gate"><i class="ico i-zap"></i>mutates</span>
+      <span class="gate"><i class="ico i-eye"></i>read-only</span>
+    </div>
+    <p class="wf-note">From the field's access marks (05a §3.1b). Above your grant → control hidden or disabled with the marker.</p>
+  </div>
+</div>
+
+<!-- ============ FORMS ============ -->
+<h2 class="section-h">Form controls</h2>
+<div class="grid" style="--min:340px">
+  <div class="wf-spec">
+    <div class="wf-name"><b>Form field</b><code>UFormField · UInput · USelect</code></div>
+    <div class="form">
+      <div class="field"><label class="req">Instance id</label><div class="input"><span class="v">dali1</span></div><span class="hint">Lowercase, unique on this PLC.</span></div>
+      <div class="field"><label>Controller</label><div class="select"><span class="v">dali-foxtron-ASCII</span></div></div>
+      <div class="field"><label>Port</label><div class="input invalid"><span class="v">/dev/ttyNS9</span></div><span class="err">No such device on this PLC.</span></div>
+      <div class="field"><label>Bus</label><div class="select readonly"><span class="ph">pick a controller first</span></div><span class="hint">Filtered by Controller.</span></div>
+    </div>
+  </div>
+
+  <div class="wf-spec">
+    <div class="wf-name"><b>Switch · Checkbox · Slider · Search</b><code>USwitch · UCheckbox · USlider · UInput</code></div>
+    <div class="row wrap"><span class="switch on"></span><span class="switch"></span><span class="switch disabled"></span><span class="check on"></span><span class="check"></span></div>
+    <p class="wf-note">Switch: acts at once (a relay, a setting applied now). Checkbox: a choice a Save sends.</p>
+    <div class="slider" style="--v:62%"><span class="track"><i></i></span><span class="val">62<span class="unit">%</span></span></div>
+    <div class="input"><i class="ico i-search dimmed"></i><span class="ph">Filter endpoints…</span><span class="kbd">/</span></div>
+    <div class="row wrap"><span class="pills"><a class="on" href="#">Table</a><a href="#">Visual</a></span><span class="pills"><a class="on" href="#">All</a><a href="#">Changed</a><a href="#">Errors</a></span></div>
+  </div>
+</div>
+
+<!-- ============ ENDPOINT ROWS ============ -->
+<h2 class="section-h">Endpoint rows — the generic driver-kit view</h2>
+<div class="wf-spec">
+  <div class="wf-name"><b>Endpoint table</b><code>UTable</code></div>
+  <p class="wf-note">One row per field. Control picked from shape + schema (05a §4). Stacks into cards on mobile.</p>
+  <div class="card"><div class="card-b flush">
+  <table class="tbl dense cards ep">
+    <thead><tr><th>Address</th><th>Shape</th><th>Value</th><th class="act">Control</th></tr></thead>
+    <tbody>
+      <tr class="group"><td colspan="4">DI · 4 devices</td></tr>
+      <tr><td data-label="Address" class="mono">ext1:1.di.1</td><td data-label="Shape"><span class="shape">reading</span></td><td data-label="Value" class="val"><span class="row"><span class="dot success live"></span>true</span></td><td class="act"></td></tr>
+      <tr class="changed"><td data-label="Address" class="mono">ext1:1.di.2</td><td data-label="Shape"><span class="shape">reading</span></td><td data-label="Value" class="val"><span class="row"><span class="dot success live"></span>false</span></td><td class="act"></td></tr>
+      <tr class="group"><td colspan="4">RO · relay</td></tr>
+      <tr><td data-label="Address" class="mono">ext1:1.ro.1</td><td data-label="Shape"><span class="shape">channel</span></td><td data-label="Value" class="val">true</td><td class="act"><span class="switch on"></span></td></tr>
+      <tr class="group"><td colspan="4">AO · analog out</td></tr>
+      <tr><td data-label="Address" class="mono">ext1:1.ao.1</td><td data-label="Shape"><span class="shape">channel</span></td><td data-label="Value" class="val">6.20<span class="unit">V</span></td><td class="act"><span class="row"><span class="slider" style="--v:62%;min-width:110px"><span class="track"><i></i></span></span><a class="btn xs outline" href="#">Set…</a></span></td></tr>
+      <tr class="group"><td colspan="4">Temp · 1-Wire</td></tr>
+      <tr><td data-label="Address" class="mono">ow1:28-0316a2.temp</td><td data-label="Shape"><span class="shape">reading</span></td><td data-label="Value" class="val stale">21.4<span class="unit">°C</span></td><td class="act"><span class="badge warning">stale 40 s</span></td></tr>
+      <tr class="group"><td colspan="4">Methods</td></tr>
+      <tr><td data-label="Address" class="mono">ext1:1.info</td><td data-label="Shape"><span class="shape">method</span></td><td data-label="Value" class="val unknown">—</td><td class="act"><a class="btn xs outline" href="#"><i class="ico sm i-play"></i>Call</a></td></tr>
+      <tr><td data-label="Address" class="mono">ext1:1.reset</td><td data-label="Shape"><span class="shape">method</span> <span class="gate"><i class="ico i-zap"></i></span></td><td data-label="Value" class="val unknown">—</td><td class="act"><a class="btn xs outline" href="#">Call…</a></td></tr>
+      <tr><td data-label="Address" class="mono">ext1:1.watchdog</td><td data-label="Shape"><span class="shape">channel</span> <span class="gate"><i class="ico i-lock"></i>manage</span></td><td data-label="Value" class="val">1000<span class="unit">ms</span></td><td class="act"><a class="btn xs outline disabled" href="#"><i class="ico sm i-lock"></i>Set…</a></td></tr>
+    </tbody>
+  </table>
+  </div></div>
+</div>
+
+<!-- ============ CONTAINERS ============ -->
+<h2 class="section-h">Containers</h2>
+<div class="grid" style="--min:300px">
+  <div class="wf-spec">
+    <div class="wf-name"><b>Card + stat</b><code>UCard</code></div>
+    <div class="card">
+      <div class="card-h"><i class="ico i-driver muted"></i><h3>Drivers</h3><span class="spacer"></span><a class="btn xs ghost" href="#">All<i class="ico sm i-chevron-right"></i></a></div>
+      <div class="grid" style="--min:90px;gap:0">
+        <div class="stat"><span class="k">Running</span><span class="v">7</span></div>
+        <div class="stat"><span class="k">Degraded</span><span class="v" style="color:var(--ui-warning)">1</span></div>
+        <div class="stat"><span class="k">Down</span><span class="v">0</span></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="wf-spec">
+    <div class="wf-name"><b>List</b><code>custom (UNavigationMenu-like)</code></div>
+    <div class="card"><div class="list">
+      <a href="#"><span class="dot success"></span><span class="grow"><div class="t">ext1</div><div class="s">extension · driver-kit</div></span><i class="ico sm i-chevron-right dimmed"></i></a>
+      <a href="#"><span class="dot warning"></span><span class="grow"><div class="t">dali1</div><div class="s">dali · <span class="badge outline primary">plugin</span></div></span><i class="ico sm i-chevron-right dimmed"></i></a>
+      <a href="#"><span class="dot neutral"></span><span class="grow"><div class="t">acme-heatpump</div><div class="s">custom · generic</div></span><i class="ico sm i-chevron-right dimmed"></i></a>
+    </div></div>
+  </div>
+
+  <div class="wf-spec">
+    <div class="wf-name"><b>Key-value</b><code>custom</code></div>
+    <dl class="kv">
+      <dt>Type</dt><dd><code>dali</code> from <code>@kapsle/driver-dali</code> 1.0.3</dd>
+      <dt>Origin</dt><dd><span class="badge neutral">dynamic</span> rev 14</dd>
+      <dt>Introspection</dt><dd><code>driver-kit</code> · gen k3f9q2/42</dd>
+      <dt>Links</dt><dd>kv, line1</dd>
+    </dl>
+  </div>
+
+  <div class="wf-spec">
+    <div class="wf-name"><b>Tabs &amp; breadcrumb</b><code>UTabs · UBreadcrumb</code></div>
+    <nav class="crumbs"><a href="#">Drivers</a><i class="ico i-chevron-right"></i><a href="#">ext1</a><i class="ico i-chevron-right"></i><b>1.ro.1</b></nav>
+    <nav class="tabs"><a class="on" href="#">Endpoints</a><a href="#">Info</a><a href="#">Config</a><a href="#">Logs</a><a href="#">Introspection</a></nav>
+  </div>
+
+  <div class="wf-spec">
+    <div class="wf-name"><b>Empty state</b><code>custom</code></div>
+    <div class="card"><div class="empty"><i class="ico i-driver"></i><span class="t">No drivers yet</span><span>Add one in Config.</span><a class="btn sm" href="#"><i class="ico i-plus"></i>Add driver</a></div></div>
+  </div>
+
+  <div class="wf-spec">
+    <div class="wf-name"><b>Code / JSON</b><code>custom</code></div>
+    <pre class="code">{ <span class="k">"id"</span>: <span class="s">"7"</span>, <span class="k">"method"</span>: <span class="s">"CALL"</span>, <span class="k">"address"</span>: <span class="s">"dali1:bus.0.scan"</span>,
+  <span class="k">"timeoutMs"</span>: <span class="n">30000</span> }</pre>
+  </div>
+</div>
+
+<!-- ============ OVERLAYS ============ -->
+<h2 class="section-h">Overlays &amp; bars</h2>
+<div class="grid" style="--min:380px">
+  <div class="wf-spec">
+    <div class="wf-name"><b>Confirm a mutating action</b><code>UModal</code></div>
+    <div class="modal-backdrop"><div class="modal">
+      <div class="m-h"><i class="ico i-zap" style="color:var(--ui-warning)"></i><h2>Set ext1:1.ro.1 to true?</h2></div>
+      <div class="m-b"><p class="muted">This switches a physical relay. Whatever is wired to it will start.</p>
+        <dl class="kv"><dt>Now</dt><dd class="val">false</dd><dt>New</dt><dd class="val">true</dd></dl></div>
+      <div class="m-f"><a class="btn outline" href="#">Cancel</a><a class="btn" href="#">Set</a></div>
+    </div></div>
+  </div>
+
+  <div class="wf-spec">
+    <div class="wf-name"><b>Staged-changes bar</b><code>custom (sticky)</code></div>
+    <div class="actionbar"><i class="ico i-package"></i><span><b>2 changes staged</b> · active after restart</span><span class="spacer"></span><a class="btn sm outline" href="#">Discard</a><a class="btn sm" href="#">Restart</a></div>
+    <div class="wf-name" style="margin-top:8px"><b>Connection banner</b><code>top of page</code></div>
+    <div class="banner error" style="border-radius:6px"><i class="ico sm i-unlink"></i>ws-main went down · data is frozen</div>
+    <div class="banner info" style="border-radius:6px"><i class="ico sm i-refresh"></i>Applying config rev 15 · the connection will drop briefly</div>
+  </div>
+</div>
+
+
+<!-- ============ LOADING ============ -->
+<h2 class="section-h">Loading</h2>
+<div class="grid" style="--min:340px">
+  <div class="wf-spec">
+    <div class="wf-name"><b>Skeleton rows</b><code>USkeleton</code></div>
+    <div class="card"><div class="list">
+      <div><span class="skel w25"></span><span class="spacer"></span><span class="skel w40"></span></div>
+      <div><span class="skel w40"></span><span class="spacer"></span><span class="skel w25"></span></div>
+      <div><span class="skel w25"></span><span class="spacer"></span><span class="skel w60"></span></div>
+    </div></div>
+    <p class="wf-note">On a first load only, in the shape of what comes. Never a page-wide spinner.</p>
+  </div>
+  <div class="wf-spec">
+    <div class="wf-name"><b>Spinner</b><code>in UButton · notification</code></div>
+    <div class="row wrap"><a class="btn sm disabled" href="#"><span class="spin"></span>Saving…</a><span class="row small muted"><span class="spin"></span>npm install…</span></div>
+    <p class="wf-note">Only inside a button that waits for its answer, or a notification with <code>progress: 'spinner'</code>.</p>
+  </div>
+</div>
+
+<!-- ============ LAYOUT PARTS ============ -->
+<h2 class="section-h">Notifications, banners, menus — 34-02-01</h2>
+<div class="grid" style="--min:380px">
+  <div class="wf-spec">
+    <div class="wf-name"><b>Notification center</b><code>UPopover · custom</code></div>
+    <div class="popover static">
+      <div class="notif info"><i class="ico i-bulb"></i><span class="t">Scanning DALI bus 0</span><span class="when">now</span>
+        <span class="d">23 of 64 short addresses checked</span><span class="prog"><span class="meter" style="--v:36%"><i></i></span>36 %</span>
+        <span class="src"><i class="ico sm i-driver"></i>Drivers · dali1</span></div>
+      <div class="notif sticky error"><i class="ico i-alert"></i><span class="t">Inverter alarm E21</span><span class="when">11:40</span>
+        <span class="d">Clears when the inverter reports OK.</span><span class="src"><i class="ico sm i-sun"></i>Roof PV</span></div>
+      <div class="notif warning"><i class="ico i-bulb"></i><span class="t">2 gear without an address</span><span class="when">Yesterday 18:02</span>
+        <span class="src"><i class="ico sm i-driver"></i>Drivers · dali1</span>
+        <span class="acts"><a class="btn xs outline" href="#">Later</a><a class="btn xs" href="#">Assign now</a></span></div>
+    </div>
+    <p class="wf-note">Progress or spinner · sticky (coloured edge, no close) · confirm (buttons).</p>
+  </div>
+  <div class="wf-spec">
+    <div class="wf-name"><b>Toast — a flash notification</b><code>UToast</code></div>
+    <div class="toasts static"><div class="toast success"><i class="ico i-check"></i><div><div class="t">Settings saved</div><div class="d">Roof PV · peak 10 kW</div></div></div>
+      <div class="toast error"><i class="ico i-x"></i><div><div class="t">Set failed</div><div class="d">ext1:3.ro.1 — unreachable</div></div></div></div>
+    <div class="wf-name" style="margin-top:8px"><b>Banners</b><code>host · page</code></div>
+    <div class="banner" style="border-radius:6px"><i class="ico sm i-unlink"></i>Connection lost · reconnecting in 4 s<span class="spacer"></span><a class="btn xs outline" href="#">Retry now</a></div>
+    <div class="banner error" style="border-radius:6px"><i class="ico sm i-unlink"></i>acme-hp is down · values frozen since 10:58</div>
+  </div>
+  <div class="wf-spec">
+    <div class="wf-name"><b>Slideover</b><code>USlideover</code></div>
+    <aside class="slideover static">
+      <div class="so-h"><h2 class="mono">1.ao.1</h2><span class="badge outline neutral">unipi.ao</span><a class="btn ghost icon sm" href="#"><i class="ico i-close"></i></a></div>
+      <div class="so-b"><dl class="kv"><dt>Value</dt><dd class="val">6.20 V</dd><dt>Mode</dt><dd>voltage</dd></dl></div>
+      <div class="so-f"><a class="btn outline" href="#">Cancel</a><a class="btn" href="#">Save</a></div>
+    </aside>
+  </div>
+  <div class="wf-spec">
+    <div class="wf-name"><b>Bottom sheet — a modal on a phone</b><code>UDrawer</code></div>
+    <div class="sheet-demo"><div class="modal sheet">
+      <div class="m-h"><i class="ico i-zap" style="color:var(--ui-warning)"></i><h2>Set 1.ro.1 to on?</h2></div>
+      <div class="m-b"><p class="muted">This switches a physical relay.</p></div>
+      <div class="m-f"><a class="btn outline" href="#">Cancel</a><a class="btn" href="#">Set</a></div>
+    </div></div>
+  </div>
+  <div class="wf-spec">
+    <div class="wf-name"><b>Menu popover</b><code>UDropdownMenu</code></div>
+    <div class="menu-pop static">
+      <div class="menu-h"><i class="ico i-gear muted"></i><b>Settings</b></div>
+      <div class="list">
+        <div><i class="ico i-globe"></i><span class="grow">Language</span><div class="select sm" style="width:110px"><span class="v">Čeština</span></div></div>
+        <div><i class="ico i-sun"></i><span class="grow">Theme</span><span class="pills"><a href="#">Light</a><a class="on" href="#">Auto</a><a href="#">Dark</a></span></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ============ LOGS ============ -->
+<h2 class="section-h">Log lines</h2>
+<div class="wf-spec">
+  <div class="wf-name"><b>Log viewer</b><code>custom</code></div>
+  <div class="card"><div class="log">
+    <div><span class="ts">14:02:11.204</span><span class="lv warn">WARN</span><span class="src">dali1</span><span>bus 0: gear 12 no answer (3 tries)</span></div>
+    <div><span class="ts">14:02:09.880</span><span class="lv info">INFO</span><span class="src">main</span><span>config rev 14 applied</span></div>
+    <div><span class="ts">14:02:09.512</span><span class="lv debug">DEBUG</span><span class="src">ext1</span><span>poll 1.di: 4 ms</span></div>
+    <div><span class="ts">13:58:40.001</span><span class="lv error">ERROR</span><span class="src">acme-hp</span><span>connect ECONNREFUSED 10.0.0.40:502</span></div>
+  </div></div>
+</div>
+
+</main>
+</div>
+</div>
+<nav class="bottom-nav">
+  <a data-nav="overview" href="../34-04-Inspector-apps/34-04-01-Overview.html"><i class="ico lg i-overview"></i>Overview</a>
+  <a data-nav="drivers" href="../34-04-Inspector-apps/34-04-02-Drivers.html"><span class="ico-wrap"><i class="ico lg i-driver"></i><span class="dotn error"></span></span>Drivers</a>
+  <a data-nav="config" href="../34-04-Inspector-apps/34-04-04-Config.html"><i class="ico lg i-config"></i>Config</a>
+  <a data-nav="apps" href="../34-02-Common-concepts/34-02-01-Layout-f-more.html"><span class="ico-wrap"><i class="ico lg i-grid"></i><span class="dotn error"></span></span>Apps</a>
+  <a data-nav="more" href="../34-02-Common-concepts/34-02-01-Layout-f-more.html"><i class="ico lg i-more"></i>More</a>
+</nav>
+</body>
+</html>
+

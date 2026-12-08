@@ -4,7 +4,7 @@
 
 Package: `packages/driver-almanac` (`@kapsle/driver-almanac`). Config `type: almanac`. Kinds `almanac.*`.
 
-The site's calendar, clock, sun and weather: what other drivers, templates and rules need to know about time and the outside. Its endpoints are raw driver-kit devices (05a), shown in the Inspector UI (16). The Home UI and rules see them through the home devices of 12c-13; their templates are in the `@kapsle/driver-almanac/home` subpath.
+The site's calendar, clock, sun and weather: what other drivers, templates and rules need to know about time and the outside. Its endpoints are raw driver-kit devices (05a), shown in the Inspector UI (34). The Home UI and rules see them through the home devices of 12c-13; their templates are in the `@kapsle/driver-almanac/home` subpath.
 
 ```
 providers (Open-Meteo, ČHMÚ) ──► master almanac (basement PLC) ──RemoteLink──► replica almanac (each other PLC)

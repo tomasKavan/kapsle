@@ -343,7 +343,7 @@ Semantics, enforced by `attach()`'s dispatcher (§3.8) identically for every `dr
 
 ### 3.5b. Groups — how a UI arranges a driver's devices
 
-A driver may sort its devices into groups for a UI — the Inspector's generic view (16-02-00) and any client reading introspection. Groups change no address and no behaviour: a tail stays a tail, and nothing may depend on a group to find a device (that is the tail's and the kind's job, 07a §3a).
+A driver may sort its devices into groups for a UI — the Inspector's generic view (34-03-01) and any client reading introspection. Groups change no address and no behaviour: a tail stays a tail, and nothing may depend on a group to find a device (that is the tail's and the kind's job, 07a §3a).
 
 ```ts
 // @kapsle/module-sdk

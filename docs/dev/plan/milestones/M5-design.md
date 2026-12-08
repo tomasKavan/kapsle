@@ -17,11 +17,11 @@ PINs: the identity provider drives Access Commander's directory, the clear PIN r
 ### M5.2 — Shell app (mobile/desktop)   `area/shell-app`
 What it is and how it's used. Multi-user, multi-PLC, multi-app: what an app (inspector, Home UI) must provide to load in the shell. Platforms, framework. Authorization via 13a, biometrics. Push notifications, Matter BLE pairing. Route choice — LAN by mDNS, else the canonical name — discovery of advertised nodes and enrolment by the node key (13a).
 **Done when:** 13b designed; framework research doc exists.
-**Refs:** 13a · 16 · 36
+**Refs:** 13a · 34 · 36
 
 ### M5.3 — Inspector UI: driver views   `area/ui`
-`inspector-driver`s on M3.9's contract (16 §4): system, extension, onboard, 1-Wire, DALI (with commissioning workflow); Home config and control.
-**Done when:** 16-02-01 to 16-02-05 designed with wireframes; Home's view designed.
+`inspector-driver`s on M3.9's contract (34 §4): system, extension, onboard, 1-Wire, DALI (with commissioning workflow); Home config and control.
+**Done when:** 34-03-02 to 34-03-06 designed with wireframes; Home's view designed.
 **Refs:** 16 · 08 · 09 · 10 · 11 · 12 · 12a
 
 ### M5.4 — Home API   `area/api`

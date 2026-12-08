@@ -2,7 +2,7 @@
 
 ## 1. Scope
 
-The WS API (`api-ws`, config `type: ws`) is kapsle's own api. It relays internal messaging (03) over a WebSocket to the Inspector UI (16), the shell app (13b), other PLCs (05a §3.8b, 12a §4b) and scripts. It is a relay api (13 §2): this file specialises 13 and does not restate it.
+The WS API (`api-ws`, config `type: ws`) is kapsle's own api. It relays internal messaging (03) over a WebSocket to the Inspector UI (34), the shell app (13b), other PLCs (05a §3.8b, 12a §4b) and scripts. It is a relay api (13 §2): this file specialises 13 and does not restate it.
 
 `ws-kit` is its base, and the Home API's (35): connection, messages, relay, subscriptions and the extension host. §2–§7 are `ws-kit`; what belongs only to the WS API says so.
 
@@ -10,7 +10,7 @@ The WS API (`api-ws`, config `type: ws`) is kapsle's own api. It relays internal
 
 - Who the caller is and what they may do — 13a, the `auth` and `acl` extensions.
 - Session language and resolving `LocalizedText` — 13c, the `l10n` extension.
-- The Inspector SPA, its HTTP routes and its data — 16, the `inspector` extension.
+- The Inspector SPA, its HTTP routes and its data — 34, the `inspector` extension.
 - Which package holds which part — M3.15.
 
 ```yaml
@@ -23,7 +23,7 @@ apis:
       - { use: auth, config: { idp: auth } }
       - { use: acl,  config: { idp: auth } }
       - { use: l10n, config: { defaultLang: cs } }   # after acl — 13c §5
-      - { use: inspector }                           # the Inspector — 16 §2
+      - { use: inspector }                           # the Inspector — 34 §2
 ```
 
 ## 2. Connection
@@ -157,7 +157,7 @@ An address that starts with `$` and has no `:` belongs to the api, not to a driv
 
 - `$links` changes on `onLink` (13 §6). Its `seq` is the api's own counter.
 - **A driver going down in `$links` is the only report of a gap** (13 §7). Up again, every subscription to it gets a fresh value (§6.2).
-- **An extension's addresses** (`$ext.inspector.user.menu`, 16 §5) are answered by that extension (§7). Any other `$` address → `unknown-address`.
+- **An extension's addresses** (`$ext.inspector.user.menu`, 34 §5) are answered by that extension (§7). Any other `$` address → `unknown-address`.
 
 ## 5. Relay
 
@@ -258,7 +258,7 @@ interface ApiRequestCtx { readonly session: Session; readonly msg: WireRequest; 
 
 interface ExtensionContext {
   readonly api: { readonly id: ApiId; readonly publicUrl: string };
-  readonly plugins: PluginRegistry;                 // the api process's own — 02b §6.2; the Inspector's plugins (16 §2)
+  readonly plugins: PluginRegistry;                 // the api process's own — 02b §6.2; the Inspector's plugins (34 §2)
   // the api's view — what its clients see; calls carry the api's Origin and skip the hooks (13 §5)
   introspection(): Introspection;  onIntrospection(cb): void;  onLink(cb): void;
   get(address); set(address, value); call(address, args); subscribe(address, cb): Subscription; unsubscribe(sub);
@@ -273,7 +273,7 @@ interface ExtensionContext {
 
 - **Onion order.** `onConnection` and `before*` run in list order; `after*` and `onPush` in reverse. `session.state` is how one extension leaves typed data for the next (auth → acl); each extension exports the type of its key.
 - **Control messages.** During `onConnection` the client sends only what the running extension `receive`s; anything else closes with 4400. Once the session is open, a control message goes to `onMessage` of the extension owning its `type` (13a's renewal); an unowned type is ignored. Two extensions claiming one type fail the api's `start`.
-- **Memory only.** An extension keeps sessions and caches in memory. What must outlive a restart lives in `ctx.kv` (the Inspector's data, 16 §5) or in a driver it links privately (`driver-auth`, 13a).
+- **Memory only.** An extension keeps sessions and caches in memory. What must outlive a restart lives in `ctx.kv` (the Inspector's data, 34 §5) or in a driver it links privately (`driver-auth`, 13a).
 - **Own addresses.** Every pattern starts with `$ext.<the extension's id>.`; another prefix, or two extensions' patterns overlapping, fail the api's `start`. A method not declared → `unknown-address`. `SUBSCRIBE` is ws-kit's: it records the session and answers with a read through `onApiRequest` (§6.2); later values come from `publish`.
 - **One entry per extension id** in an api's list; a second fails `start`, because both would share `ext.<id>.` in `kv`.
 - **Private links** (`declaredLinks`, 02b §8) join the api's links; they are never relayed (§5) and not in `$links`.
@@ -290,7 +290,7 @@ One listener serves the WebSocket and a few HTTP routes. There is no REST copy o
 | `/ws` | GET + upgrade | the WebSocket (§2) |
 | `/upload` | POST | §9 |
 | `/health` | GET | `200 { "ok": true }`, no auth |
-| an extension's routes | its own | under the path it names (13a: `/auth/*`; 16 §2: `/` and `/ui/*`) |
+| an extension's routes | its own | under the path it names (13a: `/auth/*`; 34 §2: `/` and `/ui/*`) |
 
 Anything else is 404.
 

@@ -4,7 +4,7 @@
 
 Package: `packages/driver-rainwater` (`@kapsle/driver-rainwater`). Config `type: rainwater`. Kinds `rainwater.*`.
 
-Runs a rainwater system: up to three tanks, their valves and the garden pump — refills, the transfer to an upper tank, the pump's cutoff, alarms. It is plant technology, not a user-facing device: its endpoints are raw driver-kit devices (05a), shown and controlled in the Inspector UI (16). The Home UI sees it through `RainwaterTank`, a supply valve and an alarm detector (12c-11).
+Runs a rainwater system: up to three tanks, their valves and the garden pump — refills, the transfer to an upper tank, the pump's cutoff, alarms. It is plant technology, not a user-facing device: its endpoints are raw driver-kit devices (05a), shown and controlled in the Inspector UI (34). The Home UI sees it through `RainwaterTank`, a supply valve and an alarm detector (12c-11).
 
 ```
 rain ──► lower tank ──overflow──► retention tank ──sludge pump (own floats)──► sewer

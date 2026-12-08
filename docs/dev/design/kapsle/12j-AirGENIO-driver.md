@@ -4,7 +4,7 @@
 
 Package: `packages/driver-airgenio` (`@kapsle/driver-airgenio`). Config `type: airgenio`. Kinds `airgenio.*`.
 
-One instance runs one 2VV heat recovery unit with AirGENIO COMFORT control (Venus, research/16) over Modbus RTU. Its endpoints are raw driver-kit devices (05a), shown and controlled in the Inspector UI (16). The Home UI sees the unit through `VentilationUnit` (12c-12); the template `ventilation-from-airgenio` is in the `@kapsle/driver-airgenio/home` subpath.
+One instance runs one 2VV heat recovery unit with AirGENIO COMFORT control (Venus, research/16) over Modbus RTU. Its endpoints are raw driver-kit devices (05a), shown and controlled in the Inspector UI (34). The Home UI sees the unit through `VentilationUnit` (12c-12); the template `ventilation-from-airgenio` is in the `@kapsle/driver-airgenio/home` subpath.
 
 ```
 RS-485 ── Raw Relay Driver (07 §6, type modbus-kit)      owns the line, MODBUS_RAW
