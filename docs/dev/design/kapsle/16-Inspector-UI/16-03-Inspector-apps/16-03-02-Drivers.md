@@ -23,7 +23,7 @@ Every driver instance in `main:instances` (02a §2.3), plus every left-out drive
 | Row | Opens |
 |---|---|
 | a relayed driver | its driver view |
-| `main` | Config — "shown as Configuration" |
+| `main` | Config — "shown as Config" |
 | a driver this api does not relay (`kv`, 13 §6; a driver outside driver-kit, 15 §5) | nothing — greyed, "not relayed by this api" |
 | a left-out entry | its Config entry |
 
@@ -43,7 +43,7 @@ Every driver instance in `main:instances` (02a §2.3), plus every left-out drive
 | Driver | the id; under it the `lastError` with its time, the left-out entry's first issue, or a note ("not relayed by this api") |
 | Status | the status word, and the count of the driver's open notifications (§5) |
 | Type | the instance's type (the driver plugin's id) and its package with version, "built-in", or "not installed" |
-| View | the plugin's label, `generic`, `Configuration` for `main`, "—" when it cannot be opened |
+| View | the plugin's label, `generic`, `Config` for `main`, "—" when it cannot be opened |
 | Devices | the number of devices in its introspection; "—" when not relayed or down |
 | Origin | `static`, `dynamic` or `builtin` |
 | ⋯ | Open · Configure (its Config entry; not for a built-in) · Restart (`main:restart`, confirmed; not for `main`) · Logs (the Logs app filtered to it) · Open in Console |

@@ -1,0 +1,40 @@
+<!--@ shell-start {"title":"Config · history","active":"config"} -->
+<!--@ header {"title":"Config","actions":""} -->
+<main class="content">
+<!-- 16-03-04 §8. Kept revisions (keepRevisions) — newest first; a revision opens a slideover with the diff against the current one. -->
+<div class="tabs"><a  href="16-03-04-Config.html">Entries</a><a  href="16-03-04-Config-apps.html">Apps</a><a class="on" href="16-03-04-Config-history.html">History <span class="badge neutral">14</span></a></div>
+<div class="card"><div class="card-b flush">
+<table class="tbl cards compact">
+  <thead><tr><th>Revision</th><th>Saved</th><th>Entries</th><th class="act"></th></tr></thead>
+  <tbody>
+    <tr><td><b>14</b> <span class="badge success">current</span></td><td data-label="Saved" class="m-sub">Today 13:58</td><td data-label="Entries" class="m-side small muted">dali1</td><td class="act m-hide"></td></tr>
+    <tr class="sel"><td><a href="#"><b>13</b></a></td><td data-label="Saved" class="m-sub">Yesterday 22:40</td><td data-label="Entries" class="m-side small muted">acme-hp, mqtt</td><td class="act m-hide"><a class="btn xs outline" href="#">Roll back</a></td></tr>
+    <tr><td><a href="#"><b>12</b></a></td><td data-label="Saved" class="m-sub">27 Nov 16:12</td><td data-label="Entries" class="m-side small muted">rainwater</td><td class="act m-hide"><a class="btn xs outline" href="#">Roll back</a></td></tr>
+    <tr><td><a href="#"><b>11</b></a></td><td data-label="Saved" class="m-sub">27 Nov 16:03</td><td data-label="Entries" class="m-side small muted">ow1</td><td class="act m-hide"><a class="btn xs outline" href="#">Roll back</a></td></tr>
+  </tbody>
+</table></div></div>
+</main>
+<div class="scrim"></div>
+<aside class="slideover">
+  <div class="so-h"><a class="btn ghost icon sm only-mobile" href="16-03-04-Config-history.html"><i class="ico i-back"></i></a>
+    <div class="grow" style="min-width:0"><h2>Revision 13</h2><div class="small muted">Yesterday 22:40 · compared with current (14)</div></div>
+    <a class="btn ghost icon sm only-desktop" href="16-03-04-Config-history.html"><i class="ico i-close"></i></a></div>
+  <div class="so-b">
+    <div class="small muted">Rolling back makes revision 15 with these entries. Secrets stay as they were.</div>
+    <div class="diff">
+      <div class="h">drivers.dali1</div>
+      <div class="del">-  transport.line.baudRate: 19200</div>
+      <div class="add">+  transport.line.baudRate: 9600</div>
+      <div class="h">drivers.acme-hp</div>
+      <div class="del">-  (absent)</div>
+      <div class="add">+  type: acme.heatpump</div>
+      <div class="add">+  host: 10.0.0.40</div>
+      <div class="h">apis.mqtt</div>
+      <div class="del">-  password: { $secret: k7f3q2mxa9 }</div>
+      <div class="add">+  password: { $secret: m2c9d7p1zq }</div>
+    </div>
+    <div class="alert warning"><i class="ico i-alert"></i><div><div class="t">Revision 13 is not valid now</div><div class="d">acme-hp: unknown type acme.heatpump — its package is not installed. It would be left out.</div></div></div>
+  </div>
+  <div class="so-f"><a class="btn outline" href="16-03-04-Config-history.html">Close</a><a class="btn" href="16-03-04-Config-apply.html">Review roll back</a></div>
+</aside>
+<!--@ shell-end -->

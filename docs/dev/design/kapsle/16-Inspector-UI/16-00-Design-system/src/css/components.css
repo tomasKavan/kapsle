@@ -493,3 +493,10 @@ tr.sel td:first-child { box-shadow: inset 2px 0 0 var(--ui-primary); }
 .wf-frames figure { margin: 0; display: grid; gap: 6px; }
 .wf-frames figcaption { font-size: 12px; color: var(--ui-text-muted); }
 .wf-frames iframe { border: 1px solid var(--ui-border-accented); border-radius: 10px; background: var(--ui-bg); }
+
+/* ==== config (16-03-04): revision diff ==== */
+.diff { margin: 0; padding: 6px 0; border-radius: 6px; background: var(--ui-bg-elevated); font: 12.5px/1.5 var(--mono, ui-monospace, monospace); overflow: auto; }
+.diff > div { padding: 0 12px; white-space: pre; }
+.diff .h { color: var(--ui-text-muted); padding-top: 4px; }
+.diff .add { background: color-mix(in oklab, var(--ui-success) 14%, transparent); }
+.diff .del { background: color-mix(in oklab, var(--ui-error) 14%, transparent); }

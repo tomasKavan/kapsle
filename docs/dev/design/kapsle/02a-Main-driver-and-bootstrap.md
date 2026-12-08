@@ -93,7 +93,8 @@ type PackageInfo = {
 | `describe` | `none` | `{ kind, id }` | `PluginDescription` (02b §6.2) | `unknown-plugin`, `load-failed` |
 | `validate` | `none` | `Changeset` | `{ issues, plan }` | `static-config` |
 | `apply` | `mutates` | `Changeset` | `ApplyResult` | `static-config`, `conflict`, `busy` |
-| `revisions` | `none` | — | `{ revision, at: Date }[]` | `static-config` |
+| `revisions` | `none` | — | `{ revision, at: Date, changed: InstanceKey[] }[]` — `changed`: entries that differ from the revision before | `static-config` |
+| `revision` | `none` | `{ revision }` | `DynamicFile` of that revision — refs only, never a secret | `static-config`, `unknown-revision` |
 | `rollback` | `mutates` | `{ revision, baseRevision }` | `ApplyResult` | `unknown-revision`, and `apply`'s |
 | `restart` | `mutates` | `{ key }` | void | `unknown-instance` |
 | `reload` | `mutates` | — | void | `busy` |
@@ -117,6 +118,7 @@ type ApplyResult =
   | { outcome: 'invalid'; issues: readonly Issue[] };                  // nothing written, nothing touched
 ```
 
+- **Access** (05a §3.1b): `describe`, `validate`, `revisions` and `revision` need `manage`; `apply`, `rollback`, `restart` and `reload` need `administer`, and `apply` and `rollback` also `proof`. The readings keep the default `view`: they hold refs, never a stored secret.
 - `set` replaces a whole entry, never merges into it (02 §3a). A static id in `set` or `remove` is an issue.
 - Every entry the changeset adds or changes must be valid, and so must the cross-instance checks. A left-out entry the changeset does not touch stays left out (02 §5.1).
 - `restart` is 02 §5.1's explicit restart: the runner stops and starts the instance. `drivers.main` cannot be restarted this way (`unknown-instance`).
@@ -354,7 +356,7 @@ Tier 1 (unit; `basics/03-Testing.md`), against a fake `MainControl` and a fixtur
 - A fixture plugin that throws on import: `describe` answers `load-failed`, its status in `packages` turns `load-failed`, and the fake `main` never resolves it.
 - Packages (§2.5), against a fake npm: `installPackage` stages `next` and never writes `current`; a would-be `conflict` answers `not-active` and stages nothing; removing a package a static entry uses is `in-use`, one a dynamic entry uses is staged with `usedBy`; a built-in is `builtin`; a second install while one runs is `busy`; `discardStaged` and `rollbackPackages` move only `next`.
 - Write order (§5.2): stopped after each step, the files on disk read back consistent; the missing revision copy is written at startup.
-- Revisions: pruning beyond `keepRevisions`; a secret survives while a kept revision refers to it; `rollback` makes a new revision.
+- Revisions: `revision` returns a kept revision's file with refs only and `unknown-revision` for a pruned one; `changed` lists the entries that differ from the revision before; pruning beyond `keepRevisions`; a secret survives while a kept revision refers to it; `rollback` makes a new revision.
 - Secrets (§4): a ref keeps the value, a plain value gets a new ref, a left-out optional member is removed; a ref from another entry is `sensitive-missing`; no reading, issue or log line ever holds a stored value.
 - Static mode: every config write is `static-config`; readings, `describe`, `restart`, `reload` and `restartDaemon` work; package writes work unless locked.
 - Locked: every package write is `plugins-locked`, in static and dynamic mode alike; `inspectPackage` and `restartDaemon` work.

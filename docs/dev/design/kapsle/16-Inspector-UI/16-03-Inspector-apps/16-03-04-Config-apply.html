@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Config · apply · Kapsle Inspector (wireframe)</title>
+<link rel="stylesheet" href="../16-00-Design-system/wf.css">
+</head>
+
+<body data-active="config">
+<input type="checkbox" id="theme" hidden>
+<div class="app">
+<aside class="sidebar">
+  <div class="brand"><span class="logo"></span><span class="lbl">Kapsle</span> <span class="badge outline neutral">Inspector</span></div>
+  <div class="node-pick" title="plc-hall · Patron M207"><span class="dot success live"></span><span class="lbl"><b>plc-hall</b> <span class="muted">· Patron M207</span></span></div>
+  <a class="nav-item" data-nav="overview" href="../16-03-Inspector-apps/16-03-01-Overview.html" title="Overview"><i class="ico i-overview"></i><span class="lbl">Overview</span></a>
+  <a class="nav-item" data-nav="drivers" href="../16-03-Inspector-apps/16-03-02-Drivers.html" title="Drivers"><i class="ico i-driver"></i><span class="lbl">Drivers</span><span class="count badge error">3</span></a>
+  <div class="nav-group">Apps</div>
+  <a class="nav-item" data-nav="app-roof" href="../16-01-Common-concepts/16-01-01-Layout-a-app.html" title="Roof PV"><i class="ico i-sun"></i><span class="lbl">Roof PV</span><span class="count badge error">1</span></a>
+  <a class="nav-item" data-nav="app-garage" href="#" title="Garage PV"><i class="ico i-sun"></i><span class="lbl">Garage PV</span></a>
+  <a class="nav-item" data-nav="app-heating" href="#" title="Heating"><i class="ico i-zap"></i><span class="lbl">Heating</span></a>
+  <div class="nav-group">Manage</div>
+  <a class="nav-item" data-nav="config" href="../16-03-Inspector-apps/16-03-04-Config.html" title="Config"><i class="ico i-config"></i><span class="lbl">Config</span></a>
+  <a class="nav-item" data-nav="plugins" href="../16-03-Inspector-apps/16-03-05-Plugins.html" title="Plugins"><i class="ico i-package"></i><span class="lbl">Plugins</span><span class="count badge info">2</span></a>
+  <div class="nav-group">Diagnose</div>
+  <a class="nav-item" data-nav="logs" href="../16-03-Inspector-apps/16-03-03-Logs.html" title="Logs"><i class="ico i-logs"></i><span class="lbl">Logs</span></a>
+  <a class="nav-item" data-nav="console" href="../16-03-Inspector-apps/16-03-06-Console.html" title="Console"><i class="ico i-console"></i><span class="lbl">Console</span></a>
+  <div class="sidebar-foot">
+    <div class="foot-row">
+      <a class="nav-item" data-nav="me" href="../16-01-Common-concepts/16-01-01-Layout-e-user.html" title="tomas — the auth extension's menu"><i class="ico i-user"></i><span class="lbl">tomas</span><span class="count badge outline neutral lbl">admin</span></a>
+      <a class="btn ghost icon sm gear" data-nav="gear" href="../16-01-Common-concepts/16-01-01-Layout-d-settings.html" title="Settings"><i class="ico i-gear"></i></a>
+    </div>
+  </div>
+</aside>
+
+<div class="main">
+
+<header class="header">
+  
+  <div class="title"><h1>Config</h1></div>
+  <span class="spacer"></span>
+  <a class="btn sm outline only-desktop" href="16-03-04-Config-entry.html"><i class="ico i-plus"></i>Add driver</a><a class="btn sm outline only-desktop" href="16-03-04-Config-entry.html"><i class="ico i-plus"></i>Add api</a><a class="btn icon sm ghost only-mobile" href="#" title="Add driver · Add api"><i class="ico i-more"></i></a>
+  <a class="btn ghost icon sm bell" href="../16-01-Common-concepts/16-01-01-Layout-a-app.html" title="Notifications"><i class="ico i-bell"></i><span class="n">6</span></a>
+</header>
+<label class="wf-theme theme-toggle" for="theme" title="Wireframe only — flips light/dark. In the UI, theme is in the gear menu."><i class="ico sm i-sun"></i><i class="ico sm i-moon"></i>wireframe theme</label>
+
+<main class="content">
+<!-- 16-03-04. Entries of main:config — drivers and apis — with the staged draft marked in Change.
+     Problems first (missing, down, degraded), then by id. Static entries open read-only. -->
+<div class="tabs"><a class="on" href="16-03-04-Config.html">Entries</a><a href="16-03-04-Config-apps.html">Apps</a><a href="16-03-04-Config-history.html">History <span class="badge neutral">14</span></a></div>
+<div class="toolbar">
+  <div class="input"><i class="ico i-search dimmed"></i><span class="ph">Filter entries…</span><span class="kbd only-desktop">/</span></div>
+  <span class="pills"><a class="on" href="#">All 10</a><a href="#">Drivers 8</a><a href="#">APIs 2</a><a href="#">Left out 1</a><a href="#">Static 5</a></span>
+</div>
+<div class="card"><div class="card-b flush">
+<table class="tbl cards compact">
+  <thead><tr><th>Id</th><th>Status</th><th>Type</th><th>Origin</th><th>Change</th></tr></thead>
+  <tbody>
+    <tr><td><a href="16-03-04-Config-entry.html"><b>irrigation</b></a><div class="small muted">left out: unknown-type driver-irrigation</div></td><td data-label="Status" class="m-side"><span class="badge error"><span class="dot"></span>missing</span></td><td data-label="Type" class="m-sub"><code>driver-irrigation</code><div class="small muted">driver · not installed</div></td><td data-label="Origin" class="m-hide"><span class="badge neutral">dynamic</span></td><td data-label="Change" class="m-hide"><span class="badge error">removed</span></td></tr>
+    <tr><td><a href="16-03-04-Config-entry.html"><b>acme-hp</b></a><div class="small muted">ECONNREFUSED 10.0.0.40:502</div></td><td data-label="Status" class="m-side"><span class="badge error"><span class="dot"></span>down</span></td><td data-label="Type" class="m-sub"><code>acme.heatpump</code><div class="small muted">driver · @acme/driver-heatpump 1.2.0</div></td><td data-label="Origin" class="m-hide"><span class="badge neutral">dynamic</span></td><td data-label="Change" class="m-hide"></td></tr>
+    <tr><td><a href="16-03-04-Config-entry.html"><b>dali1</b></a></td><td data-label="Status" class="m-side"><span class="badge warning"><span class="dot"></span>degraded</span></td><td data-label="Type" class="m-sub"><code>dali</code><div class="small muted">driver · @kapsle/driver-dali 1.0.0</div></td><td data-label="Origin" class="m-hide"><span class="badge neutral">dynamic</span></td><td data-label="Change" class="m-hide"><span class="badge warning">changed</span></td></tr>
+    <tr><td><a href="16-03-04-Config-entry.html"><b>ow1</b></a></td><td data-label="Status" class="m-side"><span class="badge info">new</span></td><td data-label="Type" class="m-sub"><code>onewire</code><div class="small muted">driver · @kapsle/driver-onewire 1.0.0</div></td><td data-label="Origin" class="m-hide"><span class="badge neutral">dynamic</span></td><td data-label="Change" class="m-hide"><span class="badge info">new</span></td></tr>
+    <tr><td><a href="16-03-04-Config-entry.html"><b>rainwater</b></a></td><td data-label="Status" class="m-side"><span class="badge success"><span class="dot"></span>running</span></td><td data-label="Type" class="m-sub"><code>rainwater</code><div class="small muted">driver · @kapsle/driver-rainwater 1.0.0</div></td><td data-label="Origin" class="m-hide"><span class="badge neutral">dynamic</span></td><td data-label="Change" class="m-hide"></td></tr>
+    <tr><td><a href="16-03-04-Config-entry.html"><b>ext1</b></a></td><td data-label="Status" class="m-side"><span class="badge success"><span class="dot"></span>running</span></td><td data-label="Type" class="m-sub"><code>extension</code><div class="small muted">driver · @kapsle/driver-extension 1.0.0</div></td><td data-label="Origin" class="m-hide"><span class="badge neutral">static</span></td><td data-label="Change" class="m-hide"></td></tr>
+    <tr><td><a href="16-03-04-Config-entry.html"><b>onboard</b></a></td><td data-label="Status" class="m-side"><span class="badge success"><span class="dot"></span>running</span></td><td data-label="Type" class="m-sub"><code>onboard</code><div class="small muted">driver · @kapsle/driver-onboard 1.0.0</div></td><td data-label="Origin" class="m-hide"><span class="badge neutral">static</span></td><td data-label="Change" class="m-hide"></td></tr>
+    <tr><td><a href="16-03-04-Config-entry.html"><b>system</b></a></td><td data-label="Status" class="m-side"><span class="badge success"><span class="dot"></span>running</span></td><td data-label="Type" class="m-sub"><code>system</code><div class="small muted">driver · built-in</div></td><td data-label="Origin" class="m-hide"><span class="badge neutral">static</span></td><td data-label="Change" class="m-hide"></td></tr>
+    <tr><td><a href="16-03-04-Config-entry.html"><b>mqtt</b></a></td><td data-label="Status" class="m-side"><span class="badge success"><span class="dot"></span>running</span></td><td data-label="Type" class="m-sub"><code>mqtt</code><div class="small muted">api · @kapsle/api-mqtt 1.0.0</div></td><td data-label="Origin" class="m-hide"><span class="badge neutral">dynamic</span></td><td data-label="Change" class="m-hide"></td></tr>
+    <tr><td><a href="16-03-04-Config-entry.html"><b>ws</b></a><div class="small muted">serves this Inspector</div></td><td data-label="Status" class="m-side"><span class="badge success"><span class="dot"></span>running</span></td><td data-label="Type" class="m-sub"><code>ws</code><div class="small muted">api · @kapsle/api-ws 1.0.0</div></td><td data-label="Origin" class="m-hide"><span class="badge neutral">static</span></td><td data-label="Change" class="m-hide"></td></tr>
+  </tbody>
+</table></div></div>
+<div class="actionbar"><i class="ico i-config"></i><span><b>3 changes</b> · base rev 14</span><span class="spacer"></span><a class="btn sm outline" href="#">Discard</a><a class="btn sm outline only-desktop" href="#">Validate</a><a class="btn sm" href="16-03-04-Config-apply.html">Apply</a></div>
+</main>
+<div class="overlay"><div class="modal">
+  <div class="m-h"><i class="ico i-zap" style="color:var(--ui-warning)"></i><h2>Apply 3 changes?</h2></div>
+  <div class="m-b">
+    <!-- the ReloadPlan from validate (02a §3.1), by instance. validate found no issues. -->
+    <dl class="kv"><dt>Restart</dt><dd>dali1 <span class="muted small">— its config changed</span></dd><dt>Start</dt><dd>ow1</dd><dt>Stop</dt><dd>irrigation <span class="muted small">— removed</span></dd><dt>Not touched</dt><dd>apis.ws — the connection stays</dd></dl>
+    <div class="alert warning" style="margin-top:12px"><i class="ico i-alert"></i><div><div class="t">dali1 stops for a moment</div><div class="d">Its devices are unavailable until it is back.</div></div></div>
+  </div>
+  <div class="m-f"><a class="btn outline" href="16-03-04-Config.html">Cancel</a><a class="btn" href="16-03-04-Config.html">Apply as rev 15</a></div>
+</div></div>
+</div>
+</div>
+<nav class="bottom-nav">
+  <a data-nav="overview" href="../16-03-Inspector-apps/16-03-01-Overview.html"><i class="ico lg i-overview"></i>Overview</a>
+  <a data-nav="drivers" href="../16-03-Inspector-apps/16-03-02-Drivers.html"><span class="ico-wrap"><i class="ico lg i-driver"></i><span class="dotn error"></span></span>Drivers</a>
+  <a data-nav="config" href="../16-03-Inspector-apps/16-03-04-Config.html"><i class="ico lg i-config"></i>Config</a>
+  <a data-nav="apps" href="../16-01-Common-concepts/16-01-01-Layout-f-more.html"><span class="ico-wrap"><i class="ico lg i-grid"></i><span class="dotn error"></span></span>Apps</a>
+  <a data-nav="more" href="../16-01-Common-concepts/16-01-01-Layout-f-more.html"><i class="ico lg i-more"></i>More</a>
+</nav>
+</body>
+</html>
+

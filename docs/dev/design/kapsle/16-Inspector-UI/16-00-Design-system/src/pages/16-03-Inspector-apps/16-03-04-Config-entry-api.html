@@ -1,0 +1,21 @@
+<!--@ shell-start {"title":"Config · mqtt","active":"config"} -->
+<!--@ header {"lead":"<a class=\"btn ghost icon sm only-mobile\" href=\"16-03-04-Config.html\"><i class=\"ico i-back\"></i></a>","crumbs":"<nav class=\"crumbs only-desktop\"><a href=\"16-03-04-Config.html\">Config</a><i class=\"ico i-chevron-right\"></i></nav>","title":"mqtt","badge":"<span class=\"badge success\"><span class=\"dot\"></span>running</span>","actions":"<a class=\"btn icon sm ghost\" href=\"#\" title=\"Duplicate · Logs · Remove\"><i class=\"ico i-more\"></i></a>"} -->
+<main class="content">
+<!-- 16-03-04 §4. An api entry: drivers (links), a sensitive member shown as set, a ref picker. Not yet edited — no draft. -->
+<div class="form" style="max-width:720px">
+<div class="card"><div class="card-h"><h2>Entry</h2></div><div class="card-b form cols">
+  <div class="field"><label>Id</label><div class="input readonly"><span class="v mono">mqtt</span></div></div>
+  <div class="field"><label>Type</label><div class="input readonly"><span class="v mono">mqtt</span></div><span class="hint">@kapsle/api-mqtt 1.0.0</span></div>
+  <div class="field"><label>Drivers</label><div class="select"><span class="v">onboard, ext1, ow1 ▾</span></div><span class="hint">An api relays only these. <code>*</code> = every driver.</span></div>
+</div></div>
+<div class="card"><div class="card-h"><h2>Settings</h2></div><div class="card-b form">
+  <div class="form cols">
+    <div class="field"><label>Broker host</label><div class="input"><span class="v mono">nas.lan</span></div></div>
+    <div class="field"><label>Port</label><div class="input"><span class="v">1883</span></div></div>
+    <div class="field"><label>User</label><div class="input"><span class="v">kapsle</span></div></div>
+    <div class="field"><label>Password</label><div class="row"><div class="input readonly grow"><span class="v muted">•••••••• set</span></div><a class="btn sm outline" href="#">Replace</a></div><span class="hint">Never shown again once saved.</span></div>
+  </div>
+</div></div>
+</div>
+</main>
+<!--@ shell-end -->

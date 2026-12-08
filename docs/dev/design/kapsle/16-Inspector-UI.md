@@ -111,7 +111,7 @@ An app's descriptor carries its menu entry, its `instances` and, unless `fixed`,
 | Plugins | fixed | J2, J6 |
 | Console | fixed — raw GET, SET, CALL, SUBSCRIBE on any address the session sees | J7 |
 
-App instances (`single`, `multi`) live in shared data (§5) for now.
+App instances (`single`, `multi`) live in shared data (§5) and are edited in Config's Apps tab (16-03-04 §9).
 
 ### 4.3. Loading
 
@@ -180,8 +180,8 @@ Each design is a pair: a Markdown file that binds, and an HTML wireframe that il
 | [16-03-01 Overview](16-Inspector-UI/16-03-Inspector-apps/16-03-01-Overview.md) | the landing page: what needs attention now, tiles, this PLC | [screen](16-Inspector-UI/16-03-Inspector-apps/16-03-01-Overview.html) |
 | [16-03-02 Drivers](16-Inspector-UI/16-03-Inspector-apps/16-03-02-Drivers.md) | every driver, its status, and the host of the driver views | [screen](16-Inspector-UI/16-03-Inspector-apps/16-03-02-Drivers.html) |
 | [16-03-03 Logs](16-Inspector-UI/16-03-Inspector-apps/16-03-03-Logs.md) | the PLC's logs: sources, level and driver filters, follow, line detail | [list](16-Inspector-UI/16-03-Inspector-apps/16-03-03-Logs.html), [line](16-Inspector-UI/16-03-Inspector-apps/16-03-03-Logs-detail.html) |
+| [16-03-04 Config](16-Inspector-UI/16-03-Inspector-apps/16-03-04-Config.md) | driver and api entries, the draft, validate and apply, history and rollback, app instances | [entries](16-Inspector-UI/16-03-Inspector-apps/16-03-04-Config.html), [apply](16-Inspector-UI/16-03-Inspector-apps/16-03-04-Config-apply.html), [driver](16-Inspector-UI/16-03-Inspector-apps/16-03-04-Config-entry.html), [api](16-Inspector-UI/16-03-Inspector-apps/16-03-04-Config-entry-api.html), [apps](16-Inspector-UI/16-03-Inspector-apps/16-03-04-Config-apps.html), [history](16-Inspector-UI/16-03-Inspector-apps/16-03-04-Config-history.html) |
 
 ## 8. Open
 
-- **App instances and other admin settings:** shared data (§5) or the extension's config (§2) — decided with the Config and app screens.
 - **Who uses a plugin** before it is removed (02b §12) → 16-03-05.
