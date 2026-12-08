@@ -4,7 +4,7 @@
 
 Who the caller is, how sure we are of it, and what they may do — for every api on `ws-kit` (33, 35). One driver, `driver-auth`, and two WS extensions, `auth` and `acl`.
 
-It assumes 29 §5 (the gate, `actor`), 05a §3.1b (access marks), 12a §6 (zones) and 33 (the extension contract). Not here: an api with its own auth model keeps it — the Matter bridge's fabrics (37), a plugin's own scheme (29 §5). The shell app's side is 31; this file states what it must do (§7, §14).
+It assumes 29 §5 (the gate, `actor`), 05a §3.1b (access marks), 19 §9 (zones) and 33 (the extension contract). Not here: an api with its own auth model keeps it — the Matter bridge's fabrics (37), a plugin's own scheme (29 §5). The shell app's side is 31; this file states what it must do (§7, §14).
 
 ## 2. Terms
 
@@ -119,7 +119,7 @@ The Home API fixes both (35); the WS API lists them in config (33). Both take `{
 ### 4.2. PINs
 
 - **A PIN identifies its user** — no name is typed. 6 digits or more, set by an admin, unique in the site (the admin's to keep so, for now — §16).
-- **Site IdP:** two user attributes. `kapsle.pin` — the clear PIN, readable only by 2N Access Commander's LDAP account, which drives the 2N directory (12e). `kapsle.pinHash` — Argon2id, written by an IdP expression policy when the PIN is set; the only form any node syncs.
+- **Site IdP:** two user attributes. `kapsle.pin` — the clear PIN, readable only by 2N Access Commander's LDAP account, which drives the 2N directory (23). `kapsle.pinHash` — Argon2id, written by an IdP expression policy when the PIN is set; the only form any node syncs.
 - **Local IdP:** `setPin` stores the hash only.
 
 ### 4.3. Sync and checks
@@ -155,15 +155,15 @@ type Scope = 'site' | `node:${NodeId}` | `zone:${ZoneId}` | `device:${NodeId}/${
 |---|---|
 | `site` | everything |
 | `node:<id>` | everything, on the node with that id |
-| `zone:<id>` | home devices in rooms of that zone or of a zone below it (12a §6) |
+| `zone:<id>` | home devices in rooms of that zone or of a zone below it (19 §9) |
 | `device:<node>/<address>` | that one address, on that node |
 
-- **Grants only add up.** On an address the highest privilege wins; there is no deny. A boundary is drawn in the hierarchy (12a §6), an exception is a `device:` grant.
-- **Management is per home driver.** A grant reaching `<home>:manage` manages that whole driver (12a §5). A flat gets its own manager by having its own home driver — one per PLC, one per top zone in practice — and the others import its devices (12a §4b).
+- **Grants only add up.** On an address the highest privilege wins; there is no deny. A boundary is drawn in the hierarchy (19 §9), an exception is a `device:` grant.
+- **Management is per home driver.** A grant reaching `<home>:manage` manages that whole driver (19 §8). A flat gets its own manager by having its own home driver — one per PLC, one per top zone in practice — and the others import its devices (19 §7).
 
 ### 5.3. The check
 
-The `acl` extension sees exactly what the api's clients see, and decides only on that. It keeps one copy of each relayed home driver's `manage.listHierarchy`, refreshed on its `manage.hierarchyRev` (12a §6); a session keeps only its grants (§9.1).
+The `acl` extension sees exactly what the api's clients see, and decides only on that. It keeps one copy of each relayed home driver's `manage.listHierarchy`, refreshed on its `manage.hierarchyRev` (19 §9); a session keeps only its grants (§9.1).
 
 ```ts
 privilege(session, address) = max(g.privilege for g in session.grants if covers(g.scope, address))
@@ -294,7 +294,7 @@ Freshness is kept apart, as the time of each factor (`auth_time`), not as more l
 
 ### 8.3. Rules
 
-A rule runs inside the home driver, never through an api. A rule whose actions may call a method marked `proof` needs its author's consent when it is created or changed: the api fills `by` with the caller, `level` included, and the home driver accepts only `level: 'l2'`, recording who and when (12b §6a).
+A rule runs inside the home driver, never through an api. A rule whose actions may call a method marked `proof` needs its author's consent when it is created or changed: the api fills `by` with the caller, `level` included, and the home driver accepts only `level: 'l2'`, recording who and when (20 §7).
 
 ## 9. The WS extensions
 
@@ -360,7 +360,7 @@ house  : verify with garden's key from the directory → node:garden → its gra
 house  → auth_ok       { principal: 'node:garden', sig: sign(house.key, n2 ‖ 'garden') }
 ```
 
-`RemoteLink` (05a §3.8b) and 12a §4b's peer link do this from the calling side. After `auth_ok` the peer is a session like any user's.
+`RemoteLink` (05a §3.8b) and 19 §7's peer link do this from the calling side. After `auth_ok` the peer is a session like any user's.
 
 | Mode | The peer |
 |---|---|
@@ -408,7 +408,7 @@ A call relayed for a user — Petr unlocks a `DoorLock` imported from `garden`: 
 | An admin in a browser | §7.2 → Inspector over the WS API with `administer @ node:house` |
 | A guest at the kitchen tablet | the tablet's own session (§10) shows the lights; the door asks for a PIN → the guest's PIN → the call runs as the guest |
 | The NAS with authentik is off | open sessions go on; a new phone session by PIN (§7.4); sync waits; `sync` shows the IdP unreachable |
-| `garden` imports `house`'s devices | §11.2 hello with node keys → `node:garden` gets `view` on what it imports (12a §4b) |
+| `garden` imports `house`'s devices | §11.2 hello with node keys → `node:garden` gets `view` on what it imports (19 §7) |
 
 ## 15. Testing
 

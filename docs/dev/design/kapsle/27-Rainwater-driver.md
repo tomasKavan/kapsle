@@ -1,10 +1,10 @@
-# 12i — Rainwater driver
+# 27 — Rainwater driver
 
 ## 1. Scope
 
 Package: `packages/driver-rainwater` (`@kapsle/driver-rainwater`). Config `type: rainwater`. Kinds `rainwater.*`.
 
-Runs a rainwater system: up to three tanks, their valves and the garden pump — refills, the transfer to an upper tank, the pump's cutoff, alarms. It is plant technology, not a user-facing device: its endpoints are raw driver-kit devices (05a), shown and controlled in the Inspector UI (34). The Home UI sees it through `RainwaterTank`, a supply valve and an alarm detector (12c-11).
+Runs a rainwater system: up to three tanks, their valves and the garden pump — refills, the transfer to an upper tank, the pump's cutoff, alarms. It is plant technology, not a user-facing device: its endpoints are raw driver-kit devices (05a), shown and controlled in the Inspector UI (34). The Home UI sees it through `RainwaterTank`, a supply valve and an alarm detector (21-11).
 
 ```
 rain ──► lower tank ──overflow──► retention tank ──sludge pump (own floats)──► sewer
@@ -31,10 +31,10 @@ The driver owns no transport. Its sources are other drivers' devices, reached as
 **Not for:**
 
 - The sludge pump: it runs on its own floats and reports nothing.
-- Irrigation zones and taps: zones are `WaterValve`s (12c-08); the pump serves them on its pressure switch. The irrigation system asks for water through `supply` (§4).
-- Schedules: rules (12b). Weather: only the early transfer reads the almanac's forecast (§5.1).
+- Irrigation zones and taps: zones are `WaterValve`s (21-08); the pump serves them on its pressure switch. The irrigation system asks for water through `supply` (§4).
+- Schedules: rules (20). Weather: only the early transfer reads the almanac's forecast (§5.1).
 
-**Must not depend on:** any api, `main`, another driver. The home templates (12c-11 §3) are in the `@kapsle/driver-rainwater/home` subpath, which imports `driver-home`'s types (12a §3); the driver itself never does.
+**Must not depend on:** any api, `main`, another driver. The home templates (21-11 §3) are in the `@kapsle/driver-rainwater/home` subpath, which imports `driver-home`'s types (19 §3); the driver itself never does.
 
 ## 2. Configuration — the plant
 
@@ -59,7 +59,7 @@ interface RainwaterConfig {
   readonly retention?: Tank & { readonly highFloat?: Float };
   readonly mains?: Address;                                                            // unipi.ro | unipi.do
   readonly bypass?: { readonly url: string; readonly address: Address };               // RemoteLink (05a §3.8b); unipi.ro | unipi.do there
-  readonly forecast?: Address;                                                         // almanac.forecast (12d) — the local almanac, master or replica
+  readonly forecast?: Address;                                                         // almanac.forecast (22) — the local almanac, master or replica
 }
 ```
 
@@ -153,7 +153,7 @@ const Process = Values.string({ enumValues: ['idle', 'refillFromUpper', 'refillF
 const Alarms  = Values.struct({ retentionHigh: Values.bool(), refillFailed: Values.bool(), cutoff: Values.bool(),
                                 sensor: Values.bool(), bypass: Values.bool() });
 const Tail    = Values.string();
-const Parts   = Values.struct({                                         // this driver's own tails — for the home bundle (12c-11 §3.4); absent ⇒ not configured
+const Parts   = Values.struct({                                         // this driver's own tails — for the home bundle (21-11 §3.4); absent ⇒ not configured
   lower: Tail, upper: Values.optional(Tail), retention: Values.optional(Tail), supply: Tail,
   alarms: Values.struct({ retentionHigh: Values.optional(Tail), refillFailed: Values.optional(Tail), cutoff: Tail,
                           sensor: Tail, bypass: Values.optional(Tail) }),
@@ -192,7 +192,7 @@ export const Pump = device('rainwater.pump', {
 });
 
 export const Supply = device('rainwater.supply', {
-  demand:    channel(Values.bool(), { subscribe: true }),               // set by the home supply valve (12c-11 §3.2)
+  demand:    channel(Values.bool(), { subscribe: true }),               // set by the home supply valve (21-11 §3.2)
   available: reading(Values.bool(), { subscribe: true }),               // §5.2
 });
 

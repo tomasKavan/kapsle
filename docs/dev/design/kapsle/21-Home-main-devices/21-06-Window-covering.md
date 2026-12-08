@@ -1,4 +1,4 @@
-# 12c-06 — Window covering
+# 21-06 — Window covering
 
 ## 1. Scope
 
@@ -10,9 +10,9 @@
 
 **Not for:**
 
-- A window: `Closure`; a garage door or a gate: `AccessClosure` (12c-07). Matter 1.5 makes them a Closure, not a Window Covering (research/matter/06 §1.5).
+- A window: `Closure`; a garage door or a gate: `AccessClosure` (21-07). Matter 1.5 makes them a Closure, not a Window Covering (research/matter/06 §1.5).
 - Covers with position feedback (an encoder, a motor that reports its position). No built-in source has one; a template for one keeps these fields.
-- Rain, frost and sun automation. They are rules (12b); only wind is built in (§1.2).
+- Rain, frost and sun automation. They are rules (20); only wind is built in (§1.2).
 
 ### 1.1. Behaviour
 
@@ -68,7 +68,7 @@ const Wind = Values.struct({
   gust:   Values.optional(MetresPerSecond),
 });
 
-const CoverBehavior = Values.struct({     // settings a consumer must see (12a §2.3) — 37 reports them
+const CoverBehavior = Values.struct({     // settings a consumer must see (19 §2.3) — 37 reports them
   endProductType: Values.string({ enumValues: ['exteriorVenetianBlind', 'interiorVenetianBlind', 'rollerShutter', 'rollerShade', 'awning'] }),
   protection:     Values.string({ enumValues: ['none', 'level1', 'level2', 'both'] }),
 });
@@ -88,15 +88,15 @@ export const WindowCovering = device('home.WindowCovering', {
 ```
 
 - `tilt` in `goTo` on a cover without tilt is ignored.
-- `interlock`: a down move refused because the window it shares a KLF with isn't closed (12c-07 §3.2).
+- `interlock`: a down move refused because the window it shares a KLF with isn't closed (21-07 §3.2).
 - `wind.level` with `acting` lower is a level the `protection` setting switched off — the Home UI can still show it.
-- `identify` is unbound: moving a cover to identify it is unsafe, like a load (12c-02 §1.1).
+- `identify` is unbound: moving a cover to identify it is unsafe, like a load (21-02 §1.1).
 
 ## 3. Templates
 
 | Template | Roles |
 |---|---|
-| `cover-from-relays` (§3.1–§3.5) | `up`: `unipi.ro` \| `unipi.do`, 1 · `down`: `unipi.ro` \| `unipi.do`, 1 · `wind`: `home.WindSensor` (12c-13), 0–1, `reachable: false` (12a §3) |
+| `cover-from-relays` (§3.1–§3.5) | `up`: `unipi.ro` \| `unipi.do`, 1 · `down`: `unipi.ro` \| `unipi.do`, 1 · `wind`: `home.WindSensor` (21-13), 0–1, `reachable: false` (19 §3) |
 | `cover-from-klf` (§3.6) | `up`: `unipi.ro`, 1 · `down`: `unipi.ro`, 1 · `feedback`: `unipi.di`, 0–1 · `wind`: as above |
 
 One motor on two relays, no feedback (research/matter/06 §3). The motor stops itself at its ends.
@@ -121,7 +121,7 @@ One motor on two relays, no feedback (research/matter/06 §3). The motor stops i
 | `onSourceLost` | `level2` | `none` \| `level1` \| `level2` |
 | `onRelease` | `none` | `none` \| `restore` |
 
-Settings change only through `manage` (12a §2.3) — the Home API does not relay settings (12a §5), so they are set in the Inspector UI.
+Settings change only through `manage` (19 §2.3) — the Home API does not relay settings (19 §8), so they are set in the Inspector UI.
 
 ### 3.2. Moves
 
@@ -154,12 +154,12 @@ Example — `upMs` 60 000, `downMs` 55 000, `tiltMs` 1 500; from lift 0, tilt 0;
 - **Time is counted from the acks.** A run's duration is measured from the on-write's ack to the off-write's ack, on the `Clock` (04 §4.1); `current` follows from it.
 - **Merge.** A call during a run recomputes the plan from the current position; a reversal stops first and pauses.
 - **Reference after moves.** Every run that ends in the middle counts one; reaching an end resets the count. At `referenceAfterMoves`, the next middle `goTo` first runs to the end nearer its target, then on — as with an unknown position (§1.1).
-- A source that throws `SourceUnreachable` (12a §3): both relays are written off, the call answers `unreachable`, `current` becomes absent.
-- A `unipi.do` in `pwm` mode marks the device stale (12a §4.2), as 12c-02 §3.
+- A source that throws `SourceUnreachable` (19 §3): both relays are written off, the call answers `unreachable`, `current` becomes absent.
+- A `unipi.do` in `pwm` mode marks the device stale (19 §5.2), as 21-02 §3.
 
 ### 3.3. Relays switched elsewhere
 
-A relay change that is not the template's own echo (12c-01 §3.1) — a wall button through DirectSwitch, a write in the Inspector — is tracked as a move:
+A relay change that is not the template's own echo (21-01 §3.1) — a wall button through DirectSwitch, a write in the Inspector — is tracked as a move:
 
 | Seen | Then |
 |---|---|
@@ -167,21 +167,21 @@ A relay change that is not the template's own echo (12c-01 §3.1) — a wall but
 | that relay off | the run ends; `current` computed |
 | both on | both written off, `current` absent |
 
-Tracking is accurate to one poll period (12c-03 §3). Wind protection still applies: a foreign run the acting level refuses is stopped.
+Tracking is accurate to one poll period (21-03 §3). Wind protection still applies: a foreign run the acting level refuses is stopped.
 
 ### 3.4. Wind
 
-- `wind` reads the source's `wind.gust` and `wind.at` (12c-13 §3.2) — the gust of the preceding hour, from the model or the cached forecast; a source without a gust is as a gust older than `sourceLostAfterMs`.
-- A gust value older than `sourceLostAfterMs`, or the source not reachable (12a §4.2, `reachable: false` roles), is **source lost**.
+- `wind` reads the source's `wind.gust` and `wind.at` (21-13 §3.2) — the gust of the preceding hour, from the model or the cached forecast; a source without a gust is as a gust older than `sourceLostAfterMs`.
+- A gust value older than `sourceLostAfterMs`, or the source not reachable (19 §5.2, `reachable: false` roles), is **source lost**.
 - Level changes act as §1.2. Level 1 on rise: `goTo({ tilt: 0 })` when lift > 0 and tilt > 0. Level 2 on rise: `up`, merged into any run.
 - `restore` keeps the targets from before the first level rose, and goes back to them when the last one drops.
 - Without a `wind` role, `wind` is `{ level: 0, acting: 0, source: 'none' }`.
 
-A hardware anemometer template for the same role follows with the first anemometer (12c-13 §6).
+A hardware anemometer template for the same role follows with the first anemometer (21-13 §6).
 
 ### 3.5. State
 
-Saved through `ctx.state` (12a §3): `{ lift, tilt, moving, movesSinceReference, restore? }`.
+Saved through `ctx.state` (19 §3): `{ lift, tilt, moving, movesSinceReference, restore? }`.
 
 | Saved | After start |
 |---|---|
@@ -193,12 +193,12 @@ Both relays are written off before anything else. Wind levels start at 0 and fol
 
 ### 3.6. `cover-from-klf`
 
-A VELUX io-homecontrol roller shutter, awning or blind behind a VELUX KLF 150 — the drive of `closure-from-klf` (12c-07 §3.1). Usually created with its window by the bundle `velux-klf` (12c-07 §3.2).
+A VELUX io-homecontrol roller shutter, awning or blind behind a VELUX KLF 150 — the drive of `closure-from-klf` (21-07 §3.1). Usually created with its window by the bundle `velux-klf` (21-07 §3.2).
 
 | Setting | Default | Note |
 |---|---|---|
 | `upMs`, `downMs` | required | full travel, measured |
-| `startDelayMs`, `pulseMs`, `holdMinMs`, `feedbackMarginMs` | 2000, 500, 1600, 5000 | as 12c-07 §3.1 |
+| `startDelayMs`, `pulseMs`, `holdMinMs`, `feedbackMarginMs` | 2000, 500, 1600, 5000 | as 21-07 §3.1 |
 | `referenceAfterMoves` | 20 | as §3.1 |
 | `endProductType` | `rollerShutter` | |
 | wind settings | as §3.1 | `protection`, `level1`, `level2`, `hysteresisPct`, `releaseAfterMs`, `sourceLostAfterMs`, `onSourceLost`, `onRelease` |
@@ -207,7 +207,7 @@ A VELUX io-homecontrol roller shutter, awning or blind behind a VELUX KLF 150 �
 - **Drive:** `up`/`down` and a `goTo` to an end pulse that relay for `pulseMs` — the product runs to its own end, no overrun. A middle `goTo` holds the relay `startDelayMs` + `liftMs × |Δ| / 10000`, `liftMs` = `upMs` or `downMs`; one needing less than `holdMinMs` is skipped. `stop` is both relays for `pulseMs`. A reversal is `stop`, then the new command.
 - **Feedback:** a pulse in time after an end command sets `current` to that end exactly — a reference; none ⇒ `current` absent. Middle moves count toward `referenceAfterMoves` as in §3.2.
 - **Wind** as §1.2 and §3.4; level 2's `up` is one pulse.
-- **Interlock** in the bundle: 12c-07 §3.2.
+- **Interlock** in the bundle: 21-07 §3.2.
 - A relay changed elsewhere ⇒ `current` absent until the next confirmed end — both relays on is the KLF's stop, not a fault (unlike §3.3).
 - **State** as §3.5.
 
@@ -231,13 +231,13 @@ Part of the mapping table (37, `driver-home/matter-map`). Device type Window Cov
 | `domain-error` `protected`, `interlock` | Matter `BUSY` |
 
 - `NumberOfActuations…` are not exposed.
-- `matter` origin (12a §4a): an endpoint of `0x0202` maps to `WindowCovering`; its own `SafetyStatus` is not mapped, and `wind` is `{ level: 0, acting: 0, source: 'none' }`. Without `PA_LF`, `current` is absent.
+- `matter` origin (19 §6): an endpoint of `0x0202` maps to `WindowCovering`; its own `SafetyStatus` is not mapped, and `wind` is `{ level: 0, acting: 0, source: 'none' }`. Without `PA_LF`, `current` is absent.
 
 ## 5. Moving and target
 
 | Field | Reports |
 |---|---|
-| `target` | at once, on every call (12a §4a) |
+| `target` | at once, on every call (19 §6) |
 | `current` | once a second while a run is on, and at every stop |
 | `motion` | at every start and stop |
 

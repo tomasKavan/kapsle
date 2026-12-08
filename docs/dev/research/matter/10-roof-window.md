@@ -1,6 +1,6 @@
 # 10 — Roof window
 
-**Research, not design.** A motorised roof window with its own motorised cover — a VELUX INTEGRA window with a roller shutter, awning or blind — driven through a VELUX KLF 150 interface from Unipi relays and digital inputs. What the interface does, what state comes back, how Matter models the window, and what the window–cover interlock has to deal with. Feeds 12c's window section and a second `WindowCovering` template (12c-06).
+**Research, not design.** A motorised roof window with its own motorised cover — a VELUX INTEGRA window with a roller shutter, awning or blind — driven through a VELUX KLF 150 interface from Unipi relays and digital inputs. What the interface does, what state comes back, how Matter models the window, and what the window–cover interlock has to deal with. Feeds 21's window section and a second `WindowCovering` template (21-06).
 
 Input from Tomas (2026-10-25):
 
@@ -34,7 +34,7 @@ Spec data from connectedhomeip `data_model/1.5/` (S1). Closure basics — device
 | Change-over contact | up and down, no stop [V S2] |
 
 - Loxone gives the limit as "shorter than 1s" for a full open or close, and its Skylight block's default 5 s pulse must be shortened [V S6].
-- **Stop needs both relays on together** — the opposite of a direct motor on two relays (12c-06 §3.2, interlock) [V S2].
+- **Stop needs both relays on together** — the opposite of a direct motor on two relays (21-06 §3.2, interlock) [V S2].
 
 ### 1.3. Outputs
 
@@ -96,7 +96,7 @@ To check in the software when setting it up: the output options ("output functio
 | rain closing the window | no [V S10] |
 | entrapment stop | no [I] |
 
-Time-based position tracking (as 12c-06) is right only while every move goes through the KLF [I]. A window that rain closed is in the safe state for the interlock; a window opened by remote while the cover is down is not, and kapsle can't prevent it (§2.2) [I].
+Time-based position tracking (as 21-06) is right only while every move goes through the KLF [I]. A window that rain closed is in the safe state for the interlock; a window opened by remote while the cover is down is not, and kapsle can't prevent it (§2.2) [I].
 
 ## 3. Matter
 
@@ -106,21 +106,21 @@ Time-based position tracking (as 12c-06) is right only while every move goes thr
 - Panel tags, namespace Closure Panel `0x45`: `Lift`, `Tilt`, `Sliding`, `Rotate` [V-src S1].
 - **Cover:** namespace Closure Covering `0x46` (`Blind`, `Awning`, `Shutter`, `Venetian`, `Curtain`) exists, but a Window Covering device disallows the Closure clusters ([06 §1.5](06-window-covering.md)) and Apple supports Window Covering, not (yet, as found) Closure ([README §2](README.md)). So the cover stays a Window Covering [I].
 - A window exported as a Window Covering would be opened by "open all blinds" — the garage-door failure in [07 §2](07-garage-door.md) [I].
-- Matter has no link between two endpoints that exclude each other; only the bridge knows (as [07 §1.8](07-garage-door.md) for a lock) [I]. A refused move: `MainState` `Protected` ("Commands MAY be rejected", feature `PT`) for the window; `BUSY` for the cover (12c-06 §4).
+- Matter has no link between two endpoints that exclude each other; only the bridge knows (as [07 §1.8](07-garage-door.md) for a lock) [I]. A refused move: `MainState` `Protected` ("Commands MAY be rejected", feature `PT`) for the window; `BUSY` for the cover (21-06 §4).
 
 ## 4. kapsle today
 
 | Where | What |
 |---|---|
-| 12c-06 | `WindowCovering`, template `cover-from-relays`: never both relays on — KLF needs both for stop (§1.2) |
-| 12c-06 §1.2 | wind protection built into the cover |
-| 12a §3, §4.1 | a template's roles take other drivers' devices (`config.local`), not home devices |
-| 12a §3a | a bundle creates several devices from one anchor; afterwards each member is on its own |
+| 21-06 | `WindowCovering`, template `cover-from-relays`: never both relays on — KLF needs both for stop (§1.2) |
+| 21-06 §1.2 | wind protection built into the cover |
+| 19 §3, §5.1 | a template's roles take other drivers' devices (`config.local`), not home devices |
+| 19 §4 | a bundle creates several devices from one anchor; afterwards each member is on its own |
 | research/matter/07 P1 | proposes its own `GarageDoor` type for a Closure |
 
-## 5. Proposals for 12c (not binding)
+## 5. Proposals for 21 (not binding)
 
-- **P1 — one `Closure` type** (Tomas) for window, garage door and gate, with a kind that becomes Matter's tags: a roof window ⇒ `Window` + `Roof`, a garage door ⇒ `GarageDoor`. Projected as Closure `0x0230`. Replaces the own `GarageDoor` type of [07 P1](07-garage-door.md). Position: `{current, target, motion}` in 0.01 % as 12c-06, so the Home UI handles both alike; Matter gets a Closure Panel for the %.
+- **P1 — one `Closure` type** (Tomas) for window, garage door and gate, with a kind that becomes Matter's tags: a roof window ⇒ `Window` + `Roof`, a garage door ⇒ `GarageDoor`. Projected as Closure `0x0230`. Replaces the own `GarageDoor` type of [07 P1](07-garage-door.md). Position: `{current, target, motion}` in 0.01 % as 21-06, so the Home UI handles both alike; Matter gets a Closure Panel for the %.
 - **P2 — KLF drive, one pattern for window and cover.** Per product: `open` and `close` relays (`unipi.ro`), optional `feedback` (`unipi.di` on the KLF output).
 
   | Action | Relays |
@@ -130,7 +130,7 @@ Time-based position tracking (as 12c-06) is right only while every move goes thr
   | stop | both relays on for `pulseMs` |
 
   Settings: `openMs`, `closeMs` (measured), `startDelayMs` (≈ 2000, S7), `pulseMs`. A middle target closer than 1.5 s − `startDelayMs` of travel can't be reached by holding [I].
-- **P3 — state.** Position by time, as 12c-06. A feedback pulse after an end command confirms the end; none within the travel time ⇒ the command was not carried out (rain, entrapment) and the position is unknown [I]. A move not through the KLF is invisible (§2.3); no contact can be added (Tomas), so "closed" stays an estimate — the interlock trusts it.
+- **P3 — state.** Position by time, as 21-06. A feedback pulse after an end command confirms the end; none within the travel time ⇒ the command was not carried out (rain, entrapment) and the position is unknown [I]. A move not through the KLF is invisible (§2.3); no contact can be added (Tomas), so "closed" stays an estimate — the interlock trusts it.
 - **P3a — confirm "closed" by asking** (Tomas). Before a move that needs the window closed — the cover going down — send `close` to the window and wait for the pulse:
 
   | Pulse | Means [I] |
@@ -142,9 +142,9 @@ Time-based position tracking (as 12c-06) is right only while every move goes thr
   - It is a real `close`: a window opened by the INTEGRA remote closes. Closing is the safe direction, and the cover can't go down over an open window anyway [I].
   - It costs one round trip before every confirmed cover move, and the KLF can't run both products at once (§1.4): the cover waits for the pulse [I].
   - Works only if a command to the current position pulses (§1.3, [GAP]) — the commissioning test decides.
-  - The confirmed state and its time are kept with the template's state in KV (12a §3, `ctx.state`), so it survives a restart. It says what was true at that time — a move from elsewhere since is still invisible [I].
-- **P4 — cover template.** `WindowCovering` with a new template, `cover-from-klf`: P2's drive, no tilt (VELUX covers have none — [GAP] for blinds), wind protection as 12c-06 §1.2.
-- **P5 — interlock in one template.** Two devices, one recipe: a bundle (12a §3a) whose two members share the interlock — today members don't see each other after creation, so 12a would need a shared part — or one template that assembles both. Rules:
+  - The confirmed state and its time are kept with the template's state in KV (19 §3, `ctx.state`), so it survives a restart. It says what was true at that time — a move from elsewhere since is still invisible [I].
+- **P4 — cover template.** `WindowCovering` with a new template, `cover-from-klf`: P2's drive, no tilt (VELUX covers have none — [GAP] for blinds), wind protection as 21-06 §1.2.
+- **P5 — interlock in one template.** Two devices, one recipe: a bundle (19 §4) whose two members share the interlock — today members don't see each other after creation, so 19 would need a shared part — or one template that assembles both. Rules:
 
   | Request | Allowed when | Else |
   |---|---|---|
@@ -154,9 +154,9 @@ Time-based position tracking (as 12c-06) is right only while every move goes thr
 
   - Unknown positions refuse [I] — fail safe.
   - Sequenced moves wait for the first to finish: the KLF can't run two products in parallel (§1.4).
-  - Wind level 2 on the cover (12c-06 §1.2) raises it; it never needs the window. A cover held up by wind blocks nothing on the window.
+  - Wind level 2 on the cover (21-06 §1.2) raises it; it never needs the window. A cover held up by wind blocks nothing on the window.
   - Rain closing the window is never in the way; an INTEGRA remote can still break the interlock (§2.3).
-- **P6 — Matter.** Window: Closure with `PS` and `PT`; refused moves ⇒ `MainState` `Protected` while blocked. Cover: Window Covering as 12c-06 §4. No Window Covering fallback for the window (§3).
+- **P6 — Matter.** Window: Closure with `PS` and `PT`; refused moves ⇒ `MainState` `Protected` while blocked. Cover: Window Covering as 21-06 §4. No Window Covering fallback for the window (§3).
 
 ## 6. Sources
 

@@ -1,17 +1,17 @@
-# 12g — MIM-B19N driver
+# 25 — MIM-B19N driver
 
 ## 1. Scope
 
 Package: `packages/driver-mimb19n` (`@kapsle/driver-mimb19n`). Config `type: mimb19n`. Kinds `mimb19n.*`.
 
-Runs the Samsung MIM-B19N modules of one flat — one per FJM outdoor unit — and their indoor units (research/18). Its endpoints are raw driver-kit devices (05a), shown and controlled in the Inspector UI (34). The Home UI sees an indoor unit through `RoomAirConditioner` (12c-10); the templates are in the `@kapsle/driver-mimb19n/home` subpath (§6).
+Runs the Samsung MIM-B19N modules of one flat — one per FJM outdoor unit — and their indoor units (research/18). Its endpoints are raw driver-kit devices (05a), shown and controlled in the Inspector UI (34). The Home UI sees an indoor unit through `RoomAirConditioner` (21-10); the templates are in the `@kapsle/driver-mimb19n/home` subpath (§6).
 
 ```
 RS-485 (basement PLC) ── Raw Relay Driver (07 §6, type modbus-kit)   owns the line, 9600 8E1
                              │ modbus-remote (07 §4.1)
 flat PLC              driver-mimb19n                                  MIMs → mimb19n.module, .outdoor, .indoorUnit
                              │ role `unit`
-                      room-ac-from-mimb19n (12c-10 §3.2)  →  home.RoomAirConditioner
+                      room-ac-from-mimb19n (21-10 §3.2)  →  home.RoomAirConditioner
 ```
 
 - The driver embeds the Modbus engine (07 §7): one `ModbusTransport`, its typed methods. It never binds `MODBUS_RAW`; nothing above it sees a register address.
@@ -20,11 +20,11 @@ flat PLC              driver-mimb19n                                  MIMs → m
 
 **Not for:**
 
-- Room control. 12c-10's room controller decides; this driver does what it is told.
+- Room control. 21-10's room controller decides; this driver does what it is told.
 - AI modes, SmartThings, Samsung's own central controllers, a direct NASA bus (research/18 §1, §4.4).
-- Discovering indoor units. They are configured (§2), as 09's units are.
+- Discovering indoor units. They are configured (§2), as 15's units are.
 
-**Must not depend on:** any api, `main`, another driver. The home templates import `driver-home`'s types (12a §3); the driver itself never does.
+**Must not depend on:** any api, `main`, another driver. The home templates import `driver-home`'s types (19 §3); the driver itself never does.
 
 ## 2. Configuration
 
@@ -85,11 +85,11 @@ interface IndoorModel {
 
 From research/18 §4.3: Eco is not offered on multi systems, so it is never an alt mode; `sleep` and `quiet` are Open (§10). A new model is a row here.
 
-Nothing is kept in KV. After a restart the room device restores and writes its own state (12c-10 §1.1).
+Nothing is kept in KV. After a restart the room device restores and writes its own state (21-10 §1.1).
 
 ## 3. Endpoints
 
-Bound at `attach()` (05a §3.8), one set per configured MIM and indoor unit; the table never changes. Tails start with the MIM's unit, as 09 §3a's do.
+Bound at `attach()` (05a §3.8), one set per configured MIM and indoor unit; the table never changes. Tails start with the MIM's unit, as 15 §4's do.
 
 | Tail | Kind | What |
 |---|---|---|
@@ -173,7 +173,7 @@ export const IndoorUnit = device('mimb19n.indoorUnit', {
 
 ### 3.2. Local change
 
-The driver keeps, per field, the last value it wrote and when. A read value that differs from it — not within 10 s of that write — is a change made elsewhere: the IR remote, the SmartThings app. `localChange` gets `{ at, fields }`. 12c-10 decides what follows (`onLocalChange`, 12c-10 §1.2). With nothing written yet, the first read is never a local change.
+The driver keeps, per field, the last value it wrote and when. A read value that differs from it — not within 10 s of that write — is a change made elsewhere: the IR remote, the SmartThings app. `localChange` gets `{ at, fields }`. 21-10 decides what follows (`onLocalChange`, 21-10 §1.2). With nothing written yet, the first read is never a local change.
 
 ## 4. Polling
 
@@ -187,7 +187,7 @@ The driver keeps, per field, the last value it wrote and when. A read value that
   | module and outdoor | FC3 PDU 0 … 2; FC3 PDU 4 … 8 | `outdoorMs` |
 
 - **Writes first.** A write waits only for the request in flight; the read after a write goes next.
-- **Stale.** A field not refreshed within three of its periods marks its device stale (05a §4b), which folds into the home device's `reachable` (12a §4.2).
+- **Stale.** A field not refreshed within three of its periods marks its device stale (05a §4b), which folds into the home device's `reachable` (19 §5.2).
 - **Budget.** One indoor unit ≈ 0.09 s for its block and 0.03 s for its extras, plus gaps (research/18 §6). This flat's six units take ≈ 1 s of line time per 10 s; the house's ~18 units, all flats together, ≈ 3–4 s per round.
 
 ## 5. Start and extras
@@ -214,11 +214,11 @@ Extras are always read. Writing them — `altMode`, `swingLeftRight` — is not 
 
 ## 6. Home templates
 
-In `@kapsle/driver-mimb19n/home`, manifest-loaded (12a §3).
+In `@kapsle/driver-mimb19n/home`, manifest-loaded (19 §3).
 
 ### 6.1. `room-ac-from-mimb19n`
 
-The 12c-10 §3.2 template; its `unit` role is `mimb19n.indoorUnit`, 1.
+The 21-10 §3.2 template; its `unit` role is `mimb19n.indoorUnit`, 1.
 
 | `RoomAirConditioner` | ← `mimb19n.indoorUnit` |
 |---|---|
@@ -226,8 +226,8 @@ The 12c-10 §3.2 template; its `unit` role is `mimb19n.indoorUnit`, 1.
 | `fanMode` | `fan` |
 | `swing.upDown`, `swing.leftRight` | `swingUpDown`, `swingLeftRight` |
 | `special` | `windFree` → `windFree`; `altMode` `sleep`, `quiet` → the same |
-| `boost` | `altMode: 'fast'` with `nasaWrites`; otherwise fan `high` and the setpoint at its limit (12c-10 §1.2) |
-| the AC setpoint | `setpoint`, written as the compensated value (12c-10 §1.3) |
+| `boost` | `altMode: 'fast'` with `nasaWrites`; otherwise fan `high` and the setpoint at its limit (21-10 §1.2) |
+| the AC setpoint | `setpoint`, written as the compensated value (21-10 §1.3) |
 | the unit's temperature | `temperature` |
 | `keypadLockout` | `remoteLock` |
 | `filter.alarm`, `clearFilter` | `filterAlarm`, `clearFilter` |
@@ -240,13 +240,13 @@ A mode conflict: one outdoor unit can't heat and cool at once (research/18 §4.1
 
 ### 6.2. `temperature-from-mimb19n-outdoor`
 
-A `TemperatureSensor` (12c-04) from `mimb19n.outdoor.temperature`; role `outdoor`: `mimb19n.outdoor`, 1. Not reachable while the value is absent. It can feed 12c-10's `outdoor` role. The sensor is at the outdoor unit, which may sit in the sun.
+A `TemperatureSensor` (21-04) from `mimb19n.outdoor.temperature`; role `outdoor`: `mimb19n.outdoor`, 1. Not reachable while the value is absent. It can feed 21-10's `outdoor` role. The sensor is at the outdoor unit, which may sit in the sun.
 
 ## 7. Failure modes
 
 | Failure | Result |
 |---|---|
-| link to the basement PLC down | every device not reachable; the room device runs on hydronic only (12c-10 §1.2) |
+| link to the basement PLC down | every device not reachable; the room device runs on hydronic only (21-10 §1.2) |
 | a MIM not answering | its devices not reachable; extras registered again when it answers |
 | `tracking` set | its indoor units not reachable until it clears |
 | an indoor unit not ready | that unit not reachable; the others work |

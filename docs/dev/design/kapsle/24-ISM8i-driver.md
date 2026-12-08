@@ -1,16 +1,16 @@
-# 12f — ISM8i driver
+# 24 — ISM8i driver
 
 ## 1. Scope
 
 Package: `packages/driver-ism8i` (`@kapsle/driver-ism8i`). Config `type: ism8i`. Kinds `ism8i.*`.
 
-The Wolf heating system as seen through its ISM8i (research/19): the boiler, the BM-2 system, the direct circuit, mixer circuits and mixer modules 1–3. Its endpoints are raw driver-kit devices (05a), shown and controlled in the Inspector (34) and used by the central heating driver (12h) on the same PLC. The protocol is the `wolf-ism8` library (design/libs 01); this driver adds config, endpoints and kapsle's rules.
+The Wolf heating system as seen through its ISM8i (research/19): the boiler, the BM-2 system, the direct circuit, mixer circuits and mixer modules 1–3. Its endpoints are raw driver-kit devices (05a), shown and controlled in the Inspector (34) and used by the central heating driver (26) on the same PLC. The protocol is the `wolf-ism8` library (design/libs 01); this driver adds config, endpoints and kapsle's rules.
 
 ```
 Wolf eBus ── ISM8i ──TCP client──►  driver-ism8i  (boiler-room PLC)
                                      │ wolf-ism8: Ism8Server, one Ism8Session
                                      ├─ ism8i.link, .system, .boiler, .circuit, .mixerModule
-                                     ├─► driver-central-heating (12h)
+                                     ├─► driver-central-heating (26)
                                      └─► temperature-from-ism8i-outdoor (§6) → home.TemperatureSensor
 ```
 
@@ -23,9 +23,9 @@ Wolf eBus ── ISM8i ──TCP client──►  driver-ism8i  (boiler-room PLC
 - Mixer circuits 4–5: not reachable through the ISM8i (research/19 §7.1).
 - Solar, ventilation, heat pumps, cascades: not installed. The library has them; another kind each when needed.
 - Overriding the boiler: output and setpoint demand (198/199) are read-only here.
-- A desired state. What a circuit should be set to is 12h's; this driver keeps no targets.
+- A desired state. What a circuit should be set to is 26's; this driver keeps no targets.
 
-**Must not depend on:** any api, `main`, another driver. The home template imports `driver-home`'s types (12a §3); the driver itself never does.
+**Must not depend on:** any api, `main`, another driver. The home template imports `driver-home`'s types (19 §3); the driver itself never does.
 
 ## 2. Configuration
 
@@ -155,7 +155,7 @@ export const MixerModule = device('ism8i.mixerModule', {
 | a session starts | `link.connected` true; the library sends one read-all if nothing comes within 60 s (design/libs 01 §5.2) |
 | keepalive (DP 767) not seen within 5 min of a session | warning `noKeepalive` — firmware below 1.9? (§7); liveness falls back to the library's silence check |
 | no keepalive for 120 s | the library closes the session; the ISM connects again |
-| `stale` from the library (silence) | every device but `link` stale (05a §4b) ⇒ not reachable for its consumers (12a §4.2) |
+| `stale` from the library (silence) | every device but `link` stale (05a §4b) ⇒ not reachable for its consumers (19 §5.2) |
 | a new connection | replaces the old session (design/libs 01 §6); values stay and are refreshed |
 
 **A value that jumps.** A temperature that moves by more than 20 K from its last value is held back once: it is taken when the next report confirms it, or after 10 min. One warning per hold. This is the "jump to zero" seen in the field (research/19 §4); the filter is the driver's, not the library's (design/libs 01 §1).
@@ -164,7 +164,7 @@ export const MixerModule = device('ism8i.mixerModule', {
 
 ### 5.1. A `SET`
 
-As every driver (07a §5, 12 §9): a `SET` answers with the value set, once the write frame is sent; the field keeps showing what the ISM reported, until the ISM reports the new value.
+As every driver (07a §5, 18 §9): a `SET` answers with the value set, once the write frame is sent; the field keeps showing what the ISM reported, until the ISM reports the new value.
 
 | `SET` | Answer |
 |---|---|
@@ -184,13 +184,13 @@ The BM-2 keeps parameters in EEPROM and Wolf states no write limit (research/19 
 |---|---|
 | `wolf-ism8` | ≥ `writeMinIntervalMs` between writes to one datapoint — against bugs |
 | this driver | ≤ `maxWritesPerDay` per datapoint, rolling 24 h — 48 ⇒ 100 000 writes in about 5.7 years at worst; counts in KV, shown in `link.writes24h` |
-| 12h | writes only on a change of a whole 0.5 K step, with hysteresis, at most every 30 min per circuit (M3.3e) |
+| 26 | writes only on a change of a whole 0.5 K step, with hysteresis, at most every 30 min per circuit (M3.3e) |
 
-**Persistence of written values** is not this driver's concern: 12h holds the desired state, compares it with what is reported, and writes only on a difference — after a reconnect, a read-all or a change of demand. A BM-2 that came back from a power cut with other values is corrected the same way.
+**Persistence of written values** is not this driver's concern: 26 holds the desired state, compares it with what is reported, and writes only on a difference — after a reconnect, a read-all or a change of demand. A BM-2 that came back from a power cut with other values is corrected the same way.
 
 ## 6. Home template — `temperature-from-ism8i-outdoor`
 
-In `@kapsle/driver-ism8i/home`. A `TemperatureSensor` (12c-04) from `ism8i.system.outdoorTemperature`; role `system`: `ism8i.system`, 1. Not reachable while the value is absent. It feeds 12c-10's `outdoor` role in rooms with or without an AC; from another PLC it is imported like any home device (12a §4b).
+In `@kapsle/driver-ism8i/home`. A `TemperatureSensor` (21-04) from `ism8i.system.outdoorTemperature`; role `system`: `ism8i.system`, 1. Not reachable while the value is absent. It feeds 21-10's `outdoor` role in rooms with or without an AC; from another PLC it is imported like any home device (19 §7).
 
 ## 7. Commissioning
 
@@ -209,13 +209,13 @@ In `@kapsle/driver-ism8i/home`. A `TemperatureSensor` (12c-04) from `ism8i.syste
 | ISM pointing elsewhere, or the port taken | no session; `link.connected` false; a `listen` failure is an error at start, retried every 30 s |
 | a connection from an IP outside `allow` | refused, warning |
 | a datapoint never reported | its field stays absent |
-| a write refused by the BM-2 | not visible as such: the reported value doesn't change; 12h sees the difference and tries again within its budget |
+| a write refused by the BM-2 | not visible as such: the reported value doesn't change; 26 sees the difference and tries again within its budget |
 | write budget spent | `rateLimited` until the window allows; warning |
 | KV not reachable | counts start from 0; warning |
 
 ## 9. Open
 
-- **Mixer circuits 4–5.** Asked of Wolf CZ (research/19 §7.1). An answer may add a source here or in 12h.
+- **Mixer circuits 4–5.** Asked of Wolf CZ (research/19 §7.1). An answer may add a source here or in 26.
 - **The write rate.** 48 a day is a guess; raised if Wolf says the BM-2 keeps these values in RAM.
 
 ## 10. Testing

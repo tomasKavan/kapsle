@@ -1,4 +1,4 @@
-# 10 — 1-Wire driver
+# 16 — 1-Wire driver
 
 ## 1. Scope
 
@@ -147,7 +147,7 @@ packages/hw-definitions/definitions/onewire/dallas/ds18b20.yaml     # this repo,
 /etc/kapsle/hw_definitions/custom/onewire/acme/...               # operator's own, never touched by us
 ```
 
-Same `kapsle-data` package, same install path, same `custom/` escape hatch — nothing new. A vendor's package may also ship a chip as a `hw-definition` plugin, id `onewire/<vendor>/<chip>` (02b §5.2, 09 §7).
+Same `kapsle-data` package, same install path, same `custom/` escape hatch — nothing new. A vendor's package may also ship a chip as a `hw-definition` plugin, id `onewire/<vendor>/<chip>` (02b §5.2, 15 §8).
 
 **The familyCode index is this driver's own responsibility, not a new `hw-definitions` capability.** Every other resolution path in this catalogue is a point lookup: config names an exact id, one file loads. `driver-onewire` has no id to look up — only a family code read off a live ROM address — so at `configure()` it walks its own `onewire/` catalog root, plus every `hw-definition` plugin whose id starts with `onewire/` (`ctx.plugins.list`, 02b §6.2), and builds a `familyCode → definition` index in memory. Two definitions claiming one family code fail `configure()`, naming both. `hw-definitions` keeps doing per-file parse and validation exactly as it does for Modbus; it never gains a "resolve by field" API of its own.
 

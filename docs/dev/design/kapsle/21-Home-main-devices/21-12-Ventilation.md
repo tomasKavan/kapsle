@@ -1,4 +1,4 @@
-# 12c-12 — Ventilation
+# 21-12 — Ventilation
 
 ## 1. Scope
 
@@ -10,14 +10,14 @@
 **For:**
 
 - `Fan`: a fan on Unipi outputs — a bath or kitchen exhaust fan on a relay, a three-speed fan on relays, an EC fan on a 0–10 V output.
-- `VentilationUnit`: a whole-dwelling heat recovery unit behind its own driver — the 2VV unit through driver-airgenio (12j). The `Fan` part is what a user touches every day; the rest is beyond Matter, as `RoomAirConditioner`'s `policy` and `boost` are (12c-10).
+- `VentilationUnit`: a whole-dwelling heat recovery unit behind its own driver — the 2VV unit through driver-airgenio (28). The `Fan` part is what a user touches every day; the rest is beyond Matter, as `RoomAirConditioner`'s `policy` and `boost` are (21-10).
 
 **Not for:**
 
-- Schedules. A rule (12b) — on `Clock` for a time (12c-13 §1.2) — sets `mode`, `away` or `onOff`; the device runs what it is told.
-- A fan that runs on after a light: a `TimerRelay` in a rule (12c-05).
+- Schedules. A rule (20) — on `Clock` for a time (21-13 §1.2) — sets `mode`, `away` or `onOff`; the device runs what it is told.
+- A fan that runs on after a light: a `TimerRelay` in a rule (21-05).
 - Auto on a `Fan` — a bath fan on humidity is a rule.
-- The unit's service side: fire mode, bypass, frost protection, the supply-air setpoint, calibration. They are the unit driver's, in the Inspector (12j §4).
+- The unit's service side: fire mode, bypass, frost protection, the supply-air setpoint, calibration. They are the unit driver's, in the Inspector (28 §4).
 
 ### 1.1. Shared behaviour
 
@@ -29,7 +29,7 @@
 | `percent` SET 0 | `onOff` false; `mode` and the last `percent` are kept |
 | `percent` SET p > 0 | clamped to `behavior.minPct`–100, rounded to `behavior.stepPct`; `mode` = the nearest level (below); switches on |
 | a mode not in `behavior.modes` | `bad-payload` (`RejectedPayload`, 05a §3.5) |
-| daemon start | the template restores `{ onOff, mode, percent }` from `ctx.state` (12a §3) and applies `startUp` (§3) |
+| daemon start | the template restores `{ onOff, mode, percent }` from `ctx.state` (19 §3) and applies `startUp` (§3) |
 
 **Nearest level.** The bounds are the midpoints between configured levels. With levels low 30, medium 60, high 100:
 
@@ -79,11 +79,11 @@ Example — levels 30 / 60 / 100, `awayPct` 20, `boostMin` 30:
 
 ### 1.3. Demand control (`auto`)
 
-Runs in driver-home, the same module for every `VentilationUnit` template; a template adds only its unit. The unit's own DCV is not used (12j §1).
+Runs in driver-home, the same module for every `VentilationUnit` template; a template adds only its unit. The unit's own DCV is not used (28 §1).
 
 | | Rule |
 |---|---|
-| Input | the highest `co2` of the reachable `air` sources (`home.AirQualitySensor`, 12c-04) — the worst room decides |
+| Input | the highest `co2` of the reachable `air` sources (`home.AirQualitySensor`, 21-04) — the worst room decides |
 | Level | linear from `auto.lowPpm` → `auto.minPct` to `auto.highPpm` → `auto.maxPct`, clamped, rounded to `behavior.stepPct` |
 | Changes | written only when the new level differs by at least `stepPct`, and at most every `auto.periodS` |
 | No `air` source reachable | `auto.fallbackPct`; `demand` absent |
@@ -99,11 +99,11 @@ CO₂  550 → 30 %      CO₂  900 → 65 → 70 %      CO₂ 1400 → 100 %
 
 ```ts
 // @kapsle/driver-home
-const Percent = Values.uint8({ min: 0, max: 100, unit: '%' });      // as 12c-10
-const Celsius = Values.float32({ min: -273.15, unit: '°C' });       // as 12c-04
+const Percent = Values.uint8({ min: 0, max: 100, unit: '%' });      // as 21-10
+const Celsius = Values.float32({ min: -273.15, unit: '°C' });       // as 21-04
 const FanMode = Values.string({ enumValues: ['low', 'medium', 'high', 'auto'] });
 
-const FanBehavior = Values.struct({        // settings a consumer must see (12a §2.3)
+const FanBehavior = Values.struct({        // settings a consumer must see (19 §2.3)
   modes:   Values.array(FanMode, { min: 1 }),
   levels:  Values.struct({ low: Values.optional(Percent), medium: Values.optional(Percent), high: Percent }),
   minPct:  Percent,                         // lowest speed above 0
@@ -166,13 +166,13 @@ export const VentilationUnit = device('home.VentilationUnit', {
 | `fan-from-relay` (§3.1) | `Fan` | `output`: `unipi.ro` \| `unipi.do`, 1 | driver-home |
 | `fan-from-relays` (§3.2) | `Fan` | `speeds`: `unipi.ro` \| `unipi.do`, 2–3, low to high | driver-home |
 | `fan-from-ao` (§3.3) | `Fan` | `output`: `unipi.ao`, 1 · `power`: `unipi.ro` \| `unipi.do`, 0–1 | driver-home |
-| `ventilation-from-airgenio` (§3.4) | `VentilationUnit` | `unit`: `airgenio.unit`, 1 · `air`: `home.AirQualitySensor`, 0–8, `reachable: false` | driver-airgenio (12a §3) |
+| `ventilation-from-airgenio` (§3.4) | `VentilationUnit` | `unit`: `airgenio.unit`, 1 · `air`: `home.AirQualitySensor`, 0–8, `reachable: false` | driver-airgenio (19 §3) |
 
 Rules every `Fan` template follows:
 
-- **State** (12a §3): saves `{ onOff, mode, percent }` through `ctx.state`.
+- **State** (19 §3): saves `{ onOff, mode, percent }` through `ctx.state`.
 - **`startUp`** is a setting, applied at daemon start from the saved state: `off`, `on` (at the saved `mode` and `percent`), `previous`. No saved state ⇒ off.
-- **Its own echoes** are ignored; an output changed elsewhere is re-derived and emitted, as 12c-01 §3.1.
+- **Its own echoes** are ignored; an output changed elsewhere is re-derived and emitted, as 21-01 §3.1.
 - `percentCurrent` = `percent` while on — a relay or an AO fan has no speed feedback.
 
 ### 3.1. `fan-from-relay`
@@ -209,24 +209,24 @@ An EC fan with a 0–10 V input, optionally with a relay for its mains.
 | `startUp` | `previous` | |
 
 - Off: 0 V, then `power` off. On: `power` on, then the voltage.
-- The AO must be in `voltage10` mode; another mode marks the device stale (12a §4.2), as `plug-from-output` with a PWM output (12c-02 §3).
+- The AO must be in `voltage10` mode; another mode marks the device stale (19 §5.2), as `plug-from-output` with a PWM output (21-02 §3).
 
 ### 3.4. `ventilation-from-airgenio`
 
-A 2VV unit through driver-airgenio (12j). Shipped in `@kapsle/driver-airgenio/home`; it imports `VentilationUnit` from driver-home.
+A 2VV unit through driver-airgenio (28). Shipped in `@kapsle/driver-airgenio/home`; it imports `VentilationUnit` from driver-home.
 
 | Setting | Default | Note |
 |---|---|---|
 | `levels` | low 30, medium 60, high 100 | |
 | `awayPct` | 20 | |
-| `boostMin` | 30 | 1–60; the unit's own boost time is set to 60 at commissioning (12j §8) |
+| `boostMin` | 30 | 1–60; the unit's own boost time is set to 60 at commissioning (28 §8) |
 | `auto` | `{ lowPpm: 600, highPpm: 1200, minPct: 30, maxPct: 100, periodS: 120, fallbackPct: 60 }` | §1.3 |
 | `onLocalChange` | `follow` | `follow` \| `revert` |
 | `startUp` | `previous` | |
 
 `behavior.minPct` and `stepPct` come from the unit's `limits` (‰ ÷ 10, defaults 20 and 10). `modes` are low, medium, high, plus auto with an `air` source.
 
-| Home | `unit` (12j §4) |
+| Home | `unit` (28 §4) |
 |---|---|
 | `onOff` | `power` |
 | what the unit runs (§1.2) | `level` = percent × 10; in boost `boost` true instead |
@@ -240,9 +240,9 @@ A 2VV unit through driver-airgenio (12j). Shipped in `@kapsle/driver-airgenio/ho
 | `fault` | `supplyFan` or `extractFan` first, then the first of `faults.active`; `fire` while `state.fire` |
 | `localChange` | `externalChange.at` |
 
-- **`reachable`** (12a §4.2): needs `unit`. A stale `unit` reading (12j §3) ⇒ `markStale(true)`.
+- **`reachable`** (19 §5.2): needs `unit`. A stale `unit` reading (28 §3) ⇒ `markStale(true)`.
 - **State**: saves `{ onOff, mode, percent, away }`. At daemon start, once `unit` is reachable, the saved state is written per `startUp`. `boost` is not saved: a restart ends it. `nightVentilation` is the unit's own and is not written at start.
-- **The unit in DCV mode** (`state.manual` false): `level` writes answer `notManual` (12j §5.2); the device is marked stale until the unit is back in manual mode.
+- **The unit in DCV mode** (`state.manual` false): `level` writes answer `notManual` (28 §5.2); the device is marked stale until the unit is back in manual mode.
 - `unit.nobody` is not used: `away` is this template's own level, so its meaning doesn't depend on the unit's nonoccupied logic (research/16 §4.3).
 
 ## 4. Matter
@@ -273,11 +273,11 @@ Another set of modes is refused when the template's settings are saved: Matter h
 
 - `FanMode` reads Off while `onOff` is false. Matter keeps `FanMode` under On/Off (research/matter/12 §1.3), but some controllers read only `FanMode`. The kept mode comes back with On.
 - Not on Matter: `boost`, `away`, `nightVentilation`, `temperatures`, `filter`, `resetFilter`, `fault`, `localChange`, `demand`, `behavior` beyond the sequence. `VentilationUnit` gets no child endpoints.
-- `matter` origin (12a §4a): an endpoint of `0x002B` maps to `Fan`, with `modes` from its `FanModeSequence`. No endpoint maps to `VentilationUnit`.
+- `matter` origin (19 §6): an endpoint of `0x002B` maps to `Fan`, with `modes` from its `FanModeSequence`. No endpoint maps to `VentilationUnit`.
 
 ## 5. Moving and target
 
-A `mode` or `percent` SET answers at once with the value taken — clamped, rounded (12a §4a). `percentCurrent` follows what the fan runs: at once for a relay or AO fan, after the unit's ramp and the next poll for a unit. `boost.until` is fixed at the SET.
+A `mode` or `percent` SET answers at once with the value taken — clamped, rounded (19 §6). `percentCurrent` follows what the fan runs: at once for a relay or AO fan, after the unit's ramp and the next poll for a unit. `boost.until` is fixed at the SET.
 
 ## 6. Open
 

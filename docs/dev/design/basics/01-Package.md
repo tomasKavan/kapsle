@@ -28,8 +28,8 @@ Relevant to the tool:
 - **[`hw-definitions`](/packages/hw-definitions)** - unipi hardware definitions. Relevant mostly for `driver-onboard` and `driver-extension`.
 - **[`driver-kit`](/packages/driver-kit)** - shared driver runtime: scan loop, reading state, handshake, introspection. See [05-Drivers.md](/docs/dev/design/kapsle/05-Drivers.md).
 - **[`driver-onboard`](/packages/driver-onboard)** - the controller's own I/O sections, over Modbus TCP. Documented in [08-Onboard-driver.md](/docs/dev/design/kapsle/08-Onboard-driver.md).
-- **[`driver-extension`](/packages/driver-extension)** - Unipi RTU extensions, one instance per RS-485 line. For docu see [09-Extension-driver.md](/docs/dev/design/kapsle/09-Extension-driver.md).
-- **[`driver-dali`](/packages/driver-dali)** - pluggable DALI controllers (Foxtron ASCII built in), raw bus access, stored gears/groups, commissioning. See [12-DALI-driver.md](/docs/dev/design/kapsle/12-DALI-driver.md).
+- **[`driver-extension`](/packages/driver-extension)** - Unipi RTU extensions, one instance per RS-485 line. For docu see [15-Extension-driver.md](/docs/dev/design/kapsle/15-Extension-driver.md).
+- **[`driver-dali`](/packages/driver-dali)** - pluggable DALI controllers (Foxtron ASCII built in), raw bus access, stored gears/groups, commissioning. See [18-DALI-driver.md](/docs/dev/design/kapsle/18-DALI-driver.md).
 - **[`api-ws`](/packages/api-ws)** - The WS API: every driver over WebSocket, serves the inspector. Documented in [33-WS-API.md](/docs/dev/design/kapsle/33-WS-API.md).
 - **[`driver-main`](/packages/driver-main)** - the `main` driver: config, instance state, apply, restart. See [02a](/docs/dev/design/kapsle/02a-Main-driver-and-bootstrap.md).
 - **[`api-bootstrap`](/packages/api-bootstrap)** - sets up the first WS API, then redirects to it. See [02a](/docs/dev/design/kapsle/02a-Main-driver-and-bootstrap.md).
@@ -68,7 +68,7 @@ Package lives in [`/packages/hw-definitions`](/packages/hw-definitions/README.md
 
 Package contains set of yaml files using Modbus transport description format defined at [07-Modbus-driver](/docs/dev/design/kapsle/07-Modbus-driver.md). Each file describes endpoints reacheable using Modbus (TCP or RTU) connected to Unipi device. Modbus driver uses these files to read/write/configure endpoints using Modbus commands.
 
-Package also contains [autogen script](/packages/hw-definitions/src/autogen.py). This script is plugged into `unipi-os-configurator` and called after installation and when any HW changes. It creates `autogen.yaml` file in `/etc/kapsle/`. It can be used to configure `kapsle` daemon. See [`02-Main-and-configuration.md`](/docs/dev/design/kapsle/02-Main-and-configuration.md) and respective "configuration" sections of [08-Onboard-driver.md](/docs/dev/design/kapsle/08-Onboard-driver.md) and [10-Onewire-driver.md](/docs/dev/design/kapsle/10-Onewire-driver.md).
+Package also contains [autogen script](/packages/hw-definitions/src/autogen.py). This script is plugged into `unipi-os-configurator` and called after installation and when any HW changes. It creates `autogen.yaml` file in `/etc/kapsle/`. It can be used to configure `kapsle` daemon. See [`02-Main-and-configuration.md`](/docs/dev/design/kapsle/02-Main-and-configuration.md) and respective "configuration" sections of [08-Onboard-driver.md](/docs/dev/design/kapsle/08-Onboard-driver.md) and [16-Onewire-driver.md](/docs/dev/design/kapsle/16-Onewire-driver.md).
 
 Autogen script is installed to `/opt/unipi/os-configurator/run.d/61-kapsle-autogen.sh`. To run autogen after installation postinst script contains
 ```

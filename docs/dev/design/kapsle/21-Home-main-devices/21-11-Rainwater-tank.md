@@ -1,4 +1,4 @@
-# 12c-11 — Rainwater tank
+# 21-11 — Rainwater tank
 
 ## 1. Scope
 
@@ -6,22 +6,22 @@
 |---|---|---|
 | `RainwaterTank` | the rainwater system at a glance: levels, what it does, alarms; mode and a few calls | none — 37 ignores it |
 
-The system itself is the rainwater driver (12i). This file is its home side: one home type and three templates, all shipped with that driver.
+The system itself is the rainwater driver (27). This file is its home side: one home type and three templates, all shipped with that driver.
 
 | Template | DeviceType | For |
 |---|---|---|
 | `tank-from-rainwater` (§3.1) | `RainwaterTank` | the overview in the Home UI |
-| `valve-from-rainwater-supply` (§3.2) | `WaterValve` (12c-08) | the irrigation system's master: opening it asks for water |
-| `leak-from-rainwater-alarm` (§3.3) | `WaterLeakDetector` (12c-08) | the retention alarm in the Home UI and on Matter |
+| `valve-from-rainwater-supply` (§3.2) | `WaterValve` (21-08) | the irrigation system's master: opening it asks for water |
+| `leak-from-rainwater-alarm` (§3.3) | `WaterLeakDetector` (21-08) | the retention alarm in the Home UI and on Matter |
 | bundle `rainwater` (§3.4) | all three | created in one step from the driver's `control` |
 
-`home.RainwaterTank` is declared in `driver-home`, as every home type. The templates and the bundle are in `@kapsle/driver-rainwater/home` (12a §3).
+`home.RainwaterTank` is declared in `driver-home`, as every home type. The templates and the bundle are in `@kapsle/driver-rainwater/home` (19 §3).
 
 **For:** a user who wants to see the tanks and, rarely, to stop the system, refill now or acknowledge a failed refill.
 
 **Not for:**
 
-- Valve-by-valve control, `manual` mode, settings: the Inspector, on the rainwater driver (12i §3, §7).
+- Valve-by-valve control, `manual` mode, settings: the Inspector, on the rainwater driver (27 §3, §7).
 - Alarms other than the retention one as detectors: `refillFailed`, `cutoff`, `sensor` and `bypass` show on the tank only.
 
 ### 1.1. `RainwaterTank` behaviour
@@ -30,7 +30,7 @@ The system itself is the rainwater driver (12i). This file is its home side: one
 |---|---|
 | `SET mode` `auto` / `off` | forwarded to the driver's `control.mode` |
 | `SET mode` `manual` | refused, `bad-payload` — the Inspector's only. `mode` still reads `manual` when the Inspector set it |
-| `refill()`, `fillUpper()` | forwarded; `notAuto`, `notPossible` passed through (12i §4) |
+| `refill()`, `fillUpper()` | forwarded; `notAuto`, `notPossible` passed through (27 §4) |
 | `stop()`, `ack()` | forwarded |
 
 Nothing is saved here: every value is the driver's.
@@ -64,7 +64,7 @@ export const RainwaterTank = device('home.RainwaterTank', {
 ```
 
 - `activity` simplifies the driver's `process`: `refillFromUpper` and `refillFromMains` ⇒ `refilling`; `fillUpper` ⇒ `transferring`.
-- A held upper level (12i §6.3) is shown as its last value; the Home UI does not mark it.
+- A held upper level (27 §6.3) is shown as its last value; the Home UI does not mark it.
 - `identify` is unbound.
 
 ## 3. Templates
@@ -75,16 +75,16 @@ export const RainwaterTank = device('home.RainwaterTank', {
 | `valve-from-rainwater-supply` | `WaterValve` | `supply`: `rainwater.supply`, 1 |
 | `leak-from-rainwater-alarm` | `WaterLeakDetector` | `alarm`: `rainwater.alarm`, 1 · `fault`: `rainwater.alarm`, 0–1 |
 
-No settings beyond those named below. Nothing saved (12a §3).
+No settings beyond those named below. Nothing saved (19 §3).
 
 ### 3.1. `tank-from-rainwater`
 
 - Each field follows its source: `mode`, `activity` and `alarms` from `control`; levels from each tank's `@` and `capacity`; `supply` from `supply`.
-- `SET mode` and the calls forward to `control`; a `SourceUnreachable` answers `unreachable` (12a §3).
+- `SET mode` and the calls forward to `control`; a `SourceUnreachable` answers `unreachable` (19 §3).
 
 ### 3.2. `valve-from-rainwater-supply`
 
-A `WaterValve` whose "open" is a demand for water. Fields and behaviour as 12c-08 §1.1 — timed opening, `maxOpenS`, closed after a restart.
+A `WaterValve` whose "open" is a demand for water. Fields and behaviour as 21-08 §1.1 — timed opening, `maxOpenS`, closed after a restart.
 
 | Setting | Default | Note |
 |---|---|---|
@@ -98,15 +98,15 @@ A `WaterValve` whose "open" is a demand for water. Fields and behaviour as 12c-0
 | `state.current` | `open` while demand and `available`; `closed` otherwise. Never `transitioning` |
 | `fault.blocked` | demand and not `available` — the cutoff, `off` mode, the pump not reachable |
 | daemon start | `supply.demand` ← false |
-| `demand` set elsewhere | re-derived, as an output changed elsewhere (12c-08 §3) |
+| `demand` set elsewhere | re-derived, as an output changed elsewhere (21-08 §3) |
 
-As the master of an `IrrigationSystem` (12c-08 §3.3), the system opens it before the first zone and closes it after the last; the rainwater driver then holds back its transfer to the upper tank (12i §5.2). A blocked supply does not stop the irrigation: its zones run without water.
+As the master of an `IrrigationSystem` (21-08 §3.3), the system opens it before the first zone and closes it after the last; the rainwater driver then holds back its transfer to the upper tank (27 §5.2). A blocked supply does not stop the irrigation: its zones run without water.
 
 ### 3.3. `leak-from-rainwater-alarm`
 
 - `leak` = `alarm`'s `active`, at once — no delay, the driver's alarm is already settled.
 - `sensorFault` = `fault`'s `active`; unbound role ⇒ `sensorFault` unbound.
-- `alarm`, `suppressAlarm` unbound, as `leak-from-di` (12c-08 §3.4).
+- `alarm`, `suppressAlarm` unbound, as `leak-from-di` (21-08 §3.4).
 
 Used for `alarm.retentionHigh` with `alarm.sensor` as `fault`.
 
@@ -116,7 +116,7 @@ Used for `alarm.retentionHigh` with `alarm.sensor` as `fault`.
 |---|---|
 | `rainwater.control`, 1 | `tank` (`tank-from-rainwater`) · `supply` (`valve-from-rainwater-supply`) · `retentionAlarm` (`leak-from-rainwater-alarm`) |
 
-`resolve` reads the anchor's `parts` (12i §4) — never parsing a tail:
+`resolve` reads the anchor's `parts` (27 §4) — never parsing a tail:
 
 ```
 anchor  rain:control   parts { lower: 'lower', upper: 'upper', retention: 'retention', supply: 'supply',
@@ -130,14 +130,14 @@ anchor  rain:control   parts { lower: 'lower', upper: 'upper', retention: 'reten
 ## 4. Matter
 
 - **`RainwaterTank`:** none; 37 ignores it.
-- **The supply valve** is a `WaterValve` (12c-08 §4); `fault.blocked` is `ValveFault.Blocked`.
-- **The retention alarm** is a `WaterLeakDetector` (12c-08 §4): an exposed one reaches Matter controllers, and their notifications.
+- **The supply valve** is a `WaterValve` (21-08 §4); `fault.blocked` is `ValveFault.Blocked`.
+- **The retention alarm** is a `WaterLeakDetector` (21-08 §4): an exposed one reaches Matter controllers, and their notifications.
 
 ## 5. Moving and target
 
 | Device | Field | Reports |
 |---|---|---|
-| `RainwaterTank` | levels | as the driver emits them — smoothed, with its deadband (12i §6.2) |
+| `RainwaterTank` | levels | as the driver emits them — smoothed, with its deadband (27 §6.2) |
 | | `mode`, `activity`, `alarms`, `supply` | at every change |
 | supply `WaterValve` | `state.target` | at once, on every call |
 | | `state.current` | `open` once the driver reports `demand` back and `available`; `closed` at once on close |

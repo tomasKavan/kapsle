@@ -14,9 +14,9 @@ Wireframe: [`34-04-01-Overview.html`](34-04-01-Overview.html).
 | `main:instances` | SUBSCRIBE | each instance's state, `since`, `lastError` |
 | `main:packages` | SUBSCRIBE | package status, `pending`, `locked` |
 | `$links`, each driver's `$health` | SUBSCRIBE | down, degraded (33 §4, 03) |
-| `<system>:load` | SUBSCRIBE | CPU, RAM, storage (11 §4) |
-| `<system>:info`, `<system>:network` | GET once, SUBSCRIBE | host facts, `bootTime`, address (11 §3, §5) |
-| `<system>:log` | CALL every 10 s while visible | Recent problems (§5) — needs `manage` (11 §7) |
+| `<system>:load` | SUBSCRIBE | CPU, RAM, storage (17 §4) |
+| `<system>:info`, `<system>:network` | GET once, SUBSCRIBE | host facts, `bootTime`, address (17 §3, §5) |
+| `<system>:log` | CALL every 10 s while visible | Recent problems (§5) — needs `manage` (17 §7) |
 
 `<system>` is the relayed driver of type `system`; without one, the tiles and This PLC are left out and the rest stays.
 

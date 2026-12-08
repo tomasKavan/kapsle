@@ -1,6 +1,6 @@
 # 15 — Rainwater tank: sensors, measurement, descaler bypass
 
-**Research, not design.** Facts for the rainwater driver (12i) and its home device (12c-11): the ultrasonic level sensor, the 4–20 mA pressure sensor, smoothing, the descaler bypass. Tank-fill prior art is in [matter/09 §4.4](matter/09-water.md) and is not repeated here.
+**Research, not design.** Facts for the rainwater driver (27) and its home device (21-11): the ultrasonic level sensor, the 4–20 mA pressure sensor, smoothing, the descaler bypass. Tank-fill prior art is in [matter/09 §4.4](matter/09-water.md) and is not repeated here.
 
 Input from Tomas (2026-10-25 – 10-28), drawing 3.3.2.5 "Akumulační soustava – Schéma" v2 (2026-05-05):
 
@@ -118,7 +118,7 @@ Source: the DYP datasheet "DS1603DA-V2.0 Series Sensor Module" (S1).
 - Prior art of a bypass switched automatically before filling a tank: [GAP].
 - What the lead time must cover: the valve's travel, plus the softened water still in the pipe between the bypass and the tank inlet [I]. Pipe length and volume: [GAP].
 
-## 6. Proposals for 12i (not binding)
+## 6. Proposals for 27 (not binding)
 
 - **P1 — DS1603DA kind.** Read 0x00 (process value) as the level; 0x01 as a diagnostic field; period (0x06) as a channel; medium fixed to water. No handshake (09 §7: `none`). Poll at the working period, 2 s.
 - **P2 — addresses.** Both sensors ship as 0x01. Re-address one once, alone on the bus, with FC 0x06 on 0x04 — through 07's Raw Relay Driver.

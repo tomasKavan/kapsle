@@ -1,4 +1,4 @@
-# 12c-10 — Climate
+# 21-10 — Climate
 
 ## 1. Scope
 
@@ -11,8 +11,8 @@
 
 **Not for:**
 
-- Schedules. A rule on `Clock` (12c-13 §1.2) sets `preset`; the device runs what it is told, as `IrrigationSystem` (12c-08 §1.2).
-- Valves, mixers, duty cycles, the flow guard. They are the central-heating driver's (12h); a room only sends a request to its zone (§3.3).
+- Schedules. A rule on `Clock` (21-13 §1.2) sets `preset`; the device runs what it is told, as `IrrigationSystem` (21-08 §1.2).
+- Valves, mixers, duty cycles, the flow guard. They are the central-heating driver's (26); a room only sends a request to its zone (§3.3).
 - A second AC in one room — Open (§6).
 
 ### 1.1. Shared behaviour
@@ -26,10 +26,10 @@
 | `preset` SET | applies the preset's setpoints from the settings; drops the override. Absent ⇒ no preset, the setpoints stay |
 | hydronic loop | PI on the room error → `request { mode: 'heat', level }` to the zone. Parameters per `emitter`: radiator Xp 5 K / Tn 150 min, floor 5 K / 240 min (research/matter/11 §4.1). The request is re-sent every 5 min as a heartbeat |
 | `mode: off` | zone request `off`. Below `frostC` the room heats anyway, up to `frostC` + 1 K |
-| sensor lost | zone request `baseline` — the valves as with equitherm alone (12h); `temperature` absent |
+| sensor lost | zone request `baseline` — the valves as with equitherm alone (26); `temperature` absent |
 | zone not `available`, or unreachable | `available.hydronic` with the reason (`summer`, `fault`, `unreachable`); the loop pauses |
 | window open | after `window.delayS`, the hydronic source stops only when `window.blockHydronic` (default `false`) |
-| daemon start | `mode`, `setpoint`, `preset` and `policy` restored from `ctx.state` (12a §3); the override is dropped |
+| daemon start | `mode`, `setpoint`, `preset` and `policy` restored from `ctx.state` (19 §3); the override is dropped |
 
 A room in `baseline` degrades to what the house does today without valves (research/matter/11 §5).
 
@@ -75,14 +75,14 @@ The unit's sensor sits at the unit, and its error changes with mode and fan spee
 
 ```ts
 // @kapsle/driver-home
-const Celsius    = Values.float32({ min: -273.15, unit: '°C' });       // as 12c-04
-const Percent    = Values.uint8({ min: 0, max: 100, unit: '%' });     // as 12c-08
+const Celsius    = Values.float32({ min: -273.15, unit: '°C' });       // as 21-04
+const Percent    = Values.uint8({ min: 0, max: 100, unit: '%' });     // as 21-08
 const SystemMode = Values.string({ enumValues: ['off', 'heat', 'cool', 'auto', 'fan', 'dry'] });
 const Preset     = Values.string({ enumValues: ['occupied', 'unoccupied', 'sleep', 'wake', 'vacation'] });   // Matter's scenarios
-const Reason     = Values.string({ enumValues: ['summer', 'lockout', 'window', 'fault', 'unreachable', 'defrost', 'modeConflict'] });   // the last two: the AC's outdoor unit (12g §6.1)
+const Reason     = Values.string({ enumValues: ['summer', 'lockout', 'window', 'fault', 'unreachable', 'defrost', 'modeConflict'] });   // the last two: the AC's outdoor unit (25 §6.1)
 const Avail      = Values.struct({ ok: Values.bool(), reason: Values.optional(Reason) });
 
-const ThermostatBehavior = Values.struct({   // settings a consumer must see (12a §2.3) — 37 reports them
+const ThermostatBehavior = Values.struct({   // settings a consumer must see (19 §2.3) — 37 reports them
   supportedModes:    Values.array(SystemMode),
   deadbandK:         Values.float32({ min: 0, max: 12.7, unit: 'K' }),
   limits:            Values.struct({ heatMin: Celsius, heatMax: Celsius,
@@ -141,13 +141,13 @@ export const RoomAirConditioner = device('home.RoomAirConditioner', {
 
 | Template | DeviceType | Roles | Shipped by |
 |---|---|---|---|
-| `thermostat` (§3.1) | `Thermostat` | `sensor`: `home.TemperatureSensor`, 1–3 · `heating`: the 12h zone, 1 · `window`: `home.ContactSensor`, 0–8, `reachable: false` · `outdoor`: `home.TemperatureSensor`, 0–1, `reachable: false` | driver-home |
-| `room-ac-from-mimb19n` (§3.2) | `RoomAirConditioner` | `unit`: `mimb19n.indoorUnit` (12g §3), 1 · `sensor`: `home.TemperatureSensor`, 0–3, `reachable: false` · `heating`: the 12h zone, 0–1, `reachable: false` · `window`, `outdoor` as above | driver-mimb19n (12a §3) |
+| `thermostat` (§3.1) | `Thermostat` | `sensor`: `home.TemperatureSensor`, 1–3 · `heating`: the 26 zone, 1 · `window`: `home.ContactSensor`, 0–8, `reachable: false` · `outdoor`: `home.TemperatureSensor`, 0–1, `reachable: false` | driver-home |
+| `room-ac-from-mimb19n` (§3.2) | `RoomAirConditioner` | `unit`: `mimb19n.indoorUnit` (25 §3), 1 · `sensor`: `home.TemperatureSensor`, 0–3, `reachable: false` · `heating`: the 26 zone, 0–1, `reachable: false` · `window`, `outdoor` as above | driver-mimb19n (19 §3) |
 
 - **One room controller.** Both templates run the same module of driver-home: the loops, the source order, stage 2, lockouts, window, boost and compensation (§1). A template adds only its sources. Another AC brand is another `room-ac-from-…` template on the same module.
-- **`reachable`** (12a §4.2): a `Thermostat` needs its sensor and its zone — without either it can't control. A `RoomAirConditioner` needs only its unit; the rest is handled as §1 says.
+- **`reachable`** (19 §5.2): a `Thermostat` needs its sensor and its zone — without either it can't control. A `RoomAirConditioner` needs only its unit; the rest is handled as §1 says.
 - Several `sensor` sources are averaged; one lost is left out, all lost is "sensor lost". Any `window` source open is open.
-- The `outdoor` source is the BM-2's sensor through `temperature-from-ism8i-outdoor` (12f §6), or an AC's outdoor unit through `temperature-from-mimb19n-outdoor` (12g §6.2).
+- The `outdoor` source is the BM-2's sensor through `temperature-from-ism8i-outdoor` (24 §6), or an AC's outdoor unit through `temperature-from-mimb19n-outdoor` (25 §6.2).
 
 ### 3.1. `thermostat`
 
@@ -178,21 +178,21 @@ Settings of §3.1 (`window` adds `blockAc: true`), plus:
 | `pauseH` | 2 | |
 | `boostMin` | 30 | |
 
-What the unit supports (modes, fan, swing, specials, setpoint range and step) comes from its `features` (12g §2); the field mapping is 12g §6.1.
+What the unit supports (modes, fan, swing, specials, setpoint range and step) comes from its `features` (25 §2); the field mapping is 25 §6.1.
 
 ### 3.3. The zone on another PLC
 
-The zone is the central-heating driver's, on the boiler-room PLC; the room device runs on the flat's PLC with its sensors and its AC (12g over 07's `modbus-remote`). Its `heating` source is `{ url, address }` and is reached over a `RemoteLink` (05a §3.8b, 12a §3). The contract, matched by 12h:
+The zone is the central-heating driver's, on the boiler-room PLC; the room device runs on the flat's PLC with its sensors and its AC (25 over 07's `modbus-remote`). Its `heating` source is `{ url, address }` and is reached over a `RemoteLink` (05a §3.8b, 19 §3). The contract, matched by 26:
 
 ```ts
-// the 12h zone, as the room sees it
+// the 26 zone, as the room sees it
 request:   channel<{ mode: 'off' | 'heat' | 'baseline', level: Percent }>   // re-sent every 5 min
 available: reading<{ heat: boolean, reason?: 'summer' | 'fault' | 'circuitOff' }>
 running:   reading<boolean>
 ```
 
 - Link down ⇒ writes answer `unreachable` ⇒ `available.hydronic` `{ ok: false, reason: 'unreachable' }`.
-- When requests stop coming, the zone falls back to `baseline` on its own side (12h).
+- When requests stop coming, the zone falls back to `baseline` on its own side (26).
 
 ## 4. Matter
 
@@ -221,8 +221,8 @@ Part of the mapping table (37, `driver-home/matter-map`). `Thermostat` → Therm
 | `ACErrorCode` | bits from `fault`, where the template knows the code's meaning |
 
 - Not on Matter: `policy`, `available`, `boost`, `special`, `running.hydronicLevel`, `localChange`, `resume`, `filter`, `clearFilter`.
-- Writes to `Presets`, the limits and `MinSetpointDeadBand` are refused by 37: settings change through `manage` only (12a §2.3).
-- `matter` origin (12a §4a): an endpoint of `0x0301` maps to `Thermostat`; one of `0x0072`, or of `0x0301` with On/Off and Fan Control — as ACs ship (research/matter/11 §3) — to `RoomAirConditioner`. Only the Matter fields bind; no `policy`, no `boost`.
+- Writes to `Presets`, the limits and `MinSetpointDeadBand` are refused by 37: settings change through `manage` only (19 §2.3).
+- `matter` origin (19 §6): an endpoint of `0x0301` maps to `Thermostat`; one of `0x0072`, or of `0x0301` with On/Off and Fan Control — as ACs ship (research/matter/11 §3) — to `RoomAirConditioner`. Only the Matter fields bind; no `policy`, no `boost`.
 
 ## 5. Moving and target
 
@@ -232,5 +232,5 @@ A `mode`, `setpoint` or `preset` SET answers at once with the value taken — cl
 
 - **A second AC in one room.** Deferred.
 - **Preset setpoints** — user-editable through the Home API and UI, or admin settings only. → M5.4, M5.5.
-- **Matter writes** to `Presets`, limits and deadband through the device. → M5.6, with 12c-04 §4's Open.
+- **Matter writes** to `Presets`, limits and deadband through the device. → M5.6, with 21-04 §4's Open.
 - **`0x0072` with the controllers** — Apple sends Cool instead of Auto (research/matter/11 §2); fall back to `0x0301` with On/Off and Fan Control if it fails. → M5.6.

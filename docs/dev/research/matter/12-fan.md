@@ -1,6 +1,6 @@
 # 12 — Fan, air purifier and heat recovery units
 
-**Research, not design.** What Matter defines for Fan, Air Purifier and Extractor Hood, Fan Control and filter monitoring; how controllers show them; how other systems model a heat recovery unit; how well Matter's Fan fits one. Feeds 12c's `Fan` (M3.3: "fit for heat recovery units"). The 2VV unit and its Modbus interface are in [`../16-airgenio.md`](../16-airgenio.md).
+**Research, not design.** What Matter defines for Fan, Air Purifier and Extractor Hood, Fan Control and filter monitoring; how controllers show them; how other systems model a heat recovery unit; how well Matter's Fan fits one. Feeds 21's `Fan` (M3.3: "fit for heat recovery units"). The 2VV unit and its Modbus interface are in [`../16-airgenio.md`](../16-airgenio.md).
 
 Input from Tomas (2026-10-28): each flat has a 2VV Venus heat recovery unit with AirGENIO control on RS-485 to the flat's PLC; a dedicated driver is likely.
 
@@ -149,30 +149,30 @@ Matter Fan fits fans on Unipi outputs directly [I]:
 | exhaust fan on one RO | `FanModeSequence` OffHigh; % 0 or 100 |
 | three-speed fan on three ROs (one at a time) | OffLowMedHigh; % ↔ L/M/H |
 | EC fan on an AO 0–10 V | % = AO; Auto only if something drives it |
-| bath fan with run-on | Fan + a `TimerRelay` in a rule (12c-05) |
+| bath fan with run-on | Fan + a `TimerRelay` in a rule (21-05) |
 
-Today 12c-02 lists "a fan" as an `OnOffPlugInUnit` use [V 12c-02 §1] — Apple shows it as a plug, not a fan [I].
+Today 21-02 lists "a fan" as an `OnOffPlugInUnit` use [V 21-02 §1] — Apple shows it as a plug, not a fan [I].
 
 ## 7. kapsle today
 
 | Where | What |
 |---|---|
-| M3.3, 12c index | "`Fan` — fit for heat recovery units"; `Pump` deferred, a relay pump is an `OnOffPlugInUnit` |
-| 12c-02 §1 | `OnOffPlugInUnit` "for a switched load that isn't a light — a socket, a fan, a heater, a small pump" |
-| 12c-05 §1 | `TimerRelay`: "a fan that runs on" |
-| 12c-10 | `RoomAirConditioner.fanMode` auto/low/medium/high (Fan Control on the RAC); `boost: { active, until? }` with `boostMin` |
-| 12a §3a | bundles: one bridged device with child endpoints (e.g. `iaq-unipi`) |
+| M3.3, 21 index | "`Fan` — fit for heat recovery units"; `Pump` deferred, a relay pump is an `OnOffPlugInUnit` |
+| 21-02 §1 | `OnOffPlugInUnit` "for a switched load that isn't a light — a socket, a fan, a heater, a small pump" |
+| 21-05 §1 | `TimerRelay`: "a fan that runs on" |
+| 21-10 | `RoomAirConditioner.fanMode` auto/low/medium/high (Fan Control on the RAC); `boost: { active, until? }` with `boostMin` |
+| 19 §4 | bundles: one bridged device with child endpoints (e.g. `iaq-unipi`) |
 
-## 8. Proposals for 12c (not binding)
+## 8. Proposals for 21 (not binding)
 
 - **P1 — `Fan` as a Matter-shaped home type** for simple fans: `onOff?`, `mode` (subset of off/low/medium/high/auto from a `modes` setting), `percent { setting, current }`, `direction?`. Templates over RO(s) and AO (§6). Matter Fan `0x002B`.
 - **P2 — the heat recovery unit: two options.**
   - **A — one type with extras** (as `RoomAirConditioner` has `policy`, `boost` beyond Matter): `VentilationUnit` = `Fan` fields + `boost`, `away`, `nightVentilation`, `filter`, temperatures, `fault`. Only the Fan part is projected.
-  - **B — a bundle**: a `Fan` + `TemperatureSensor`s (outdoor, supply, extract) + a filter state, as one bridged device with child endpoints (12a §3a).
+  - **B — a bundle**: a `Fan` + `TemperatureSensor`s (outdoor, supply, extract) + a filter state, as one bridged device with child endpoints (19 §4).
   ```ts
   // option A, sketch
   interface VentilationUnitFields extends FanFields {
-    boost:  { active: boolean; until?: Timestamp };     // 12c-10 naming
+    boost:  { active: boolean; until?: Timestamp };     // 21-10 naming
     away:   boolean;                                     // 21010
     nightVentilation: { enabled: boolean; active: boolean };   // 21011, 15000 bit 8
     filter: { conditionPct?: number; change: 'ok' | 'warning' | 'critical' };
@@ -182,7 +182,7 @@ Today 12c-02 lists "a fan" as an `OnOffPlugInUnit` use [V 12c-02 §1] — Apple 
 - **P3 — project as Fan or Air Purifier.** Air Purifier brings filter monitoring and composed sensors; Fan matches the spec text better (§5). Check Apple's rendering of both with a real endpoint before deciding.
 - **P4 — `Auto` = demand control.** Either the unit's DCV (needs an AQS wired to the unit) or kapsle's loop on the rooms' IAQ CO₂ writing the level ([16 P4](../16-airgenio.md)).
 - **P5 — percent rule.** Below the unit's minimum: 0 → standby, 1–19 → 20 %; levels rounded to 10 % [I].
-- **P6 — supply setpoint stays off Matter.** Room temperature belongs to the room thermostats (12c-10); the unit's setpoint is a commissioning value.
+- **P6 — supply setpoint stays off Matter.** Room temperature belongs to the room thermostats (21-10); the unit's setpoint is a commissioning value.
 
 ## 9. Gaps
 

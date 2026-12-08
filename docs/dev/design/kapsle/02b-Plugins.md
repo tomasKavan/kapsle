@@ -150,11 +150,11 @@ export const wm3f = { meta: { label: { en: 'WM-3F' } }, definition: readDefiniti
 | `ws-extension` | `ws-kit` | yes | `WsExtensionDescriptor` | 33 |
 | `modbus-binder` | `modbus-kit` | — | `ModbusKindBinder` | 07a §7 |
 | `modbus-handshake` | `modbus-kit` | — | `ModbusHandshake` | 07a §9 |
-| `hw-definition` | `hw-definitions` | — | `{ meta, definition }` — a hardware definition, parsed | 07a §3, 09 §7, 10 §4 |
-| `dali-controller` | `driver-dali` | yes | `DaliControllerFactory` | 12 §3 |
-| `home-template` | `driver-home` | — | `AssemblyTemplate` | 12a §3 |
-| `home-bundle` | `driver-home` | — | `TemplateBundle` | 12a §3a |
-| `home-rule` | `driver-home` | — | `RuleKind` | 12b §2 |
+| `hw-definition` | `hw-definitions` | — | `{ meta, definition }` — a hardware definition, parsed | 07a §3, 15 §8, 16 §4 |
+| `dali-controller` | `driver-dali` | yes | `DaliControllerFactory` | 18 §3 |
+| `home-template` | `driver-home` | — | `AssemblyTemplate` | 19 §3 |
+| `home-bundle` | `driver-home` | — | `TemplateBundle` | 19 §4 |
+| `home-rule` | `driver-home` | — | `RuleKind` | 20 §2 |
 | `inspector-driver` | `ui` | — | `InspectorPluginDescriptor` — an Inspector view of one driver type | 34 §4.1, 34-02-03 §3 |
 | `inspector-app` | `ui` | — | `InspectorAppDescriptor` — menu, instances, config schema; its module exports an `InspectorAppModule` | 34 §4.2, 34-02-03 §3 |
 | `inspector-config` | `ui` | — | `InspectorPluginDescriptor` — a config editor for one module type, app or ws-extension | 34 §4.1, 34-02-03 §3 |
@@ -235,7 +235,7 @@ resolve('home-template', 'acme.plug-from-wm')
 ```
 
 - **Lazy.** An id nobody names is never loaded, so a broken plugin nobody uses costs nothing.
-- **A rejection means this plugin cannot be used.** What follows is the caller's: a static instance is fatal and a dynamic one is left out (02 §5); a driver's `configure()` rejects (07a, 12); the home driver marks the device `missing` (12a §4.2).
+- **A rejection means this plugin cannot be used.** What follows is the caller's: a static instance is fatal and a dynamic one is left out (02 §5); a driver's `configure()` rejects (07a, 18); the home driver marks the device `missing` (19 §5.2).
 - **No registration API.** A built-in plugin is in the manifest like any other. Importing an export directly — for its types, or to pass a `DeviceType` to `bindDevice` — is allowed; there is one copy of each package (§9.3), so the object is the manifest's.
 
 ## 7. Failure policy and status
@@ -272,7 +272,7 @@ type PluginRef = { readonly use: string; readonly config: Value };   // config d
 drivers:
   DALI1:
     type: dali
-    ctrl: { use: dali-foxtron-ASCII }                    # 12 §2
+    ctrl: { use: dali-foxtron-ASCII }                    # 18 §2
     transport: { kind: line, line: { kind: serial, path: /dev/ttyUSB0, baudRate: 19200 } }
 apis:
   ws:

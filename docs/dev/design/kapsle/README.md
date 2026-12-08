@@ -36,7 +36,7 @@ kapsle publishes nodejs client package allowing developers to consume the WS API
 ### Non-goals
 
 - EVOK API compatibility (any version) and EVOK config migration.
-- A free-form flow editor (Node-RED style). Rules are composed from predefined rule kinds (12b) in the UI, not wired as flows.
+- A free-form flow editor (Node-RED style). Rules are composed from predefined rule kinds (20) in the UI, not wired as flows.
 - Node-RED nodes.
 - IEC 61131-3 programming (ladder, ST) — Mervis' domain.
 - Timeseries storage of readings.

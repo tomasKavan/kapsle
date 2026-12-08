@@ -1,6 +1,6 @@
 # 06 — Window covering
 
-**Research, not design.** What Matter defines for window coverings, what controllers do with it, how other systems run a cover on two relays with no feedback, and how they protect it from wind. Feeds 12c's `WindowCovering` section.
+**Research, not design.** What Matter defines for window coverings, what controllers do with it, how other systems run a cover on two relays with no feedback, and how they protect it from wind. Feeds 21's `WindowCovering` section.
 
 Input from Tomas (2026-10-25):
 
@@ -11,7 +11,7 @@ Input from Tomas (2026-10-25):
 - A reset to a known position (full up, full down): time counting drifts.
 - A move to a position goes there first, then tilts.
 - One template for now: two relays.
-- Wind, level 1: a cover that is down with slats closed tilts open. Level 2: it goes up. Above level 1 tilting is refused; above level 2 moving down is refused. Wind comes from the almanac (12d) first, from a hardware wind sensor later.
+- Wind, level 1: a cover that is down with slats closed tilts open. Level 2: it goes up. Above level 1 tilting is refused; above level 2 moving down is refused. Wind comes from the almanac (22) first, from a hardware wind sensor later.
 - The wind reaction is the device's own safety function, not a rule: the template has two relays and a wind/gust source it subscribes to.
 - Wind levels are device settings. A `protection` setting selects which levels act: none, level 1, level 2, or both. It is permanent and set in the Inspector UI.
 - The reactions to an unreachable wind source and to the wind dropping are settings.
@@ -205,15 +205,15 @@ C-80 VENTAL on rails is one class higher than C-80 up to 4800 mm; on cables the 
 
 | Where | What |
 |---|---|
-| 12a §2.2 | `WindowCovering`: `position` reading `{current, target, motion}` (%) · `goTo {percent}` · `stop`. No tilt |
-| 12b §2.1 | `one-button-window-cover`: `goTo` the end in the current direction, `stop` on `longRelease` |
+| 19 §2.2 | `WindowCovering`: `position` reading `{current, target, motion}` (%) · `goTo {percent}` · `stop`. No tilt |
+| 20 §2.1 | `one-button-window-cover`: `goTo` the end in the current direction, `stop` on `longRelease` |
 | 37 | `WindowCovering` → Window Covering `0x0202` |
-| 12a §3 | `ctx.state`, saved at most every 5 s — what a template persists across a restart |
-| 12c memo | "% direction (Matter: 0 = open); tilt for venetian blinds; position from travel time on two relays" |
+| 19 §3 | `ctx.state`, saved at most every 5 s — what a template persists across a restart |
+| 21 memo | "% direction (Matter: 0 = open); tilt for venetian blinds; position from travel time on two relays" |
 
-## 6. Proposals for 12c (not binding)
+## 6. Proposals for 21 (not binding)
 
-- **P1 — fields.** Two moving values, `lift` and `tilt`, each `{current, target, motion}`; `current` null = unknown (Matter nullable, Shelly null). Direction: Matter's 0 = open needs no conversion in 37; Home Assistant's is the inverse (§2). One convention, stated once in 12c §1.
+- **P1 — fields.** Two moving values, `lift` and `tilt`, each `{current, target, motion}`; `current` null = unknown (Matter nullable, Shelly null). Direction: Matter's 0 = open needs no conversion in 37; Home Assistant's is the inverse (§2). One convention, stated once in 21 §1.
 - **P2 — one `goTo({ lift?, tilt? })`.** One call carries both, so "position, then tilt" is one request. Matter's separate `GoToLift…`/`GoToTilt…` (§1.3) would merge in 37: a tilt target arriving during a lift move is applied after the lift [I]. Plus `up`, `down`, `stop`.
 - **P3 — timing settings** (Tomas: device settings). `upMs`, `downMs` — measured end to end, tilt included; `tiltMs` — measured alone; lift time in a direction = `upMs − tiltMs` or `downMs − tiltMs`. Plus overrun (% of travel as MDT, or ms), `reversePauseMs` (500 in MDT and Loxone), `startDelayMs`, `minPulseMs`.
 - **P4 — sequence for `goTo({ lift, tilt })`**, on Tomas's mechanism:
@@ -244,7 +244,7 @@ C-80 VENTAL on rails is one class higher than C-80 up to 4800 mm; on cables the 
   - `level2` = the class speed for the cover's width and guide (§4.5), set at commissioning; `level1` below it (Tomas). A gust at `level2` reaches the blind before it is up — retraction takes about a minute (§4.6) [I].
   - The device shows the active level and why it refuses — on Matter, `SafetyStatus.Protection` [I].
 - **P7 — Matter projection.** `LF`, `TL`, `PA_LF`, `PA_TL`; encoder bits 0 (timer, §1.2); `Type` 8; `EndProductType` a setting (13 for an external venetian blind); `SafetyStatus.Protection` during a wind alarm; a refused command answered as matter.js answers maintenance (`BUSY`) [I]; `Mode.CalibrationMode` → reference. Window Covering, not Closure (§1.5).
-- **P8 — reporting while moving.** `target` at once (12a §4a); `current` computed and emitted at an interval (ESPHome: 1 s) and at the stop.
+- **P8 — reporting while moving.** `target` at once (19 §6); `current` computed and emitted at an interval (ESPHome: 1 s) and at the stop.
 - **P9 — the template owns its relays.** Interlock and reverse pause live in the template, never in a rule. A relay switched by someone else ⇒ the movement stops and `current` becomes null [I].
 
 ## 7. Sources

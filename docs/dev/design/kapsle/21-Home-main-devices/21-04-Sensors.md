@@ -1,4 +1,4 @@
-# 12c-04 — Sensors
+# 21-04 — Sensors
 
 ## 1. Scope
 
@@ -13,21 +13,21 @@
 
 The fields follow Matter's device types (research/matter/04 §1). `vocIndex` is the one field Matter has no place for.
 
-**For:** a state or a quantity in a room that rules (12b), the Home UI and Matter controllers read — a door contact, a PIR detector, a probe, an IAQ sensor.
+**For:** a state or a quantity in a room that rules (20), the Home UI and Matter controllers read — a door contact, a PIR detector, a probe, an IAQ sensor.
 
 **Not for:**
 
 - Control: a sensor has no `SET` and no method but `identify`.
-- DALI-2 occupancy and light sensors, DALI-2 buttons: out of scope (12 §13).
+- DALI-2 occupancy and light sensors, DALI-2 buttons: out of scope (18 §13).
 - Water leaks: `WaterLeakDetector`, its own section.
 - Pressure, dew point, absolute humidity, the IAQ's "VOC CO₂ equivalent": no type. They stay readable on the source driver.
 
 ### 1.1. Behaviour every sensor shares
 
 - **Readings only.** A field changes when its source does; nothing is written.
-- **No value is better than a wrong one.** A source that is stale or says its value is invalid — `polled.stale`, xG18's `valid` false, VOC accuracy 0, an AI in a mode the template can't read — makes the template call `markStale(true)`: the device is not `reachable` (12a §4.2), its fields keep their last values.
+- **No value is better than a wrong one.** A source that is stale or says its value is invalid — `polled.stale`, xG18's `valid` false, VOC accuracy 0, an AI in a mode the template can't read — makes the template call `markStale(true)`: the device is not `reachable` (19 §5.2), its fields keep their last values.
 - **Units** are the human ones: °C, %, lx, ppm, µg/m³, float32. Matter's encodings are 37's (§4).
-- **No state is saved** (12a §3): after a restart a sensor reports what its source reports.
+- **No state is saved** (19 §3): after a restart a sensor reports what its source reports.
 - **`identify`** is unbound on every `local` sensor: none of these sources can show anything.
 
 ## 2. Fields
@@ -47,7 +47,7 @@ export const ContactSensor = device('home.ContactSensor', {
 export const OccupancySensor = device('home.OccupancySensor', {
   ...CommonFields,
   occupied: reading(Values.bool(), { subscribe: true }),
-  sensing:  reading(Values.struct({                       // settings a consumer must see (12a §2.3)
+  sensing:  reading(Values.struct({                       // settings a consumer must see (19 §2.3)
               modalities: Values.array(Modality, { min: 1 }),
               holdTimeS:  Values.optional(Values.uint16({ min: 1, unit: 's' })),   // absent ⇒ the detector's own delay only
             }), { subscribe: true }),
@@ -81,7 +81,7 @@ export const AirQualitySensor = device('home.AirQualitySensor', {
 
 - `closed` is Matter's meaning of the contact: `true` = closed.
 - `airQuality` is always present; `unknown` until there is a value to classify.
-- An `AirQualitySensor`'s optional fields are bound only when its origin has them — a `matter` endpoint's optional clusters (12a §4.1, `optionalBound`), a template's roles.
+- An `AirQualitySensor`'s optional fields are bound only when its origin has them — a `matter` endpoint's optional clusters (19 §5.1, `optionalBound`), a template's roles.
 
 ## 3. Templates
 
@@ -96,7 +96,7 @@ export const AirQualitySensor = device('home.AirQualitySensor', {
 | `HumiditySensor` | `humidity-from-sensor`, `humidity-from-ai` (§3.8) | `input`: `unipi.humidity` / `unipi.ai`, 1 |
 | `AirQualitySensor` | `air-quality-from-iaq` (§3.9) | `co2`: `unipi.co2`, 0–1 · `voc`: `unipi.vocIndex`, 0–1 · `vocAccuracy`: `unipi.vocAccuracy`, 0–1 |
 
-`unipi.temp` and `unipi.humidity` are one kind each, whatever reaches them — 1-Wire (10), xG18 or an IAQ (09) — so one template serves all.
+`unipi.temp` and `unipi.humidity` are one kind each, whatever reaches them — 1-Wire (16), xG18 or an IAQ (15) — so one template serves all.
 
 Bundle: `iaq-unipi` (§3.10) creates the four devices of a Unipi IAQ sensor at once.
 
@@ -105,7 +105,7 @@ Bundle: `iaq-unipi` (§3.10) creates the four devices of a Unipi IAQ sensor at o
 - Each source value is converted and emitted at once — only when the result changes.
 - `polled.stale` of a source, or a value the template can't read, → `markStale(true)` until it can again (§1.1).
 - **A missed pulse.** A `unipi.di` counts rising edges (07a §10.1). When `counter` rose by more than the rising edges seen since its last value, the input was active and back between two polls. The DI templates replay it at once as two values — active, then the value read — so a rule sees a door opened and shut within one poll. The delta is taken modulo 2³² (research/02 §4.9).
-- Timing is the poll's: an edge is seen at the next poll, 100 ms onboard, 200 ms on an extension (12c-03 §3).
+- Timing is the poll's: an edge is seen at the next poll, 100 ms onboard, 200 ms on an extension (21-03 §3).
 
 ### 3.2. `contact-from-di`
 
@@ -160,7 +160,7 @@ The AI must be in `voltage10`, `voltage2_5` or `current20` mode (07a §10.1); an
 
 ### 3.6. `temperature-from-sensor`
 
-One or more temperature probes — 1-Wire, xG18, IAQ. Several probes are one measurement: a large room, a tank (12a §3).
+One or more temperature probes — 1-Wire, xG18, IAQ. Several probes are one measurement: a large room, a tank (19 §3).
 
 | Setting | Default |
 |---|---|
@@ -204,11 +204,11 @@ The air-quality level of an IAQ sensor, from its CO₂, its VOC index, or both. 
 
 ### 3.10. Bundle `iaq-unipi`
 
-A Unipi IAQ sensor (RW-TH, RLW-TH, RW-THC, RLW-THC) on an extension line, as four devices (12a §3a):
+A Unipi IAQ sensor (RW-TH, RLW-TH, RW-THC, RLW-THC) on an extension line, as four devices (19 §4):
 
 | | |
 |---|---|
-| Anchor | `modbus.typeInfo`, 1 — the unit's `<unit>.typeInfo` (09 §3a). Taken only when its `vendor` is `unipi` and its `device` names an IAQ definition; otherwise `invalid-anchor` |
+| Anchor | `modbus.typeInfo`, 1 — the unit's `<unit>.typeInfo` (15 §4). Taken only when its `vendor` is `unipi` and its `device` names an IAQ definition; otherwise `invalid-anchor` |
 | Settings | none |
 
 `resolve` finds each source under the anchor's unit prefix by kind (`ctx.find({ prefix: 'EXT:7.', kind })`):
@@ -235,7 +235,7 @@ Part of the mapping table (37, `driver-home/matter-map`). Encodings per research
 | `OccupancySensor` | Occupancy Sensing `Occupancy` bit 0 | `occupied` |
 | | FeatureMap | one bit per `sensing.modalities` entry |
 | | `OccupancySensorType`, `…Bitmap` (legacy, mandatory) | `pir` → PIR; `ultrasonic` → Ultrasonic; both → PIRAndUltrasonic; anything else → PhysicalContact |
-| | `HoldTime`, `HoldTimeLimits` | present only with `sensing.holdTimeS`: `HoldTime` = it, limits min = max = default = it. Writes refused — `manage` only (12a §2.3) |
+| | `HoldTime`, `HoldTimeLimits` | present only with `sensing.holdTimeS`: `HoldTime` = it, limits min = max = default = it. Writes refused — `manage` only (19 §2.3) |
 | `TemperatureSensor` | Temperature Measurement `MeasuredValue` | `round(temperature × 100)`, clamped to −27315…32767 |
 | `HumiditySensor` | Relative Humidity `MeasuredValue` | `round(humidity × 100)` |
 | `LightSensor` | Illuminance `MeasuredValue` | `illuminance < 1` → 0; else `round(10000 · log10(illuminance) + 1)`, clamped to 1…0xFFFE |
@@ -250,15 +250,15 @@ Part of the mapping table (37, `driver-home/matter-map`). Encodings per research
 - A measurement cluster is present only when its field is bound.
 - Apple Home doesn't show temperature or humidity on an Air Quality Sensor endpoint (research/matter/04 §6); 37 puts them on child endpoints (37).
 
-**`matter` origin** (12a §4a), the other direction:
+**`matter` origin** (19 §6), the other direction:
 
 - An endpoint's device type picks the home type; its optional clusters pick the optional fields.
 - Illuminance: 0 → 0; `v` → `10^((v − 1) / 10000)`.
 - Occupancy FeatureMap → `modalities`; the device's `HoldTime` → `holdTimeS`, read-only here.
 - Concentrations: a `MEA` value in another unit is converted (ppb → ppm, mg/m³ → µg/m³); a level-only (`LEV`) cluster is ignored.
-- `null` from a measurement cluster makes the device not `reachable` (12a §4.2).
+- `null` from a measurement cluster makes the device not `reachable` (19 §5.2).
 
-**Open:** an attribute a Matter controller may write — `HoldTime` here, a light's `behavior` (12c-01 §4) — should be writable through the device; only a setting with no Matter counterpart stays a template setting. Today every one is a template setting, changed through `manage`. Deferred to M5.6: the write path from 37 through the device is the bridge's design.
+**Open:** an attribute a Matter controller may write — `HoldTime` here, a light's `behavior` (21-01 §4) — should be writable through the device; only a setting with no Matter counterpart stays a template setting. Today every one is a template setting, changed through `manage`. Deferred to M5.6: the write path from 37 through the device is the bridge's design.
 
 ## 5. Moving and target
 

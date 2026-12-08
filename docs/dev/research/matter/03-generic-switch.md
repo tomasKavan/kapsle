@@ -1,6 +1,6 @@
 # 03 — Generic Switch
 
-**Research, not design.** Matter Generic Switch and its Switch cluster: what the spec requires, the event sequences, timing, how matter.js and controllers handle it, real devices, and what our source drivers can deliver. Feeds 12c's `GenericSwitch` section and the press handling in 12b.
+**Research, not design.** Matter Generic Switch and its Switch cluster: what the spec requires, the event sequences, timing, how matter.js and controllers handle it, real devices, and what our source drivers can deliver. Feeds 21's `GenericSwitch` section and the press handling in 20.
 
 Spec data from the connectedhomeip data model, `data_model/1.5/` (S1, S2). Expected event sequences from the certification test script (S3). Spec prose from matter.js, generated from Matter 1.6.1 (S4, S5).
 
@@ -151,7 +151,7 @@ ep 4: Common Position Bottom + Common Position Right + Switches Down
 |---|---|
 | `unipi.di` (07a §10) | `{value, counter}` per poll + `readAt`/`stale`; `debounce` channel; optional `directSwitch` [V 07a §10.1]. Poll rates: onboard `fast` 100 ms (TCP loopback), extensions `fast` 200 ms (RS-485) [V 08 §8, 09 §4]. Counter counts rising edges only, lossless, 10 kHz max, may sit in a slower block [V research/02 §4.9, research/08 §5] |
 | DALI-2 push buttons (Part 301) | device decides the gesture: released, pressed, short, double, long start / repeat / stop, stuck, free [V S12]. **Out of scope in 12 v1** — no 24-bit frames [V 12 §1, §13] |
-| `matter` origin (12a) | a real Matter switch's features, `MultiPressMax` and events arrive as sent (§3); battery Thread devices (BILRESA) |
+| `matter` origin (19) | a real Matter switch's features, `MultiPressMax` and events arrive as sent (§3); battery Thread devices (BILRESA) |
 
 What follows for `switch-from-di` [I]:
 
@@ -160,9 +160,9 @@ What follows for `switch-from-di` [I]:
 - Counter delta > 1 between two polls = presses whose timing is lost; they can only be counted, not classified.
 - A rocker wired to a DI is a latching switch: one `SwitchLatched` per flip, no long/multi press.
 
-## 10. 12a §2.2 today vs Matter
+## 10. 19 §2.2 today vs Matter
 
-| 12a today [V 12a §2.2] | Matter | Gap |
+| 19 today [V 19 §2.2] | Matter | Gap |
 |---|---|---|
 | `press`, `release`, `longPress`, `longRelease`, `multiPress`, `multiPressComplete` | + `SwitchLatched`; `ShortRelease` is "short" only | no latching; names differ |
 | short press = `press` → `release` | with `MSM`: also `MultiPressComplete(1)` after the window | single press not defined with multi-press on |
@@ -170,7 +170,7 @@ What follows for `switch-from-di` [I]:
 | `position` uint8 | `NumberOfPositions` ≥ 2 | no position count (rotary) |
 | `multiPressMax` reading | `FeatureMap` says which events exist | no feature/capability field — 37 can't build `FeatureMap`; a `matter` device's features are not visible |
 
-## 11. Proposals for 12c (not binding)
+## 11. Proposals for 21 (not binding)
 
 - **P1 — Matter event names 1:1.** `lastEvent.type`: `initialPress`, `shortRelease`, `longPress`, `longRelease`, `multiPressOngoing`, `multiPressComplete`, `switchLatched`. Sequence rules = §3, incl. total 0 on overflow. 37 and a `matter` origin then translate nothing.
 - **P2 — a `features` reading.** Says which events the device produces; 37 builds `FeatureMap` from it, a `matter` device reports its own. Template: from settings.
@@ -195,9 +195,9 @@ What follows for `switch-from-di` [I]:
   | `latching-from-di` | `unipi.di`, rocker | `invert`; `kind: latching`, positions 2 |
 
   Multi-press **off** by default [I]: single presses then come without the window delay.
-- **P5 — 12b `toggle-on-press`.** "A short press" needs an event: `shortRelease` (fast, fires on each press of a double) vs `multiPressComplete(1)` (exact, late by the window). For a latching source: toggle on every `switchLatched`.
+- **P5 — 20 `toggle-on-press`.** "A short press" needs an event: `shortRelease` (fast, fires on each press of a double) vs `multiPressComplete(1)` (exact, late by the window). For a latching source: toggle on every `switchLatched`.
 - **P6 — latching in Apple Home.** Apple refuses latching (§6). Option: 37 projects a latching home switch as momentary — each flip = `InitialPress` · `ShortRelease`. A choice for 37.
-- **P7 — tags.** 12a's `position`/`index` → Common Position / Common Number (§7); add a function tag → Switches namespace.
+- **P7 — tags.** 19's `position`/`index` → Common Position / Common Number (§7); add a function tag → Switches namespace.
 
 ## 12. Open — [GAP]
 

@@ -31,7 +31,7 @@ function resolveText(text: LocalizedText, langs: readonly LanguageTag[]): string
 → { "type": "hello", "v": 1, "lang": "*" }                // no resolution — every language, as drivers send it
 ```
 
-- **`*`** is for a client that serves text further: a PLC importing another PLC's devices (12a §4b) shows them to its own clients in their language. The `*` of `Accept-Language` is ignored.
+- **`*`** is for a client that serves text further: a PLC importing another PLC's devices (19 §7) shows them to its own clients in their language. The `*` of `Accept-Language` is ignored.
 - At most 8 tags; the rest are dropped. A malformed tag is dropped.
 
 ## 3. Control messages

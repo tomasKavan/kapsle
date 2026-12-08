@@ -7,10 +7,10 @@
 
 **Covers**
 
-- **What it adds to `ws-kit`:** understands only the home driver (12a); everything else it links, `kv` included, is never relayed (29 §6).
-- **Management subset:** which `manage.<method>` tails it relays (12a §5).
+- **What it adds to `ws-kit`:** understands only the home driver (19); everything else it links, `kv` included, is never relayed (29 §6).
+- **Management subset:** which `manage.<method>` tails it relays (19 §8).
 - **Auth and ACL** as WS extensions using 30; `actor` and `access` (29 §5) — a door lock's `unlock`. Uses the access marks as the types wrote them (05a §3.1b), with no override. The auth and ACL extensions are fixed in the module; config cannot remove them. Other extensions (localization) are configured as on the WS API (33).
 - **Defaults:** port, TLS (29 §9).
-- **Remote home devices:** what a client sees of a device imported from another PLC (12a §4b).
+- **Remote home devices:** what a client sees of a device imported from another PLC (19 §7).
 
-**Inputs:** 29 · 33 · 12a §4b, §5 · 12b · 30
+**Inputs:** 29 · 33 · 19 §7, §8 · 20 · 30

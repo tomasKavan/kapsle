@@ -1,6 +1,6 @@
 # 02 — Plug-in units and mounted load controls
 
-**Research, not design.** Matter On/Off Plug-in Unit and Mounted On/Off Control: what the spec requires, how controllers show them, real devices, Apple Home support. Feeds 12c's `OnOffPlugInUnit` section. The dimmable variants are listed for comparison only.
+**Research, not design.** Matter On/Off Plug-in Unit and Mounted On/Off Control: what the spec requires, how controllers show them, real devices, Apple Home support. Feeds 21's `OnOffPlugInUnit` section. The dimmable variants are listed for comparison only.
 
 Spec data from the connectedhomeip data model, `data_model/1.5/` (S1, S2). Spec prose from matter.js, generated from Matter 1.6.1 (S3).
 
@@ -63,12 +63,12 @@ Apple Home has a second use for this type: a Water Valve, which Apple refuses, i
 
 No product certified as Mounted On/Off Control was found; hardwired relays on the market still use On/Off Plug-in Unit [I].
 
-## 6. Proposals for 12c (not binding)
+## 6. Proposals for 21 (not binding)
 
-- **P1 — Matter type for a Unipi relay.** A DIN-rail relay is hardwired, so the spec's choice is Mounted On/Off Control, with On/Off Plug-in Unit also in `DeviceTypeList` (§1). Exposing both keeps Apple and Google working (§4). The kapsle `DeviceType` name could then stay `OnOffPlugInUnit` (what clients see) or become neutral; 12c decides.
+- **P1 — Matter type for a Unipi relay.** A DIN-rail relay is hardwired, so the spec's choice is Mounted On/Off Control, with On/Off Plug-in Unit also in `DeviceTypeList` (§1). Exposing both keeps Apple and Google working (§4). The kapsle `DeviceType` name could then stay `OnOffPlugInUnit` (what clients see) or become neutral; 21 decides.
 - **P2 — light vs load.** A relay that switches only a light is better an `OnOffLight` (Google's advice, §4); `OnOffPlugInUnit` is for loads that aren't lights — socket, pump, fan, heater.
 - **P3 — timed on.** LT makes `OnWithTimedOff` mandatory on a bridged unit (§2). Input for the `TimerRelay` / `onFor` decision: Matter already has "on for N" on every on/off unit, max ≈ 109 min. Either matter.js runs the countdown (37 sees only `SET onOff`), or 37 maps it to kapsle's own timer.
-- **P4 — `StartUpOnOff`.** Mandatory attribute; a candidate for a template setting (12a §2.3), exposed read-only. Ecosystems mostly don't edit it (§4).
+- **P4 — `StartUpOnOff`.** Mandatory attribute; a candidate for a template setting (19 §2.3), exposed read-only. Ecosystems mostly don't edit it (§4).
 
 ## 7. Sources
 

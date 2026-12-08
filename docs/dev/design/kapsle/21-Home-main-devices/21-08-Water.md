@@ -1,4 +1,4 @@
-# 12c-08 — Water
+# 21-08 — Water
 
 ## 1. Scope
 
@@ -10,15 +10,15 @@
 
 **For:**
 
-- `WaterValve` — a valve on one output: an irrigation zone, a tank inlet, the descaler bypass (a 3-way valve whose "open" is the bypass), a heating circuit's thermal actuator outside the central heating system. The building's heating zones are the central heating driver's (12h), not `WaterValve`s.
+- `WaterValve` — a valve on one output: an irrigation zone, a tank inlet, the descaler bypass (a 3-way valve whose "open" is the bypass), a heating circuit's thermal actuator outside the central heating system. The building's heating zones are the central heating driver's (26), not `WaterValve`s.
 - `IrrigationSystem` — a set of zones that must not run together, on one supply.
 - `WaterLeakDetector` — a leak module on a DI, a Matter leak sensor.
 
 **Not for:**
 
 - Motorised ball valves on two outputs, 0–10 V valves: no template yet.
-- Schedules, rain skip, seasonal adjust. A rule calls `run` — on `Clock`, with `RainSensor` or `Weather` as device options (12c-13 §1.1); the system runs what it is told.
-- Tank levels and pumping: the rainwater driver (12i) and its home side (12c-11).
+- Schedules, rain skip, seasonal adjust. A rule calls `run` — on `Clock`, with `RainSensor` or `Weather` as device options (21-13 §1.1); the system runs what it is told.
+- Tank levels and pumping: the rainwater driver (27) and its home side (21-11).
 - Latching a leak alarm. The detector follows its source, as Matter's (research/matter/09 §5.2); what reacts is a rule's.
 - Rain and freeze detectors: not yet types (research/matter/09 §1.4).
 
@@ -38,7 +38,7 @@ Apple Home shows no Water Valve and no Irrigation System (research/matter/09 §2
 - **`maxOpenS` counts from the opening**, not from the last `open`: a rule that keeps re-opening cannot pass it. `seconds` beyond what is left of it is clamped. `fault.timeout` clears on the next `open`.
 - **Always closed after a restart.** Matter leaves start-up to the maker and recommends restarting only while closed (research/matter/09 §1.1); an open valve with nobody counting is the worst case.
 - `identify` is unbound — opening a valve to identify it wastes water, or worse.
-- `fault.blocked` is bound only by a valve whose "open" is a demand on a supply — `valve-from-rainwater-supply` (12c-11 §3.2). No output template binds it.
+- `fault.blocked` is bound only by a valve whose "open" is a demand on a supply — `valve-from-rainwater-supply` (21-11 §3.2). No output template binds it.
 
 ### 1.2. `IrrigationSystem` behaviour
 
@@ -55,12 +55,12 @@ Apple Home shows no Water Valve and no Irrigation System (research/matter/09 §2
 
 - **One zone at a time**, always. A second zone opening closes the first — whoever opened either.
 - `running` while any zone is open or queued — Matter's "at least one of the composed water valves is open for any reason" (research/matter/09 §1.3.4).
-- Calls that change nothing answer `ok`, as on a `TimerRelay` (12c-05 §1.1).
+- Calls that change nothing answer `ok`, as on a `TimerRelay` (21-05 §1.1).
 - A zone's own `maxOpenS` (§1.1) still applies; when it cuts a zone short, the next one starts.
 
 ### 1.3. `WaterLeakDetector` behaviour
 
-Readings only, as every sensor (12c-04 §1.1). `leak` is `true` while water is detected. No state is saved; after a restart it reports what its source reports.
+Readings only, as every sensor (21-04 §1.1). `leak` is `true` while water is detected. No state is saved; after a restart it reports what its source reports.
 
 ## 2. Fields
 
@@ -74,7 +74,7 @@ const ValveState = Values.struct({
   target:  Values.string({ enumValues: ['closed', 'open'] }),
 });
 
-const ValveBehavior = Values.struct({        // settings a consumer must see (12a §2.3) — 37 reports them
+const ValveBehavior = Values.struct({        // settings a consumer must see (19 §2.3) — 37 reports them
   defaultOpenS: Values.optional(Values.uint32({ min: 1, unit: 's' })),   // absent ⇒ an open without seconds stays open
   maxOpenS:     Values.optional(Values.uint32({ min: 1, unit: 's' })),   // absent ⇒ no cap
 });
@@ -85,7 +85,7 @@ export const WaterValve = device('home.WaterValve', {
   level:      optional(reading(Values.struct({ current: Percent, target: Percent }), { subscribe: true })),   // thermal template only; 0 when closed
   remainingS: reading(Seconds, { subscribe: true }),                 // 0 ⇒ closed or untimed; emits once a second while timed
   fault:      reading(Values.struct({ timeout: Values.bool(),
-                blocked: Values.optional(Values.bool()) }), { subscribe: true }),   // blocked: open, but its supply delivers nothing — 12c-11 §3.2 only
+                blocked: Values.optional(Values.bool()) }), { subscribe: true }),   // blocked: open, but its supply delivers nothing — 21-11 §3.2 only
   behavior:   reading(ValveBehavior, { subscribe: true }),
   open:       method('mutates', Values.void, Values.struct({
                 seconds: Values.optional(Values.uint32({ unit: 's' })),   // 0 ⇒ stays open
@@ -93,7 +93,7 @@ export const WaterValve = device('home.WaterValve', {
   close:      method('mutates', Values.void),
 });
 
-const Zone = Values.string();                // the tail of one of the system's zones (12a §4.1)
+const Zone = Values.string();                // the tail of one of the system's zones (19 §5.1)
 
 export const IrrigationSystem = device('home.IrrigationSystem', {
   ...CommonFields,
@@ -138,9 +138,9 @@ Rules every valve template follows:
 - **`normallyOpen`** inverts the output: open = output off. The default, `false`, is an NC valve — closed without power, as most solenoid valves and thermal actuators (research/matter/09 §4.1, §4.3).
 - **Daemon start:** the output is set to closed before the device answers anything (§1.1).
 - An output changed elsewhere is re-derived: `state` follows it. An opening started that way is untimed, `maxOpenS` still applies.
-- A `unipi.do` in `pwm` mode marks the device stale (12a §4.2), as 12c-02 §3.
-- A write that throws `SourceUnreachable` answers `unreachable`; the timers stop (12a §3).
-- Countdowns are one-shot deadlines on the `Clock` (04 §4.1), as `onFor` (12c-02 §3).
+- A `unipi.do` in `pwm` mode marks the device stale (19 §5.2), as 21-02 §3.
+- A write that throws `SourceUnreachable` answers `unreachable`; the timers stop (19 §3).
+- Countdowns are one-shot deadlines on the `Clock` (04 §4.1), as `onFor` (21-02 §3).
 
 ### 3.1. `valve-from-output`
 
@@ -170,13 +170,13 @@ A thermal actuator on a heating circuit. It is slow (~3 min to open), so a `leve
 | `defaultOpenS`, `maxOpenS` | absent | → `behavior` |
 
 - **Duty cycle.** Level 100 ⇒ output on. Below it, each period: on for `level × periodS / 100`, then off. A new level applies from the next period; an `open` from closed starts a period at once.
-- **Exercise.** A valve that has not opened for `exerciseEveryDays` opens fully for `exerciseS` and closes — an ordinary timed `open`, reported as one. Days count only while the daemon runs: the template saves `{ closedForS }` through `ctx.state` at the debounce's pace (12a §3), as `TimerRelay` does (12c-05 §3).
-- The `output` role's hint (12a §2.4): "A relay wears out under a duty cycle — about 2 years at a 10-minute period. Prefer a digital output and a 24 V DC actuator." (research/matter/09 §4.3).
+- **Exercise.** A valve that has not opened for `exerciseEveryDays` opens fully for `exerciseS` and closes — an ordinary timed `open`, reported as one. Days count only while the daemon runs: the template saves `{ closedForS }` through `ctx.state` at the debounce's pace (19 §3), as `TimerRelay` does (21-05 §3).
+- The `output` role's hint (19 §2.4): "A relay wears out under a duty cycle — about 2 years at a 10-minute period. Prefer a digital output and a 24 V DC actuator." (research/matter/09 §4.3).
 - `Thermostat` (its own step) drives this valve's `level`; it never switches the output itself.
 
 ### 3.3. `irrigation`
 
-Zones are `WaterValve`s — this driver's own devices as sources (12a §3).
+Zones are `WaterValve`s — this driver's own devices as sources (19 §3).
 
 | Setting | Default | Note |
 |---|---|---|
@@ -202,7 +202,7 @@ queue empty           master off → stopped
 - A zone in the role order is a 1-based index; it becomes the zone's Matter tag (§4).
 - Nothing is saved (§1.2).
 
-**Rainwater supply.** With a rainwater driver (12i), the master is its supply valve — a `WaterValve` from `valve-from-rainwater-supply` (12c-11 §3.2): opening it is the system's demand for water, and the driver holds back its own use of the pump meanwhile. The pump role stays empty: the garden pump is the rainwater driver's.
+**Rainwater supply.** With a rainwater driver (27), the master is its supply valve — a `WaterValve` from `valve-from-rainwater-supply` (21-11 §3.2): opening it is the system's demand for water, and the driver holds back its own use of the pump meanwhile. The pump role stays empty: the garden pump is the rainwater driver's.
 
 ### 3.4. `leak-from-di`
 
@@ -214,9 +214,9 @@ A leak module whose output switches a DI's supply (research/matter/09 §5.1).
 | `delayMs` | 1000 | a change must hold this long before `leak` follows (Finder 72.11: 1 s). Both edges |
 | `faultInvert` | `false` | for `fault` |
 
-- `leak = input XOR invert`, after `delayMs`. With `delayMs` 0, missed pulses are replayed as in 12c-04 §3.1; with a delay, a pulse shorter than it is dropped.
+- `leak = input XOR invert`, after `delayMs`. With `delayMs` 0, missed pulses are replayed as in 21-04 §3.1; with a delay, a pulse shorter than it is dropped.
 - `fault`: `sensorFault = fault XOR faultInvert`, at once. Unbound role ⇒ `sensorFault` unbound.
-- A stale source ⇒ `markStale(true)` (12c-04 §3.1).
+- A stale source ⇒ `markStale(true)` (21-04 §3.1).
 - `alarm` and `suppressAlarm` are unbound.
 
 ## 4. Matter
@@ -233,13 +233,13 @@ Part of the mapping table (37, `driver-home/matter-map`).
 | `TargetState` | `state.target` while `current` is `transitioning`; else null |
 | `OpenDuration` | the current opening's seconds; null when closed or untimed |
 | `RemainingDuration` | `remainingS`; null when 0 |
-| `DefaultOpenDuration` | `behavior.defaultOpenS`, null when absent. Writes refused — `manage` only (12c-04 §4 Open, M5.6) |
+| `DefaultOpenDuration` | `behavior.defaultOpenS`, null when absent. Writes refused — `manage` only (21-04 §4 Open, M5.6) |
 | `CurrentLevel`, `TargetLevel` | `level.current`, `level.target` — `LVL` only |
 | `ValveFault` | `GeneralFault` = `fault.timeout`; `Blocked` = `fault.blocked` |
 | event `ValveStateChanged` | when `state.current` reaches `open` or `closed` |
 
 - No Flow Measurement: no source has one.
-- `matter` origin (12a §4a): an endpoint of `0x0042` maps to `WaterValve`; `LVL` binds `level`. `TS`'s `AutoCloseTime` is not mapped.
+- `matter` origin (19 §6): an endpoint of `0x0042` maps to `WaterValve`; `LVL` binds `level`. `TS`'s `AutoCloseTime` is not mapped.
 
 **`IrrigationSystem`** — the parent endpoint of its zones (37, composed bridged devices): Irrigation System `0x0040` with Operational State.
 
@@ -273,7 +273,7 @@ Part of the mapping table (37, `driver-home/matter-map`).
 
 | Device | Field | Reports |
 |---|---|---|
-| `WaterValve` | `state.target`, `level.target` | at once, on every call (12a §4a) |
+| `WaterValve` | `state.target`, `level.target` | at once, on every call (19 §6) |
 | | `state.current` | `transitioning` at once, the target after `travelS`; the target at once with `travelS` 0 |
 | | `level.current` | the target after `travelS` |
 | | `remainingS` | once a second while timed |

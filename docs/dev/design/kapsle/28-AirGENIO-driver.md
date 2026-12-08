@@ -1,29 +1,29 @@
-# 12j — AirGENIO driver
+# 28 — AirGENIO driver
 
 ## 1. Scope
 
 Package: `packages/driver-airgenio` (`@kapsle/driver-airgenio`). Config `type: airgenio`. Kinds `airgenio.*`.
 
-One instance runs one 2VV heat recovery unit with AirGENIO COMFORT control (Venus, research/16) over Modbus RTU. Its endpoints are raw driver-kit devices (05a), shown and controlled in the Inspector UI (34). The Home UI sees the unit through `VentilationUnit` (12c-12); the template `ventilation-from-airgenio` is in the `@kapsle/driver-airgenio/home` subpath.
+One instance runs one 2VV heat recovery unit with AirGENIO COMFORT control (Venus, research/16) over Modbus RTU. Its endpoints are raw driver-kit devices (05a), shown and controlled in the Inspector UI (34). The Home UI sees the unit through `VentilationUnit` (21-12); the template `ventilation-from-airgenio` is in the `@kapsle/driver-airgenio/home` subpath.
 
 ```
 RS-485 ── Raw Relay Driver (07 §6, type modbus-kit)      owns the line, MODBUS_RAW
               │ modbus-relay (same PLC) · modbus-remote (07 §4.1, another PLC)
           driver-airgenio                                 registers → airgenio.unit, .service, .info
               │ role `unit`
-          ventilation-from-airgenio (12c-12 §3.4)  →  home.VentilationUnit
+          ventilation-from-airgenio (21-12 §3.4)  →  home.VentilationUnit
 ```
 
 The driver embeds the Modbus engine (07 §7): it holds one `ModbusTransport` and calls its typed methods. It never binds `MODBUS_RAW`, and nothing above it sees a register address.
 
 **Not for:**
 
-- Schedules: rules (12b). The unit's own week and year timer is kept off (§5.4).
-- The unit's demand control (DCV): it needs a sensor wired to the unit. Demand control runs in the home template on the rooms' CO₂ (12c-12 §1.3); the unit stays in manual mode.
+- Schedules: rules (20). The unit's own week and year timer is kept off (§5.4).
+- The unit's demand control (DCV): it needs a sensor wired to the unit. Demand control runs in the home template on the rooms' CO₂ (21-12 §1.3); the unit stays in manual mode.
 - SUPERIOR control (CAV, VAV, airflow in m³/h) and air curtains — other register sets in the same spreadsheet.
 - Direct control, calibration, factory and firmware registers.
 
-**Must not depend on:** any api, `main`, another driver. The home template imports `driver-home`'s types (12a §3); the driver itself never does.
+**Must not depend on:** any api, `main`, another driver. The home template imports `driver-home`'s types (19 §3); the driver itself never does.
 
 ## 2. Configuration
 
@@ -206,7 +206,7 @@ Example: `SET level 450` → written 500 (step 100) → answer `500`; a few poll
 
 ### 5.5. External changes
 
-The panel and the 2VV app write the same SHARE registers as this driver (research/16 §3.1). After each `control` read, a value that differs from the last one read is either this driver's own write — a SET in the last two `pollMs` that wrote that value — or an external change. An external change sets `externalChange { at, fields }` (`power`, `level`, `boost`, `nobody`, `freeCooling`, `setpoint`). What to do with it is the home template's (12c-12 §3.4).
+The panel and the 2VV app write the same SHARE registers as this driver (research/16 §3.1). After each `control` read, a value that differs from the last one read is either this driver's own write — a SET in the last two `pollMs` that wrote that value — or an external change. An external change sets `externalChange { at, fields }` (`power`, `level`, `boost`, `nobody`, `freeCooling`, `setpoint`). What to do with it is the home template's (21-12 §3.4).
 
 ### 5.6. Service settings
 
@@ -217,7 +217,7 @@ The panel and the 2VV app write the same SHARE registers as this driver (researc
 
 | Failure | Result |
 |---|---|
-| Unit not answering | every reading `stale`; a SET answers `unreachable`; the home device not `reachable` (12c-12 §3.4) |
+| Unit not answering | every reading `stale`; a SET answers `unreachable`; the home device not `reachable` (21-12 §3.4) |
 | Raw Relay Driver or link down | as not answering; 07 §4, §4.1 |
 | Modbus exception | the SET's answer carries it (07 §5) |
 | Echo differs | `domain-error` `notTaken`; the next `control` read shows what the unit holds |
@@ -237,7 +237,7 @@ Once per unit, with the Inspector and the Raw Relay Driver's `MODBUS_RAW` (07 §
 | Address base | `CALL <raw>:raw.readInputRegisters { unitId: 1, address: 15048, count: 1 }` | the setpoint shown on the panel ⇒ `addressBase: 1` |
 | `power` | switch the unit on at the panel | `state.on` true, `power` true |
 | `level` in ‰ | `SET level 500` | the panel shows 50 % |
-| Boost | `SET boost true`, wait `boostMin` | `boost` back to false by itself — else note it in 12c-12 §3.4's boost end |
+| Boost | `SET boost true`, wait `boostMin` | `boost` back to false by itself — else note it in 21-12 §3.4's boost end |
 | Settings | `service.settings`: `ventilationMode` manual, `boostMin` 60 (the home template ends boost itself), `filterMaxHours` | as set |
 | Fitted | `info.fitted` | matches the unit's nameplate and options |
 

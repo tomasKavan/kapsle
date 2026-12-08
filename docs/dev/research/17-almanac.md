@@ -1,6 +1,6 @@
 # 17 — Almanac: what it could provide, and for whom
 
-**Research, not design.** Facts and candidates for the almanac driver (12d, M3.4): what data exists, which designed device or driver would use it and why, where it comes from, how it behaves offline. Proposals in §7 are not binding.
+**Research, not design.** Facts and candidates for the almanac driver (22, M3.4): what data exists, which designed device or driver would use it and why, where it comes from, how it behaves offline. Proposals in §7 are not binding.
 
 Input from Tomas (2026-10-28):
 
@@ -9,12 +9,12 @@ Input from Tomas (2026-10-28):
 - The almanac provides the **sun position** and **how much light the sun gives, in %**, from visibility and clouds.
 - Light % is the **clear-sky index** (§3.2 A): `100 × GHI / GHI_clear`.
 - "Local first" lives in the almanac's `outdoor` endpoint — one place, averages computed once.
-- Only home devices trigger rules (12b §3), so calendar and sun get home devices too; the almanac's home devices go to 12c-13.
+- Only home devices trigger rules (20 §3), so calendar and sun get home devices too; the almanac's home devices go to 21-13.
 - One **master** almanac per site, on the central PLC in the basement — the only one that talks to providers.
 - Every other PLC runs a **replica** almanac: driven by the master while reachable, takes the master's configuration, computes on its own what it can (calendar, sun) when the master is down.
 - No long-term history.
 - A replica never calls providers. Local sensors (`local`) are on the master only.
-- The flats don't import the master's home devices: those are not `exposed` (12a) on the basement PLC.
+- The flats don't import the master's home devices: those are not `exposed` (19) on the basement PLC.
 - Clocks on all PLCs are assumed in sync.
 - Calendar: fixed, from a library (`date-holidays`, §2) — no custom days, no school holidays; `days` look-ahead capped at 400.
 - A **clock** ticks once a minute (`hour`, `minute`); no seconds. Times of day are rule options (e.g. `at: '06:30'` or a sun phase with an offset), evaluated on each tick — no marks on home devices.
@@ -23,7 +23,7 @@ Input from Tomas (2026-10-28):
 - Weather endpoints `outdoor`, `forecast`, `warnings`, `air`, `provider.<name>`, `status` as sketched.
 - Light %: Haurwitz clear-sky; absent below 5° elevation; clamped at 100 %; 15-minute instant values. A local pyranometer or lux sensor counts as `local` for GHI.
 - Light % is also forecast — this day and the next few.
-- No schedule device: schedules are rules (12b) triggered by almanac home devices. That closes the schedule points of 12c-05, 12c-08, 12c-10.
+- No schedule device: schedules are rules (20) triggered by almanac home devices. That closes the schedule points of 21-05, 21-08, 21-10.
 
 ## 1. Who asks for what
 
@@ -31,17 +31,17 @@ Places in the design that already wait for the almanac, and candidates found her
 
 | Consumer | Needs | For | Status |
 |---|---|---|---|
-| `WindowCovering` (12c-06 §3.4) | gust m/s + the time it applies to | built-in wind protection | Open → M3.4 |
-| `WindowCovering` rules (12c-06 says sun/rain/frost are rules) | sun azimuth/elevation, sun on a facade, light % | sun shading, glare, heat gain | candidate |
-| `Closure` roof/facade windows (12c-07) | rain now / soon, gust, storm warning | close before rain or storm | candidate |
-| `driver-rainwater` (12i §11) | rain amount expected in the next hours | early transfer to make room | Open → M3.4 |
-| `IrrigationSystem` (12c-08 §1.2: "a rule or the almanac calls `run`") | rain past 24 h and forecast, ET₀, soil moisture, frost | rain skip, seasonal adjust, no watering in frost | candidate |
-| `Thermostat` / `RoomAirConditioner` (12c-10) | outdoor temperature (3 h and 24 h averages), later forecast | source order, cooling/AC-heating lockouts | `outdoor` role exists; source = local first (Input) |
-| `Thermostat` presets (12c-10: "a rule or the almanac sets `preset`") | workday / weekend / public holiday, school holiday | comfort vs eco by calendar | candidate |
-| Central heating (12h, M3.3e) | outdoor actual (ISM8i first), forecast min/max | summer mode, pre-heat before a cold night | candidate |
+| `WindowCovering` (21-06 §3.4) | gust m/s + the time it applies to | built-in wind protection | Open → M3.4 |
+| `WindowCovering` rules (21-06 says sun/rain/frost are rules) | sun azimuth/elevation, sun on a facade, light % | sun shading, glare, heat gain | candidate |
+| `Closure` roof/facade windows (21-07) | rain now / soon, gust, storm warning | close before rain or storm | candidate |
+| `driver-rainwater` (27 §11) | rain amount expected in the next hours | early transfer to make room | Open → M3.4 |
+| `IrrigationSystem` (21-08 §1.2: "a rule or the almanac calls `run`") | rain past 24 h and forecast, ET₀, soil moisture, frost | rain skip, seasonal adjust, no watering in frost | candidate |
+| `Thermostat` / `RoomAirConditioner` (21-10) | outdoor temperature (3 h and 24 h averages), later forecast | source order, cooling/AC-heating lockouts | `outdoor` role exists; source = local first (Input) |
+| `Thermostat` presets (21-10: "a rule or the almanac sets `preset`") | workday / weekend / public holiday, school holiday | comfort vs eco by calendar | candidate |
+| Central heating (26, M3.3e) | outdoor actual (ISM8i first), forecast min/max | summer mode, pre-heat before a cold night | candidate |
 | Heat recovery unit (research/16 §4.5) | outdoor temperature + humidity at night, air quality | night ventilation, close intake on smog/pollen | candidate |
-| Lights, rules (12b), `TimerRelay` (12c-05: "time of day and schedules — the almanac driver") | sunrise, sunset, civil dusk/dawn, light % | lights on at dusk, not at a fixed time | candidate |
-| `LightSensor` (12c-04) fallback | estimated outdoor light | rules where no lux sensor is fitted | candidate |
+| Lights, rules (20), `TimerRelay` (21-05: "time of day and schedules — the almanac driver") | sunrise, sunset, civil dusk/dawn, light % | lights on at dusk, not at a fixed time | candidate |
+| `LightSensor` (21-04) fallback | estimated outdoor light | rules where no lux sensor is fitted | candidate |
 
 ## 2. Calendar
 
@@ -159,13 +159,13 @@ design/kapsle README lists "Timeseries storage of readings" as a non-goal [V]. E
 
 ## 7. Proposals (not binding)
 
-- **P1 — one almanac per site** — replaced by master + replicas (Input). One instance (location, providers) on one PLC; other PLCs import its devices over a remote link (12a §4b) [I].
+- **P1 — one almanac per site** — replaced by master + replicas (Input). One instance (location, providers) on one PLC; other PLCs import its devices over a remote link (19 §7) [I].
 - **P2 — actual = local first** — chosen (Input). A role takes a hardware source first and the almanac's `current` as fallback; the value says where it came from, e.g. `{ value: 7.2, source: 'local' | 'almanac', at }` [I]. Matches the Input rule.
 - **P3 — light % as A (clear-sky index)** — chosen (Input) with B as a second field; E (per-facade GTI) as a separate reading for shading. Needs a local clear-sky model; Open-Meteo has clear-sky only for satellite data.
-- **P4 — wind for 12c-06:** `{ gustMs, at, kind: 'forecast' | 'measured' }`; forecast gust = max of the hour it ends at.
-- **P5 — rain for 12i §11:** `rainNextMm { h3, h6, h24 }` and probability; `rainPastMm { h24 }` for irrigation.
+- **P4 — wind for 21-06:** `{ gustMs, at, kind: 'forecast' | 'measured' }`; forecast gust = max of the hour it ends at.
+- **P5 — rain for 27 §11:** `rainNextMm { h3, h6, h24 }` and probability; `rainPastMm { h24 }` for irrigation.
 - **P6 — warnings as a device** with active list `{ type, level, onset, expires }` for the site's CISORP, so rules react to level ≥ 2.
-- **P7 — averages in the almanac or the consumer?** 12c-10 needs 3 h and 24 h outdoor averages. Computing them where the value is made (one place) vs in each thermostat — to decide in 12d [I].
+- **P7 — averages in the almanac or the consumer?** 21-10 needs 3 h and 24 h outdoor averages. Computing them where the value is made (one place) vs in each thermostat — to decide in 22 [I].
 
 ## 8. Gaps
 

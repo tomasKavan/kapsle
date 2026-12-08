@@ -1,17 +1,17 @@
-# 12d — Almanac driver
+# 22 — Almanac driver
 
 ## 1. Scope
 
 Package: `packages/driver-almanac` (`@kapsle/driver-almanac`). Config `type: almanac`. Kinds `almanac.*`.
 
-The site's calendar, clock, sun and weather: what other drivers, templates and rules need to know about time and the outside. Its endpoints are raw driver-kit devices (05a), shown in the Inspector UI (34). The Home UI and rules see them through the home devices of 12c-13; their templates are in the `@kapsle/driver-almanac/home` subpath.
+The site's calendar, clock, sun and weather: what other drivers, templates and rules need to know about time and the outside. Its endpoints are raw driver-kit devices (05a), shown in the Inspector UI (34). The Home UI and rules see them through the home devices of 21-13; their templates are in the `@kapsle/driver-almanac/home` subpath.
 
 ```
 providers (Open-Meteo, ČHMÚ) ──► master almanac (basement PLC) ──RemoteLink──► replica almanac (each other PLC)
 local sensors (master's PLC) ──►        │                                           │
                                  almanac.* endpoints                         almanac.* endpoints, the same
                                         │                                           │
-                          12c-13 templates, 12i, 12c-10, rules           12c-13 templates, rules
+                          21-13 templates, 27, 21-10, rules           21-13 templates, rules
 ```
 
 - **One master per site.** It alone calls providers and reads local sensors.
@@ -21,11 +21,11 @@ local sensors (master's PLC) ──►        │                               
 **Not for:**
 
 - History. Only the latest forecast run and 72 h of actual values are kept (§7). Timeseries storage of readings is a non-goal (README).
-- Schedules. A schedule is a rule (12b) on `Clock` (12c-13 §1.2).
+- Schedules. A schedule is a rule (20) on `Clock` (21-13 §1.2).
 - Facades — sun on a wall, GTI. A rule compares `Sun.position.azimuth` with a facade's azimuth.
 - Provider plugins. Providers are built in (§5).
 
-**Must not depend on:** any api, `main`, another driver. The home templates import `driver-home`'s types (12a §3); the driver itself never does.
+**Must not depend on:** any api, `main`, another driver. The home templates import `driver-home`'s types (19 §3); the driver itself never does.
 
 **Dependencies:** `suncalc` (BSD-2) for the sun, `date-holidays` (ISC; data CC BY-SA 3.0) for holidays — research/17 §2, §3.1. Both compute locally, no network.
 
@@ -241,7 +241,7 @@ export const Provider = device('almanac.provider', {
 - A tick at every full minute of the system clock, rescheduled from the clock each time (04 §5.2), never by adding 60 s.
 - `now` is local wall time in `timeZone`; `hour` changes with the first tick of an hour.
 - Clocks are assumed in sync on every PLC. A jump of the system clock is followed at the next tick; ticks in between are not invented.
-- DST: the spring hour that doesn't exist has no ticks; the autumn hour that happens twice ticks twice with the same `hour`/`minute` and a different `at`. How rules treat it is 12c-13 §1.2.
+- DST: the spring hour that doesn't exist has no ticks; the autumn hour that happens twice ticks twice with the same `hour`/`minute` and a different `at`. How rules treat it is 21-13 §1.2.
 
 ### 4.2. Calendar
 
@@ -337,7 +337,7 @@ interface WarningsProvider { fetch(cisorp: number): Promise<Warning[]>; }
 
 - Before its first sync a replica has no location: `calendar`, `sun` and `clock` (it needs `timeZone`) are not `reachable`, and `status.config` is absent. Once synced, it runs from KV even with the master down at start.
 - A config change on the master reaches a replica at its next link-up or when `status.config` emits.
-- The master's home devices are not `exposed` (12a §2.1); a flat's home devices come from its own replica.
+- The master's home devices are not `exposed` (19 §2.1); a flat's home devices come from its own replica.
 
 ## 7. Storage
 
@@ -366,7 +366,7 @@ The driver's KV namespace (06). No index, no history.
 
 ## 9. Open
 
-- **Local anemometer** for `outdoor.wind` and `WindSensor` (12c-06 §3.4). → a hardware template with the first anemometer.
+- **Local anemometer** for `outdoor.wind` and `WindSensor` (21-06 §3.4). → a hardware template with the first anemometer.
 - **`luxPerWm2`** — a verified default (research/17 §8). → when a lux sensor is used for `ghi`.
 - **ČHMÚ CAP feed URL and update rate** (research/17 §8). → before `chmi-cap` is coded.
 - **ICON visibility ends November 2026** (research/17 §3.2): not used here; nothing to replace.

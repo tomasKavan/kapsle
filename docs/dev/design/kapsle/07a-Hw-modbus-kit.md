@@ -2,7 +2,7 @@
 
 ## 1. Scope
 
-The shared binder 08 and 09 both call: turns a `hw-definitions`-resolved definition into bound `driver-kit` devices, over this same package's own `ModbusTransport`, without either onboard or extension driver touching register arithmetic or `bindDevice` directly. It lives inside `packages/modbus` — the `hw-modbus-kit` subpath of what 01 §11 calls `modbus-kit` — not a separate npm package; §9 states what that costs and buys.
+The shared binder 08 and 15 both call: turns a `hw-definitions`-resolved definition into bound `driver-kit` devices, over this same package's own `ModbusTransport`, without either onboard or extension driver touching register arithmetic or `bindDevice` directly. It lives inside `packages/modbus` — the `hw-modbus-kit` subpath of what 01 §11 calls `modbus-kit` — not a separate npm package; §9 states what that costs and buys.
 
 For the common case — every per-channel Unipi kind (`unipi.di`, `unipi.do`, `unipi.ro`, `unipi.led`, `unipi.ai`, `unipi.ao`) and every plain sensor kind (`unipi.temp`, `unipi.humidity`, …) — this file needs zero kind-specific code: a single schema-walking algorithm (§5) binds any `reading`/`channel`-shaped `DeviceType` from its own `ValueSchema` plus the YAML's own field addresses. The registry (§7) is for what that walk genuinely cannot do, and it's never about building a new `DeviceType` — every `DeviceType` this file ever binds against already exists and is independently resolvable (05a §3.5); a registered binder only ever supplies *how* to talk to one. A `kind` needs one when the walk has nothing to walk: `unipi.sectionWatchdog`'s `saveConfig`/`reset` are `method`-shaped, and a `CALL` isn't a value with an address, so the real `unipi.sectionWatchdog` `DeviceType` needs its own `bind()` (§7).
 
@@ -30,7 +30,7 @@ mode:
 ```
 `schema.tag` (`'mode'`, known from the field's own `schema`) plus `options[].variant` (known from the YAML) is what lets §5 go `code ↔ variant` for any union, with no per-kind lookup table.
 
-**An address names its own register space explicitly.** `holdingReg` / `inputReg` / `coil` / `discreteInput` — never a generic `reg`/`coil` pair. Modbus has four independent address spaces, and the space alone decides writability: there is no function code that writes an input register or a discrete input. So a `channel`'s value may declare `holdingReg` and/or `coil` only; `inputReg`/`discreteInput` on a writable field is a load-time structural error (`validateAgainstManifest`), not something discovered on the first `SET`. Every Unipi map in the corpus turns out to use only `holdingReg` and `coil` — DI's coil mirror is read-only by the `kind` itself (05 §2), not by wire space — but a third-party, bring-your-own definition (09) is free to use the other two.
+**An address names its own register space explicitly.** `holdingReg` / `inputReg` / `coil` / `discreteInput` — never a generic `reg`/`coil` pair. Modbus has four independent address spaces, and the space alone decides writability: there is no function code that writes an input register or a discrete input. So a `channel`'s value may declare `holdingReg` and/or `coil` only; `inputReg`/`discreteInput` on a writable field is a load-time structural error (`validateAgainstManifest`), not something discovered on the first `SET`. Every Unipi map in the corpus turns out to use only `holdingReg` and `coil` — DI's coil mirror is read-only by the `kind` itself (05 §2), not by wire space — but a third-party, bring-your-own definition (15) is free to use the other two.
 
 When a value declares both `holdingReg` and `coil` (§5 has the worked resolution): `SET` always writes through `coil`, unconditionally — `writeSingleCoil` (FC5) is atomic per bit, where a bit-packed register write is read-modify-write and two concurrent single-channel writes clobber each other, exactly the bug class research/13 documents. `GET` follows whichever block (§6) actually has fresh cached data for that value — in practice almost always the register form, since AI/AO/counter values force a holding-register block to exist anyway and slicing one more bit out of an already-scanned word costs nothing.
 
@@ -69,7 +69,7 @@ EXT:7.unipi.temp.01                        # IAQ, count: 1
 EXT:7.typeInfo
 ```
 
-- `<unit>` — the unit id `bindDefinition()` is called with (§12): the section on onboard (08), the Modbus address on an extension line (09). Two units never collide.
+- `<unit>` — the unit id `bindDefinition()` is called with (§12): the section on onboard (08), the Modbus address on an extension line (15). Two units never collide.
 - `<kind>` — the feature's YAML `kind`, verbatim, dots included. Every kind in a definition contains a dot (`<vendor>.<name>`), checked at load by `hw-definitions`. A segment after `<unit>.` without a dot is reserved for driver-level devices — today only `typeInfo` — so it never clashes with a kind.
 - `<nn>` — 1-based, at least two digits. Counted per kind across all features of that kind in one definition, in YAML order. Address strides and `options[].channels` still count within their own feature.
 
@@ -93,9 +93,9 @@ A feature may give its channels a **label** — the name printed on the hardware
 
 `bindDefinition()` renders it per channel into `BindOptions.label` (05a §3.5). Consumers see it in introspection only (05a §4), never as an endpoint. A feature without one binds without a label. `{unit}` is what keeps one section-local board file valid in any slot (research/13 §2.3).
 
-Consumers find a unit's devices by the `<unit>.` prefix and the `kind` from introspection, never by parsing the tail (09 §3a).
+Consumers find a unit's devices by the `<unit>.` prefix and the `kind` from introspection, never by parsing the tail (15 §4).
 
-**Groups** (05a §3.5b). `bindDefinition()` makes the unit a level-1 group, labelled by the driver (08 §8, 09 §3a), and a definition's own groups level-2 groups inside it:
+**Groups** (05a §3.5b). `bindDefinition()` makes the unit a level-1 group, labelled by the driver (08 §8, 15 §4), and a definition's own groups level-2 groups inside it:
 
 ```yaml
 groups:                                   # top level of a definition — optional
@@ -327,11 +327,11 @@ interface ModbusHandshake {        // a modbus-handshake plugin — 02b §5.2
 }
 ```
 
-`handshake(def)` (§12) looks up `def.handshake` — a name, defaulting to `'unipi.handshake'` when the YAML key is absent, which is every definition in the shipped catalog today; no existing definition needs editing — and dispatches to the `modbus-handshake` plugin of that name. The caller-facing contract, `handshake(def): Promise<HandshakeResult>`, doesn't change regardless of which handshake actually runs: `08`/`09` still call it exactly once, before `bindDefinition()`, and still treat a non-`ok` result as their own cue to refuse the unit outright — "refusal to run, not a warning," per research/13 §2.1 — never something this file downgrades to a log line. So `08 §5` needs no edit for any of this.
+`handshake(def)` (§12) looks up `def.handshake` — a name, defaulting to `'unipi.handshake'` when the YAML key is absent, which is every definition in the shipped catalog today; no existing definition needs editing — and dispatches to the `modbus-handshake` plugin of that name. The caller-facing contract, `handshake(def): Promise<HandshakeResult>`, doesn't change regardless of which handshake actually runs: `08`/`15` still call it exactly once, before `bindDefinition()`, and still treat a non-`ok` result as their own cue to refuse the unit outright — "refusal to run, not a warning," per research/13 §2.1 — never something this file downgrades to a log line. So `08 §5` needs no edit for any of this.
 
 **`'unipi.handshake'`** is the built-in, a plugin in `modbus-kit`'s own manifest — the algorithm this section always described: runs the identity check (research/13 §2.1 — `hardwareId` where known, `census` otherwise) and firmware-variant selection (§2.2) against a live unit, reading the identification block (holding 1000–1009) directly, through raw transport calls, before anything is bound. Once `bindDefinition()` runs, `unipi.info` (§10) exposes the same registers to ordinary clients through the generic scan-cache path — two different read paths over the same physical registers, never in conflict, since a handshake never runs again after bind.
 
-**`handshake: none`** short-circuits to `{ok: true}` before any wire call at all — no identity check, no firmware-variant selection, neither partially. For a bring-your-own definition with no known identity block (09 §7), this is the honest choice over pretending census-checking degrades gracefully; a definition that wants partial checking names its own handshake plugin instead, which does exactly as much as it chooses to.
+**`handshake: none`** short-circuits to `{ok: true}` before any wire call at all — no identity check, no firmware-variant selection, neither partially. For a bring-your-own definition with no known identity block (15 §8), this is the honest choice over pretending census-checking degrades gracefully; a definition that wants partial checking names its own handshake plugin instead, which does exactly as much as it chooses to.
 
 **A third-party handshake** is a `modbus-handshake` plugin in its own package, `id` its name — `acme.wm-handshake`, say — resolved through `resolveHandshake(name)` (§12). A name that is no plugin is fatal before any wire traffic, the same tier as an unresolvable `kind` (§2). `modbus-kit` defines the kind; its guard checks `name` equals the id and `run` is a function, and `metaOf` falls back to `{ label: name }` (02b §5.1).
 
@@ -376,28 +376,28 @@ IAQ's digital output reuses `unipi.ro` as-is — a plain bool channel, no new ki
 |---|---|---|
 | `modbus.typeInfo` | `@`: reading `{definition: string, vendor: string, device: string, name: string}` — the configured definition's id and header | `bindTypeInfo` (§12), at `configure()`, before any handshake; no register behind it, never stale, no `polled` |
 
-08 and 09 both bind one per configured unit at `<unit>.typeInfo` (§3a).
+08 and 15 both bind one per configured unit at `<unit>.typeInfo` (§3a).
 
 `unipi.ro` (EMO-R8's 8 relays) stays blocked: no register map exists yet anywhere (§11).
 
 ### 10.5 Third-party kinds
 
-A device that isn't Unipi's, whose definition we ship in `hw-definitions` under `modbus/<vendor>/<device>` — never under `custom/` (09 §7). Its kind is prefixed with the maker.
+A device that isn't Unipi's, whose definition we ship in `hw-definitions` under `modbus/<vendor>/<device>` — never under `custom/` (15 §8). Its kind is prefixed with the maker.
 
 | Kind | Fields | Registers | Definition |
 |---|---|---|---|
 | `dyp.ds1603da` | `@`: reading\<uint16, mm\>, subscribe — the level above the tank bottom, the sensor's process value · `realtime`: reading\<uint16, mm\> — one detection · `periodS`: channel\<uint8, 1–60 s\> | holding 0x00, 0x01, 0x06 | `modbus/dyp/ds1603da-3r` — handshake `none`, rate `slow` |
 
-- DYP DS1603DA-3R V2.0, an ultrasonic level sensor mounted under a tank (research/15 §1). Used by the rainwater driver (12i).
-- Not bound: the address (0x04) is set once at commissioning (12i §9); the medium (0x05) stays water, its default.
-- The kind reports what the sensor sends. What a value under the 40 mm blind zone means is the consumer's (12i §6.1) — the sensor's own behaviour there is not documented (research/15 §1.5).
-- The sensor measures once per `periodS` (default 2 s); its line polls it at a `slow` rate of 2000 ms (09 §7).
+- DYP DS1603DA-3R V2.0, an ultrasonic level sensor mounted under a tank (research/15 §1). Used by the rainwater driver (27).
+- Not bound: the address (0x04) is set once at commissioning (27 §9); the medium (0x05) stays water, its default.
+- The kind reports what the sensor sends. What a value under the 40 mm blind zone means is the consumer's (27 §6.1) — the sensor's own behaviour there is not documented (research/15 §1.5).
+- The sensor measures once per `periodS` (default 2 s); its line polls it at a `slow` rate of 2000 ms (15 §8).
 
 ## 11. Placement: native code and process isolation
 
 This file's home is `packages/modbus` — the same package as `ModbusTransport` and `MODBUS_RAW` (07) — not a package of its own. That's a deliberate widening of what was, until this file, a strictly wire-protocol-only boundary: `modbus` now depends on `driver-kit` and `hw-definitions`, where it previously depended on neither, and its own `README.md` is amended accordingly. The split stays visible in the source tree (`packages/modbus/src/hw-modbus-kit/`) even though the DAG can no longer enforce it as a package edge — `packages/modbus`'s own internal organization is what carries the boundary now, not `.dependency-cruiser.cjs`.
 
-`driver-onboard` (08) and `driver-extension` (09) own transport lifecycle (`open`/`close`) and unit/line topology; each calls `handshake()` then `bindDefinition()` once per unit and never touches `driver-kit` or a register address directly. Their own DAG entry shrinks from `['messaging', 'driver-kit', 'modbus', 'hw-definitions']` to `['messaging', 'modbus', 'hw-definitions']` — `hw-definitions` stays a direct dependency for id/config resolution (naming which definition a `unit:` config key points at), even though every actual binding call now goes through `modbus`.
+`driver-onboard` (08) and `driver-extension` (15) own transport lifecycle (`open`/`close`) and unit/line topology; each calls `handshake()` then `bindDefinition()` once per unit and never touches `driver-kit` or a register address directly. Their own DAG entry shrinks from `['messaging', 'driver-kit', 'modbus', 'hw-definitions']` to `['messaging', 'modbus', 'hw-definitions']` — `hw-definitions` stays a direct dependency for id/config resolution (naming which definition a `unit:` config key points at), even though every actual binding call now goes through `modbus`.
 
 ## 12. The complete interface
 
@@ -422,7 +422,7 @@ interface HwModbusKit {
   resolveBinder(kind: string): Promise<ModbusKindBinder>;                         // §7 — ctx.plugins.resolve('modbus-binder', kind)
   resolveHandshake(name: string): Promise<ModbusHandshake>;                       // §9 — ctx.plugins.resolve('modbus-handshake', name)
   handshake(def: UnresolvedDefinition): Promise<HandshakeResult>;                  // §9 — always before bindDefinition; 'none' never resolves anything
-  bindDefinition(unitId: number, def: ResolvedDefinition, rates: RateTable, unitLabel: LocalizedText): BoundDefinition;   // §3a/§6/§7/§8 combined — the one call 08 and 09 share; every tail starts with `<unitId>.`; the unit is group `<unitId>` labelled `unitLabel`
+  bindDefinition(unitId: number, def: ResolvedDefinition, rates: RateTable, unitLabel: LocalizedText): BoundDefinition;   // §3a/§6/§7/§8 combined — the one call 08 and 15 share; every tail starts with `<unitId>.`; the unit is group `<unitId>` labelled `unitLabel`
   bindTypeInfo(unitId: number, def: UnresolvedDefinition, unitLabel: LocalizedText): void;     // §10.4 — `<unitId>.typeInfo`, config facts only, no wire call; defines group `<unitId>` (§3a)
 }
 

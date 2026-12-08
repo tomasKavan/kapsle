@@ -2,7 +2,7 @@
 
 ## 1. Scope
 
-The WS API (`api-ws`, config `type: ws`) is kapsle's own api. It relays internal messaging (03) over a WebSocket to the Inspector UI (34), the shell app (31), other PLCs (05a §3.8b, 12a §4b) and scripts. It is a relay api (29 §2): this file specialises 29 and does not restate it.
+The WS API (`api-ws`, config `type: ws`) is kapsle's own api. It relays internal messaging (03) over a WebSocket to the Inspector UI (34), the shell app (31), other PLCs (05a §3.8b, 19 §7) and scripts. It is a relay api (29 §2): this file specialises 29 and does not restate it.
 
 `ws-kit` is its base, and the Home API's (35): connection, messages, relay, subscriptions and the extension host. §2–§7 are `ws-kit`; what belongs only to the WS API says so.
 
@@ -56,7 +56,7 @@ interface ServerHello {
   readonly type: 'hello';
   readonly v: 1;
   readonly apiId: ApiId;                // the SPA warns before a change reloads this api (02a §7)
-  readonly kapsleVersion: string;     // a remote's version, checked by 12a §4b
+  readonly kapsleVersion: string;     // a remote's version, checked by 19 §7
   readonly session: string;             // the session id, sent inside as Origin.client (§5)
   readonly limits: Limits;
 }
@@ -372,7 +372,7 @@ const WsApiConfig = Values.struct({
 
 - **The wire `v`** (§2) covers §2–§9: message shapes, api addresses, close codes. Within one `v` only additions — a new optional field, a new control `type`, a new api address. Clients ignore what they do not know.
 - **An incompatible change is a new `v`.** ws-kit may speak several; a hello with one it does not speak gets `{ "type": "unsupported", "v": [1] }` and close 4426.
-- **`kapsleVersion`** is the daemon's release. It does not version the wire; 12a §4b checks a remote's against the range it supports.
+- **`kapsleVersion`** is the daemon's release. It does not version the wire; 19 §7 checks a remote's against the range it supports.
 - **Driver schemas are not versioned here.** They are data, read from introspection (03 §5): a new driver adds data, never wire schema, so a driver written after this api is relayed like any other (29 §6).
 - The wire types are published in `client` (29 §1).
 

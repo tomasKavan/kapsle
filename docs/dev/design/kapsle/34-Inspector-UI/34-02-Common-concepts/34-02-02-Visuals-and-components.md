@@ -113,7 +113,7 @@ One vocabulary, the same word for the same state everywhere — Overview, Driver
 | down | error | not running, or its link is down |
 | unreachable | error | a device or address it cannot reach |
 | stale | warning | a value older than it should be |
-| missing | error | named, but its type or plugin is not there (12a §4.2) |
+| missing | error | named, but its type or plugin is not there (19 §5.2) |
 | disabled | neutral | turned off on purpose |
 | staged | info | a change waiting for apply or restart |
 

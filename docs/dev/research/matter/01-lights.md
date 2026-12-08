@@ -1,6 +1,6 @@
 # 01 — Lights
 
-**Research, not design.** Matter On/Off Light, Dimmable Light, Color Temperature Light and Extended Color Light: what the spec requires, how real devices and controllers behave, Apple Home support. Feeds 12c's light sections.
+**Research, not design.** Matter On/Off Light, Dimmable Light, Color Temperature Light and Extended Color Light: what the spec requires, how real devices and controllers behave, Apple Home support. Feeds 21's light sections.
 
 Spec data from the connectedhomeip data model, `data_model/1.4/` (S1) — 1.5 added no light changes known to us [I].
 

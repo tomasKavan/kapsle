@@ -1,12 +1,12 @@
 # 09 — Water: valve and leak detector
 
-**Research, not design.** What Matter defines for Water Valve and Water Leak Detector, what controllers and real products do with them, and how other systems run valves and leak inputs. Feeds 12c's `WaterValve` and `WaterLeakDetector` sections.
+**Research, not design.** What Matter defines for Water Valve and Water Leak Detector, what controllers and real products do with them, and how other systems run valves and leak inputs. Feeds 21's `WaterValve` and `WaterLeakDetector` sections.
 
 Input from Tomas (2026-10-25):
 
 - Valve hardware: a solenoid valve on one relay; a thermal actuator (radiator, floor heating).
 - Uses: irrigation zones, heating circuits, filling water tanks, a 3-way valve that bypasses the water descaler.
-- Leak sources: a leak module wired to a DI; Matter leak sensors (`matter` origin, 12a §4a).
+- Leak sources: a leak module wired to a DI; Matter leak sensors (`matter` origin, 19 §6).
 
 Spec data from the connectedhomeip data model, `data_model/1.3/`–`1.7/` (S1); spec prose from matter.js's generated docs, which cite Matter 1.6.1 (S2).
 
@@ -44,7 +44,7 @@ Features: `TS` TimeSync (only with the Time Synchronization cluster) and `LVL` L
 | status `FailureDueToFault` 0x02 | cluster status | "could not be performed due to a fault on the valve" |
 
 - **matter.js implements none of it:** `ValveConfigurationAndControlServer` is the bare generated behaviour (14 lines) — no countdown, no auto-close [V-src S3]. The bridge (37) owns the timer [I].
-- The countdown units match the `Clock`-based timers already designed: `onFor` (12c-02 §2), `TimerRelay` (12c-05). Its reporting rule is the same as in [05 §1.1](05-timer-relay.md) [V].
+- The countdown units match the `Clock`-based timers already designed: `onFor` (21-02 §2), `TimerRelay` (21-05). Its reporting rule is the same as in [05 §1.1](05-timer-relay.md) [V].
 
 ### 1.3. Irrigation System `0x0040`
 
@@ -281,29 +281,29 @@ All [V] from the source named in the column. Loxone's room controller: [GAP] —
 
 | Where | What |
 |---|---|
-| 12c memo | `WaterValve`: "irrigation zones; Matter auto-close (`OpenDuration`); not supported by Apple Home". `WaterLeakDetector`: nothing yet. Irrigation is not a type: zones + rules (12b) + almanac (12d). `Thermostat` decides "what it adds over `TemperatureSensor` + `WaterValve`"; `Pump` deferred — a relay pump is an `OnOffPlugInUnit` |
-| 12a §2.2, 37 | neither type listed yet |
-| 12c-02 §2 | `onFor({ seconds })` on a plug-in unit: a one-shot `Clock` timer; a timed `onFor` is saved as off |
-| 12c-05 | `TimerRelay`: `persistent` saves `remainingMs`, resumes after a restart; downtime not counted |
-| 12c-04 §3.2 | `contact-from-di`: `invert` setting; missed pulses replayed from the DI counter (§3.1) |
+| 21 memo | `WaterValve`: "irrigation zones; Matter auto-close (`OpenDuration`); not supported by Apple Home". `WaterLeakDetector`: nothing yet. Irrigation is not a type: zones + rules (20) + almanac (22). `Thermostat` decides "what it adds over `TemperatureSensor` + `WaterValve`"; `Pump` deferred — a relay pump is an `OnOffPlugInUnit` |
+| 19 §2.2, 37 | neither type listed yet |
+| 21-02 §2 | `onFor({ seconds })` on a plug-in unit: a one-shot `Clock` timer; a timed `onFor` is saved as off |
+| 21-05 | `TimerRelay`: `persistent` saves `remainingMs`, resumes after a restart; downtime not counted |
+| 21-04 §3.2 | `contact-from-di`: `invert` setting; missed pulses replayed from the DI counter (§3.1) |
 | 07a §10 | `unipi.ro` bool channel; `unipi.do` bool or hardware PWM (duty on the channel, prescaler/cycle on `unipi.pwmOpt`) |
 
-## 7. Proposals for 12c (not binding)
+## 7. Proposals for 21 (not binding)
 
-- **P1 — one `WaterValve`, on/off.** Fields after Matter: `state {current: closed | open | transitioning | unknown, target}` — the moving pattern of 12c §1. A solenoid goes to `open` at once; a thermal actuator stays `transitioning` for a set `travelS` (~180 s, §4.3). Settings: `normallyOpen` (inverts the output, as MDT and Möhlenhoff do), `travelS`.
-- **P2 — timed open.** `open({ seconds? })`, `close()`, setting `defaultOpenS` (null = stays open), reading `remainingS`. These are `Open(OpenDuration)`, `DefaultOpenDuration`, `RemainingDuration` 1 : 1; no `TS`. Same timer as `onFor`. A `DefaultOpenDuration` write from Matter falls under 12c-04 §4's Open (M5.6).
+- **P1 — one `WaterValve`, on/off.** Fields after Matter: `state {current: closed | open | transitioning | unknown, target}` — the moving pattern of 21 §1. A solenoid goes to `open` at once; a thermal actuator stays `transitioning` for a set `travelS` (~180 s, §4.3). Settings: `normallyOpen` (inverts the output, as MDT and Möhlenhoff do), `travelS`.
+- **P2 — timed open.** `open({ seconds? })`, `close()`, setting `defaultOpenS` (null = stays open), reading `remainingS`. These are `Open(OpenDuration)`, `DefaultOpenDuration`, `RemainingDuration` 1 : 1; no `TS`. Same timer as `onFor`. A `DefaultOpenDuration` write from Matter falls under 21-04 §4's Open (M5.6).
 - **P3 — safe start.** After a restart a timed valve is closed, not resumed (Matter recommends restarting only while closed; start-up is the maker's choice, §1.1). Unlike `TimerRelay`'s `persistent`. Untimed: restore or close — a setting.
 - **P4 — `maxOpenS`.** A cap on every opening, timed or not, for irrigation and tank filling (Jandy, OpenSprinkler, §4.2, §4.4). Reaching it closes the valve and sets `GeneralFault` [I].
 - **P5 — level for heating.** Either the valve gets `LVL` (`level` 0–100 → software duty cycle, `periodS` 600, min on/off time) and `Thermostat` drives the level; or the valve stays on/off and `Thermostat` owns the duty cycle. Matter has no other place for a valve's opening (§1.5). Relay wear (§4.3) favours a DO (24 V DC actuators) or an SSR over a relay; the template could warn when bound to `unipi.ro` [I].
 - **P6 — exercise.** Setting `exerciseEveryDays` + `exerciseS` (MDT 6 d / 5 min, Möhlenhoff 14 d / 10 min). Skipped while open; for heating valves and the 3-way valve.
-- **P7 — irrigation.** Zones are `WaterValve`s; one zone at a time, master valve / pump with on/off delays, `valve_open_delay` or overlap, multiplier, rain delay (§4.2) — a 12b rule or a bundle (12a §3a) whose members are the zones. 37 could compose the bundle as Irrigation System `0x0040` (§1.3): parent = the bundle, children = the zones with `Location.Zone` + `Number.N` tags, the master valve and pump as hidden members the bundle switches (§1.3.3); Operational State only Running/Stopped, derived from the zones; Pause/Resume and `CountdownTime` only if the bundle can pause a zone (§1.3.4). HA ignores the parent, SmartThings maps it (§1.3.7). Rain / freeze skip: almanac (12d), or a Rain Sensor `0x0044` on a DI.
+- **P7 — irrigation.** Zones are `WaterValve`s; one zone at a time, master valve / pump with on/off delays, `valve_open_delay` or overlap, multiplier, rain delay (§4.2) — a 20 rule or a bundle (19 §4) whose members are the zones. 37 could compose the bundle as Irrigation System `0x0040` (§1.3): parent = the bundle, children = the zones with `Location.Zone` + `Number.N` tags, the master valve and pump as hidden members the bundle switches (§1.3.3); Operational State only Running/Stopped, derived from the zones; Pause/Resume and `CountdownTime` only if the bundle can pause a zone (§1.3.4). HA ignores the parent, SmartThings maps it (§1.3.7). Rain / freeze skip: almanac (22), or a Rain Sensor `0x0044` on a DI.
 - **P8 — Apple.** Apple Home never shows a Water Valve (§2). A per-device projection setting: `WaterValve` as Water Valve (default) or as On/Off Plug-in Unit (Apple's workaround; loses duration and state).
 - **P9 — tank filling and the 3-way valve are rules, not types.** Fill: a `WaterValve`, a level input (`ContactSensor` on a float switch or a Finder 72 output), open below low / close at high, a fill-time lockout (Jandy). The 3-way valve on one relay is a `WaterValve` whose "open" is the bypass position [I]; Matter has no diverter type (§1.5).
-- **P10 — faults.** A relay output reports nothing back; `ValveFault` stays 0 except P4's timeout [I]. A stale output source ⇒ not `reachable` (12a §4.2).
-- **P11 — `WaterLeakDetector`.** Field `leak` (true = leak, as Matter, §1.4). Template `leak-from-di`: `invert` (true for a module's NC contact, so a cut wire or a dead module reads as a leak), `delayMs` (Finder 1 s, MDT alarm delay); missed pulses replayed as in 12c-04 §3.1. Matter: `StateValue` = `leak`, `StateChange` event on every change (mandatory, §1.4). No Boolean State Configuration on `local`. A second DI from a module's fault contact could feed `SensorFault` [I].
+- **P10 — faults.** A relay output reports nothing back; `ValveFault` stays 0 except P4's timeout [I]. A stale output source ⇒ not `reachable` (19 §5.2).
+- **P11 — `WaterLeakDetector`.** Field `leak` (true = leak, as Matter, §1.4). Template `leak-from-di`: `invert` (true for a module's NC contact, so a cut wire or a dead module reads as a leak), `delayMs` (Finder 1 s, MDT alarm delay); missed pulses replayed as in 21-04 §3.1. Matter: `StateValue` = `leak`, `StateChange` event on every change (mandatory, §1.4). No Boolean State Configuration on `local`. A second DI from a module's fault contact could feed `SensorFault` [I].
 - **P12 — `matter` origin leak sensors.** Boolean State Configuration as optional fields: `alarmsActive`, `suppressAlarm()`, `sensitivity`, `sensorFault`; battery through `CommonFields` (KLIPPBOK, §3).
-- **P13 — leak reaction is a 12b rule.** Leak ⇒ close the chosen valves and keep them closed until acknowledged (Loxone, §5.2); the detector itself does not latch (Matter, §1.4).
-- **P14 — Rain Sensor and Water Freeze Detector** have the same shape as the leak detector (§1.4): one template, three home types, if 12c wants them.
+- **P13 — leak reaction is a 20 rule.** Leak ⇒ close the chosen valves and keep them closed until acknowledged (Loxone, §5.2); the detector itself does not latch (Matter, §1.4).
+- **P14 — Rain Sensor and Water Freeze Detector** have the same shape as the leak detector (§1.4): one template, three home types, if 21 wants them.
 
 ## 8. Gaps
 

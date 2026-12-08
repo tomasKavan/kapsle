@@ -6,6 +6,6 @@ A library holds a device's protocol: bytes, encodings, datapoints, a transport. 
 
 | Doc | Library | Repository | Used by |
 |---|---|---|---|
-| [`01-wolf-ism8.md`](01-wolf-ism8.md) | `wolf-ism8` — Wolf ISM8i | `tomasKavan/wolf-ism8`, to be created before development starts | 12f (ISM8i driver) |
+| [`01-wolf-ism8.md`](01-wolf-ism8.md) | `wolf-ism8` — Wolf ISM8i | `tomasKavan/wolf-ism8`, to be created before development starts | 24 (ISM8i driver) |
 
-`mim-b19n` (`tomasKavan/mim-b19n`) predates this folder; its changes are listed in research/18 §8.2 and its use in 12g §9.
+`mim-b19n` (`tomasKavan/mim-b19n`) predates this folder; its changes are listed in research/18 §8.2 and its use in 25 §9.

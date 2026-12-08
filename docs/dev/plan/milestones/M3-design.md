@@ -44,8 +44,8 @@ Drop EVOK API compatibility and the config migration tool. Rewrite goals and non
 
 ### M3.2 — Home driver: finalize   `area/home`
 Templates and devices — general rules, what is stored, what the UI cannot control. Tails for `local`/`matter` origins. Management split by API kind (inspector vs controller). Device options as JSON in method argument types. Final driver name. Matter mapping table.
-**Done when:** 12a has no **Open:**; 37 holds the mapping table.
-**Refs:** 12a §2–§5 · 05a §3.1 · 37
+**Done when:** 19 has no **Open:**; 37 holds the mapping table.
+**Refs:** 19 §2–§8 · 05a §3.1 · 37
 
 ### M3.3 — Home: main devices   `area/home`
 Deep dive per device type. Per type: intro (what it is for, what not), fields, templates and
@@ -57,24 +57,24 @@ Types: `GenericSwitch`, `OnOffLight`, `DimmableLight`, `ColorTemperatureLight`,
 `OccupancySensor`, `LightSensor`, `RoomAirConditioner`, `Thermostat`, `Fan`, `VentilationUnit`.
 `Thermostat` and `RoomAirConditioner` in their own step, M3.3b; `Fan` and `VentilationUnit` in M3.3f.
 `Pump` deferred: a relay pump is an `OnOffPlugInUnit`.
-One file per type group under `12c-Home-main-devices/`; 12c itself becomes their index as the last step.
-**Done when:** 12c covers every listed type; 12a §2.2, 37's mapping table and 12b agree
+One file per type group under `21-Home-main-devices/`; 21 itself becomes their index as the last step.
+**Done when:** 21 covers every listed type; 19 §2.2, 37's mapping table and 20 agree
 with it; `research/matter/` holds a note per type with a Matter counterpart.
-**Refs:** 12a §2–§4a · 12b §2 · 37 · research/matter
+**Refs:** 19 §2–§6 · 20 §2 · 37 · research/matter
 
 ### M3.3a — Rainwater driver and tank   `area/home`
 `driver-rainwater`: the rainwater tanks, their valves and the garden pump — refills, transfer to the upper tank, cutoff, alarms — as raw endpoints shown and controlled in the Inspector. Plant in config, mode and settings in KV. Descaler bypass on another PLC over a WS link, a general driver-kit mechanism. Level sensor DS1603DA-3R as a shipped third-party definition. Home side: `RainwaterTank`, a supply valve as the irrigation master, the retention alarm as a `WaterLeakDetector`.
-**Done when:** 12i and 12c-11 designed; 05a §3.8b, 07a §10.5 and 09 §7 agree; 12c-08 §3.3 has no Open; 12a §2.2 and 37 agree.
-**Refs:** research/15 · 12c-08 · 12a §3, §3a · 05a §3.8a · 07 §4.1 · 07a §10 · 09 §7
+**Done when:** 27 and 21-11 designed; 05a §3.8b, 07a §10.5 and 15 §8 agree; 21-08 §3.3 has no Open; 19 §2.2 and 37 agree.
+**Refs:** research/15 · 21-08 · 19 §3, §4 · 05a §3.8a · 07 §4.1 · 07a §10 · 15 §8
 
 ### M3.3b — Home: thermostat   `area/home`
-`Thermostat`: one per room, the room's controller — setpoint, actual temperature (a `TemperatureSensor` role), source policy (hydronic, AC, order, outdoor breakpoint), override, presets, Matter mapping. It runs the room loop and sends requests to its sources: a heating request (`mode`, `level` %) to a central-heating zone (12h), power/mode/compensated setpoint to an AC indoor unit (12g). Cooling lockout. `SamsungAc` device for the AC specialities (fan, swing, WindFree, quiet/fast/eco, filter, errors). Open: whether `RoomAirConditioner` stays a home type; on which PLC the thermostat runs, as zones live on the boiler-room PLC and a remote import carries home devices only (12a §4b).
-**Done when:** 12c has its file (12c-10); the request contract to 12g and 12h is fixed; 12a §2.2 and 37 agree with it.
-**Refs:** research/matter/11 · 12a §3, §4b · 12c-04 · 12c-08 · 37
+`Thermostat`: one per room, the room's controller — setpoint, actual temperature (a `TemperatureSensor` role), source policy (hydronic, AC, order, outdoor breakpoint), override, presets, Matter mapping. It runs the room loop and sends requests to its sources: a heating request (`mode`, `level` %) to a central-heating zone (26), power/mode/compensated setpoint to an AC indoor unit (25). Cooling lockout. `SamsungAc` device for the AC specialities (fan, swing, WindFree, quiet/fast/eco, filter, errors). Open: whether `RoomAirConditioner` stays a home type; on which PLC the thermostat runs, as zones live on the boiler-room PLC and a remote import carries home devices only (19 §7).
+**Done when:** 21 has its file (21-10); the request contract to 25 and 26 is fixed; 19 §2.2 and 37 agree with it.
+**Refs:** research/matter/11 · 19 §3, §7 · 21-04 · 21-08 · 37
 
 ### M3.3c — MIM-B19N driver   `area/samsung`
 `driver-mimb19n`: Samsung MIM-B19N over Modbus RTU, raw devices per indoor unit and outdoor unit. Configuration and state it holds, indoor-unit list, write pacing, setup of custom NASA registers, local-change detection (remote, SmartThings), remote lock. AI mode: research gap first.
-**Done when:** 12g designed; the kinds serve M3.3b's request contract.
+**Done when:** 25 designed; the kinds serve M3.3b's request contract.
 **Refs:** research/matter/11 §6 · 07 · 07b · 05a
 
 ### M3.3d — ISM8i library `wolf-ism8`   `area/heating`
@@ -84,33 +84,33 @@ The ISM8i protocol as a library of its own, in its own repository `tomasKavan/wo
 
 ### M3.3da — ISM8i driver   `area/heating`
 `driver-ism8i`: kapsle's side of the ISM8i, on `wolf-ism8`'s server — config, raw kinds for boiler, system, direct circuit, mixer circuits and modules 1–3, write mapping, liveness to `reachable`.
-**Done when:** 12f designed.
+**Done when:** 24 designed.
 **Refs:** design/libs 01 · research/19 · 05a
 
 ### M3.3e — Central heating driver   `area/heating`
-`driver-central-heating`: the building's heating as one system, on the boiler-room PLC. Circuits (mixers 1–5, 1–3 through 12f) and zones (rooms → valves on Unipi outputs). Answers zone requests from thermostats: valve duty cycle, exercise, flow guard (one circuit open or a bypass), summer and availability, setpoint correction on mixers 1–3, fallback to open valves when requests stop. Knows no room temperature. How 12c-08's `thermal-valve-from-output` relates to it. Holds the desired state per circuit and writes through 12f only on a difference — a whole 0.5 K step with hysteresis, at most every 30 min per circuit (12f §5.2).
-**Done when:** 12h designed; M3.3b's zone contract matches it.
-**Refs:** research/matter/11 §5, §7 · research/matter/09 §4.3 · 12c-08 · 12f · 08 · 09
+`driver-central-heating`: the building's heating as one system, on the boiler-room PLC. Circuits (mixers 1–5, 1–3 through 24) and zones (rooms → valves on Unipi outputs). Answers zone requests from thermostats: valve duty cycle, exercise, flow guard (one circuit open or a bypass), summer and availability, setpoint correction on mixers 1–3, fallback to open valves when requests stop. Knows no room temperature. How 21-08's `thermal-valve-from-output` relates to it. Holds the desired state per circuit and writes through 24 only on a difference — a whole 0.5 K step with hysteresis, at most every 30 min per circuit (24 §5.2).
+**Done when:** 26 designed; M3.3b's zone contract matches it.
+**Refs:** research/matter/11 §5, §7 · research/matter/09 §4.3 · 21-08 · 24 · 08 · 15
 
 ### M3.3f — AirGENIO driver and ventilation   `area/ventilation`
 `driver-airgenio`: a 2VV heat recovery unit with AirGENIO COMFORT control over Modbus RTU, through a Raw Relay Driver — raw devices `airgenio.unit`, `.service`, `.info`; polling, writes, external changes, the unit's timer and clock, service settings and software reset, commissioning. Home side: `Fan` for fans on Unipi outputs and `VentilationUnit` with demand control on the rooms' CO₂, boost, away, night ventilation; Matter as Fan.
-**Done when:** 12j and 12c-12 designed; 12a §2.2, 12a §3, 37 and 12c-02 agree.
-**Refs:** research/16 · research/matter/12 · 07 §4, §6, §7 · 07a §4, §8 · 12a §3 · 12c-10
+**Done when:** 28 and 21-12 designed; 19 §2.2, 19 §3, 37 and 21-02 agree.
+**Refs:** research/16 · research/matter/12 · 07 §4, §6, §7 · 07a §4, §8 · 19 §3 · 21-10
 
 ### M3.4 — Almanac driver   `area/almanac`
-Calendar, clock, sun position, light %, weather forecast, warnings, air. Data sources, offline behaviour. One master per site, replicas on the other PLCs. Home devices `Calendar`, `Clock`, `Sun`, `WindSensor`, `RainSensor`, `Weather`; schedules are rules on `Clock`. A wind DeviceType for `WindowCovering`'s `wind` role (12c-06 §3.4). A rain forecast for the rainwater driver's early transfer (12i §11).
-**Done when:** 12d and 12c-13 designed; 12c-06 §3.4 and 12i §11 have no Open; 12c-05, 12c-08 and 12c-10 point schedules to rules on `Clock`; 12a §2.2 and 37 agree.
-**Refs:** research/17 · 05a · 12a · 12b · 12i · 12c-06
+Calendar, clock, sun position, light %, weather forecast, warnings, air. Data sources, offline behaviour. One master per site, replicas on the other PLCs. Home devices `Calendar`, `Clock`, `Sun`, `WindSensor`, `RainSensor`, `Weather`; schedules are rules on `Clock`. A wind DeviceType for `WindowCovering`'s `wind` role (21-06 §3.4). A rain forecast for the rainwater driver's early transfer (27 §11).
+**Done when:** 22 and 21-13 designed; 21-06 §3.4 and 27 §11 have no Open; 21-05, 21-08 and 21-10 point schedules to rules on `Clock`; 19 §2.2 and 37 agree.
+**Refs:** research/17 · 05a · 19 · 20 · 27 · 21-06
 
 ### M3.5 — APIs: common contract and API plugins   `area/api`
 What every api must do, whatever it speaks, and how a new one is written. Terms: API module, API plugin, WS extension, relay and mapping apis. State: translation state rebuilt, protocol identity state in `api.<id>`. The gate: auth and ACL in the api; `actor` and `proof` annotations for a driver that needs the user. Consuming drivers: `links()`/`onLink`, introspection, driver loss and return as a client sees it. Errors relayed or mapped. Listening without a declaration. Placement. `ws-kit` as the base of the WS API and the Home API. Writing an api, with MQTT as the example. Absorbs 35 API plugins.
-**Done when:** 29 designed; 35 holds the Home API memo; 01 §8, 03 §4, 05a §3.1/§3.1a/§4, 12c-09 §1.2 and M3.6, M3.8, M5.4 agree.
-**Refs:** 29 · 35 · 01 §2, §8, §9 · 02 §4–§5 · 03 · 05a §3.1a, §4b · 06 §5a · 12c-09 §1.2 · 37
+**Done when:** 29 designed; 35 holds the Home API memo; 01 §8, 03 §4, 05a §3.1/§3.1a/§4, 21-09 §1.2 and M3.6, M3.8, M5.4 agree.
+**Refs:** 29 · 35 · 01 §2, §8, §9 · 02 §4–§5 · 03 · 05a §3.1a, §4b · 06 §5a · 21-09 §1.2 · 37
 
 ### M3.6 — Auth & ACL framework   `area/auth`
-A library APIs use, not an API. Upstream identity provider (authentik). Users, roles, keys, devices, client credentials (PLC to PLC). Authentication: SSO, password, PIN, biometrics; local vs full. Assurance levels and how an API reacts (PIN for a lock): what 29's `proof` asks of a caller and how a WS extension fills `actor` (29 §5, 12c-09 §1.2). The same proof for an access closure's `open` (`AccessClosure`, 12c-07). `driver-auth` with its own SQLite file. Matter exposure of `DoorLock` and access closures moved to M5.6. Example flows, including mobile apps and biometrics.
+A library APIs use, not an API. Upstream identity provider (authentik). Users, roles, keys, devices, client credentials (PLC to PLC). Authentication: SSO, password, PIN, biometrics; local vs full. Assurance levels and how an API reacts (PIN for a lock): what 29's `proof` asks of a caller and how a WS extension fills `actor` (29 §5, 21-09 §1.2). The same proof for an access closure's `open` (`AccessClosure`, 21-07). `driver-auth` with its own SQLite file. Matter exposure of `DoorLock` and access closures moved to M5.6. Example flows, including mobile apps and biometrics.
 **Done when:** 30 designed; research doc for the identity provider exists.
-**Refs:** 29 · 33 · 06 §5a · 12a §4b, §6 · 12c-07 §6 · 12c-09 §1.2
+**Refs:** 29 · 33 · 06 §5a · 19 §7, §9 · 21-07 §6 · 21-09 §1.2
 
 ### M3.7a — Main driver, dynamic config and bootstrap   `area/main`
 Configuration written from the Inspector; a static-only configuration stays possible. The static and the dynamic file merged by instance id; static instances are read-only; `drivers: ['*']`. The `main` driver: one per system, in a worker, with a control channel to `main` — config, instances, plugins; validate, apply, revisions, rollback, restart, reload. Secrets marked `sensitive`, kept in a secrets file, read back as refs. The bootstrap api sets up the first WS API and then redirects to it. Values and schemas in their own chapter, used for config too: `ValueType` replaces zod; `checkValue`, `rules`, `helpMd`. What the SPA does when the api serving it reloads. Backup as an admin procedure, stated for developers to write the user docs from. Plugin install: shape only.
@@ -120,17 +120,17 @@ Configuration written from the Inspector; a static-only configuration stays poss
 ### M3.7b — Plugins: general rules   `area/plugins`
 Every plugin kind in the system in one place — drivers, apis, WS extensions, device types, templates, rule kinds, UI plugins — and the rules they share: manifest, descriptor, config, links, versions. Nested plugin config — a plugin's config inside a module's config (DALI `ctrl`, a WS api's extensions) — and how `validate` and the forms see it. Plugin packages managed from the Inspector: install, update, remove. Then each plugin kind's doc is refined against these rules.
 **Done when:** 02b designed; the docs of each plugin kind agree with it; the nested-config Open in STATUS is closed.
-**Refs:** 01 §10 · 02 §4 · 02a · 03 §8 · 03a · 05a · 12 · 12a · 29 §2 · 33
+**Refs:** 01 §10 · 02 §4 · 02a · 03 §8 · 03a · 05a · 18 · 19 · 29 §2 · 33
 
 ### M3.8 — WS API   `area/api`
-Renamed from nextgen. Relays internal messaging. `ws-kit` (29 §2): sessions, hello, relay, fan-out, WS extensions (the contract in 33). The Home API is built on it too. Auth and ACL as WS extensions using 30, reacting to `actor` and `proof` (29 §5). The hello advertises `kapsleVersion` (12a §4b). Session language (`hello.lang`, `Accept-Language`, `setLang`) and resolving `LocalizedText` at the edge (03a §4, 04 §7) as the `l10n` WS extension, in 32. Message size, for a `.tgz` uploaded to `installPackage` (02b §12).
+Renamed from nextgen. Relays internal messaging. `ws-kit` (29 §2): sessions, hello, relay, fan-out, WS extensions (the contract in 33). The Home API is built on it too. Auth and ACL as WS extensions using 30, reacting to `actor` and `proof` (29 §5). The hello advertises `kapsleVersion` (19 §7). Session language (`hello.lang`, `Accept-Language`, `setLang`) and resolving `LocalizedText` at the edge (03a §4, 04 §7) as the `l10n` WS extension, in 32. Message size, for a `.tgz` uploaded to `installPackage` (02b §12).
 **Done when:** 33 and 32 designed; 33 renamed; `api-nextgen` renamed in docs.
 **Refs:** 03 · 04 §7 · 03a §4 · 29 · 30 · 33
 
 ### M3.9 — Inspector UI: basics and plugin contract   `area/ui`
 Users and journeys, the `inspector` WS extension (SPA, plugin assets, client data), connection, module kinds, safety (34). In `34-Inspector-UI/`: the design system and wireframes; common concepts (34-02: layout, visuals and components, the plugin contract — `inspector-driver`, `-app`, `-config`, `-extension`); the generic driver view (34-03-01); the built-in apps (34-04: Overview, Drivers, Logs, Config, Plugins, Console). Generic forms from annotated schemas and `$refs` (03a §4, 05a §3.10); a ref filter that depends on another field of the same form (DALI bus → gear). Plugin management (02a §2.5); who uses a plugin outside config (02b §12). A standalone SPA — loading in the shell app is M5.2. The driver views are M5.3.
 **Done when:** 34 has no Open left undeferred; 34-02, 34-03-01 and 34-04 designed, each with its wireframe.
-**Refs:** 33 · 02a §2.5 · 02b · 05a · 04 · 11 · 30 · 32
+**Refs:** 33 · 02a §2.5 · 02b · 05a · 04 · 17 · 30 · 32
 
 ### M3.14 — Documentation revision   `area/docs`
 Numbering and reorganisation per the map above, M5's docs included — before code cites sections. Memo text removed from every doc designed in M3. Links, forward references. Brevity, examples, binding definitions. AGENTS.md: the Tester role.

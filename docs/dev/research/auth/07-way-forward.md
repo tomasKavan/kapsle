@@ -97,13 +97,13 @@ type Scope   = 'site' | `node:${string}` | `zone:${string}` | `device:${string}/
 ```
 
 - **Parametric role = role + scope** in the assignment, the Kubernetes / Azure pattern (04 §1.2): `{ subject: 'group:flat3-tenants', role: 'tenant', scope: 'zone:flat3' }`. A scope covers what is below it.
-- **Zone** (D8): a site-wide name on a level, room or group (design 12a §6); a device is in the zones of its group, room and level. The IdP needs zone names only; `device:` scopes are node-local and belong to local assignments.
+- **Zone** (D8): a site-wide name on a level, room or group (design 19 §9); a device is in the zones of its group, room and level. The IdP needs zone names only; `device:` scopes are node-local and belong to local assignments.
 - In authentik: group attribute `{ "kapsle": [{ "role": "tenant", "scope": "zone:flat3" }] }` (01 §3, P2).
 - **Privilege of a call** from metadata: `$introspect`, GET, SUBSCRIBE, `effect: 'none'` → view; SET, `mutates` → operate; a method may raise it (`privilege: 'manage'` — thermostat `SystemMode`, Matter's split, 04 §5).
 - **Additive only**; boundaries live in the hierarchy (04 P3).
 - **Compiled per session:** `address → privilege bits` from assignments × the api's projection; rebuilt on assignment, introspection or level change; live subscriptions re-checked on rebuild (04 §3, the EMQX lesson). The same table filters introspection (04 P7).
 - Raw drivers in the Inspector: `node:` or `device:` scopes only.
-- **Imported devices** (design 12a §4b): the node that serves the client decides by its own hierarchy; the source node checks the peer (§2.7).
+- **Imported devices** (design 19 §7): the node that serves the client decides by its own hierarchy; the source node checks the peer (§2.7).
 
 ### 2.5. Replica, sync and offline
 
@@ -129,7 +129,7 @@ type Scope   = 'site' | `node:${string}` | `zone:${string}` | `device:${string}/
 - Each node has a key pair, made at install (a sensitive key, design 06 §5a).
 - **Trust without the IdP at runtime:** a peer's public key comes from the directory (site: the node as an authentik service account, its key as an attribute written by the admin) or from pairing by code or QR in the Inspector (D16).
 - `RemoteLink`'s hello: the peer sends a nonce, the caller signs it with its node key — no clock needed between nodes; TLS pinned to the peer's key.
-- A peer is a principal: `{ subject: 'node:garden', role: 'peer', scope: 'device:house/ONB:2.unipi.ro.04' }` — the bypass relay of design 12i §5.3.
+- A peer is a principal: `{ subject: 'node:garden', role: 'peer', scope: 'device:house/ONB:2.unipi.ro.04' }` — the bypass relay of design 27 §5.3.
 - **A call relayed for a user** (an imported `DoorLock`) meets two gates: the user's at node A, the peer's at node B. Today design 13 §5 makes B overwrite `actor` with node A, and B wants proof too. Needed: **delegation** — B keeps `actor` from a peer allowed to delegate, recorded as `act: node A` (RFC 8693's `act`, 02 §4), and trusts A's proof or checks an end-to-end one (D9).
 
 ## 3. Fit with the current design
@@ -143,10 +143,10 @@ type Scope   = 'site' | `node:${string}` | `zone:${string}` | `device:${string}/
 | new | — | `driver-auth` (driver), `api-auth` (HTTP api); both go into design 01 §11 and basics/01 |
 | `driver-auth` exposure | — | management tails (`administer`) may be relayed by the WS API; session and proof tails never (D17) |
 | design 06 §5a | sensitive keys, 0600 | PIN verifiers, node key, service-account token are sensitive; storage D18 |
-| design 12a §6 | level → room → group | zone names on hierarchy nodes (D8) |
-| design 12a §4b, 05a §3.8b, 07 §4.1 | credentials deferred | nonce signed by the node key + pinned TLS (§2.7) |
-| design 12c-09 §1.2 | Open: what proof asks | `uv` or `pin`; `ack` per D5 |
-| design 12c-07 §6 | proof only for access kinds of one `Closure` type | D19 |
+| design 19 §9 | level → room → group | zone names on hierarchy nodes (D8) |
+| design 19 §7, 05a §3.8b, 07 §4.1 | credentials deferred | nonce signed by the node key + pinned TLS (§2.7) |
+| design 21-09 §1.2 | Open: what proof asks | `uv` or `pin`; `ack` per D5 |
+| design 21-07 §6 | proof only for access kinds of one `Closure` type | D19 |
 | design 37 | own auth; DoorLock and access closures not exposed | unchanged (D23) |
 | design 01 §2 | an api is a stateless translator | holds: state is in `driver-auth`; `api-auth` translates HTTP |
 | M3.6 task | authentik upstream; "local DB as a new driver kind" | matches `driver-auth`; the two situations to be added to the task text |
@@ -190,5 +190,5 @@ type Scope   = 'site' | `node:${string}` | `zone:${string}` | `device:${string}/
 
 1. Tomas answers D1–D14.
 2. Designer: 30 — scope · components · directory and roles · sessions and tokens · levels and proof · WS extensions · `api-auth` · replica and offline · PLC to PLC · client contract (feeds M5.2) · storage and secrets · testing.
-3. Same change set: design 13 §5 (delegation, rules), 05a §3.1 (`privilege`, not relayable), 12c-09 §1.2 and 12c-07 §6 Opens, 12a §4b / 05a §3.8b / 07 §4.1 credentials, 12a §6 zones, the M3.6 task text, `STATUS.md`.
+3. Same change set: design 13 §5 (delegation, rules), 05a §3.1 (`privilege`, not relayable), 21-09 §1.2 and 21-07 §6 Opens, 19 §7 / 05a §3.8b / 07 §4.1 credentials, 19 §9 zones, the M3.6 task text, `STATUS.md`.
 4. GAPs to settle on hardware or by test: Patron RTC and TPM; `crypto.argon2` in the Node build on Unipi; the §2.4 table on a Cortex-A53; authentik `amr` after an in-flow step-up; authentik group API for incremental sync; the PIN attribute Access Commander reads over LDAP; Chrome LNA for WebSockets.

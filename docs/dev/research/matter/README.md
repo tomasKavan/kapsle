@@ -1,6 +1,6 @@
 # Matter research
 
-**Research, not design.** Facts about Matter device types that home `DeviceType`s (12a, 12c) map to. Evidence tags as in [`../README.md`](../README.md): [V], [V-src], [I], [GAP].
+**Research, not design.** Facts about Matter device types that home `DeviceType`s (19, 21) map to. Evidence tags as in [`../README.md`](../README.md): [V], [V-src], [I], [GAP].
 
 Spec baseline: **Matter 1.5** (released 2025-11-20). A type added later than 1.0 says so.
 

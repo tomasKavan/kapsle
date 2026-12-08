@@ -1,4 +1,4 @@
-# 12c-01 — Lights
+# 21-01 — Lights
 
 ## 1. Scope
 
@@ -11,11 +11,11 @@ Four home `DeviceType`s for luminaires, each a superset of the one before — th
 | `ColorTemperatureLight` | colour temperature | Color Temperature Light `0x010C` |
 | `ExtendedColorLight` | full colour (CIE xy) | Extended Color Light `0x010D` |
 
-**For:** a light a user switches, dims or colours — one luminaire, or several drivers that together are one (12a §3).
+**For:** a light a user switches, dims or colours — one luminaire, or several drivers that together are one (19 §3).
 
 **Not for:**
 
-- A load that isn't a light — a socket, a pump: `OnOffPlugInUnit` (12c-02).
+- A load that isn't a light — a socket, a pump: `OnOffPlugInUnit` (21-02).
 - Scenes and effects. Matter's `OffWithEffect` is a plain off; scenes, groups and colour loop are not home features. 37 holds what Matter needs of them.
 - Warm dimming (Matter `CoupleColorTempToLevel`).
 
@@ -33,9 +33,9 @@ It follows Matter's On/Off and Level Control clusters (research/matter/01 §2–
 
 - **No level 0.** `level` is 1–254, as in Matter and DALI; off is `onOff`.
 - **Fades.** A plain SET uses the template's default fade. `moveToLevel`, `moveToColorTemp` and `moveToColor` take an optional `transitionMs`, as Matter's commands do: absent ⇒ the default fade, `0` ⇒ as fast as the source can.
-- **Down to 1, never off.** `move` down and `moveToLevel(1)` stop at level 1; only `onOff` switches off — as DALI's `DOWN` (12 §9.3).
+- **Down to 1, never off.** `move` down and `moveToLevel(1)` stop at level 1; only `onOff` switches off — as DALI's `DOWN` (18 §9.3).
 - **`stop`** stops every movement of the light: level and colour.
-- **Timed on.** `onFor` is Matter's `OnWithTimedOff`, the timed relay built into every Matter light. A timed on is not persistent: after a restart the light comes up as if it had been off (§3.1). A separate timer for other uses is `TimerRelay` (12c-05).
+- **Timed on.** `onFor` is Matter's `OnWithTimedOff`, the timed relay built into every Matter light. A timed on is not persistent: after a restart the light comes up as if it had been off (§3.1). A separate timer for other uses is `TimerRelay` (21-05).
 
 ## 2. Fields
 
@@ -46,7 +46,7 @@ const Mired      = Values.uint16({ min: 1, max: 65279, unit: 'mired' });   // 1 
 const Xy         = Values.struct({ x: Values.float32({ min: 0, max: 1 }), y: Values.float32({ min: 0, max: 1 }) });   // CIE 1931
 const Transition = Values.optional(Values.uint32({ unit: 'ms' }));          // absent ⇒ the default fade
 
-const Behavior = Values.struct({            // settings a consumer must see (12a §2.3) — 37 reports them as Matter attributes
+const Behavior = Values.struct({            // settings a consumer must see (19 §2.3) — 37 reports them as Matter attributes
   onLevel:          Values.optional(Level),      // absent ⇒ the last level
   startUp:          Values.string({ enumValues: ['off', 'on', 'toggle', 'previous'] }),
   startUpLevel:     Values.optional(Level),      // absent ⇒ the last level
@@ -57,7 +57,7 @@ const Behavior = Values.struct({            // settings a consumer must see (12a
   moveRate:         Values.uint8({ min: 1, unit: 'level/s' }),
 });
 
-export const OnOffFields = {               // every light, and OnOffPlugInUnit (12c-02)
+export const OnOffFields = {               // every light, and OnOffPlugInUnit (21-02)
   onOff:          channel(Values.bool(), { subscribe: true }),
   onFor:          method('mutates', Values.void, Values.struct({
                     seconds:    Values.uint32({ min: 1 }),
@@ -102,7 +102,7 @@ export const ExtendedColorLight    = device('home.ExtendedColorLight',    { ...C
 
 `colorTemp` and `color` are both kept: a SET on one makes `colorMode` follow it, and the other keeps its last value.
 
-`identify` (12a §2.1) is bound by every light template: the light blinks itself — no `indicator` role.
+`identify` (19 §2.1) is bound by every light template: the light blinks itself — no `indicator` role.
 
 ## 3. Templates
 
@@ -117,9 +117,9 @@ export const ExtendedColorLight    = device('home.ExtendedColorLight',    { ...C
 
 ### 3.1. Rules every light template follows
 
-- **Settings → `behavior`.** A template fills `behavior` from its settings, and only `manage` changes them (12a §2.3). A setting a source can't honour is not in that template's form — DALI has one fade, so its templates have no `onTransitionMs`.
-- **State** (12a §3). Every light template saves `{ onOff, level, colorTemp, color, colorMode }` — whichever its type has — through `ctx.state`, so "the last level" survives a restart. A timed `onFor` is saved as off.
-- **`startUp`** is a setting. A relay or AO template applies it at daemon start from the saved state: `off`, `on` (at `startUpLevel`, else the last level), `toggle` (the opposite of the last state), `previous`. A DALI template doesn't — the gear kept its state — but mirrors `startUp` into its gear or group (`powerOnLevel`, `systemFailureLevel`, 12 §9.1, §9.4), so the gear does the same after its own power loss. DALI has no `toggle`, so DALI templates don't offer it.
+- **Settings → `behavior`.** A template fills `behavior` from its settings, and only `manage` changes them (19 §2.3). A setting a source can't honour is not in that template's form — DALI has one fade, so its templates have no `onTransitionMs`.
+- **State** (19 §3). Every light template saves `{ onOff, level, colorTemp, color, colorMode }` — whichever its type has — through `ctx.state`, so "the last level" survives a restart. A timed `onFor` is saved as off.
+- **`startUp`** is a setting. A relay or AO template applies it at daemon start from the saved state: `off`, `on` (at `startUpLevel`, else the last level), `toggle` (the opposite of the last state), `previous`. A DALI template doesn't — the gear kept its state — but mirrors `startUp` into its gear or group (`powerOnLevel`, `systemFailureLevel`, 18 §9.1, §9.4), so the gear does the same after its own power loss. DALI has no `toggle`, so DALI templates don't offer it.
 - **Its own echoes.** A source value equal to what the template just wrote is its own echo: no re-derivation, no emit. Any other source change — a wall switch, another DALI master — is re-derived into the device's fields and emitted.
 - **Ramps** — a fade the source can't do itself — run on `scheduleRepeating` (04 §5.2, `'skip'`), cancelled by `stop` or any later write.
 - **Identify** blinks: on/off once a second for `seconds`, then back to the state before.
@@ -132,8 +132,8 @@ One light on one or more relays or digital outputs — a chandelier on two circu
 |---|---|
 | `startUp` | `previous` |
 
-- `onOff` is `true` when every output is on. A SET writes every output; if one throws `SourceUnreachable`, the answer is `unreachable`, nothing rolled back (12a §3).
-- A `unipi.do` in `pwm` mode marks the device stale (12a §4.2) until it is back in `bool` mode.
+- `onOff` is `true` when every output is on. A SET writes every output; if one throws `SourceUnreachable`, the answer is `unreachable`, nothing rolled back (19 §3).
+- A `unipi.do` in `pwm` mode marks the device stale (19 §5.2) until it is back in `bool` mode.
 - `onFor` switches on and starts a one-shot timer on the `Clock`.
 - `behavior`: `transitionMs: 0`, `moveRate: 1` — fixed, not settings.
 
@@ -153,7 +153,7 @@ A DALI load that only switches — a non-dimmable driver, a DALI relay.
 
 | Setting | Default | Note |
 |---|---|---|
-| `fadeTime` | 2 (1.0 s) | DALI fade code 0–15, labelled in seconds; written to the gear (12 §9.1) — the default fade |
+| `fadeTime` | 2 (1.0 s) | DALI fade code 0–15, labelled in seconds; written to the gear (18 §9.1) — the default fade |
 | `fadeRate` | 7 (44.7 steps/s) | DALI fade-rate code 1–15; written to the gear — the default `move` rate |
 | `onLevel` | absent | |
 | `startUp`, `startUpLevel` | `previous`, absent | |
@@ -165,9 +165,9 @@ Workflow:
 | `level` SET n | `@` SET `{ intensity: n }` |
 | `onOff` SET false / true | `{ intensity: 0 }` / `{ intensity: onLevel ?? last level }` |
 | `moveToLevel`, `transitionMs` absent | as `level` SET |
-| `moveToLevel`, `transitionMs: 0` | `{ intensity: n, instant: true }` (12 §9.2) |
+| `moveToLevel`, `transitionMs: 0` | `{ intensity: n, instant: true }` (18 §9.2) |
 | `moveToLevel`, other `transitionMs` | a ramp of `instant` writes every 200 ms, the arc level interpolated linearly — DALI's curve makes that look even |
-| `move`, `rate` absent / given | gear `up()`/`down()` (12 §9.3) / a ramp at `rate` |
+| `move`, `rate` absent / given | gear `up()`/`down()` (18 §9.3) / a ramp at `rate` |
 | `stop` | gear `stop()`, ramp cancelled |
 | gear `intensity` changes elsewhere | `0` → `onOff` false, `level` kept; n → `onOff` true, `level` n |
 
@@ -272,7 +272,7 @@ Part of the mapping table (37, `driver-home/matter-map`). Values per research/ma
 | `MoveColor` | 37 steps `moveToColor` once a second — translation state only |
 | `ColorMode`, `EnhancedColorMode` | `colorMode`; always `colorTemp` on a `ColorTemperatureLight` |
 
-- Writes to the attributes backed by `behavior` are refused by 37: settings change through `manage` only (12a §2.3).
+- Writes to the attributes backed by `behavior` are refused by 37: settings change through `manage` only (19 §2.3).
 - `ExtendedColorLight` exposes XY and CT, Matter's mandatory features. If a controller needs HS, 37 converts HS ↔ xy; home keeps xy.
 - Matter `TransitionTime` on `MoveToColor…` is not nullable: 0 there means instant, never the default fade.
 
@@ -280,7 +280,7 @@ Part of the mapping table (37, `driver-home/matter-map`). Values per research/ma
 
 | Action | What `level`, `colorTemp`, `color` report |
 |---|---|
-| any SET, `moveTo…`, `onOff` | the target at once, whatever the fade (12a §4a) |
+| any SET, `moveTo…`, `onOff` | the target at once, whatever the fade (19 §6) |
 | `move`, `moveColorTemp` | each step as it happens; 37 reports at most once a second |
 | a source changed elsewhere, fading on its own | each value the source reports |
 | `onFor` | `onOff` true at once; `onForRemaining` counts down |

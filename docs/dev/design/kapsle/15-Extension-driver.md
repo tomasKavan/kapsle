@@ -1,4 +1,4 @@
-# 09 — Extension driver
+# 15 — Extension driver
 
 ## 1. Scope
 
@@ -15,7 +15,7 @@ No autogen path exists for this driver at all — `29 §1`: `type: extension` is
 ```ts
 interface ExtensionConfig {
   transport: ModbusTransportConfig;                 // 07 §4 — modbus-rtu, ordinarily
-  rates?: Record<string, number>;                   // named rate -> ms; overrides this driver's own defaults, §9
+  rates?: Record<string, number>;                   // named rate -> ms; overrides this driver's own defaults, §10
   devices: { unit: number; definition: string }[];   // never optional, never autogen-supplied — always present, possibly empty
 }
 ```
@@ -39,14 +39,14 @@ Rules, checked at config-parse time, needing no handshake — the same class as 
 
 ## 3. Addressing
 
-A unit's address lives on the physical module, set by DIP switches or a software register — this driver never assigns one, only expects one. The precedence is a real trap worth stating plainly rather than assuming an installer already knows it (research/02 §5): the module reads its DIP switches once, at its own startup; if **any** switch is ON, the DIP address wins, at **even** parity; if **all** are OFF, the factory software default applies instead — address **15**, **no** parity. Moving a module between the two silently changes its parity, not just its address. This driver has no way to observe which mode a given module is in — the config's `unit` is a claim about what a client will find there, checked only at handshake (§5), never derived or corrected by this file.
+A unit's address lives on the physical module, set by DIP switches or a software register — this driver never assigns one, only expects one. The precedence is a real trap worth stating plainly rather than assuming an installer already knows it (research/02 §5): the module reads its DIP switches once, at its own startup; if **any** switch is ON, the DIP address wins, at **even** parity; if **all** are OFF, the factory software default applies instead — address **15**, **no** parity. Moving a module between the two silently changes its parity, not just its address. This driver has no way to observe which mode a given module is in — the config's `unit` is a claim about what a client will find there, checked only at handshake (§6), never derived or corrected by this file.
 
-Units are declared, never discovered. There is no bus-scan mode, deliberately: a full 1–254 sweep on top of every already-configured unit's own scan traffic is exactly the kind of bus-time cost `§4` exists to keep visible and bounded, for a capability (auto-discovery) `29 §1` doesn't offer in the first place. Two failure shapes fall out of this, both already covered by existing machinery rather than needing new vocabulary:
+Units are declared, never discovered. There is no bus-scan mode, deliberately: a full 1–254 sweep on top of every already-configured unit's own scan traffic is exactly the kind of bus-time cost `§5` exists to keep visible and bounded, for a capability (auto-discovery) `29 §1` doesn't offer in the first place. Two failure shapes fall out of this, both already covered by existing machinery rather than needing new vocabulary:
 
 - **A collision** — two configured units claiming the same `unit` — is `§2`'s config-parse check; it never reaches a handshake attempt.
-- **A silent unit** — a configured `unit` nothing answers, or something else entirely answers at census/hardware-ID level — is a handshake failure (§5), and `§8` states what this driver does about it: never fatal, never mistaken for a healthy unit reading zero.
+- **A silent unit** — a configured `unit` nothing answers, or something else entirely answers at census/hardware-ID level — is a handshake failure (§6), and `§9` states what this driver does about it: never fatal, never mistaken for a healthy unit reading zero.
 
-## 3a. Tails and the unit's type
+## 4. Tails and the unit's type
 
 Every tail a unit binds starts with its `unit` number, so two units on one line never collide — two IAQ sensors both have a `unipi.temp.01`. The grammar is 07a §3a's:
 
@@ -56,17 +56,17 @@ EXT:7.unipi.temp.01   EXT:7.unipi.co2.01   …   # unit 7, an IAQ
 EXT:7.typeInfo                                  # unit 7's type info
 ```
 
-Each configured unit also has one `modbus.typeInfo` device at `<unit>.typeInfo` (07a §10.4): which definition the config names for it. It is bound at `configure()` from config alone, so it answers while the unit is down or before its handshake (§8) — a consumer can tell what a unit is without it answering. It is never stale.
+Each configured unit also has one `modbus.typeInfo` device at `<unit>.typeInfo` (07a §10.4): which definition the config names for it. It is bound at `configure()` from config alone, so it answers while the unit is down or before its handshake (§9) — a consumer can tell what a unit is without it answering. It is never stale.
 
 ```json
 GET EXT:7.typeInfo → { "definition": "modbus/unipi/iaq-thc", "vendor": "unipi", "device": "iaq-thc", "name": "Unipi IAQ RW-THC" }
 ```
 
-A consumer finds a unit's devices by the prefix and their kind — under `EXT:7.`, of kind `unipi.co2` — never by parsing the tail. A home template bundle does exactly that (12a §3a).
+A consumer finds a unit's devices by the prefix and their kind — under `EXT:7.`, of kind `unipi.co2` — never by parsing the tail. A home template bundle does exactly that (19 §4).
 
 Each unit is a level-1 group (07a §3a, 05a §3.5b) labelled `Unit <unit> · <definition name>` — "Unit 7 · Unipi IAQ RW-THC"; its definition's groups sit inside it.
 
-## 4. Serial timing and the shared-bus budget
+## 5. Serial timing and the shared-bus budget
 
 Wire time dominates here in a way it never does for `08`'s Modbus-TCP-to-loopback case, and that difference is this driver's own to manage, not `07`'s or `07a`'s. Per research/08: a 10-register block at the Unipi default of 19200 baud, 8N1 costs ~17 ms of wire time plus t3.5's own ~2 ms of mandatory inter-frame silence — already handled by `07`'s `ModbusTransport`, never reimplemented here. What `07`'s per-line mutex does *not* do is add up: with M units sharing one line, `cycle time ≈ Σ (transaction + t3.5)` over every scanned block on that line — four `xS11`s at 19200 baud round-robin to ~77 ms; eight to ~154 ms.
 
@@ -76,17 +76,17 @@ Raising the baud rate past 19200 is the single biggest lever available (research
 
 Built-in `RateTable` defaults here are `{ fast: 200, slow: 5000 }` — two tiers, not `08`'s three, because research/08 §5's own split is exactly this: a fast bitmap/state block, and a slow block for counters and configuration, where "fast" already has to budget for one wire transaction's real cost rather than TCP-loopback's near-zero one. `rates:` (§2) overrides by name; an unresolved rate name at bind time is fatal, same as `08 §2`.
 
-## 5. Model identification and handshake
+## 6. Model identification and handshake
 
-Unchanged in mechanism from `08 §5`, applied per unit on a shared bus instead of per PLC section: `handshake()` then `bindDefinition()` (07a §9, §12) once per configured unit, before anything is bound for it. What's new to this driver, not to the mechanism, is `07a §9`'s own pluggability: a unit's `definition` names its own `handshake` — `'unipi.handshake'` by default, the identity/census/firmware-variant check every shipped Unipi definition already implies, or `none` for a bring-your-own device with no known identity block (§7). Nothing here re-derives that dispatch; this section only narrates it from a line's own vantage point.
+Unchanged in mechanism from `08 §5`, applied per unit on a shared bus instead of per PLC section: `handshake()` then `bindDefinition()` (07a §9, §12) once per configured unit, before anything is bound for it. What's new to this driver, not to the mechanism, is `07a §9`'s own pluggability: a unit's `definition` names its own `handshake` — `'unipi.handshake'` by default, the identity/census/firmware-variant check every shipped Unipi definition already implies, or `none` for a bring-your-own device with no known identity block (§8). Nothing here re-derives that dispatch; this section only narrates it from a line's own vantage point.
 
-## 6. Extensions versus accessories
+## 7. Extensions versus accessories
 
-One driver, one config shape, one handshake/bind path for both — the model never forks in code. The only real difference is which built-in kind a definition declares: an extension's channels bind through `07a §10.1`/`§10.2`'s per-channel and section-wide kinds (`unipi.di`, `unipi.do`, `unipi.sectionWatchdog`, …), an accessory's through `§10.3`'s single-`@` sensor kinds (`unipi.temp`, `unipi.humidity`, …) — and an accessory never binds `unipi.sectionWatchdog` at all, since nothing in the corpus gives one a master watchdog.
+One driver, one config shape, one handshake/bind path for both — the model never forks in code. The only real difference is which built-in kind a definition declares: an extension's channels bind through `07a §10.1`/`§11.2`'s per-channel and section-wide kinds (`unipi.di`, `unipi.do`, `unipi.sectionWatchdog`, …), an accessory's through `§11.3`'s single-`@` sensor kinds (`unipi.temp`, `unipi.humidity`, …) — and an accessory never binds `unipi.sectionWatchdog` at all, since nothing in the corpus gives one a master watchdog.
 
 `xG18` is the case worth naming rather than leaving implicit: physically it's an extension — its own RS-485 unit id, its register map filed alongside the other extensions (`docs/modbus-reg-map/extensions/`) — but it binds purely accessory-shaped kinds, eight `unipi.temp` instances and nothing else (`07a §10.3`). Nothing about this driver treats it specially; it's an ordinary configured unit whose definition happens to declare sensor kinds instead of I/O kinds. `EMO-R8`'s eight relays are the opposite gap: a real extension, still blocked on binding anything at all, because no register map exists yet anywhere (`07a §10.3`, §11) — not a limitation of this driver, a gap in the corpus.
 
-## 7. Bring-your-own definition
+## 8. Bring-your-own definition
 
 The practical path for a device this driver's own authors never heard of, and its limits. Its definition comes from one of two places:
 
@@ -99,7 +99,7 @@ A `definition:` id resolves to a file under `/etc/kapsle/hw_definitions/` first,
 - **A register layout the generic walk can't express.** A `modbus-binder` plugin (`07a §7`), resolved the first time this line's `configure()` needs it.
 - **An identity check that isn't Unipi's.** A `modbus-handshake` plugin (`07a §9`), or `none` when the device has no identity block to check at all.
 
-**A third-party device we ship.** Its definition is ours, under `modbus/<vendor>/<device>`, and its kind is in 07a §10.5 — `modbus/dyp/ds1603da-3r`, the rainwater driver's level sensor (12i). It speaks only 9600 baud and has no register to change that (research/15 §1.4), so it gets a line of its own:
+**A third-party device we ship.** Its definition is ours, under `modbus/<vendor>/<device>`, and its kind is in 07a §10.5 — `modbus/dyp/ds1603da-3r`, the rainwater driver's level sensor (27). It speaks only 9600 baud and has no register to change that (research/15 §1.4), so it gets a line of its own:
 
 ```yaml
 drivers:
@@ -114,19 +114,19 @@ drivers:
 
 The limit worth being honest about: none of this is a YAML-only extension point. A genuinely new kind or handshake is code — a plugin package (02b) — never something expressible purely inside the definition file itself. What the definition file *does* fully control is which already-registered kind, binder, and handshake name a given unit uses.
 
-## 8. Failure modes
+## 9. Failure modes
 
 Same two-class split `08 §6` already establishes, restated at the level a shared bus adds one real consequence to:
 
 **Startup-fatal: a `definition`, `handshake`, or custom `kind`/binder that doesn't resolve.** Checked at `configure()`, before any transport opens — a broken install, a typo'd id, or a plugin package genuinely missing. This instance never starts; no partial bind, no degraded unit.
 
-**Runtime-degraded, never fatal: a handshake that fails against live hardware.** A census/hardware-ID mismatch, or the unit simply not answering — either way the unit's device(s) stay registered and answer the generic `unreachable` kind (03 §7), and handshake retries in the background, forever, exactly as `08 §6` states for onboard. The consequence specific to a shared line: `bindDefinition()` — and therefore that unit's own scan loop — never runs until handshake succeeds, so a degraded unit consumes no cycle-time budget on the bus at all (§4) while it's down. This falls out of the existing mechanism for free; it isn't a separate quarantine this file has to implement.
+**Runtime-degraded, never fatal: a handshake that fails against live hardware.** A census/hardware-ID mismatch, or the unit simply not answering — either way the unit's device(s) stay registered and answer the generic `unreachable` kind (03 §7), and handshake retries in the background, forever, exactly as `08 §6` states for onboard. The consequence specific to a shared line: `bindDefinition()` — and therefore that unit's own scan loop — never runs until handshake succeeds, so a degraded unit consumes no cycle-time budget on the bus at all (§5) while it's down. This falls out of the existing mechanism for free; it isn't a separate quarantine this file has to implement.
 
-## 9. Binding and rates
+## 10. Binding and rates
 
-Delegated entirely to `hw-modbus-kit`, identically to `08 §8`: this driver opens one `ModbusTransport` per instance, calls `handshake()` then `bindDefinition(unit, def, rates, unitLabel)` once per unit (§5), and holds whatever `BoundDefinition` comes back until `stop()`. The built-in `RateTable` defaults are §4's `{ fast: 200, slow: 5000 }`; config's `rates:` (§2) overrides only the names it names.
+Delegated entirely to `hw-modbus-kit`, identically to `08 §8`: this driver opens one `ModbusTransport` per instance, calls `handshake()` then `bindDefinition(unit, def, rates, unitLabel)` once per unit (§6), and holds whatever `BoundDefinition` comes back until `stop()`. The built-in `RateTable` defaults are §5's `{ fast: 200, slow: 5000 }`; config's `rates:` (§2) overrides only the names it names.
 
-## 10. Testing
+## 11. Testing
 
 Tier 1 (`design/basics/03-Testing.md`), against the simulator — no hardware:
 

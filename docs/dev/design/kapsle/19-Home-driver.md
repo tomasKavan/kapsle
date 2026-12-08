@@ -1,4 +1,4 @@
-# 12a — Home driver
+# 19 — Home driver
 
 ## 1. Scope
 
@@ -11,25 +11,25 @@ drivers:
     local: [onboard, ext1, dali1]   # drivers whose devices templates may use as sources (§2.4, §3)
 ```
 
-`local` is the whole config. Devices, remotes, rules and the hierarchy are user data, in KV (§4, §4b, §6; 12b §6).
+`local` is the whole config. Devices, remotes, rules and the hierarchy are user data, in KV (§5, §7, §9; 20 §6).
 
-This driver assembles home-automation devices and exposes each on its own tail (§4.1), in kapsle's own terms (05a §3): field names, units and value shapes chosen for kapsle consumers, never copied from another protocol's spec. A device has one of three **origins** — where it is composed:
+This driver assembles home-automation devices and exposes each on its own tail (§5.1), in kapsle's own terms (05a §3): field names, units and value shapes chosen for kapsle consumers, never copied from another protocol's spec. A device has one of three **origins** — where it is composed:
 
 | Origin | Composed from | Example |
 |---|---|---|
-| `local` | other drivers' devices in the same daemon, or this driver's own, by a template (§3) — or none, for a virtual device such as `TimerRelay` (12c-05) | a `unipi.ro` relay → `OnOffLight`, a `dali.gear` → `DimmableLight`, a `unipi.di` → `GenericSwitch` |
-| `matter` | an endpoint of a Matter node paired to this driver's own controller (§4a) | a Matter contact sensor → `ContactSensor` |
-| `remote` | an `exposed` device of another kapsle's home driver (§4b) | the garden PLC's `OnOffLight` |
+| `local` | other drivers' devices in the same daemon, or this driver's own, by a template (§3) — or none, for a virtual device such as `TimerRelay` (21-05) | a `unipi.ro` relay → `OnOffLight`, a `dali.gear` → `DimmableLight`, a `unipi.di` → `GenericSwitch` |
+| `matter` | an endpoint of a Matter node paired to this driver's own controller (§6) | a Matter contact sensor → `ContactSensor` |
+| `remote` | an `exposed` device of another kapsle's home driver (§7) | the garden PLC's `OnOffLight` |
 
 It owns several resources (01 §7): besides reaching other drivers' devices and its KV namespace, it owns two transports of its own — the Matter controller and the peer links — and shares one failure domain with them.
 
-It depends on `driver-kit` (05a), on matter.js (§4a), and on the KV-store driver (06) for devices, templates, remotes, rules (12b), the Matter controller's storage and the hierarchy (§4, §6; 05a §3.6), and on whichever drivers its templates name as sources — reached as `RemoteDevice`s (05a §3.8a), sanctioned the same way reaching a shared transport or KV namespace is (01 §7).
+It depends on `driver-kit` (05a), on matter.js (§6), and on the KV-store driver (06) for devices, templates, remotes, rules (20), the Matter controller's storage and the hierarchy (§5, §9; 05a §3.6), and on whichever drivers its templates name as sources — reached as `RemoteDevice`s (05a §3.8a), sanctioned the same way reaching a shared transport or KV namespace is (01 §7).
 
-Devices are never declared in config. They are created, edited and removed at runtime through this driver's own management endpoints (§5) — never hand-authored by a config file. `local` devices and remotes come from the Inspector UI (34); `matter` devices from pairing, in the Inspector UI or the Home UI (through the Home API, §5); `remote` devices from import (§4b), never by hand.
+Devices are never declared in config. They are created, edited and removed at runtime through this driver's own management endpoints (§8) — never hand-authored by a config file. `local` devices and remotes come from the Inspector UI (34); `matter` devices from pairing, in the Inspector UI or the Home UI (through the Home API, §8); `remote` devices from import (§7), never by hand.
 
-**Rules.** This driver also runs rules: a change on one of its devices controls others. They are designed in 12b.
+**Rules.** This driver also runs rules: a change on one of its devices controls others. They are designed in 20.
 
-**Matter compatibility.** Not every `DeviceType` has a Matter counterpart — `TimerRelay` (12c-05) has none — and the Matter bridge api (37) ignores those that don't. Which `DeviceType` maps to which Matter device type is one table, designed in 37 and implemented once in `@kapsle/driver-home/matter-map`: this driver's controller (§4a) and 37 import it, each reading it from its own side. Each one that does is shaped so 37 can project it onto that Matter device type without holding device state of its own (29): every value a Matter attribute or event needs is present as a field, and every value a Matter controller may write has a field to land on. Cluster mapping, Descriptor/Identify/label clusters, semantic tags, Matter-side length limits and bridging are 37's. This driver holds none of the bridge's data — the bridge's bindings, groups, scenes, ACLs, fabric tables and keys live in 37 (29's protocol identity state). What it does hold is its own controller's fabric (§4a): there this driver is the client, and that fabric is its user data.
+**Matter compatibility.** Not every `DeviceType` has a Matter counterpart — `TimerRelay` (21-05) has none — and the Matter bridge api (37) ignores those that don't. Which `DeviceType` maps to which Matter device type is one table, designed in 37 and implemented once in `@kapsle/driver-home/matter-map`: this driver's controller (§6) and 37 import it, each reading it from its own side. Each one that does is shaped so 37 can project it onto that Matter device type without holding device state of its own (29): every value a Matter attribute or event needs is present as a field, and every value a Matter controller may write has a field to land on. Cluster mapping, Descriptor/Identify/label clusters, semantic tags, Matter-side length limits and bridging are 37's. This driver holds none of the bridge's data — the bridge's bindings, groups, scenes, ACLs, fabric tables and keys live in 37 (29's protocol identity state). What it does hold is its own controller's fabric (§6): there this driver is the client, and that fabric is its user data.
 
 ## 2. DeviceType catalogue
 
@@ -66,25 +66,25 @@ Who binds what:
 
 | Field | Bound by | Backed by |
 |---|---|---|
-| `name`, `userLabels` | this driver | `DeviceRecord` (§4) — a `SET` persists the record before it answers, then emits. `matter`: filled at commissioning (§4a). `remote`: the remote's — a `SET` is forwarded (§4b) |
-| `info` | this driver | `DeviceRecord.fixedLabels`/`tags`/`product`, authored through `manage` (§5) only. `matter`: filled at commissioning. `remote`: the remote's |
-| `reachable` | this driver | computed — §4.2 |
-| `origin` | this driver | `DeviceRecord.origin.kind` (§4.1) |
-| `exposed`, `controllable` | this driver | `DeviceRecord.exposed`/`controllable`, written through `manage` only. `remote`: the remote's, changed by `overrides` (§4b) |
-| `identify` | the origin | `local`: when its template's `indicator` role has a source (§3), or the template identifies through the device itself — every light (12c-01 §2). `matter`: when the endpoint has the Identify cluster (§4a). `remote`: when the remote device has it bound (§4b). Otherwise left unbound and listed in the device's `unbound` (05a §4) |
+| `name`, `userLabels` | this driver | `DeviceRecord` (§5) — a `SET` persists the record before it answers, then emits. `matter`: filled at commissioning (§6). `remote`: the remote's — a `SET` is forwarded (§7) |
+| `info` | this driver | `DeviceRecord.fixedLabels`/`tags`/`product`, authored through `manage` (§8) only. `matter`: filled at commissioning. `remote`: the remote's |
+| `reachable` | this driver | computed — §5.2 |
+| `origin` | this driver | `DeviceRecord.origin.kind` (§5.1) |
+| `exposed`, `controllable` | this driver | `DeviceRecord.exposed`/`controllable`, written through `manage` only. `remote`: the remote's, changed by `overrides` (§7) |
+| `identify` | the origin | `local`: when its template's `indicator` role has a source (§3), or the template identifies through the device itself — every light (21-01 §2). `matter`: when the endpoint has the Identify cluster (§6). `remote`: when the remote device has it bound (§7). Otherwise left unbound and listed in the device's `unbound` (05a §4) |
 | `battery` | the origin | `matter`: when the node has a Power Source with the battery feature — Matter's `BatChargeLevel`, `BatPercentRemaining / 2`, `BatReplacementNeeded`. A source on the root endpoint with an empty `EndpointList` powers the whole node: every device of the node binds it (research/matter/04 §7.2). `remote`: when the remote device has it bound. `local`: unbound — no built-in source has a battery |
-| everything else | the origin | `local`: `assemble()` (§3). `matter`: the mapping table (§4a). `remote`: the remote device's own fields (§4b) |
+| everything else | the origin | `local`: `assemble()` (§3). `matter`: the mapping table (§6). `remote`: the remote device's own fields (§7) |
 
-Two flags say who else may use a device. Neither hides it from this PLC's rules (12b) or from the Inspector UI, which controls every device:
+Two flags say who else may use a device. Neither hides it from this PLC's rules (20) or from the Inspector UI, which controls every device:
 
 | Flag | `false` means |
 |---|---|
-| `exposed` | the device never leaves this PLC: 37 ignores it, and no peer imports it (§4b) |
+| `exposed` | the device never leaves this PLC: 37 ignores it, and no peer imports it (§7) |
 | `controllable` | the Home UI lists it and lets a user put it in rules, but offers no control for it |
 
-A hall `TimerRelay` used only by rules: `exposed: false`, `controllable: false`. Both default to `true` (§5).
+A hall `TimerRelay` used only by rules: `exposed: false`, `controllable: false`. Both default to `true` (§8).
 
-`product` is the vendor, product name and serial number a Matter bridge reports for the device. A `matter` device's comes from its own Basic Information (§4a); a `local` one's from its template, when the template can read one (§3), or from `manage`; empty strings when nobody knows.
+`product` is the vendor, product name and serial number a Matter bridge reports for the device. A `matter` device's comes from its own Basic Information (§6); a `local` one's from its template, when the template can read one (§3), or from `manage`; empty strings when nobody knows.
 
 Tags are kapsle vocabulary — `position` (`left`/`right`/`top`/`bottom`/`middle`), `index` (1-based) — plus anything else a user finds useful. No length limits here; 37 maps the keys it knows to Matter semantic tags, ignores the rest, and truncates labels to whatever Matter allows.
 
@@ -94,53 +94,53 @@ No home `DeviceType` declares `'@'` — every field is named. The whole device i
 
 | DeviceType | Matter counterpart (37) | Defined in |
 |---|---|---|
-| `GenericSwitch` | Generic Switch | 12c-03 §2 |
-| `OnOffLight` | On/Off Light | 12c-01 §2 |
-| `DimmableLight` | Dimmable Light | 12c-01 §2 |
-| `ColorTemperatureLight` | Color Temperature Light | 12c-01 §2 |
-| `ExtendedColorLight` | Extended Color Light | 12c-01 §2 |
-| `OnOffPlugInUnit` | On/Off Plug-in Unit | 12c-02 §2 |
-| `WindowCovering` | Window Covering | 12c-06 §2 |
-| `Closure` | Closure | 12c-07 §2 |
-| `AccessClosure` | Closure — not exposed for now | 12c-07 §2 |
-| `WaterValve` | Water Valve | 12c-08 §2 |
-| `IrrigationSystem` | Irrigation System | 12c-08 §2 |
-| `WaterLeakDetector` | Water Leak Detector | 12c-08 §2 |
-| `DoorLock` | Door Lock | 12c-09 §2 |
-| `ContactSensor` | Contact Sensor | 12c-04 §2 |
-| `AirQualitySensor` | Air Quality Sensor | 12c-04 §2 |
-| `TemperatureSensor` | Temperature Sensor | 12c-04 §2 |
-| `HumiditySensor` | Humidity Sensor | 12c-04 §2 |
-| `OccupancySensor` | Occupancy Sensor | 12c-04 §2 |
-| `LightSensor` | Light Sensor | 12c-04 §2 |
-| `Thermostat` | Thermostat | 12c-10 §2 |
-| `RoomAirConditioner` | Room Air Conditioner | 12c-10 §2 |
-| `TimerRelay` | — (37 ignores it) | 12c-05 §2 |
-| `RainwaterTank` | — (37 ignores it) | 12c-11 §2 |
-| `Fan` | Fan | 12c-12 §2 |
-| `VentilationUnit` | Fan | 12c-12 §2 |
-| `Calendar` | — (37 ignores it) | 12c-13 §2 |
-| `Clock` | — (37 ignores it) | 12c-13 §2 |
-| `Sun` | — (37 ignores it) | 12c-13 §2 |
-| `WindSensor` | — (37 ignores it) | 12c-13 §2 |
-| `RainSensor` | Rain Sensor | 12c-13 §2 |
-| `Weather` | — (37 ignores it) | 12c-13 §2 |
+| `GenericSwitch` | Generic Switch | 21-03 §2 |
+| `OnOffLight` | On/Off Light | 21-01 §2 |
+| `DimmableLight` | Dimmable Light | 21-01 §2 |
+| `ColorTemperatureLight` | Color Temperature Light | 21-01 §2 |
+| `ExtendedColorLight` | Extended Color Light | 21-01 §2 |
+| `OnOffPlugInUnit` | On/Off Plug-in Unit | 21-02 §2 |
+| `WindowCovering` | Window Covering | 21-06 §2 |
+| `Closure` | Closure | 21-07 §2 |
+| `AccessClosure` | Closure — not exposed for now | 21-07 §2 |
+| `WaterValve` | Water Valve | 21-08 §2 |
+| `IrrigationSystem` | Irrigation System | 21-08 §2 |
+| `WaterLeakDetector` | Water Leak Detector | 21-08 §2 |
+| `DoorLock` | Door Lock | 21-09 §2 |
+| `ContactSensor` | Contact Sensor | 21-04 §2 |
+| `AirQualitySensor` | Air Quality Sensor | 21-04 §2 |
+| `TemperatureSensor` | Temperature Sensor | 21-04 §2 |
+| `HumiditySensor` | Humidity Sensor | 21-04 §2 |
+| `OccupancySensor` | Occupancy Sensor | 21-04 §2 |
+| `LightSensor` | Light Sensor | 21-04 §2 |
+| `Thermostat` | Thermostat | 21-10 §2 |
+| `RoomAirConditioner` | Room Air Conditioner | 21-10 §2 |
+| `TimerRelay` | — (37 ignores it) | 21-05 §2 |
+| `RainwaterTank` | — (37 ignores it) | 21-11 §2 |
+| `Fan` | Fan | 21-12 §2 |
+| `VentilationUnit` | Fan | 21-12 §2 |
+| `Calendar` | — (37 ignores it) | 21-13 §2 |
+| `Clock` | — (37 ignores it) | 21-13 §2 |
+| `Sun` | — (37 ignores it) | 21-13 §2 |
+| `WindSensor` | — (37 ignores it) | 21-13 §2 |
+| `RainSensor` | Rain Sensor | 21-13 §2 |
+| `Weather` | — (37 ignores it) | 21-13 §2 |
 
-Every reading and channel above is `subscribe: true`. A source's own staleness never appears per field — it folds into `reachable` (§4.2). Each type in full — fields, templates, Matter, moving — is its file in 12c; the conventions they share are 12c §1.
+Every reading and channel above is `subscribe: true`. A source's own staleness never appears per field — it folds into `reachable` (§5.2). Each type in full — fields, templates, Matter, moving — is its file in 21; the conventions they share are 21 §1.
 
 A function a device type has no kapsle equivalent for yet is simply not a field — never a stub that answers nothing.
 
 ### 2.3. Settings live in management, not on the device
 
-How a device *behaves or is assembled* — a `GenericSwitch` template's long-press threshold and multi-press window, a DALI-sourced light's fade time (the template writes it to the gear's own `fadeTime`, 12 §9.1) — is a **setting**: declared by the template as an annotated value type (§3, 03a §4), stored in `DeviceRecord.settings` (§4), edited only through `manage` (§5), never a device field. A device field is only what a consumer needs to read or control at runtime. A setting a consumer still needs to *see* — a switch's `multiPressMax`, which 37 must report — is additionally exposed in a plain `reading` (`features`, 12c-03 §2) whose value comes from `settings`; it is never writable through the device.
+How a device *behaves or is assembled* — a `GenericSwitch` template's long-press threshold and multi-press window, a DALI-sourced light's fade time (the template writes it to the gear's own `fadeTime`, 18 §9.1) — is a **setting**: declared by the template as an annotated value type (§3, 03a §4), stored in `DeviceRecord.settings` (§5), edited only through `manage` (§8), never a device field. A device field is only what a consumer needs to read or control at runtime. A setting a consumer still needs to *see* — a switch's `multiPressMax`, which 37 must report — is additionally exposed in a plain `reading` (`features`, 21-03 §2) whose value comes from `settings`; it is never writable through the device.
 
 ### 2.4. Forms
 
-What a human fills in to create a device or a rule is one **form** per kind: a `ValueSchema` with the annotations of 03a §4, built by this driver when the template (§3) or rule kind (12b §2) is resolved. A UI renders the form and sends its value back; it knows nothing about the kind behind it.
+What a human fills in to create a device or a rule is one **form** per kind: a `ValueSchema` with the annotations of 03a §4, built by this driver when the template (§3) or rule kind (20 §2) is resolved. A UI renders the form and sends its value back; it knows nothing about the kind behind it.
 
 ```ts
 // @kapsle/driver-home
-interface Selection {                          // a template's role (§3), a rule's slot (12b §3)
+interface Selection {                          // a template's role (§3), a rule's slot (20 §3)
   readonly types: readonly DeviceType[];       // allowed DeviceTypes; on the wire, their `kind` strings
   readonly min: number;
   readonly max: number;
@@ -153,7 +153,7 @@ Values.struct({
   sources:  Values.struct(mapValues(template.roles, selectionToRefs('home.source'))),
   settings: template.settings ?? Values.struct({}),
 })
-// rule form — 12b §3
+// rule form — 20 §3
 Values.struct({
   triggers: Values.struct(mapValues(kind.triggers, selectionToRefs('home.device'))),
   actions:  Values.struct(mapValues(kind.actions,  selectionToRefs('home.device'))),
@@ -168,10 +168,10 @@ This driver registers two ref types (05a §3.10):
 
 | Ref type | Lists | `has` |
 |---|---|---|
-| `home.device` | this driver's devices whose kind is in `filter.kinds`; `label` is the device's `name`, `path` its place in the hierarchy (§6) | a record with that tail and kind |
+| `home.device` | this driver's devices whose kind is in `filter.kinds`; `label` is the device's `name`, `path` its place in the hierarchy (§9) | a record with that tail and kind |
 | `home.source` | devices of the drivers in `config.local` whose kind is in `filter.kinds`, from their introspection — and this driver's own devices when a `home.*` kind is in it (§3) | its driver is in `config.local` or is this driver, its tail is bound, and `matchesDeviceType` passes (05a §4a). A source on another PLC (§3) is not listed; it has when its link is up and its handle's check passes (05a §3.8b) |
 
-A ref type exists only where a generic form must pick an object that has no listing method of its own. The hierarchy has `listHierarchy` (§5), so it has none.
+A ref type exists only where a generic form must pick an object that has no listing method of its own. The hierarchy has `listHierarchy` (§8), so it has none.
 
 A form is the dynamic part of a call. The static part is the method's own `argsSchema` in introspection (05a §4), where the form's members are `json`:
 
@@ -189,16 +189,16 @@ CALL home:manage.createDevice { "deviceType": "home.GenericSwitch", "templateKin
   "name": "Hall switch", "sources": { "input": ["EXT:1.unipi.di.01"] }, "settings": { "longPressMs": 800 } }
 ```
 
-The driver decodes the form (defaults filled), runs `checkRefs`, and answers `invalid-sources`, `invalid-settings` (§5), `invalid-slots` or `invalid-options` (12b §8) before anything is persisted.
+The driver decodes the form (defaults filled), runs `checkRefs`, and answers `invalid-sources`, `invalid-settings` (§8), `invalid-slots` or `invalid-options` (20 §9) before anything is persisted.
 
 ## 3. Templates
 
-A **template** is a named recipe for assembling one `DeviceType` from other drivers' devices. The same `DeviceType` can have several — `DimmableLight` is assembled differently from a `dali.gear` than from a PWM `unipi.ao` — and a template declares only the *roles* it needs, never a concrete address; the concrete source for each role is chosen per device, at creation time (§4).
+A **template** is a named recipe for assembling one `DeviceType` from other drivers' devices. The same `DeviceType` can have several — `DimmableLight` is assembled differently from a `dali.gear` than from a PWM `unipi.ao` — and a template declares only the *roles* it needs, never a concrete address; the concrete source for each role is chosen per device, at creation time (§5).
 
 ```ts
 // @kapsle/driver-home
 interface Role extends Selection {    // §2.4 — `types` are the source drivers' own exported DeviceTypes, imported, never redeclared; a role is 1–1 unless it says otherwise
-  readonly reachable?: false;          // its sources don't count toward `reachable` (§4.2); the template follows them with `watchReachable`
+  readonly reachable?: false;          // its sources don't count toward `reachable` (§5.2); the template follows them with `watchReachable`
 }
 
 type SourceOf<R extends Role> = RemoteDevice<FieldsOf<R['types'][number]>>;   // a union when `types` has several — narrowed by kind
@@ -212,9 +212,9 @@ interface AssemblyContext<R extends Record<string, Role>, S, St = never> {
   readonly sources: Sources<R>;
   readonly settings: S;
   readonly state: TemplateState<St>;   // below
-  markStale(stale: boolean): void;   // §4.2 — for a source that is present and well-shaped but reports its own data stale
-  watchReachable(role: keyof R, onChange: (reachable: boolean) => void): void;   // roles with `reachable: false` only — the same check as §4.2
-  peer<F>(member: string, type: DeviceType<F>): RemoteDevice<F> | undefined;     // §3a — another member of this device's bundle
+  markStale(stale: boolean): void;   // §5.2 — for a source that is present and well-shaped but reports its own data stale
+  watchReachable(role: keyof R, onChange: (reachable: boolean) => void): void;   // roles with `reachable: false` only — the same check as §5.2
+  peer<F>(member: string, type: DeviceType<F>): RemoteDevice<F> | undefined;     // §4 — another member of this device's bundle
 }
 
 interface TemplateState<St> {
@@ -235,38 +235,38 @@ interface AssemblyTemplate<F extends Record<string, EndpointType | OptionalEndpo
 }
 ```
 
-A role's `types` may include home `DeviceType`s: its source is then another device of this driver, of any origin — an `IrrigationSystem`'s zones are `WaterValve`s (12c-08 §3.3). Nothing checks for cycles; a device that is its own source, directly or through others, is the admin's mistake.
+A role's `types` may include home `DeviceType`s: its source is then another device of this driver, of any origin — an `IrrigationSystem`'s zones are `WaterValve`s (21-08 §3.3). Nothing checks for cycles; a device that is its own source, directly or through others, is the admin's mistake.
 
-**A source on another PLC** is `{ url, address }` instead of an address: `url` is that PLC's WS API, `address` as it names it there (03 §3) — a room's heating zone on the boiler-room PLC (12c-10 §3.3). It is reached over a `RemoteLink` (05a §3.8b), one per `url` per driver instance, shared by every source on it. It counts for `reachable` (§4.2) while its link is up and its handle's check passes. `createDevice` answers `invalid-sources` while the link is down: a device is never created against a source nobody has seen (§5). This is not a `remote` device (§4b): the device is this PLC's, only its source is elsewhere.
+**A source on another PLC** is `{ url, address }` instead of an address: `url` is that PLC's WS API, `address` as it names it there (03 §3) — a room's heating zone on the boiler-room PLC (21-10 §3.3). It is reached over a `RemoteLink` (05a §3.8b), one per `url` per driver instance, shared by every source on it. It counts for `reachable` (§5.2) while its link is up and its handle's check passes. `createDevice` answers `invalid-sources` while the link is down: a device is never created against a source nobody has seen (§8). This is not a `remote` device (§7): the device is this PLC's, only its source is elsewhere.
 
-A role names a source by its `DeviceType` alone, never a driver kind: a kind already names its own family (`dali.gear`), and which driver serves it is the source's address (§4). `assemble()` returns handlers for the device type's own fields, plus `identify` when its `indicator` role has a source, and never for any other `CommonKey` — a template that does is a packaging mistake, rejected when the template is resolved.
+A role names a source by its `DeviceType` alone, never a driver kind: a kind already names its own family (`dali.gear`), and which driver serves it is the source's address (§5). `assemble()` returns handlers for the device type's own fields, plus `identify` when its `indicator` role has a source, and never for any other `CommonKey` — a template that does is a packaging mistake, rejected when the template is resolved.
 
-A role with `max` above 1 takes several sources that together make **one** physical device — a chandelier on two relays, one temperature averaged from three probes. Separate lights stay separate devices, tied together by a rule (12b). With several sources:
+A role with `max` above 1 takes several sources that together make **one** physical device — a chandelier on two relays, one temperature averaged from three probes. Separate lights stay separate devices, tied together by a rule (20). With several sources:
 
-- `reachable` needs every one (§4.2).
-- A `SET` goes to each. If any throws `SourceUnreachable`, the answer is `unreachable` and nothing is rolled back — the same as rules (12b §5.3).
+- `reachable` needs every one (§5.2).
+- A `SET` goes to each. If any throws `SourceUnreachable`, the answer is `unreachable` and nothing is rolled back — the same as rules (20 §5.3).
 - How the sources combine into one value — on only when both relays are, an average — is the template's, and it states it.
 
-A template may declare no roles: its device is virtual, assembled from nothing — the built-in `timer` template for `TimerRelay` (12c-05 §3) — and is always `reachable` (§4.2).
+A template may declare no roles: its device is virtual, assembled from nothing — the built-in `timer` template for `TimerRelay` (21-05 §3) — and is always `reachable` (§5.2).
 
 **After a restart, a template restores its device's state.** How is the template's: an `OnOffLight` on relays saves `{ onOff }` and applies its `startUp` setting from it; one on a DALI gear reads the gear, which kept its own. A template persists only through `ctx.state` — never the KV driver directly:
 
 - The value is opaque to this driver, checked by the template's `state` codec. One that no longer decodes — after a plugin upgrade, say — is `undefined`.
 - `save` is debounced, so a light dimmed by `move` doesn't write KV on every step.
-- `updateDevice` keeps it; `removeDevice` removes it (§4.1).
+- `updateDevice` keeps it; `removeDevice` removes it (§5.1).
 
-Handlers answer from memory, the way every driver does (01): `assemble()` subscribes to the source fields it needs and emits on its own bound fields as they change, so `onGet` reads the last known value, never a round trip. A `switch-from-di` template turns `input`'s edges into `switch` values using its own settings (12c-03 §3); a `dimmable-from-dali` template's `level` reads `gear`'s own `intensity` (12 §9.1) and its `onSet` forwards a write to it (12c-01 §3.4).
+Handlers answer from memory, the way every driver does (01): `assemble()` subscribes to the source fields it needs and emits on its own bound fields as they change, so `onGet` reads the last known value, never a round trip. A `switch-from-di` template turns `input`'s edges into `switch` values using its own settings (21-03 §3); a `dimmable-from-dali` template's `level` reads `gear`'s own `intensity` (18 §9.1) and its `onSet` forwards a write to it (21-01 §3.4).
 
 A `SET` forwarded to a source that can't take it — not up, not answering — throws `SourceUnreachable` (05a §3.5) and is answered `unreachable`. It is never queued and replayed later.
 
-Each built-in `DeviceType` (§2) ships with the templates its own built-in source drivers warrant — listed per type in the 12c index — and a template is itself a `home-template` plugin (02b §5.2; `{ "kind": "home-template", "id": "dimmable-from-dali", … }`), so a driver plugin for hardware this driver doesn't know about yet can ship its own template for an existing `DeviceType` without touching this package — the rainwater driver ships `valve-from-rainwater-supply` for `WaterValve` (12c-11 §3). It imports that `DeviceType` from `@kapsle/driver-home`; it never rebuilds one under the same kind (05a §3.5).
+Each built-in `DeviceType` (§2) ships with the templates its own built-in source drivers warrant — listed per type in the 21 index — and a template is itself a `home-template` plugin (02b §5.2; `{ "kind": "home-template", "id": "dimmable-from-dali", … }`), so a driver plugin for hardware this driver doesn't know about yet can ship its own template for an existing `DeviceType` without touching this package — the rainwater driver ships `valve-from-rainwater-supply` for `WaterValve` (21-11 §3). It imports that `DeviceType` from `@kapsle/driver-home`; it never rebuilds one under the same kind (05a §3.5).
 
-## 3a. Template bundles
+## 4. Template bundles
 
-A **template bundle** creates several devices in one step, from one source the user picks — the **anchor**. Its code finds every other source from the anchor and hands each member template its own. A Unipi IAQ sensor is one unit on an extension line and four home devices (12c-04 §3.9):
+A **template bundle** creates several devices in one step, from one source the user picks — the **anchor**. Its code finds every other source from the anchor and hands each member template its own. A Unipi IAQ sensor is one unit on an extension line and four home devices (21-04 §3.9):
 
 ```
-anchor  EXT:7.typeInfo    modbus.typeInfo { definition: 'modbus/unipi/iaq-thc' }  (09 §3a)
+anchor  EXT:7.typeInfo    modbus.typeInfo { definition: 'modbus/unipi/iaq-thc' }  (15 §4)
   → temperature   temperature-from-sensor   { probes: ['EXT:7.unipi.temp.01'] }
   → humidity      humidity-from-sensor      { input:  ['EXT:7.unipi.humidity.01'] }
   → light         light-from-sensor         { input:  ['EXT:7.unipi.lux.01'] }
@@ -294,18 +294,18 @@ interface TemplateBundle<S = unknown> {
 }
 ```
 
-- **The user picks only the anchor**, from `$refs` (`home.source`, filtered by `anchor.types`), plus a name and the bundle's settings. Members' sources are never in the form — except in a bundle whose sources can't be found from one anchor (two products on one VELUX KLF 150, 12c-07 §3.2): its settings carry the other sources as `home.source` refs, and `resolve` hands them on.
-- **Each member is validated as `createDevice` validates it** (§5): its template's form, `home.source`'s `has`. A bundle is created whole or not at all — one failing member fails the call, nothing is persisted.
-- **After creation each member is an ordinary `local` device**, with `bundle` set (§4.1): edited and removed on its own, its template's settings changed through `updateDevice`. Only the bundle's name and membership are the bundle's.
-- **Members see each other.** `ctx.peer(member, type)` (§3) is a `RemoteDevice` (05a §3.8a) on another member's tail: its last values and its methods — how two members keep an interlock (12c-07 §3.2). `undefined` when the device is in no bundle, the member was not created or was removed, or its kind isn't `type`. A peer is never a source: it doesn't count toward `reachable`, and the template answers for it not being there.
-- **A `matter` node needs no bundle**: its devices are already one product, linked by `origin.nodeId` (§4.1). 37 uses either link the same way (37).
+- **The user picks only the anchor**, from `$refs` (`home.source`, filtered by `anchor.types`), plus a name and the bundle's settings. Members' sources are never in the form — except in a bundle whose sources can't be found from one anchor (two products on one VELUX KLF 150, 21-07 §3.2): its settings carry the other sources as `home.source` refs, and `resolve` hands them on.
+- **Each member is validated as `createDevice` validates it** (§8): its template's form, `home.source`'s `has`. A bundle is created whole or not at all — one failing member fails the call, nothing is persisted.
+- **After creation each member is an ordinary `local` device**, with `bundle` set (§5.1): edited and removed on its own, its template's settings changed through `updateDevice`. Only the bundle's name and membership are the bundle's.
+- **Members see each other.** `ctx.peer(member, type)` (§3) is a `RemoteDevice` (05a §3.8a) on another member's tail: its last values and its methods — how two members keep an interlock (21-07 §3.2). `undefined` when the device is in no bundle, the member was not created or was removed, or its kind isn't `type`. A peer is never a source: it doesn't count toward `reachable`, and the template answers for it not being there.
+- **A `matter` node needs no bundle**: its devices are already one product, linked by `origin.nodeId` (§5.1). 37 uses either link the same way (37).
 - A bundle is a `home-bundle` plugin, like a template (§3, 02b §5.2): `{ "kind": "home-bundle", "id": "iaq-unipi", … }`.
 
-## 4. Device storage and lifecycle
+## 5. Device storage and lifecycle
 
-### 4.1. Device record
+### 5.1. Device record
 
-A **device record** is this driver's own user data (01 §2), stored in its KV namespace (06) alongside templates, remotes and the hierarchy (§4b, §6):
+A **device record** is this driver's own user data (01 §2), stored in its KV namespace (06) alongside templates, remotes and the hierarchy (§7, §9):
 
 ```ts
 type DeviceOrigin =
@@ -313,21 +313,21 @@ type DeviceOrigin =
       readonly templateKind: string;
       readonly sources: Readonly<Record<string, readonly (Address | { readonly url: string; readonly address: Address })[]>>;   // per role, its driver-qualified addresses (03 §3), or one on another PLC (§3); a role with no source is absent
       readonly settings: Value; }                           // the template's `settings`, defaults filled
-  | { readonly kind: 'matter';                              // §4a
+  | { readonly kind: 'matter';                              // §6
       readonly nodeId: string;                              // decimal Matter NodeId — json has no bigint
       readonly uniqueId?: string;                           // BridgedDeviceBasicInformation.uniqueId, when the endpoint has one
       readonly endpoint: number;
       readonly optionalBound: readonly string[]; }          // optional() fields the endpoint supports — see below
-  | { readonly kind: 'remote';                              // §4b
+  | { readonly kind: 'remote';                              // §7
       readonly remoteId: string;
       readonly driverId: string;                            // the remote's home driver
       readonly tail: string;                                // the remote device's own tail, verbatim
       readonly optionalBound: readonly string[];            // optional() fields the remote device has bound
-      readonly overrides: RemoteOverrides; };               // §4b
+      readonly overrides: RemoteOverrides; };               // §7
 
 interface DeviceRecord {
   readonly tail: string;               // this driver's own tail — see below
-  readonly deviceType?: string;        // DeviceType.kind; absent only for a `matter` endpoint of unknown type (§4a)
+  readonly deviceType?: string;        // DeviceType.kind; absent only for a `matter` endpoint of unknown type (§6)
   readonly origin: DeviceOrigin;
   readonly exposed: boolean;           // backs CommonFields.exposed
   readonly controllable: boolean;      // backs CommonFields.controllable
@@ -336,11 +336,11 @@ interface DeviceRecord {
   readonly fixedLabels: readonly { label: string; value: string }[];  // backs CommonFields.info
   readonly tags: readonly { key: string; value: string }[];           // backs CommonFields.info
   readonly product: { vendor: string; name: string; serial: string };  // backs CommonFields.info
-  readonly groupId?: string;           // §6
-  readonly bundle?: { readonly id: string; readonly key: string };   // §3a — `local` only: the bundle and this device's member key
+  readonly groupId?: string;           // §9
+  readonly bundle?: { readonly id: string; readonly key: string };   // §4 — `local` only: the bundle and this device's member key
 }
 
-interface BundleRecord {               // §3a
+interface BundleRecord {               // §4
   readonly id: string;                 // from its own counter, never reused
   readonly bundleKind: string;
   readonly name: string;
@@ -354,7 +354,7 @@ On a `remote` device, `name`, labels, tags, `product`, `exposed` and `controllab
 
 A `local` device's template state (§3) is stored beside its record, under the same tail, and removed with it.
 
-A bundle and its members are written in one KV `batch` (06). Removing a member removes it from `members`; removing the last one removes the bundle. A bundle is never re-resolved: after creation, its members' sources are theirs (§3a).
+A bundle and its members are written in one KV `batch` (06). Removing a member removes it from `members`; removing the last one removes the bundle. A bundle is never re-resolved: after creation, its members' sources are theirs (§4).
 
 Tails are `device.<origin>.<origin-specific>`:
 
@@ -363,13 +363,13 @@ Tails are `device.<origin>.<origin-specific>`:
 | `local`, `matter` | a number from one counter per driver instance, kept in KV, never reused | `device.local.17`, `device.matter.18` |
 | `remote` | `<remoteId>.<driverId>.<tail>` — the remote's tail carried, never parsed (01 §6) | `device.remote.garden.home.device.local.5` |
 
-A tail never changes: not on `updateDevice`, not when a Matter bridge renumbers its endpoints (§4a). A removed device's number is never reused, so a rule (12b) or 37's tail → endpoint map that still names it never reaches a new device. A `remote` origin is another kapsle (§4b); 05a's `RemoteDevice` is only the handle a `local` device uses to reach a source in this daemon.
+A tail never changes: not on `updateDevice`, not when a Matter bridge renumbers its endpoints (§6). A removed device's number is never reused, so a rule (20) or 37's tail → endpoint map that still names it never reaches a new device. A `remote` origin is another kapsle (§7); 05a's `RemoteDevice` is only the handle a `local` device uses to reach a source in this daemon.
 
-`configure()` replays every stored `DeviceRecord`. A `local` one the same way 12-DALI-driver's own stored gears are replayed (12 §10.1, 05a §3.6): resolve `templateKind` → `AssemblyTemplate`, build one `remoteDevice(ctx, address, type)` (05a §3.8a) per source address — `link.remoteDevice(address, type)` for one on another PLC (05a §3.8b) —, `type` being the one of `role.types` its kind matches, call `assemble()`, and `bindDevice()` the result under its tail. A `matter` or `remote` one is bound the same way, ahead of its node or peer link, so which `optional()` fields it binds comes from `optionalBound`, recorded at commissioning or import. When the node's or the remote's own description changes it, the device is re-bound under the same tail. A device is bound whether or not its sources are up yet, so start order never matters; until they are, the device is simply not `reachable`. A record without `deviceType` is never bound.
+`configure()` replays every stored `DeviceRecord`. A `local` one the same way 18-DALI-driver's own stored gears are replayed (18 §10.1, 05a §3.6): resolve `templateKind` → `AssemblyTemplate`, build one `remoteDevice(ctx, address, type)` (05a §3.8a) per source address — `link.remoteDevice(address, type)` for one on another PLC (05a §3.8b) —, `type` being the one of `role.types` its kind matches, call `assemble()`, and `bindDevice()` the result under its tail. A `matter` or `remote` one is bound the same way, ahead of its node or peer link, so which `optional()` fields it binds comes from `optionalBound`, recorded at commissioning or import. When the node's or the remote's own description changes it, the device is re-bound under the same tail. A device is bound whether or not its sources are up yet, so start order never matters; until they are, the device is simply not `reachable`. A record without `deviceType` is never bound.
 
-Who writes a record depends on its origin: a `local` one through `createDevice`/`updateDevice`/`removeDevice` (§5), a `matter` one through pairing (§4a), a `remote` one through import (§4b) and its `overrides` through `updateDevice`. Every write persists the record first, then binds, re-binds or unbinds the device live — the same persist-before-apply order 06 §7 states for any driver's own dynamic binding. A change to a `local` device's `sources` or `settings` re-binds it (unbind, `assemble()`, bind) under the same tail and kind; a change to `name`, labels, tags, `product`, `exposed`, `controllable` or `overrides` only emits on the affected common field.
+Who writes a record depends on its origin: a `local` one through `createDevice`/`updateDevice`/`removeDevice` (§8), a `matter` one through pairing (§6), a `remote` one through import (§7) and its `overrides` through `updateDevice`. Every write persists the record first, then binds, re-binds or unbinds the device live — the same persist-before-apply order 06 §7 states for any driver's own dynamic binding. A change to a `local` device's `sources` or `settings` re-binds it (unbind, `assemble()`, bind) under the same tail and kind; a change to `name`, labels, tags, `product`, `exposed`, `controllable` or `overrides` only emits on the affected common field.
 
-### 4.2. `reachable`
+### 5.2. `reachable`
 
 Computed per origin; it emits only when the result flips:
 
@@ -383,15 +383,15 @@ For `local`, each bound device runs one `watchDevice` (05a §4b) per bound sourc
 
 A `local` device with no roles has no source to check: it is always `reachable`.
 
-A role with `reachable: false` is one the device must keep working without — a `WindowCovering`'s wind source (12c-06 §3.4): losing it is the template's to handle, never a reason to stop answering.
+A role with `reachable: false` is one the device must keep working without — a `WindowCovering`'s wind source (21-06 §3.4): losing it is the template's to handle, never a reason to stop answering.
 
 For `matter`, a sleepy device (ICD) is reachable while its subscription is alive — it is never expected to answer at once.
 
 Last known values stay readable meanwhile; `reachable` is what tells a consumer not to trust them.
 
-### 4.3. `status`
+### 5.3. `status`
 
-Management (§5) reports one `status` per device — for a human, beside the `reachable` field consumers read:
+Management (§8) reports one `status` per device — for a human, beside the `reachable` field consumers read:
 
 | `status` | Meaning |
 |---|---|
@@ -399,49 +399,49 @@ Management (§5) reports one `status` per device — for a human, beside the `re
 | `unreachable` | not `reachable`; its source still exists |
 | `missing` | its source is gone — a `matter` endpoint left the node's PartsList, a `remote` device left the remote's introspection or is no longer `exposed` there — or its template is: no `home-template` plugin resolves its `templateKind` (02b §7) |
 
-A `missing` device keeps its record and its tail; it is never removed automatically. A rule using it is `errored` (12b §7). It returns to `ok` on its own when its source comes back — a `matter` endpoint matched by `uniqueId` first (§4a) — or the user removes it (§5).
+A `missing` device keeps its record and its tail; it is never removed automatically. A rule using it is `errored` (20 §8). It returns to `ok` on its own when its source comes back — a `matter` endpoint matched by `uniqueId` first (§6) — or the user removes it (§8).
 
-## 4a. Matter controller
+## 6. Matter controller
 
 This driver runs one Matter controller, on its own fabric, built on matter.js. It owns that transport (01 §7).
 
-- **No BLE.** `@matter/nodejs-ble` is never a dependency — it is the only part of matter.js with native bindings (01 §8). Pairing is on-network only: a phone app commissions the device first, then opens a pairing window (Matter multi-admin) whose pairing code `commission` (§5) takes.
+- **No BLE.** `@matter/nodejs-ble` is never a dependency — it is the only part of matter.js with native bindings (01 §8). Pairing is on-network only: a phone app commissions the device first, then opens a pairing window (Matter multi-admin) whose pairing code `commission` (§8) takes.
 - **Storage** is a matter.js `StorageDriver` backed by this driver's KV namespace (06) — never matter.js's own file storage, which would make this driver a second owner of the filesystem (01 §7). Multi-key writes go through `batch`; keys are sensitive (06 §5a). matter.js process-level defaults are switched off: signal handlers, argv/env mapping, config-file loading, default storage path.
-- **One node, several devices.** A device maps to an endpoint, by its Descriptor's device type list — never to a node. Root and aggregator endpoints are not devices. The node's PartsList is followed: a new endpoint becomes a device, a vanished one becomes `missing` (§4.3).
+- **One node, several devices.** A device maps to an endpoint, by its Descriptor's device type list — never to a node. Root and aggregator endpoints are not devices. The node's PartsList is followed: a new endpoint becomes a device, a vanished one becomes `missing` (§5.3).
 - **Identity** is `BridgedDeviceBasicInformation.uniqueId` when the endpoint has one — a Matter bridge may renumber its endpoints — and the endpoint number otherwise.
 - **Unknown device type** — no home `DeviceType` matches: stored and listed, never bound, never exposed (37). It can only be unpaired.
 - **Unpairing** calls `decommission()`, which removes this fabric from the device. If the device can't be reached, `delete()` drops it locally only, and the answer says so — the device may need a factory reset.
 
-**Binding.** Which home `DeviceType` an endpoint becomes, and which cluster attribute, command or event each field maps to, is the mapping table (§1). Details per device type: §4 of the type's file in 12c. For every type:
+**Binding.** Which home `DeviceType` an endpoint becomes, and which cluster attribute, command or event each field maps to, is the mapping table (§1). Details per device type: §5 of the type's file in 21. For every type:
 
 - Values come from the node's matter.js subscription; `onGet` answers the last value reported.
-- A `SET` or call sends the mapped command and answers once the device acks it. A `SET` stores and emits the requested value at once — the target, not the values on the way there, the same as a DALI gear (12 §10). Only a field that moves on its own (`move` on a light) changes step by step.
+- A `SET` or call sends the mapped command and answers once the device acks it. A `SET` stores and emits the requested value at once — the target, not the values on the way there, the same as a DALI gear (18 §10). Only a field that moves on its own (`move` on a light) changes step by step.
 - No session, or no ack before the deadline → `SourceUnreachable` (`unreachable`). A Matter status error → `RejectedPayload` (`bad-payload`), the status in `detail`.
-- A value reported `null` — a sensor with no measurement yet — makes the device not `reachable` (§4.2); the field keeps its last value.
+- A value reported `null` — a sensor with no measurement yet — makes the device not `reachable` (§5.2); the field keeps its last value.
 - `identify` is bound when the endpoint has the Identify cluster.
 - At commissioning, `name` is copied from `NodeLabel` (else `ProductName`), `fixedLabels` from FixedLabel, `product` from (Bridged)BasicInformation. From then on they are this driver's — never written back to the device, never refreshed from it.
 
-## 4b. Remote PLCs
+## 7. Remote PLCs
 
 A **remote** is another kapsle with a home driver. This driver imports that driver's `exposed` devices (§2.1), so one PLC can use another's devices in its own rules, Home UI and Matter bridge.
 
 ```ts
 interface RemoteRecord {
-  readonly id: string;         // local handle, e.g. 'garden' — appears in tails (§4.1)
+  readonly id: string;         // local handle, e.g. 'garden' — appears in tails (§5.1)
   readonly url: string;        // the remote's WS API (33)
   readonly driverId: string;   // the remote's home driver instance
 }                              // no credentials here: the link authenticates with the node key (30 §11.2)
 
-interface RemoteOverrides {        // this PLC's own, written through updateDevice (§5)
+interface RemoteOverrides {        // this PLC's own, written through updateDevice (§8)
   readonly exposed?: boolean;      // absent ⇒ the remote's
   readonly controllable?: false;   // can only disable — never enables what the remote disabled
-  readonly groupId?: string;       // §6; absent ⇒ ungrouped here — the remote's groupId is ignored
+  readonly groupId?: string;       // §9; absent ⇒ ungrouped here — the remote's groupId is ignored
 }
 ```
 
-- Added and removed at runtime (§5), stored in KV — never in config.
+- Added and removed at runtime (§8), stored in KV — never in config.
 - This driver is a client of the remote's WS API and owns that connection (01 §7).
-- **Version.** The WS API's hello carries the remote's `kapsleVersion` (33, 11 §3). This driver supports one range of it, `{ min, max }`, fixed in code. Out of range, the link stays down and `listRemotes` reports `incompatible`; nothing is imported. In range, a device whose kind is unknown here, or fails `matchesDeviceType` (05a §4a), is not imported.
+- **Version.** The WS API's hello carries the remote's `kapsleVersion` (33, 17 §3). This driver supports one range of it, `{ min, max }`, fixed in code. Out of range, the link stays down and `listRemotes` reports `incompatible`; nothing is imported. In range, a device whose kind is unknown here, or fails `matchesDeviceType` (05a §4a), is not imported.
 - **Import.** It follows the remote driver's introspection (05a §4b) and imports every device that is `exposed` there, of any origin — automatically, no picking. Loops and duplicates are the admin's to avoid, with `exposed`: two PLCs importing each other's imports, or one device bridged to Matter by two PLCs.
 - **Binding.** An imported device binds the `DeviceType` the remote reports. Values come from one `SUBSCRIBE` on the remote device's tail, plus one `getAll` each time the link comes up (§2.2); `onGet` answers the last value the link delivered. A `SET` or call — `name` and `userLabels` included — is forwarded and the remote's answer passed through; one that can't reach the remote answers `unreachable` (§3). `identify` is bound when the remote device has it.
 - **Mirrored, except overrides.** Values, `name`, `userLabels` and `info` are the remote's. `exposed` and `controllable` are the remote's, changed by `overrides`:
@@ -452,14 +452,14 @@ interface RemoteOverrides {        // this PLC's own, written through updateDevi
   ```
 
 - Rules on the remote stay the remote's.
-- A device the remote drops, or stops exposing, becomes `missing` (§4.3).
+- A device the remote drops, or stops exposing, becomes `missing` (§5.3).
 
-## 5. Management endpoints
+## 8. Management endpoints
 
 Listing an assembled device's own fields is `$introspect`/`kit.list()` (05a §3.5), same as any other driver — never duplicated here. What needs its own surface is managing records, Matter nodes, remotes and the hierarchy: one device, `manage` (kind `home.Manage`, no `'@'`), whose fields are the methods below — `home:manage.createDevice`. Each takes one args struct (none when it has no arguments) and is shaped for the WS API (33) and its Inspector UI plugin (34), never Matter-shaped:
 
 ```ts
-type DeviceStatus = 'ok' | 'unreachable' | 'missing';   // §4.3
+type DeviceStatus = 'ok' | 'unreachable' | 'missing';   // §5.3
 
 // devices
 listDeviceTypes(): readonly { kind: string; templates: readonly string[] }[];
@@ -484,12 +484,12 @@ updateDevice(args: { tail: string; patch: {
   tags?: readonly { key: string; value: string }[];
   product?: { vendor: string; name: string; serial: string };
   sources?: Value; settings?: Value;                     // `local` only — merged with the stored values, checked against the form
-  overrides?: RemoteOverrides;                           // `remote` only — §4b
+  overrides?: RemoteOverrides;                           // `remote` only — §7
 } }): DeviceRecord;
 removeDevice(args: { tail: string }): void;
 listDevices(): readonly (DeviceRecord & { status: DeviceStatus })[];
 
-// bundles (§3a)
+// bundles (§4)
 listBundleKinds(): readonly {
   kind: string; meta: PluginMeta;      // 02b §5.1
   form: ValueSchema;                   // { anchor: ref (home.source, filtered by anchor.types), settings }
@@ -507,23 +507,23 @@ updateBundle(args: { id: string; patch: { name?: string } }): BundleRecord;   //
 removeBundle(args: { id: string; devices: 'remove' | 'keep' }): void;         // keep ⇒ members stay, `bundle` cleared
 listBundles(): readonly BundleRecord[];
 
-// Matter (§4a)
+// Matter (§6)
 commission(args: { pairingCode: string }): { nodeId: string; devices: readonly DeviceRecord[] };   // unknown types included
 unpair(args: { nodeId: string }): { decommissioned: boolean };   // false ⇒ removed locally only; the device may need a factory reset
 listNodes(): readonly { nodeId: string; devices: readonly string[] }[];   // record tails
 
-// remotes (§4b)
+// remotes (§7)
 addRemote(r: RemoteRecord): RemoteRecord;
 removeRemote(args: { id: string }): void;        // removes its imported devices too
-listRemotes(): readonly (RemoteRecord & { link: 'up' | 'down' | 'incompatible' })[];   // incompatible: kapsleVersion out of range (§4b)
+listRemotes(): readonly (RemoteRecord & { link: 'up' | 'down' | 'incompatible' })[];   // incompatible: kapsleVersion out of range (§7)
 
-// hierarchy (§6)
+// hierarchy (§9)
 listHierarchy(): {
   zones: readonly Zone[]; levels: readonly Level[]; rooms: readonly Room[]; groups: readonly Group[];
   members: Readonly<Record<string, readonly string[]>>;   // group id → device tails
-  warnings: readonly HierarchyWarning[];                  // §6
+  warnings: readonly HierarchyWarning[];                  // §9
 };
-createZone(args: { id: string; name: string; parentId?: string }): Zone;   // id chosen by the admin, site-wide (§6)
+createZone(args: { id: string; name: string; parentId?: string }): Zone;   // id chosen by the admin, site-wide (§9)
 createLevel(args: { name: string; story: number }): Level;
 createRoom(args: { name: string; zoneId?: string; levelId?: string }): Room;
 createGroup(args: { name: string; roomId: string }): Group;
@@ -541,15 +541,15 @@ detachRemote(args: { id: string }): void;        // the local id of an attached 
 
 `userLabels` are not here: they are written through the device's own `userLabels` field, by a human or by an api.
 
-`removeDevice` removes a `local` device, or any device that is `missing`. A present `matter` device leaves with its node (`unpair`), a present `remote` one with its remote (`removeRemote`). Rules never block a removal: a rule using the device becomes `device-removed` (12b §7).
+`removeDevice` removes a `local` device, or any device that is `missing`. A present `matter` device leaves with its node (`unpair`), a present `remote` one with its remote (`removeRemote`). Rules never block a removal: a rule using the device becomes `device-removed` (20 §8).
 
 Every method validates before anything is persisted or bound, and answers `domain-error` (05a §3.5) — never a throw — since a human in the Inspector UI or the Home UI is exactly the caller this is for. `errorKinds`:
 
 - `unknown-device-type`, `unknown-template`, `unknown-device`, `unknown-node`, `unknown-remote`, `duplicate-remote`, `unknown-zone`, `unknown-level`, `unknown-room`, `unknown-group`, `unknown-bundle-kind`, `unknown-bundle`.
 - `invalid-anchor` — `createBundle`'s anchor fails `home.source`'s `has`, or `resolve` answers `ok: false`; `detail` carries its `reason`.
-- `invalid-sources` — the form's `sources` fail its codec (a role missing or unknown, a count outside `min`–`max`), or a source fails `home.source`'s `has` (§2.4): its driver is neither in `config.local` nor this driver, or its current introspection fails `matchesDeviceType` against every one of the role's `types` (05a §4a). A device is never created against a source nobody has seen; once created, a missing source only makes it unreachable (§4.2). For a bundle, `detail` names the failing member.
+- `invalid-sources` — the form's `sources` fail its codec (a role missing or unknown, a count outside `min`–`max`), or a source fails `home.source`'s `has` (§2.4): its driver is neither in `config.local` nor this driver, or its current introspection fails `matchesDeviceType` against every one of the role's `types` (05a §4a). A device is never created against a source nobody has seen; once created, a missing source only makes it unreachable (§5.2). For a bundle, `detail` names the failing member.
 - `invalid-settings` — `settings` fail the form's `settings`.
-- `read-only` — `updateDevice` on a `remote` device with anything but `overrides`; `overrides` on a non-`remote` one; `sources`/`settings` on a non-`local` one; `removeDevice` on a present `matter`/`remote` one; any change to an attached node (§6) or to what's in it.
+- `read-only` — `updateDevice` on a `remote` device with anything but `overrides`; `overrides` on a non-`remote` one; `sources`/`settings` on a non-`local` one; `removeDevice` on a present `matter`/`remote` one; any change to an attached node (§9) or to what's in it.
 - `in-use` — removing a zone, level, room or group something still references.
 - `duplicate-zone` — `createZone` or `attachRemote` with a zone id this driver already has.
 - `zone-cycle` — a `parentId` that would make a zone its own ancestor.
@@ -566,16 +566,16 @@ Every method is reachable through the WS API (33) and its Inspector UI. The Home
 | `updateBundle`, `listBundles` | yes |
 | `addRemote`, `removeRemote`, `listRemotes` | — |
 | hierarchy, `hierarchyRev` | yes |
-| rules (12b §8) | yes |
+| rules (20 §9) | yes |
 | `$refs` (§2.4) | yes |
 
-**Access marks** (05a §3.1b). The list methods and `hierarchyRev` keep the default `view`. The zone methods and the remote methods (`addRemote`, `removeRemote`, `attachRemote`, `detachRemote`) are marked `call: 'administer'` — a zone is an access boundary (30). Every other method is marked `call: 'manage'`. A call is checked against this driver's `manage` address itself — a `site`, `node:` or `device:` grant reaches it — so management is per home driver: a flat gets its own manager by having its own home driver, the others importing its devices (§4b; 30).
+**Access marks** (05a §3.1b). The list methods and `hierarchyRev` keep the default `view`. The zone methods and the remote methods (`addRemote`, `removeRemote`, `attachRemote`, `detachRemote`) are marked `call: 'administer'` — a zone is an access boundary (30). Every other method is marked `call: 'manage'`. A call is checked against this driver's `manage` address itself — a `site`, `node:` or `device:` grant reaches it — so management is per home driver: a flat gets its own manager by having its own home driver, the others importing its devices (§7; 30).
 
 The Home API itself is designed in M5.4 (35).
 
-## 6. Grouping hierarchy — zone, room, group
+## 9. Grouping hierarchy — zone, room, group
 
-Zones form a tree, rooms sit in zones, groups in rooms; levels label rooms. This driver's own user data (06), authored in the Inspector UI and the Home UI through §5's hierarchy methods:
+Zones form a tree, rooms sit in zones, groups in rooms; levels label rooms. This driver's own user data (06), authored in the Inspector UI and the Home UI through §8's hierarchy methods:
 
 ```ts
 interface Mirror { readonly remoteId: string; readonly id: string; }   // the node's id on the remote
@@ -605,7 +605,7 @@ Room "Boiler room"  (no zone)
 - **A room** is in at most one zone, and so are its groups and their devices — in that zone and every zone above it. A room with no zone is in none.
 - **A level** only labels rooms for the UIs — "2nd floor", "Basement". Its `story` orders levels: lower first, negative below ground; levels with the same `story` are the same story, in no particular order ("2nd floor" and "2nd floor — courtyard wing", both 2). It plays no part in the tree or in access.
 
-A `DeviceRecord` (§4) belongs to at most one `Group` via its own `groupId` — an imported one via `overrides.groupId` (§4b); a device with no group is simply ungrouped, never an error. Nothing about this hierarchy is Matter's own Groups/Scenes cluster — a name lives once, on its record, never per-device. It organises devices for a human in the Home UI and the Inspector UI, and the zones draw access boundaries (30); it plays no part in how a device's own fields are assembled or addressed.
+A `DeviceRecord` (§5) belongs to at most one `Group` via its own `groupId` — an imported one via `overrides.groupId` (§7); a device with no group is simply ungrouped, never an error. Nothing about this hierarchy is Matter's own Groups/Scenes cluster — a name lives once, on its record, never per-device. It organises devices for a human in the Home UI and the Inspector UI, and the zones draw access boundaries (30); it plays no part in how a device's own fields are assembled or addressed.
 
 **`hierarchyRev`** — a `reading` on `manage` (`uint32`, subscribed): +1 on every change to what `listHierarchy` answers — a node, a member, a warning, an attached node following its remote. A client re-reads `listHierarchy` when it changes.
 
@@ -623,7 +623,7 @@ house PLC:   attachRemote({ remoteId: 'garden', node: 'room', id: <Terrace>, und
 - An imported device whose remote group sits in an attached node belongs to that group. Its `overrides.groupId` applies only when it doesn't.
 - A node the remote removes disappears here too; its devices fall back to their `overrides.groupId`.
 
-## 7. Testing
+## 10. Testing
 
 Tier 1, against fixture drivers (no hardware) that each expose a handful of `bindDevice`'d devices the same way a real `unipi`/`dali` driver would; `matter` and `remote` cases against an in-process matter.js test node and a fixture WS API server:
 
@@ -632,10 +632,10 @@ Tier 1, against fixture drivers (no hardware) that each expose a handful of `bin
 - A template returning handlers for a `CommonKey` other than `identify` is rejected when the template is resolved.
 - `SET` on `name`/`userLabels` persists the `DeviceRecord` before the reply; after a restart, `GET` returns the written value.
 - `GET` with `returnFields: '*'` on an assembled device returns every readable field in one response, with no `'@'` key.
-- `GenericSwitch` from a fixture `unipi.di` on a fake `Clock` (12c-03 §1.1, §3): two identical short presses produce two `switch` values with consecutive `seq`; a long press produces `initialPress` → `longPress` → `longRelease`; with multi-press on, a double press produces `multiPressOngoing(2)` and ends with `multiPressComplete(2)`, one press over `multiPressMax` ends with `multiPressComplete(0)`; a counter step with no edge seen replays a short press; `features` reflects the device's `settings`.
+- `GenericSwitch` from a fixture `unipi.di` on a fake `Clock` (21-03 §1.1, §3): two identical short presses produce two `switch` values with consecutive `seq`; a long press produces `initialPress` → `longPress` → `longRelease`; with multi-press on, a double press produces `multiPressOngoing(2)` and ends with `multiPressComplete(2)`, one press over `multiPressMax` ends with `multiPressComplete(0)`; a counter step with no edge seen replays a short press; `features` reflects the device's `settings`.
 - `reachable`: false while a source's driver isn't up, true once it binds a matching device, false again when that driver re-binds the tail under a different kind or drops it, and false while the template has `markStale(true)`; emits only on a flip.
 - `createDevice` with a required role missing, an unknown role, a source of the wrong kind, a source no driver currently has, or a source whose driver isn't in `config.local`, answers `invalid-sources` before any `DeviceRecord` is written or anything is bound; bad `settings` answer `invalid-settings`.
-- A `DeviceRecord` restored from a KV fixture at `configure()` binds whether or not its sources' drivers are up yet — exercised the same way 12 §12 exercises stored-gear replay.
+- A `DeviceRecord` restored from a KV fixture at `configure()` binds whether or not its sources' drivers are up yet — exercised the same way 18 §12 exercises stored-gear replay.
 - `updateDevice` changing `sources` or `settings` re-binds under the same tail and kind; changing only `name`/labels/tags never re-binds.
 - `removeDevice` unbinds the device and deletes its `DeviceRecord`; a later `configure()` never re-creates it.
 - Hierarchy: `listDevices()` reports a device's own `groupId` unchanged by anything except `updateDevice`; removing a `Group` a device still references is rejected, never silently orphaning the reference.
@@ -650,7 +650,7 @@ Tier 1, against fixture drivers (no hardware) that each expose a handful of `bin
 - Hierarchy: `createZone` with a known id answers `duplicate-zone`; a `parentId` making a cycle answers `zone-cycle`; removing a zone a room or zone still points to answers `in-use`; `hierarchyRev` grows on every node change, on a device's `groupId` change and on an attached node following its remote; an attached room under a local zone other than its remote zone is listed in `warnings`.
 - Tails: a removed device's number is never reused; tails are unchanged after a restart and after `updateDevice`.
 - `DimmableLight` from a fixture source: `move` up raises `level` until `stop`, and stops on its own at 254.
-- `TimerRelay` on a fake `Clock`: every call in every state does what 12c-05 §1.1 lists; `toggle` and `cancel` never emit `elapsed`; `ms` over `maxMs` is clamped; `warning` turns true at `warnBeforeMs` and false on `idle`; not `persistent`: `idle` after a restart; `persistent`: `paused` and `elapsing` are restored with the saved `remainingMs`, and the restored countdown starts after the rule engine's baselines, so its `elapsed` triggers a rule.
+- `TimerRelay` on a fake `Clock`: every call in every state does what 21-05 §1.1 lists; `toggle` and `cancel` never emit `elapsed`; `ms` over `maxMs` is clamped; `warning` turns true at `warnBeforeMs` and false on `idle`; not `persistent`: `idle` after a restart; `persistent`: `paused` and `elapsing` are restored with the saved `remainingMs`, and the restored countdown starts after the rule engine's baselines, so its `elapsed` triggers a rule.
 - A template with no roles binds a device that is `reachable` at once.
 - Forms: `listTemplates` answers a `form` whose `sources` hold one ref array per role, kinds taken from `types`, and whose `settings` carry the template's defaults; `createDevice` without `settings` stores every default; a 0–1 role may be omitted.
 - Bundles: `createBundle` on a fixture `iaq-unipi` anchor creates one device per non-null member, each with `bundle` set, in one KV `batch`; a member failing its form creates nothing; an anchor the bundle refuses answers `invalid-anchor`; removing the last member removes the bundle; `removeBundle` with `keep` clears `bundle` on every member.

@@ -15,7 +15,7 @@ wolf-ism8
 
 The ISM8i is a TCP **client**: it connects to one configured IP and port (default 12004) and pushes values; the library is the server (research/19 §3). HTTP is used only by `info`.
 
-**For:** any Node application that talks to an ISM8i — kapsle's ISM8i driver (12f), a CLI, a test tool.
+**For:** any Node application that talks to an ISM8i — kapsle's ISM8i driver (24), a CLI, a test tool.
 
 **Not for:**
 

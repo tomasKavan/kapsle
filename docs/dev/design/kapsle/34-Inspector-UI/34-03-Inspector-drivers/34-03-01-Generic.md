@@ -19,7 +19,7 @@ Under the Drivers app (34-02-01 §4.3):
 /ui/apps/drivers/<driverId>/logs
 ```
 
-Tabs are path segments of their own, so a tail named `info` (11 §2) never collides with a tab.
+Tabs are path segments of their own, so a tail named `info` (17 §2) never collides with a tab.
 
 ## 3. Header
 

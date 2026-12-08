@@ -42,11 +42,11 @@ at commit `47c95c8` (branch `main`, latest tag **3.0.6**, 2025-09-02).
 | [`12-modularisation.md`](12-modularisation.md) | **The 2026-08-12 re-steer**, in full: drivers / APIs / main, the addressing scheme, introspection as the source of compat's table, the config and message sketches, and every alternative rejected along the way. Recorded at the time as ADRs 0001–0004; this file carries the reasoning those compress, and outlives them. |
 | [`13-config-and-hw-definition-format.md`](13-config-and-hw-definition-format.md) | The proposed config and hardware-definition format, in detail. Was `plan/hw-definition-format.md`. |
 | [`14-bug-dispositions.md`](14-bug-dispositions.md) | Every known EVOK finding and the disposition proposed for it. Was `plan/bug-dispositions.md`. |
-| [`15-rainwater-tank.md`](15-rainwater-tank.md) | The rainwater tank's sensors and measurement: DYP DS1603DA-3R ultrasonic level sensor, a 4–20 mA pressure sensor on a pipe, smoothing, the descaler bypass. Feeds 12i and 12c-11. |
-| [`16-airgenio.md`](16-airgenio.md) | 2VV Venus heat recovery unit with AirGENIO Comfort over Modbus RTU: interface, control/status/service registers, modes (manual, DCV, boost, nobody, night ventilation, fire), discrepancies between 2VV's documents. Feeds a future AirGENIO driver and 12c's `Fan`. |
-| [`17-almanac.md`](17-almanac.md) | Almanac candidates per consumer: calendar and holidays, sun position and times, light % (clear-sky index, sunshine, cloud models, per-facade GTI), weather variables from Open-Meteo and MET Norway, ČHMÚ CAP warnings, air quality and pollen, provider terms, offline behaviour. Feeds 12d (M3.4). |
-| [`18-mim-b19n.md`](18-mim-b19n.md) | Samsung MIM-B19N on an FJM multi-split: compatibility, addresses and SEG5, the register map checked on the manual's pages, custom NASA registers, mode conflict and defrost, AI modes, line budget, the `mim-b19n` library and its differences from the manual. Feeds 12g. |
-| [`19-ism8i.md`](19-ism8i.md) | Wolf ISM8i: the BAOS-style protocol at byte level (frames, ACK, read-all, writes, reassembly), connection and the silent drop, KNX encodings and where implementations differ, the datapoint table, writes, the BM-2/MM system behind it, CGB-2-38. Feeds 12f, a new ISM8i library, and 12h. |
+| [`15-rainwater-tank.md`](15-rainwater-tank.md) | The rainwater tank's sensors and measurement: DYP DS1603DA-3R ultrasonic level sensor, a 4–20 mA pressure sensor on a pipe, smoothing, the descaler bypass. Feeds 27 and 21-11. |
+| [`16-airgenio.md`](16-airgenio.md) | 2VV Venus heat recovery unit with AirGENIO Comfort over Modbus RTU: interface, control/status/service registers, modes (manual, DCV, boost, nobody, night ventilation, fire), discrepancies between 2VV's documents. Feeds a future AirGENIO driver and 21's `Fan`. |
+| [`17-almanac.md`](17-almanac.md) | Almanac candidates per consumer: calendar and holidays, sun position and times, light % (clear-sky index, sunshine, cloud models, per-facade GTI), weather variables from Open-Meteo and MET Norway, ČHMÚ CAP warnings, air quality and pollen, provider terms, offline behaviour. Feeds 22 (M3.4). |
+| [`18-mim-b19n.md`](18-mim-b19n.md) | Samsung MIM-B19N on an FJM multi-split: compatibility, addresses and SEG5, the register map checked on the manual's pages, custom NASA registers, mode conflict and defrost, AI modes, line budget, the `mim-b19n` library and its differences from the manual. Feeds 25. |
+| [`19-ism8i.md`](19-ism8i.md) | Wolf ISM8i: the BAOS-style protocol at byte level (frames, ACK, read-all, writes, reassembly), connection and the silent drop, KNX encodings and where implementations differ, the datapoint table, writes, the BM-2/MM system behind it, CGB-2-38. Feeds 24, a new ISM8i library, and 26. |
 | [`20-ui-library.md`](20-ui-library.md) | UI library for the Inspector SPA: the PrimeUI license of PrimeVue 5 and why it does not fit kapsle, MIT candidates (Nuxt UI v4, OpenVue, Vuetify…), PrimeVue 5 vs Nuxt UI v4, open points — Tailwind and plugin panels, offline icons. Feeds 16 (M3.9) and basics/02 §8. |
 
 ## Subdirectories
@@ -54,7 +54,7 @@ at commit `47c95c8` (branch `main`, latest tag **3.0.6**, 2025-09-02).
 | Path | Contents |
 |---|---|
 | [`modbus-reg-map-notes/`](modbus-reg-map-notes/README.md) | What is *ours* about a Unipi register map: how a source was read, what a transcription inferred, what to verify first. |
-| [`matter/`](matter/README.md) | Matter device types per home `DeviceType` (12a, 12c): spec, real devices, Apple Home support. |
+| [`matter/`](matter/README.md) | Matter device types per home `DeviceType` (19, 21): spec, real devices, Apple Home support. |
 | [`auth/`](auth/README.md) | Auth and ACL for 30 (M3.6): identity providers (authentik), sessions and tokens, auth levels and step-up, authorization models, replica and offline, client apps; the way forward and decisions. |
 | [`derived/`](derived/) | Generated data: `model-io-census.csv`, DI/DO/RO/AI/AO/LED counts per model and section (83 rows). Use to validate hardware definitions at load time. |
 | [`appendix/`](appendix/) | The two full unedited reports the condensed notes were written from. |

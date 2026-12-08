@@ -1,6 +1,6 @@
 # 04 — Sensors
 
-**Research, not design.** Matter Contact, Light, Occupancy, Temperature, Humidity and Air Quality Sensor: what the spec requires, value encodings, how real devices and controllers behave, Apple Home support, and which Unipi hardware and kapsle drivers can feed each type (§8a). Feeds 12c's sensor sections.
+**Research, not design.** Matter Contact, Light, Occupancy, Temperature, Humidity and Air Quality Sensor: what the spec requires, value encodings, how real devices and controllers behave, Apple Home support, and which Unipi hardware and kapsle drivers can feed each type (§8a). Feeds 21's sensor sections.
 
 Spec data from the connectedhomeip data model, `data_model/1.5/` (S1, S2); spec prose from matter.js's generated cluster docs, which cite Matter 1.6.1 section numbers (S3). Up to `data_model/1.7/` these six device types change only by dropping Zigbee elements [V-src S1]. Their clusters do change after 1.5 [V-src S2, `1.6/`, `1.7/`]:
 
@@ -197,7 +197,7 @@ Unipi hardware and the other kapsle drivers that can feed these six types. Drive
 | xG18 extension | 8 × `unipi.temp` with `valid`, `intervalS` (09) | DS18B20 only, int16; one validity bit and one measuring interval (s) per channel [V xG18 map v1.1, 07a §10.3] |
 | IAQ sensor | `unipi.temp`, `unipi.humidity`, `unipi.lux`, `unipi.co2`, `unipi.vocIndex`, `unipi.vocAccuracy`, `unipi.vocCo2Eq`, `unipi.pressure`, … (09) | §8a.2 |
 | DALI | — (12) | DALI-2 occupancy and light sensors are control devices (24-bit frames): out of scope in 12 v1 [V 12 §1, §13] |
-| `matter` origin | — (12a §4a) | any Matter sensor of §7, already in Matter's shape |
+| `matter` origin | — (19 §6) | any Matter sensor of §7, already in Matter's shape |
 
 Unipi's own 1-Wire and analog sensors [V S19, S20, S21]:
 

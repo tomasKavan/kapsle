@@ -70,7 +70,7 @@ Every write is disabled when locked (§8), below `administer`, or while another 
 
 `usedBy` (02a §2.3) lists config entries whose `type` or nested plugin (02b §8) is in the package. Remove and Disable ask first; the confirm names those entries and says each is left out after the restart (02 §5) — a static one refuses the action (`in-use`).
 
-Some plugins are named by data outside config — home templates, bundles and rules sit in the Home driver's KV. The kind says so (`keptOutside`, 02b §5.1); a package with such a plugin shows a notice in its slideover and in the Remove and Disable confirms: devices made from them turn `missing` and return when the package is back (12a §4.3). No count is shown.
+Some plugins are named by data outside config — home templates, bundles and rules sit in the Home driver's KV. The kind says so (`keptOutside`, 02b §5.1); a package with such a plugin shows a notice in its slideover and in the Remove and Disable confirms: devices made from them turn `missing` and return when the package is back (19 §5.3). No count is shown.
 
 ## 5. Install
 

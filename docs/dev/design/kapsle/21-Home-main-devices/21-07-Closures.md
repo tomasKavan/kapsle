@@ -1,4 +1,4 @@
-# 12c-07 — Closures
+# 21-07 — Closures
 
 ## 1. Scope
 
@@ -11,12 +11,12 @@
 
 **Not for:**
 
-- A cover in front of a window: `WindowCovering` (12c-06). Apple supports Window Covering, not (as found) Closure; a window exported as a cover would open on "open all blinds" (research/matter/10 §3).
-- Locking. A lock is a `DoorLock` (12c-09). An `AccessClosure`'s own proof is its access control; no lock gates it. `blocked.open: 'locked'` is kept for a template with a lock role — none sets it.
+- A cover in front of a window: `WindowCovering` (21-06). Apple supports Window Covering, not (as found) Closure; a window exported as a cover would open on "open all blinds" (research/matter/10 §3).
+- Locking. A lock is a `DoorLock` (21-09). An `AccessClosure`'s own proof is its access control; no lock gates it. `blocked.open: 'locked'` is kept for a template with a lock role — none sets it.
 
 ### 1.1. Behaviour
 
-Positions are Matter's, as in 12c-06: **0.01 % closed**, `0` = fully open, `10000` = fully closed.
+Positions are Matter's, as in 21-06: **0.01 % closed**, `0` = fully open, `10000` = fully closed.
 
 | Action | Effect |
 |---|---|
@@ -28,14 +28,14 @@ Positions are Matter's, as in 12c-06: **0.01 % closed**, `0` = fully open, `1000
 
 - **`state` is always there**: `closed`, `open`, `partial`, `unknown`. `current` is the % when the template knows it; a door with end contacts only has `state` without `current`.
 - **`confirmed`** is when the device last proved `state` — an end contact, a feedback pulse. A state the template only computed has an older `confirmed`, or none.
-- **Refused, never sequenced.** A move `blocked` forbids answers `domain-error` with the reason, and nothing moves. A rule (12b) or a person decides what to do first.
+- **Refused, never sequenced.** A move `blocked` forbids answers `domain-error` with the reason, and nothing moves. A rule (20) or a person decides what to do first.
 - **Opening is what gets blocked.** `blocked.close` exists for an interlock that forbids closing; no built-in template sets it.
 
 ## 2. Fields
 
 ```ts
 // @kapsle/driver-home
-const Closed = Values.uint16({ max: 10000, unit: '0.01%' });     // 0 = fully open, 10000 = fully closed (12c-06 §2)
+const Closed = Values.uint16({ max: 10000, unit: '0.01%' });     // 0 = fully open, 10000 = fully closed (21-06 §2)
 
 const ClosurePosition = Values.struct({
   state:     Values.string({ enumValues: ['closed', 'open', 'partial', 'unknown'] }),
@@ -50,7 +50,7 @@ const Blocked = Values.struct({              // why a direction is refused now; 
   close: Values.optional(Values.string({ enumValues: ['interlock'] })),
 });
 
-const behavior = (kinds: readonly string[]) => Values.struct({   // settings a consumer must see (12a §2.3) — 37 reports them
+const behavior = (kinds: readonly string[]) => Values.struct({   // settings a consumer must see (19 §2.3) — 37 reports them
   kind:        Values.string({ enumValues: kinds }),
   positioning: Values.string({ enumValues: ['ends', 'percent'] }),
 });
@@ -89,7 +89,7 @@ export const AccessClosure = device('home.AccessClosure', {
 - `goTo` is bound only with `positioning: 'percent'`; `confirm` only when the template has a way to prove "closed".
 - `goTo` toward open is an opening: `blocked.open` refuses it.
 - `identify` is unbound — moving a window or a door to identify it is unsafe.
-- **`AccessClosure`'s `open` and `goTo` carry `access.proof`** (05a §3.1b): the api gets a proof first (30 §8.2); `close` and `stop` need none. A rule may open one only with its author's consent (12b §6a).
+- **`AccessClosure`'s `open` and `goTo` carry `access.proof`** (05a §3.1b): the api gets a proof first (30 §8.2); `close` and `stop` need none. A rule may open one only with its author's consent (20 §7).
 
 ## 3. Templates
 
@@ -125,7 +125,7 @@ A VELUX io-homecontrol window behind a VELUX KLF 150 (research/matter/10 §1). R
 | `stop` | both relays on for `pulseMs` |
 
 - Every write waits for the ack of the one before. A reversal is `stop`, then the new command.
-- **Position by time**, from the on-write's ack plus `startDelayMs`, as 12c-06 §3.2. `current` emits once a second while moving.
+- **Position by time**, from the on-write's ack plus `startDelayMs`, as 21-06 §3.2. `current` emits once a second while moving.
 
 **Feedback** — the DI's rising edge:
 
@@ -149,9 +149,9 @@ It is a real `close`: a window opened by the INTEGRA remote closes. It answers w
 
 Without `feedback`: no confirmation exists, `confirmed` stays absent, every end is computed, and `confirm` is unbound.
 
-- **State** (12a §3): `{ current, state, confirmed, moving }`, saved at every confirmation and at the debounce's pace. After a restart: relays off; `moving: true` ⇒ `unknown`; else as saved, `confirmed` kept — it says when the state was last proved, not that it still holds.
+- **State** (19 §3): `{ current, state, confirmed, moving }`, saved at every confirmation and at the debounce's pace. After a restart: relays off; `moving: true` ⇒ `unknown`; else as saved, `confirmed` kept — it says when the state was last proved, not that it still holds.
 - A relay changed elsewhere ⇒ `state` `unknown` until the next confirmed end.
-- A source that throws `SourceUnreachable`: both relays off, the call answers `unreachable` (12a §3).
+- A source that throws `SourceUnreachable`: both relays off, the call answers `unreachable` (19 §3).
 
 ### 3.2. Bundle `velux-klf` — window and cover
 
@@ -160,10 +160,10 @@ One roof window and its cover on one KLF 150: two home devices, a `Closure` and 
 | Member | Template | Sources |
 |---|---|---|
 | `window` | `closure-from-klf` (§3.1) | `open`, `close`, `feedback` |
-| `cover` | `cover-from-klf` (12c-06 §3.6) | `up`, `down`, `feedback`, `wind` |
+| `cover` | `cover-from-klf` (21-06 §3.6) | `up`, `down`, `feedback`, `wind` |
 
-- **Anchor:** the window's `open` relay. The other sources are not found from it: they are `home.source` refs in the bundle's settings, with the members' required timings (`openMs`, `closeMs`, `upMs`, `downMs`), and `resolve` hands them on (12a §3a).
-- **Interlock**, each member checking its peer (`ctx.peer`, 12a §3a) when a call arrives:
+- **Anchor:** the window's `open` relay. The other sources are not found from it: they are `home.source` refs in the bundle's settings, with the members' required timings (`openMs`, `closeMs`, `upMs`, `downMs`), and `resolve` hands them on (19 §4).
+- **Interlock**, each member checking its peer (`ctx.peer`, 19 §4) when a call arrives:
 
   | Call | Allowed when | Else |
   |---|---|---|
@@ -174,7 +174,7 @@ One roof window and its cover on one KLF 150: two home devices, a `Closure` and 
   - **Every cover-down is confirmed first**: the cover calls the window's `confirm`, then moves. It costs a few seconds, and the KLF can't run both products at once anyway (research/matter/10 §1.4).
   - An unknown position, an unreachable peer, a peer removed from the bundle ⇒ refuse.
   - The window shows it: `blocked.open: 'interlock'` while the cover isn't fully up.
-  - Wind level 2 raises the cover (12c-06 §1.2); raising never needs the window.
+  - Wind level 2 raises the cover (21-06 §1.2); raising never needs the window.
   - A move from VELUX's own controls bypasses all of this (research/matter/10 §2.3).
 - 37 exposes the bundle as one bridged node with two children, Closure and Window Covering (37, composed bridged devices).
 
@@ -212,7 +212,7 @@ A Hörmann drive with a UAP1-HCP adapter board — a garage door (research/matte
 | `startMs` | 3000 | time for a pulse to show; longer than the drive's pre-warning (menu 32) |
 | `pulseMs` | 500 | relay on; the UAP's minimum is not known (research/matter/07 §3.1) |
 | `reversePauseMs` | 1000 | between `stop` and the opposite pulse |
-| `openEndInvert`, `closedEndInvert`, `movingInvert` | `false` | `active = value XOR invert`, as `contact-from-di` (12c-04 §3.2) |
+| `openEndInvert`, `closedEndInvert`, `movingInvert` | `false` | `active = value XOR invert`, as `contact-from-di` (21-04 §3.2) |
 
 `positioning` is `ends`: `current` stays absent, `target` is 0 or 10000. `goTo` and `confirm` are unbound — the end contacts prove the state all the time.
 
@@ -226,7 +226,7 @@ A Hörmann drive with a UAP1-HCP adapter board — a garage door (research/matte
 | the same direction while moving; `open` while `open`; `close` while `closed` | nothing; `ok` |
 
 - One relay at a time; every write waits for the ack of the one before.
-- `target` emits at once (12a §4a). `stop` clears it.
+- `target` emits at once (19 §6). `stop` clears it.
 
 **State** — from the contacts, after inversion:
 
@@ -252,7 +252,7 @@ A Hörmann drive with a UAP1-HCP adapter board — a garage door (research/matte
 
 - **Moves from elsewhere** — hand remote, wall button, BiSecur app — are tracked from the contacts, never refused: the drive's own inputs stay active (research/matter/07 §3.3).
 - **Saved state:** nothing. After a restart: relays off; `state` from the contacts. In the middle `motion` is `stopped` — the direction of a move already running is not known; the next end contact sets the state.
-- A relay write that throws `SourceUnreachable` answers `unreachable`. An end contact unreachable ⇒ `state` `unknown` (12a §3).
+- A relay write that throws `SourceUnreachable` answers `unreachable`. An end contact unreachable ⇒ `state` `unknown` (19 §3).
 
 ### 3.5. UAP1-HCP set-up
 
@@ -284,15 +284,15 @@ Part of the mapping table (37, `driver-home/matter-map`), for `Closure`; `Access
 
 With `positioning: 'percent'`, a Closure Panel `0x0231` child carries the %: Closure Dimension with `PS`; `CurrentState.Position` = `current`, `TargetState.Position` = `target`, `SetTarget(Position)` → `goTo`; `Resolution` and `StepValue` 100 (1 %).
 
-- `matter` origin (12a §4a): an endpoint of `0x0230` maps to `AccessClosure` when its tags are `GarageDoor`, `Gate` or `Door`, else to `Closure`, `kind` from its tags; its Panel, if any, gives `current`. `blocked` stays empty.
+- `matter` origin (19 §6): an endpoint of `0x0230` maps to `AccessClosure` when its tags are `GarageDoor`, `Gate` or `Door`, else to `Closure`, `kind` from its tags; its Panel, if any, gives `current`. `blocked` stays empty.
 - Apple and Google support for Closure: unknown (research/matter/07 §2). No Window Covering fallback (§1).
-- **Access closures are not exposed for now.** 37 ignores `AccessClosure`: exposing one needs the same proof on `open` as `DoorLock.unlock`, and Closure Control carries no PIN (research/matter/07 §1.8). Deferred with Door Lock's exposure (12c-09 §4) to M5.6. Windows stay exposed.
+- **Access closures are not exposed for now.** 37 ignores `AccessClosure`: exposing one needs the same proof on `open` as `DoorLock.unlock`, and Closure Control carries no PIN (research/matter/07 §1.8). Deferred with Door Lock's exposure (21-09 §4) to M5.6. Windows stay exposed.
 
 ## 5. Moving and target
 
 | Field | Reports |
 |---|---|
-| `target` | at once, on every call (12a §4a) |
+| `target` | at once, on every call (19 §6) |
 | `current` | once a second while moving, and at the stop |
 | `state`, `motion` | at every start, stop and confirmation |
 | `confirmed` | at every confirmation |

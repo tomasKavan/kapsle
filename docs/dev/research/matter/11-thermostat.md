@@ -1,6 +1,6 @@
 # 11 — Thermostat and room air conditioner
 
-**Research, not design.** What Matter defines for Thermostat, Room Air Conditioner and Fan Control; how controllers and other systems run one room with several heat sources; the Samsung AC and Wolf boiler interfaces. Feeds 12c's `Thermostat` and `RoomAirConditioner`.
+**Research, not design.** What Matter defines for Thermostat, Room Air Conditioner and Fan Control; how controllers and other systems run one room with several heat sources; the Samsung AC and Wolf boiler interfaces. Feeds 21's `Thermostat` and `RoomAirConditioner`.
 
 Input from Tomas (2026-10-25):
 
@@ -426,12 +426,12 @@ Boiler: 8 outdoor temperature, 4 boiler temperature, 3 burner output %, 13 press
 
 | Where | What |
 |---|---|
-| 12a §2.2 | `RoomAirConditioner`: `onOff` · `mode` `off`/`cool`/`heat`/`auto`/`fan`/`dry` · one `setpoint` · `temperature` · `fanMode` `auto`/`low`/`medium`/`high` |
-| 12c memo | `RoomAirConditioner`: "one `setpoint` vs Matter's heat/cool setpoints; source: extension-driver device or a new Modbus driver; Apple Home support unverified; designed with `Thermostat`". `Thermostat`: "one per room over a heater (thermal valve, 12c-08 §3.2) and an AC unit; AC specialities as extra devices or clusters; preference policy — AC or heater" |
-| 12c-08 §3.2 | `thermal-valve-from-output`: `level` is a duty cycle; `periodS` 600, `minPulseS` 30, `travelS` 180, exercise every 7 days for 300 s; `normallyOpen` default false |
+| 19 §2.2 | `RoomAirConditioner`: `onOff` · `mode` `off`/`cool`/`heat`/`auto`/`fan`/`dry` · one `setpoint` · `temperature` · `fanMode` `auto`/`low`/`medium`/`high` |
+| 21 memo | `RoomAirConditioner`: "one `setpoint` vs Matter's heat/cool setpoints; source: extension-driver device or a new Modbus driver; Apple Home support unverified; designed with `Thermostat`". `Thermostat`: "one per room over a heater (thermal valve, 21-08 §3.2) and an AC unit; AC specialities as extra devices or clusters; preference policy — AC or heater" |
+| 21-08 §3.2 | `thermal-valve-from-output`: `level` is a duty cycle; `periodS` 600, `minPulseS` 30, `travelS` 180, exercise every 7 days for 300 s; `normallyOpen` default false |
 | 09 P5 | either the valve has a `level` and `Thermostat` drives it, or `Thermostat` owns the duty cycle |
 
-## 9. Proposals for 12c (not binding)
+## 9. Proposals for 21 (not binding)
 
 - **P1 — one `Thermostat` per room.** It holds the intent: mode, setpoints, preset. Valves and the AC are its members, not peers. Matter: Thermostat `0x0301`; `ControlSequenceOfOperation` HeatingOnly for a room without AC, CoolingAndHeating with AC; `AUTO` only with a cooling source (Loxone: no cooling source ⇒ no auto, §4.2).
 - **P2 — source policy, own field.** Matter has no place for it (§1.6):
@@ -453,7 +453,7 @@ Boiler: 8 outdoor temperature, 4 boiler temperature, 3 burner output %, 13 press
 - **P10 — Samsung extras as their own device.** `SamsungAc`: `fanMode` (B+4), `swingUpDown` (B+5), `swingLeftRight` (NASA `0x407E`), `windFree` (B+30, cooling only), `altMode` sleep / quiet / fast / eco (NASA `0x4060`), `filterAlarm` + `clearFilter`, `errorCode`, `defrost`, `outdoorTemperature`. Not exposed to Matter on its own; a fan could be Fan Control on the room's endpoint (Midea does this, §3, although the Thermostat device type lists Fan Control only as a client, §1.2).
 - **P11 — `RoomAirConditioner` stays the raw AC.** It is a member of the room `Thermostat`; not projected to Matter when a Thermostat uses it. RAC is rare in the field and has an Apple bug (§2, §3). A room with only an AC still projects as Thermostat.
 - **P12 — drivers.** Samsung: a Modbus RTU device over MIM-B19N, 9600 8E1, slow polling budget. Wolf: a TCP server for the ISM8i that ACKs every telegram, sends "read all" on connect and has a watchdog for the silent drop (§7.3).
-- **P13 — duty-cycle period per emitter.** Gira: floor 15–20 min, radiator 15 min (§4.1) vs `periodS` 600 in 12c-08. A default per emitter type in the template.
+- **P13 — duty-cycle period per emitter.** Gira: floor 15–20 min, radiator 15 min (§4.1) vs `periodS` 600 in 21-08. A default per emitter type in the template.
 
 ## 10. Gaps
 

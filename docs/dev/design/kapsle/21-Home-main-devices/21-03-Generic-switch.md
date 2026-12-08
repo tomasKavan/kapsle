@@ -1,4 +1,4 @@
-# 12c-03 — Generic switch
+# 21-03 — Generic switch
 
 ## 1. Scope
 
@@ -6,11 +6,11 @@
 |---|---|---|
 | `GenericSwitch` | press events of a momentary push button | Generic Switch `0x000F` |
 
-**For:** a push button a user presses — a wall button on a digital input, a Matter remote. It only reports presses; a rule (12b) or a Matter controller decides what they do.
+**For:** a push button a user presses — a wall button on a digital input, a Matter remote. It only reports presses; a rule (20) or a Matter controller decides what they do.
 
 **Not for:**
 
-- A latching switch — a rocker, a rotary switch that stays where it is put. Not supported; a Matter endpoint with the latching feature is of unknown type (12a §4a).
+- A latching switch — a rocker, a rotary switch that stays where it is put. Not supported; a Matter endpoint with the latching feature is of unknown type (19 §6).
 - A digital input that reports a state, not a press — a door contact: `ContactSensor`.
 - Switching a load directly. A button wired to an output by DirectSwitch (research/02 §4.7) is still read as a button here; the coupling is the hardware's.
 
@@ -26,7 +26,7 @@ Events and their order are Matter's Switch cluster (research/matter/03 §3). `fe
 | more presses than `multiPressMax` | — | `initialPress` · `shortRelease` per press; `multiPressOngoing` only up to the max; `multiPressComplete(0)` |
 
 - A long press is detected only as the first press of a sequence; held later in a multi-press, it counts as a press.
-- With multi-press on, a single press is known to be single only after the window — a consumer that needs it fast reacts to `initialPress` or `shortRelease` instead (12b §2.1).
+- With multi-press on, a single press is known to be single only after the window — a consumer that needs it fast reacts to `initialPress` or `shortRelease` instead (20 §2.1).
 - A switch with multi-press and no release (Matter `ActionSwitch`, from a `matter` origin) sends one `initialPress` per sequence, then `multiPressComplete(n)`; a long press still sends `longPress` · `longRelease`.
 
 ## 2. Fields
@@ -94,9 +94,9 @@ Workflow — on each `input` value (`{ value, counter }`, 07a §10.1), `pressed 
 | source unreachable | an open sequence is dropped without further events |
 
 - Timers run on the `Clock` (04 §4), measured from `readAt`.
-- **Timing is the poll's.** An edge is seen at the next poll — `fast`: 100 ms onboard (08 §8), 200 ms on an extension (09 §4). Every threshold is accurate to one poll period, and a press shorter than one poll is seen only through the counter, as a short press. Keep `longPressMs` and `multiPressWindowMs` about ten times the poll period. The user documentation states it.
+- **Timing is the poll's.** An edge is seen at the next poll — `fast`: 100 ms onboard (08 §8), 200 ms on an extension (15 §5). Every threshold is accurate to one poll period, and a press shorter than one poll is seen only through the counter, as a short press. Keep `longPressMs` and `multiPressWindowMs` about ten times the poll period. The user documentation states it.
 - `counter` wraps at 2³² (research/02 §4.9); the delta is taken modulo 2³².
-- No state is saved (12a §3): after a restart the switch starts released or pressed as the input reads, with no event.
+- No state is saved (19 §3): after a restart the switch starts released or pressed as the input reads, with no event.
 - The DI's own `debounce` is the source's, left as it is.
 - **Identify** with an `indicator`: it blinks once a second for `seconds`, then goes back to its state before. Without one, `identify` is unbound.
 
@@ -116,8 +116,8 @@ Part of the mapping table (37, `driver-home/matter-map`).
 | `MultiPressComplete(PreviousPosition, TotalNumberOfPressesCounted)` | `multiPressComplete`; `count` |
 
 - **37 emits the events from `lastEvent`**, one Matter event per value, through its own `SwitchBehavior.with(…)` (37) — never matter.js's `SwitchServer` press detection, which would decide gestures a second time with its own timings (research/matter/03 §5). The template is the one place a gesture is decided, for rules and Matter controllers alike. A gap in `seq` is not filled in.
-- **`matter` origin** (12a §4a): an endpoint with Switch `MS` maps to `GenericSwitch`; `LS` is of unknown type. FeatureMap → `features`, events → `lastEvent` as above, `seq` counted here, `at` from the event's timestamp.
-- **Tags** (12a §2.1): `position` → Common Position, `index` → Common Number, on each endpoint of a multi-button device (research/matter/03 §7).
+- **`matter` origin** (19 §6): an endpoint with Switch `MS` maps to `GenericSwitch`; `LS` is of unknown type. FeatureMap → `features`, events → `lastEvent` as above, `seq` counted here, `at` from the event's timestamp.
+- **Tags** (19 §2.1): `position` → Common Position, `index` → Common Number, on each endpoint of a multi-button device (research/matter/03 §7).
 - Apple Home: momentary only; offers double press only with `MSM` (research/matter/03 §6).
 
 ## 5. Moving and target

@@ -1,6 +1,6 @@
 # 18 — Samsung MIM-B19N on an FJM multi-split
 
-**Research, not design.** Facts for the MIM-B19N driver (12g) and the `room-ac-from-mimb19n` template (12c-10 §3.2): the interface on an FJM multi-split, the register map checked against the manual's pages, custom NASA registers, multi-split behaviour, line budget, and Tomas's `mim-b19n` library. The register map and NASA IDs of [matter/11 §6](matter/11-thermostat.md) are not repeated; this note corrects them where they were wrong.
+**Research, not design.** Facts for the MIM-B19N driver (25) and the `room-ac-from-mimb19n` template (21-10 §3.2): the interface on an FJM multi-split, the register map checked against the manual's pages, custom NASA registers, multi-split behaviour, line budget, and Tomas's `mim-b19n` library. The register map and NASA IDs of [matter/11 §6](matter/11-thermostat.md) are not repeated; this note corrects them where they were wrong.
 
 Input from Tomas (2026-10-28):
 
@@ -90,7 +90,7 @@ All [V S1 p.13–16].
 | Whether PDU 6000/7000 can be read back | [GAP] — a user got "Illegal data address" on the 6000 range [V S24] |
 | Whether a write of an alt-mode or swing message is accepted by an FJM wall unit through the MIM | [GAP] |
 
-IDs that serve 12c-10 (NASA meanings from the ESPHome project, [V-src S3]):
+IDs that serve 21-10 (NASA meanings from the ESPHome project, [V-src S3]):
 
 | ID | Meaning | Use |
 |---|---|---|
@@ -102,7 +102,7 @@ IDs that serve 12c-10 (NASA meanings from the ESPHome project, [V-src S3]):
 | `0x4203` | room temperature (ESPHome ignores it; uses `0x4204`, "modified current temp") | diagnostics |
 | `0x8003` | outdoor heat/cool: 1 Cool, 2 Heat, 3 CoolMain, 4 HeatMain | mode conflict (§4.1) |
 | `0x8001` | outdoor mode: 0 stop, 1 safety, 2 normal, 5 de-ice, 7 prohibit, … | defrost, state |
-| `0x8204` | outdoor air temperature ×10 | the `outdoor` role (12c-10 §3) |
+| `0x8204` | outdoor air temperature ×10 | the `outdoor` role (21-10 §3) |
 | `0x8235` | outdoor error code | |
 
 ## 4. Multi-split behaviour
@@ -237,16 +237,16 @@ new MimClient(config, transport?)   // transport absent ⇒ SerialTransport (mod
 | no write of a custom register | custom registers can be R/W | no way to send `0x4060`, `0x407E` [V-src S23] |
 | README: "Do NOT send duplicate consecutive commands — the module ignores them" (`IndoorUnit.ts` comment) | the module re-sends them | comment wrong, behaviour harmless [V-src S23, V S1 p.10] |
 
-## 9. Proposals for 12g (not binding)
+## 9. Proposals for 25 (not binding)
 
-- **P1 — reuse the library, behind an adapter.** One `IModbusTransport` per MIM, made from 12g's `ModbusTransport` with the MIM's `unitId`; `CallOutcome` failures thrown as errors the client sees; `connect`/`disconnect` no-ops (07 owns the line). Fix §8.2 in the library first.
+- **P1 — reuse the library, behind an adapter.** One `IModbusTransport` per MIM, made from 25's `ModbusTransport` with the MIM's `unitId`; `CallOutcome` failures thrown as errors the client sees; `connect`/`disconnect` no-ops (07 owns the line). Fix §8.2 in the library first.
 - **P2 — pacing in the driver.** 10 ms (setting, default 50 ms) after every response to the same MIM, on top of 07's t3.5. One request in flight per MIM.
 - **P3 — indoor units from config, not a 48-slot scan.** `mims: [{ unit: 3, indoorUnits: [{ iu: 0, model: 'AR70F09C1AWNEU' }, …] }]`. The model picks a feature table (modes, fan, swing, specials) — §5. At start, one FC3 of B+0 per configured unit; ready only at bits 0–2 = 7.
 - **P4 — custom registers set by the driver.** One fixed indoor list (`0x4060`, `0x407E`, `0x4002`, `0x4028`, `0x402E`, …) and outdoor list (`0x8003`, `0x8001`, `0x8204`, `0x8235`) written with FC16 after every module restart — detected by tracking, a comms error, or values reading 0. Validated on one unit before use (§3 gaps).
 - **P5 — write on change only.** A write is always sent on and a register updates only when the unit reports (§2): compare with the last read, never re-send a value. A write then a read-back confirms it.
-- **P6 — local change.** A polled value that differs from the last write and was not written by the driver ⇒ `localChange` (12c-10).
-- **P7 — outdoor state as its own raw device.** Defrost, heat/cool (`0x8003`), outdoor temperature, error. Indoor units on the same outdoor unit share it; a room asking to cool while it heats would get a mode conflict — 12c-10's `available.ac.reason` has no value for it yet.
-- **P8 — what 12c-10 must drop or change.** `special: 'eco'` (not on multi), `quiet` (unit support unknown), boost = `0x4060` = 3 only if a write is accepted; fan Turbo only through NASA; setpoint in 1 °C steps.
+- **P6 — local change.** A polled value that differs from the last write and was not written by the driver ⇒ `localChange` (21-10).
+- **P7 — outdoor state as its own raw device.** Defrost, heat/cool (`0x8003`), outdoor temperature, error. Indoor units on the same outdoor unit share it; a room asking to cool while it heats would get a mode conflict — 21-10's `available.ac.reason` has no value for it yet.
+- **P8 — what 21-10 must drop or change.** `special: 'eco'` (not on multi), `quiet` (unit support unknown), boost = `0x4060` = 3 only if a write is accepted; fan Turbo only through NASA; setpoint in 1 °C steps.
 
 ## 10. Gaps
 

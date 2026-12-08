@@ -2,7 +2,7 @@
 
 ## 1. Scope
 
-The shared ancestor of the onboard and extension drivers (08, 09): everything Modbus, nothing Unipi-model-specific. Transport, framing, correlation, timing, batching and breakers live here; a hardware definition — what a register means, which model has which sections, how multi-register values group — never does. That split is what stops 08 and 09 from drifting into two independent implementations of the same wire protocol.
+The shared ancestor of the onboard and extension drivers (08, 15): everything Modbus, nothing Unipi-model-specific. Transport, framing, correlation, timing, batching and breakers live here; a hardware definition — what a register means, which model has which sections, how multi-register values group — never does. That split is what stops 08 and 15 from drifting into two independent implementations of the same wire protocol.
 
 Two ways this file gets used. Standalone, configured directly (`type: modbus-kit`), it's the Raw Relay Driver (§6): it owns one transport and exposes it raw, function-code by function-code — the only place this file's own endpoints get bound, and the only kind of instance a `modbus-relay` or `modbus-remote` transport config (§4) can ever name. Embedded, it's not a driver at all — just the engine, constructed and held directly by whatever driver owns or relays a transport, which builds its own typed endpoints on top and never touches a raw endpoint (§7).
 
@@ -77,7 +77,7 @@ interface ModbusTransport {
 function createModbusTransport(config: ModbusTransportConfig, ctx: InstanceContext): ModbusTransport;
 ```
 
-Every register is a `number` — a 16-bit unsigned value, exactly what Modbus itself defines it as — and every coil a `boolean`, never a `Buffer`. What a register's bytes *mean* — signed or not, which two registers form a wider value, word order — is never decided here; that's a hardware definition's job (08, 09), and this file stops exactly at the wire's own unit of transfer.
+Every register is a `number` — a 16-bit unsigned value, exactly what Modbus itself defines it as — and every coil a `boolean`, never a `Buffer`. What a register's bytes *mean* — signed or not, which two registers form a wider value, word order — is never decided here; that's a hardware definition's job (08, 15), and this file stops exactly at the wire's own unit of transfer.
 
 `createModbusTransport` takes the owning instance's whole `ctx` (03 §9), not just `{clock, log}` — `kind: 'modbus-relay'` needs `ctx.messaging` to forward calls; `reportFatal` still has no legitimate use here. `clock` stays load-bearing for both direct kinds: every default timeout, `lastSuccessAt`, and t3.5's own pacing read it, and it has to be the same clock the rest of the owning instance uses, so a `FakeClock` swap in a test reaches this file too (04 §4).
 
@@ -256,7 +256,7 @@ On PLC1, nothing extra is needed: a Raw Relay Driver is reachable from another P
 
 A driver that owns or relays a Modbus transport never subclasses anything from this file — it embeds the engine. It calls `createModbusTransport` once, from its own `configure()`, holds the result, calls the typed methods directly to implement whatever endpoints its own hardware definition calls for, and calls `close()` from its own `stop()`. Direct, relay or remote is entirely `transport.kind`'s own answer (§4); the embedding driver's code is identical either way, and it never touches `ModbusDriver` or the nine endpoint constants above (§6) — those are bound only by the Raw Relay Driver itself. Its own callers never see a raw Modbus address at all, only whatever typed endpoints it chose to expose.
 
-A line that several driver instances need is never shared by one of them exposing its own `MODBUS_RAW` on the side — only the Raw Relay Driver ever binds that device (§6), so neither `08` nor `09` can be a relay target themselves. It's owned by a dedicated Raw Relay Driver instance from the start, and every consumer reaches it the same way: `transport: { kind: 'modbus-relay', driverId: ... }` on the same PLC, `kind: 'modbus-remote'` (§4.1) from another one.
+A line that several driver instances need is never shared by one of them exposing its own `MODBUS_RAW` on the side — only the Raw Relay Driver ever binds that device (§6), so neither `08` nor `15` can be a relay target themselves. It's owned by a dedicated Raw Relay Driver instance from the start, and every consumer reaches it the same way: `transport: { kind: 'modbus-relay', driverId: ... }` on the same PLC, `kind: 'modbus-remote'` (§4.1) from another one.
 
 ## 8. Placement: native code and process isolation
 

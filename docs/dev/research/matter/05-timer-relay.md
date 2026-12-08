@@ -1,8 +1,8 @@
 # 05 — Timer relay
 
-**Research, not design.** What Matter, controllers and the automation world offer for a general-purpose timer: Matter's countdown elements, controller support, timer-relay functions in PLCs, building automation and DIN-rail relays, behaviour across a restart, what Unipi hardware and EVOK do. Feeds 12c's `TimerRelay` section.
+**Research, not design.** What Matter, controllers and the automation world offer for a general-purpose timer: Matter's countdown elements, controller support, timer-relay functions in PLCs, building automation and DIN-rail relays, behaviour across a restart, what Unipi hardware and EVOK do. Feeds 21's `TimerRelay` section.
 
-Input from Tomas (2026-10-24): both stay — `onFor` on lights and plug-in units (12c-01 §2, 12c-02 §2) and a general-purpose `TimerRelay`, shown as "Timer" in the UI.
+Input from Tomas (2026-10-24): both stay — `onFor` on lights and plug-in units (21-01 §2, 21-02 §2) and a general-purpose `TimerRelay`, shown as "Timer" in the UI.
 
 Spec data from the connectedhomeip data model, `data_model/1.0/`–`1.7/` (S1); spec prose from matter.js's generated cluster docs, which cite Matter 1.6.1 (S2).
 
@@ -30,7 +30,7 @@ Matter does **not** report a countdown every second. `RemainingDuration` is repo
 
 | Projection | Fits | Limits |
 |---|---|---|
-| none — not exposed | today's `Timer`: 37 ignores it (12a §1, 37 table) | — |
+| none — not exposed | today's `Timer`: 37 ignores it (19 §1, 37 table) | — |
 | On/Off Plug-in Unit + `OnWithTimedOff` | a timer that drives an output | ≈ 109 min max; no pause; the controller sees a plug, not a timer [I] |
 | Water Valve + `OpenDuration` | a timed output with a set default duration | Apple Home refuses `0x0042` ([README §2](README.md)) [V] |
 | Operational State | running/paused/stopped + countdown + completion event | only on appliance and irrigation device types; no generic host [V-src S1]. Apple Home support for those types: [GAP] |
@@ -46,7 +46,7 @@ Matter does **not** report a countdown every second. `RemainingDuration` is repo
 
 ### 2.1. Home Assistant `timer`
 
-The nearest software analogue to today's `Timer` (12a §2.2): a virtual entity with no output [V S6].
+The nearest software analogue to today's `Timer` (19 §2.2): a virtual entity with no output [V S6].
 
 | Aspect | Behaviour |
 |---|---|
@@ -98,9 +98,9 @@ IEC 61812-1 (time relays) defines timing functions [V S16b]. Its function design
 | Eltako | `AV+`, `ARV+` store elapsed time after an interruption; other functions: not stated [V S10] |
 | KNX actuator (Elsner) | relay position after bus failure / after reset: no change / opened / closed. A running staircase timer: not stated [V S11] |
 | Shelly | `initial_state` off / on / `restore_last` / `match_input`; timers across a reboot: not stated [V S14] |
-| kapsle `Timer` today | "after a restart every timer is stopped" (12a §2.2) [V] |
+| kapsle `Timer` today | "after a restart every timer is stopped" (19 §2.2) [V] |
 
-The `Clock` (04 §4.1) is monotonic and per process, "never comparable across that boundary". A restart-surviving deadline therefore needs a wall-clock anchor, as HA's `finishes_at` and Shelly's `timer_started_at` are [I]. 04 §4.1 and basics/02 §4.2 keep wall-clock time out of durations — a tension for 12c [I].
+The `Clock` (04 §4.1) is monotonic and per process, "never comparable across that boundary". A restart-surviving deadline therefore needs a wall-clock anchor, as HA's `finishes_at` and Shelly's `timer_started_at` are [I]. 04 §4.1 and basics/02 §4.2 keep wall-clock time out of durations — a tension for 21 [I].
 
 ## 5. Unipi hardware and EVOK
 
@@ -113,15 +113,15 @@ The `Clock` (04 §4.1) is monotonic and per process, "never comparable across th
 
 | Where | What |
 |---|---|
-| 12a §2.2 | `Timer`: `running`, `remaining` (s), `elapsed` `{seq, at}`, `start({seconds})`, `cancel`; virtual, template `timer` with no roles; not persistent |
-| 12b §1 | rules never wait; a `Timer` is how they do: rule A starts it, rule B acts on `elapsed` |
-| 12a §2.1 | a hall `Timer` used only by rules: `exposed: false`, `controllable: false` |
-| 12c-01 §2, 12c-02 §2 | `onFor({seconds, onlyWhenOn})`, `onForRemaining` emitting once a second; mapped to `OnWithTimedOff`; saved as off |
+| 19 §2.2 | `Timer`: `running`, `remaining` (s), `elapsed` `{seq, at}`, `start({seconds})`, `cancel`; virtual, template `timer` with no roles; not persistent |
+| 20 §1 | rules never wait; a `Timer` is how they do: rule A starts it, rule B acts on `elapsed` |
+| 19 §2.1 | a hall `Timer` used only by rules: `exposed: false`, `controllable: false` |
+| 21-01 §2, 21-02 §2 | `onFor({seconds, onlyWhenOn})`, `onForRemaining` emitting once a second; mapped to `OnWithTimedOff`; saved as off |
 | 37 table | `Timer` ignored |
 
-## 7. Proposals for 12c (not binding)
+## 7. Proposals for 21 (not binding)
 
-- **P1 — scope.** Two readings of "TimerRelay": (a) today's virtual `Timer` — start, cancel, `elapsed` — with outputs wired by rules (12b); (b) a timer with optional output roles (`unipi.ro`, `unipi.do`, any on/off device) that it switches itself, like a DIN-rail relay. (b) contains (a) when the role is 0–n. Every relay and PLC block in §3 drives an output; HA and Google's timers don't.
+- **P1 — scope.** Two readings of "TimerRelay": (a) today's virtual `Timer` — start, cancel, `elapsed` — with outputs wired by rules (20); (b) a timer with optional output roles (`unipi.ro`, `unipi.do`, any on/off device) that it switches itself, like a DIN-rail relay. (b) contains (a) when the role is 0–n. Every relay and PLC block in §3 drives an output; HA and Google's timers don't.
 - **P2 — function set.** Pulse (on for T) is the minimum, and the only one today's `Timer` has. Candidates beyond it, by how often they recur (§3): off-delay, on-delay, staircase (pulse + retrigger + prewarning), flasher. With an input role, on- and off-delay need no rule at all.
 - **P3 — retrigger as a setting:** `ignore` | `restart` | `add` (§3.1). Today's `start` restarts.
 - **P4 — `pause` / `change`.** Only the virtual timers have them (HA, Google). They are cheap on a virtual timer; on a relay they have no precedent.

@@ -1,6 +1,6 @@
 # 07 — Garage door
 
-**Research, not design.** What Matter defines for a garage door, what controllers do with it, how a Hörmann drive behind a UAP1-HCP is driven from Unipi I/O, and what other systems and standards require before a door moves on a remote command. Feeds 12c's `GarageDoor` section.
+**Research, not design.** What Matter defines for a garage door, what controllers do with it, how a Hörmann drive behind a UAP1-HCP is driven from Unipi I/O, and what other systems and standards require before a door moves on a remote command. Feeds 21's `GarageDoor` section.
 
 Input from Tomas (2026-10-25):
 
@@ -249,15 +249,15 @@ Open grants access; close removes it but can hurt someone [I].
 
 | Where | What |
 |---|---|
-| 12a §2.2 | no `GarageDoor`; `WindowCovering`, `DoorLock` (`state` locked/unlocked/jammed/unknown) |
-| 12c memo | no `GarageDoor`; `DoorLock`: "PIN and assurance level → 30 (M3.6)" |
+| 19 §2.2 | no `GarageDoor`; `WindowCovering`, `DoorLock` (`state` locked/unlocked/jammed/unknown) |
+| 21 memo | no `GarageDoor`; `DoorLock`: "PIN and assurance level → 30 (M3.6)" |
 | research/matter/04 §3 | garage door, door and window are all one Contact Sensor |
 | 37 | `WindowCovering` → Window Covering, `DoorLock` → Door Lock |
 
-## 7. Proposals for 12c (not binding)
+## 7. Proposals for 21 (not binding)
 
 - **P1 — own type `GarageDoor`**, not a `WindowCovering` variant: discrete states, other commands, other access rules (§1.1, §2 fallback failure).
-- **P2 — fields.** `state` reading `{current, target, motion}` with `current` `open`/`closed`/`partial`/`unknown`, `target` `open`/`closed`/null, `motion` `opening`/`closing`/`stopped` — the moving-device pattern in the 12c memo; `obstructed` / `fault` reading; methods `open`, `close`, `stop`. Position % only if a later template has one.
+- **P2 — fields.** `state` reading `{current, target, motion}` with `current` `open`/`closed`/`partial`/`unknown`, `target` `open`/`closed`/null, `motion` `opening`/`closing`/`stopped` — the moving-device pattern in the 21 memo; `obstructed` / `fault` reading; methods `open`, `close`, `stop`. Position % only if a later template has one.
 - **P3 — template `garage-from-contacts`.** Roles: `openEnd`, `closedEnd` (DI), optional `moving` (DI on K03 = 09); `openCmd`, `closeCmd`, `stopCmd` (RO). Settings: pulse length (default 0.5–1 s, §3.1), `travelMs` timeout per direction, input polarity. Workflow per §3.4.
 - **P4 — timeout.** No end reached within `travelMs` + margin ⇒ `fault` (ESPHome `max_duration`); K01 = K02 = 1 ⇒ `fault`.
 - **P5 — moves from elsewhere** update `state` from the relays; a command in flight is not assumed done until an end is reached [I].

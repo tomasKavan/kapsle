@@ -1,6 +1,6 @@
 # 19 — Wolf ISM8i: protocol and datapoints
 
-**Research, not design.** Facts for the ISM8i driver (12f), for a new TypeScript ISM8i library, and for the central heating driver (12h): the protocol at byte level, connection behaviour, encodings, the datapoint table, writes, and how the BM-2 and mixer modules behave behind it. It supersedes [matter/11 §7](matter/11-thermostat.md), which was written for the thermostat question.
+**Research, not design.** Facts for the ISM8i driver (24), for a new TypeScript ISM8i library, and for the central heating driver (26): the protocol at byte level, connection behaviour, encodings, the datapoint table, writes, and how the BM-2 and mixer modules behave behind it. It supersedes [matter/11 §7](matter/11-thermostat.md), which was written for the thermostat question.
 
 Input from Tomas (2026-10-29):
 
@@ -336,9 +336,9 @@ Cascade 106–113, 209–211; solar 135–147, 195, 196; CWL ventilation 148–1
 | FHEM ISM8I (CSVs included) | none stated | facts only [V-src S4; I] |
 | gladys-wolf-ism8 | Apache-2.0, untested on hardware | facts only [V-src S14] |
 
-## 10. Proposals for the library and 12f (not binding)
+## 10. Proposals for the library and 24 (not binding)
 
-- **P1 — a library of its own** (`wolf-ism8`, TypeScript, MIT): codec (frame parse/build, DPT 1/5/7/9/10/11/13/20), a datapoint table with firmware per ID, and a server session. Transport-free like `mim-b19n` should be: it takes a duplex byte stream, so 12f owns the socket.
+- **P1 — a library of its own** (`wolf-ism8`, TypeScript, MIT): codec (frame parse/build, DPT 1/5/7/9/10/11/13/20), a datapoint table with firmware per ID, and a server session. Transport-free like `mim-b19n` should be: it takes a duplex byte stream, so 24 owns the socket.
 - **P2 — stream reassembly.** A buffer across reads, frames cut by their length field; ACK every complete `F0 06` frame at once, even one whose items don't decode — log those instead of letting the ISM resend.
 - **P3 — DPT 9 by wolf_ism8's encoder;** only `7FFF` invalid. 1.009 exposed as the raw bit.
 - **P4 — liveness.** No periodic read-all (it triggered resets). One read-all ~60 s after a new connection when nothing has arrived. Watchdog on DP 767 (≥ 120 s silent ⇒ close the socket) once 767 has been seen; without 767, a long silence timeout (S18 uses 3600 s) and no forced close.
@@ -346,7 +346,7 @@ Cascade 106–113, 209–211; solar 135–147, 195, 196; CWL ventilation 148–1
 - **P6 — writes on change only, rate-limited** (e.g. one per datapoint per 60 s, as LoxBerry NG), range-checked by the table; no optimistic value — the reading follows what the ISM sends back.
 - **P7 — debounce DP 53** after a reconnect (`01` then `00`).
 - **P8 — firmware** read from the web page once, for the table; unknown ⇒ the 1.9 table.
-- **P9 — for 12h.** Mixer circuits 1–3: Sollwertkorrektur, program, flow, pump. Mixer circuits 4–5: nothing through the ISM — run by the BM-2 alone, valves only. With no BM-2 in the flats, ISM room temperature is empty.
+- **P9 — for 26.** Mixer circuits 1–3: Sollwertkorrektur, program, flow, pump. Mixer circuits 4–5: nothing through the ISM — run by the BM-2 alone, valves only. With no BM-2 in the flats, ISM room temperature is empty.
 
 ## 11. Gaps
 

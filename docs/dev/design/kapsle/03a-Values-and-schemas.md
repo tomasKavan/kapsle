@@ -7,7 +7,7 @@ What a value is beyond the wire's `Value` (03 §2): its TypeScript type, the run
 | Who | Declares | Who reads the schema |
 |---|---|---|
 | a driver (05a §3.1) | endpoint values, method arguments and results | apis, the inspector (34) |
-| a template, a rule kind (12a §3, 12b §2) | settings, options | the inspector's and the Home UI's forms |
+| a template, a rule kind (19 §3, 20 §2) | settings, options | the inspector's and the Home UI's forms |
 | a module (02 §4) | its config | `main` (validation), the inspector's config forms (02a) |
 | a nestable plugin (02b §8) — a DALI controller, a WS extension | its config, inside a module's | the same |
 
@@ -36,7 +36,7 @@ type PrimitiveFormat =
   | 'timestamp'          // uint32 epoch seconds on the wire — a reading's readAt convention (05a §4) — decodes to Date
   | 'tlv8' | 'json'      // json is the closed vocabulary's own escape hatch — 06 is the first user
   | 'text'               // a LocalizedText value (04 §7), resolved to one language at the edge (32) — §4
-  | 'schema';            // a ValueSchema value, e.g. a template's form (12a §2.4) — §4
+  | 'schema';            // a ValueSchema value, e.g. a template's form (19 §2.4) — §4
 
 interface Annotations {                                // for a human form — §4; never changes what is valid
   readonly label?: LocalizedText;                      // 04 §7
@@ -124,7 +124,7 @@ A `record` when items are keyed by a unique name; an `array` when they have no n
 
 ## 4. Forms — annotations, defaults, optional members
 
-A schema also describes what a human fills in, so any UI renders an input for a method's arguments, a template's settings, a rule's options (12a §2.4) or a module's config (02 §4) from the schema alone:
+A schema also describes what a human fills in, so any UI renders an input for a method's arguments, a template's settings, a rule's options (19 §2.4) or a module's config (02 §4) from the schema alone:
 
 ```ts
 store: method('mutates', Values.void, Values.struct({
@@ -209,7 +209,7 @@ checkValue(schema, body, { limits: 'binding' }) → [
 | Value | Limits, unknown fields | Why |
 |---|---|---|
 | an endpoint's value, a `SET` payload, a method's arguments | advisory | the device behind it enforces its own limits; a second copy here would drift |
-| a module's config; the home driver's template settings and rule options (12a §3, 12b §2) | binding | a human's input with nothing behind it |
+| a module's config; the home driver's template settings and rule options (19 §3, 20 §2) | binding | a human's input with nothing behind it |
 
 ### 5.2. Where it runs
 

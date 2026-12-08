@@ -9,7 +9,7 @@ client (published: wire types, TS client)
    ▲ types
 ws-kit ── sessions, hello, relay to messaging, subscription fan-out, WS extensions      designed in 33
    ▲                                   ▲
-api-ws ── every driver, serves the inspector     api-home ── home driver only, 12a §5 subset
+api-ws ── every driver, serves the inspector     api-home ── home driver only, 19 §8 subset
 api-matter-bridge ── on its own, not on ws-kit
 api-<plugin> ── e.g. MQTT (§10)
 ```
@@ -19,7 +19,7 @@ api-<plugin> ── e.g. MQTT (§10)
 - A wire protocol. That is each api's own file.
 - Authentication, users, roles, proof. That is 30; this file only says where it sits (§5).
 
-**Must not depend on:** `main`, any driver package except for a driver's published types (`DeviceType`s an api for one driver knows — 12a's for 35 and 37).
+**Must not depend on:** `main`, any driver package except for a driver's published types (`DeviceType`s an api for one driver knows — 19's for 35 and 37).
 
 ## 2. Terms
 
@@ -79,10 +79,10 @@ An api holds no device state (01 §2). Everything it holds is one of two kinds:
 
 Rules:
 
-- An api has no user data besides its identity state. Settings are config; which devices to expose is a driver's (12a's `exposed`).
+- An api has no user data besides its identity state. Settings are config; which devices to expose is a driver's (19's `exposed`).
 - An api keeps its identity state in `kv` (02 §3b), through `kvClient` (06 §3a). It does not list `kv` in `drivers:`.
 - Renaming an api's id is a new namespace (06 §2): a Matter bridge is paired again.
-- The opposite case — kapsle as a protocol **client**, e.g. 12a's own Matter controller (12a §4a) — is a driver, and its fabric is that driver's user data.
+- The opposite case — kapsle as a protocol **client**, e.g. 19's own Matter controller (19 §6) — is a driver, and its fabric is that driver's user data.
 
 ```ts
 // api-matter-bridge, start()
@@ -98,7 +98,7 @@ if (fabrics === undefined) openCommissioningWindow()
 - `Origin.client` (03 §2) is for logs and debugging. Nothing decides on it.
 - A refusal by the gate is the api's own wire error, not an `ErrorKind` (03 §7): the driver never sees the call.
 
-**A driver that needs the user** — a door lock recording who opened it (12c-09 §1.2) — takes it as a method argument, annotated so that no client can choose it:
+**A driver that needs the user** — a door lock recording who opened it (21-09 §1.2) — takes it as a method argument, annotated so that no client can choose it:
 
 ```ts
 // @kapsle/module-sdk
@@ -111,7 +111,7 @@ interface Actor {
 }
 Values.actor(): ValueType<Actor | undefined>   // an optional struct member, schema annotated `actor: true` (03a §4)
 
-// a method that needs the user and proof — 12c-09
+// a method that needs the user and proof — 21-09
 unlock: method('mutates', Values.void, Values.struct({ by: Values.actor() }), { errorKinds: ['blocked'], access: { proof: true } }),
 ```
 
@@ -138,9 +138,9 @@ unlock: method('mutates', Values.void, Values.struct({ by: Values.actor() }), { 
 | WS API, a delegating peer | the `actor` the peer passed, with `via: 'node:house'` (30 §11.4) |
 | Matter bridge | `{ realm: 'matter' }`, plus the user when Matter supplies one |
 | MQTT plugin with no users | `{ realm: 'mqtt' }` |
-| a rule or another driver | what that caller passes; a rule passes none. A rule calls a `proof` method only with its author's consent, checked when it is created (12b §6a) |
+| a rule or another driver | what that caller passes; a rule passes none. A rule calls a `proof` method only with its author's consent, checked when it is created (20 §7) |
 
-A driver forwarding the call passes the argument on as it got it — 12c-09's `lock-from-2n` hands `by` to the 2N driver's `grantaccess`, whose argument is annotated `actor` too. A driver that maps users accepts only realms it knows (12e maps `idp`).
+A driver forwarding the call passes the argument on as it got it — 21-09's `lock-from-2n` hands `by` to the 2N driver's `grantaccess`, whose argument is annotated `actor` too. A driver that maps users accepts only realms it knows (23 maps `idp`).
 
 For a relay api, `actor` and `proof` are handled by WS extensions (33): the auth extension knows the session's user, the ACL extension reacts to `access`.
 

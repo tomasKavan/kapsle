@@ -2,7 +2,7 @@
 
 ## 1. Scope
 
-`packages/line-kit` (`@kapsle/line-kit`). The shared byte-level transport underneath both `modbus-kit`'s RTU transport (07 §3) and `driver-dali`'s serial/TCP controllers (12 §4.1) — a serial port or a TCP socket, wrapped once, with one config shape and one reconnect policy, so neither package (nor a third one, later) reimplements `serialport`/`net.Socket` handling independently. It owns nothing about framing, correlation, or timing — that stays each consumer's own protocol, layered on top (Modbus's t3.5 pacing and per-line mutex stay in `modbus-kit`, §6; Foxtron's SOH/checksum/ETB framing stays in `driver-dali`, 12 §6). 07 §2's "wrap, don't reinvent" reasoning, generalized past Modbus and past serial alone.
+`packages/line-kit` (`@kapsle/line-kit`). The shared byte-level transport underneath both `modbus-kit`'s RTU transport (07 §3) and `driver-dali`'s serial/TCP controllers (18 §4.1) — a serial port or a TCP socket, wrapped once, with one config shape and one reconnect policy, so neither package (nor a third one, later) reimplements `serialport`/`net.Socket` handling independently. It owns nothing about framing, correlation, or timing — that stays each consumer's own protocol, layered on top (Modbus's t3.5 pacing and per-line mutex stay in `modbus-kit`, §6; Foxtron's SOH/checksum/ETB framing stays in `driver-dali`, 18 §6). 07 §2's "wrap, don't reinvent" reasoning, generalized past Modbus and past serial alone.
 
 ## 2. Interface
 
@@ -39,16 +39,16 @@ Whoever owns a `LineTransport` calls `open()` in its own `configure()` and `clos
 
 ## 4. TCP
 
-A plain `net.Socket`. No framing assumptions — `driver-dali`'s Foxtron controller reads the identical ASCII byte stream over this as it does over serial (12 §6); Modbus TCP's own MBAP framing is already unambiguous and length-prefixed, so `modbus-kit` needs nothing extra here either.
+A plain `net.Socket`. No framing assumptions — `driver-dali`'s Foxtron controller reads the identical ASCII byte stream over this as it does over serial (18 §6); Modbus TCP's own MBAP framing is already unambiguous and length-prefixed, so `modbus-kit` needs nothing extra here either.
 
 ## 5. Reconnect and health
 
-One reconnect-with-backoff policy, for both transport kinds, driven by consecutive-failure counts — never the underlying library's own `isOpen()`/`close` event, the same reasoning 07 §2 already gives for why `modbus-kit` doesn't trust `modbus-serial`'s own reconnection signal. `health()` is a synchronous, always-answerable pull; there's no push callback here — a consumer wanting to react to a state change reads it from its own scan/health loop (07a's `ScanCache`, or `DaliController.onHealth`, 12 §3) rather than this package inventing a second notification mechanism for what's already a cheap synchronous read.
+One reconnect-with-backoff policy, for both transport kinds, driven by consecutive-failure counts — never the underlying library's own `isOpen()`/`close` event, the same reasoning 07 §2 already gives for why `modbus-kit` doesn't trust `modbus-serial`'s own reconnection signal. `health()` is a synchronous, always-answerable pull; there's no push callback here — a consumer wanting to react to a state change reads it from its own scan/health loop (07a's `ScanCache`, or `DaliController.onHealth`, 18 §3) rather than this package inventing a second notification mechanism for what's already a cheap synchronous read.
 
 ## 6. Consumers
 
 - **`modbus-kit`** (07 §3): RTU's serial port comes from here now, with the RX-flush subclass and t3.5 pacing layered on top; Modbus TCP was already framing-agnostic and gains nothing new by moving onto this package's TCP implementation, but does so anyway for one config shape across both transports.
-- **`driver-dali`** (12 §4.1): `dali-foxtron-ASCII`'s own SOH/checksum/ETB framing (12 §6) is built directly on this package's byte stream, identically for `serial` and `tcp`.
+- **`driver-dali`** (18 §4.1): `dali-foxtron-ASCII`'s own SOH/checksum/ETB framing (18 §6) is built directly on this package's byte stream, identically for `serial` and `tcp`.
 
 ## 7. Testing
 

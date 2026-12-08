@@ -1,6 +1,6 @@
 # 08 — Door lock
 
-**Research, not design.** What Matter defines for a door lock, what controllers do with it, how relay-driven locks (electric strike, motor lock) behave, and how a 2N Access Unit 2.0 / IP Verso 2.0 is controlled and observed over its HTTP API — including its user directory, for the deferred user management. Feeds 12c's `DoorLock` section and 30 (M3.6).
+**Research, not design.** What Matter defines for a door lock, what controllers do with it, how relay-driven locks (electric strike, motor lock) behave, and how a 2N Access Unit 2.0 / IP Verso 2.0 is controlled and observed over its HTTP API — including its user directory, for the deferred user management. Feeds 21's `DoorLock` section and 30 (M3.6).
 
 Input from Tomas (2026-10-25):
 
@@ -326,20 +326,20 @@ authentik's LDAP provider exposes users with `memberOf`, and "Any custom attribu
 
 | Where | What |
 |---|---|
-| 12a §2.2 | `DoorLock`: `state` `locked`/`unlocked`/`jammed`/`unknown`, `lock`, `unlock` — no unlatch, no door state |
-| 12c memo | `DoorLock`: "PIN and assurance level → 30 (M3.6)" |
+| 19 §2.2 | `DoorLock`: `state` `locked`/`unlocked`/`jammed`/`unknown`, `lock`, `unlock` — no unlatch, no door state |
+| 21 memo | `DoorLock`: "PIN and assurance level → 30 (M3.6)" |
 | 37 | `DoorLock` → Door Lock `0x000A` |
 | M3.6 (30) | assurance levels, "PIN for a lock"; users, roles, devices; local DB driver |
 | research/02 §4.8 | master watchdog: on expiry the section reboots into its saved default configuration |
 | research/matter/07 §5.2 | open needs more than close; Door Lock's `RequirePINforRemoteOperation` noted for 30 |
 
-## 6. Proposals for 12c (not binding)
+## 6. Proposals for 21 (not binding)
 
-- **P1 — fields, two states.** `state` `locked`/`unlocked`/`jammed`/`unknown` (as 12a today); methods `lock`, `unlock`; `door` reading `open`/`closed`/`unknown` from the door contact. No `unlatched`, no `unlatch`: Tomas's locks don't separate unbolt from unlatch (Input). A lock that does can add `unlatch` later as an optional field — 12a's "no stub fields" rule.
+- **P1 — fields, two states.** `state` `locked`/`unlocked`/`jammed`/`unknown` (as 19 today); methods `lock`, `unlock`; `door` reading `open`/`closed`/`unknown` from the door contact. No `unlatched`, no `unlatch`: Tomas's locks don't separate unbolt from unlatch (Input). A lock that does can add `unlatch` later as an optional field — 19's "no stub fields" rule.
 - **P2 — Matter projection.** No `UBOLT` — "Locks without unbolting support … perform the same operation for both commands" (§1.5). `UnlockDoor` → `unlock`; `LockDoor` → `lock`; `DPS` from `door`, `DoorStateChange` on each change. `AutoRelockTime` = the release time. Fits Apple (lock / unlock only, §2); avoids the matter.js `Unlatched` gap (§1.10).
 - **P2a — `locked` means secured.** With a lock that locks on door close, the release time can end while the door is still open. So `state` = `unlocked` from the pulse until the release time has passed **and** `door` = `closed`; then `locked`, with `LockOperation(Lock, Auto)`. Opened with `state` = `locked` (no pulse, no 2N grant) → `DoorForcedOpen` (Matter `DoorState`, `DoorLockAlarm`) [I].
 - **P3 — template `lock-from-relay`.** Roles: `release` (`unipi.ro`/`unipi.do`), `door` (DI, required). Settings: `pulseMs` (relay on), `releaseMs` (the lock's own release time), `inverted` (fail-safe strike, maglock). `lock` while `unlocked`: switches the relay off; the lock's own release cycle cannot be cut short, so the reply is success and `state` follows P2a [I]. `hold` mode (permanently unlocked) not needed now.
-- **P4 — 2N as a source.** A network driver for 2N (its own endpoints: switches, door, tamper, auth events over `log/pull`), and a home template mapping one switch to a `DoorLock` — keeps the one-owner rule (12a, 01 §2). `unlock` → `switch/ctrl action=trigger` (or `grantaccess` for a named user); lock → `off`; 2N `lock`/`unlock` (lock-out) → a separate setting or `OperatingMode NoRemoteLockUnlock` [I]; `SwitchesBlocked`/tamper → `DoorLockAlarm` candidates.
+- **P4 — 2N as a source.** A network driver for 2N (its own endpoints: switches, door, tamper, auth events over `log/pull`), and a home template mapping one switch to a `DoorLock` — keeps the one-owner rule (19, 01 §2). `unlock` → `switch/ctrl action=trigger` (or `grantaccess` for a named user); lock → `off`; 2N `lock`/`unlock` (lock-out) → a separate setting or `OperatingMode NoRemoteLockUnlock` [I]; `SwitchesBlocked`/tamper → `DoorLockAlarm` candidates.
 - **P5 — event link.** Long-poll `log/pull` with `timeout` ≈ 30 s; on failure re-subscribe with `include=-<s since last seen>`, dedupe on (`utcTime`, `id`, `event`), then re-read `switch/status` (§4.5). `door` from the 2N's `DoorStateChanged` when the contact is on the 2N input, else from a `unipi.di` [I]. One API account, Digest over HTTPS, minimal privileges; `System Control` only once users are synced.
 - **P6 — PIN and Google.** *(See P11–P15 for Tomas's identity input.)* Without `PIN` + `COTA` + `USR`, Google Home will not unlock remotely; Apple and HA will (§2). Start without PIN, or with PINs checked by kapsle (matter.js stores them, §1.10) — a 2N cannot check a PIN for us (§4.7). Decision for 30.
 - **P7 — user cooperation with 2N (30).** (a) kapsle owns users and pushes them with `dir/create`, `owner: "kapsle"`, cleanup by `dir/delete {owner}`; (b) 2N / Access Commander owns them, kapsle mirrors with `dir/query` and maps 2N users to Matter `UserIndex` for `LockOperation`; (c) disjoint — 2N authenticates its own users, kapsle only reports `UserAuthenticated` names. (a) conflicts with Access Commander (§4.7).

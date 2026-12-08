@@ -1,4 +1,4 @@
-# 12c-09 — Door lock
+# 21-09 — Door lock
 
 ## 1. Scope
 
@@ -11,7 +11,7 @@
 **Not for:**
 
 - A door that stays unlocked (a held relay, day mode) — not in this version.
-- A door that moves by a motor — `AccessClosure` (12c-07).
+- A door that moves by a motor — `AccessClosure` (21-07).
 - Users, roles, PINs and who may unlock — 30 and the identity provider. The 2N's users come from the identity provider through Access Commander, never from kapsle (research/matter/08 P16).
 
 ### 1.1. Behaviour
@@ -33,7 +33,7 @@ The **release window** starts at an unlock and lasts `releaseMs` — the lock's 
 
 - **`locked` means secured.** With a door contact, `locked` needs the door shut. Without one, `locked` is assumed when the window ends.
 - `jammed` is for a source that can tell; no built-in template sets it.
-- A call that does nothing still answers `ok`, as 12c-05 §1.1.
+- A call that does nothing still answers `ok`, as 21-05 §1.1.
 
 ### 1.2. Who operates it
 
@@ -53,7 +53,7 @@ What counts as proof — biometry, the PIN, or a confirmation shortly after biom
 const LockSource = Values.string({ enumValues: [
   'app',          // Home UI, Home API, Inspector — a call through an API
   'matter',       // a Matter controller (§4)
-  'rule',         // 12b
+  'rule',         // 20
   'auto',         // the window ended
   'keypad', 'rfid', 'biometric', 'mobileKey', 'button',   // at the lock (§3.2)
   'unspecified',  // the source changed without us (§3.1)
@@ -78,7 +78,7 @@ const LockAlarm = Values.struct({
   at:   Values.timestamp(),
 });
 
-const LockBehavior = Values.struct({        // settings a consumer must see (12a §2.3) — a UI shows the window
+const LockBehavior = Values.struct({        // settings a consumer must see (19 §2.3) — a UI shows the window
   releaseMs: Values.uint32({ min: 1, unit: 'ms' }),
 });
 
@@ -107,7 +107,7 @@ export const DoorLock = device('home.DoorLock', {
 | Template | Roles |
 |---|---|
 | `lock-from-relay` (§3.1) | `release`: `unipi.ro` \| `unipi.do`, 1 · `door`: `unipi.di`, 0–1 |
-| `lock-from-2n` (§3.2) | `access`: a 2N switch, 1 · `door`: the 2N door state \| `unipi.di`, 0–1 — types from the 2N driver (12e) |
+| `lock-from-2n` (§3.2) | `access`: a 2N switch, 1 · `door`: the 2N door state \| `unipi.di`, 0–1 — types from the 2N driver (23) |
 
 ### 3.1. `lock-from-relay`
 
@@ -118,7 +118,7 @@ A lock with an opener input (motor lock) or a fail-secure strike on a relay or D
 | `pulseMs` | 1000 | relay on |
 | `releaseMs` | required | the lock's own release time → `behavior` |
 | `openTooLongMs` | — | absent ⇒ no `openTooLong` |
-| `doorInvert` | `false` | `closed = value XOR doorInvert`, as `contact-from-di` (12c-04 §3.2) |
+| `doorInvert` | `false` | `closed = value XOR doorInvert`, as `contact-from-di` (21-04 §3.2) |
 
 ```
 unlock    release on → off after pulseMs (on-write acked ⇒ state unlocked, lastOperation)
@@ -128,17 +128,17 @@ release on from elsewhere ⇒ an unlock, source 'unspecified'
 ```
 
 - A fail-safe strike or maglock (release on = locked) is not supported: the watchdog's off state would open the door (research/matter/08 P9).
-- **State** (12a §3): nothing saved. After a restart: release off, `state` `unknown`; after `releaseMs` the §1.1 rules apply — a release from before the restart may still run in the lock.
-- A write that throws `SourceUnreachable` answers `unreachable`; `state` keeps its value (12a §3).
+- **State** (19 §3): nothing saved. After a restart: release off, `state` `unknown`; after `releaseMs` the §1.1 rules apply — a release from before the restart may still run in the lock.
+- A write that throws `SourceUnreachable` answers `unreachable`; `state` keeps its value (19 §3).
 - `door` unreachable ⇒ `door` `unknown`, and locking falls back to the window alone.
 
 ### 3.2. `lock-from-2n`
 
-One switch of a 2N Access Unit 2.0 or IP Verso 2.0, through the 2N driver (12e). The 2N keeps its own users, keypad and cards; this template opens the door and reports what the 2N reports.
+One switch of a 2N Access Unit 2.0 or IP Verso 2.0, through the 2N driver (23). The 2N keeps its own users, keypad and cards; this template opens the door and reports what the 2N reports.
 
 | Home | 2N (research/matter/08 §4) |
 |---|---|
-| `unlock`, `by` with a user of realm `idp` | `grantaccess` for that user, `by` handed on — the 2N's access log names them; the user map is 12e's |
+| `unlock`, `by` with a user of realm `idp` | `grantaccess` for that user, `by` handed on — the 2N's access log names them; the user map is 23's |
 | `unlock`, any other `by` or none | `switch/ctrl` `trigger`, `message` naming the source |
 | `lock` | `switch/ctrl` `off` |
 | switch on | `state` `unlocked`, `lastOperation` unlock: source and user from the event that caused it — `UserAuthenticated` → its user and credential kind (`keypad`, `rfid`, `biometric`, `mobileKey`), `RexActivated` → `button`, ours → our source |
@@ -151,7 +151,7 @@ One switch of a 2N Access Unit 2.0 or IP Verso 2.0, through the 2N driver (12e).
 - `releaseMs` is the 2N switch's Switch-On Duration, read by the driver; not a setting here.
 - `openTooLongMs` is the 2N's own Door Open Too Long setting when `door` is the 2N's.
 
-**Open:** the role types and the user map — M5.1 (12e).
+**Open:** the role types and the user map — M5.1 (23).
 
 ## 4. Matter
 
@@ -174,7 +174,7 @@ Door Lock `0x000A`. Features: `DPS` when `door` is bound; no `UBOLT`, `USR`, `PI
 | `domain-error` `blocked` | `Failure` + `LockOperationError` |
 
 - Without `UBOLT` the lock "perform[s] the same operation for both commands" (research/matter/08 §1.5); `UnboltDoor` is absent.
-- `matter` origin (12a §4a): a Door Lock endpoint maps to `DoorLock` by the same table; `releaseMs` from its `AutoRelockTime` when present.
+- `matter` origin (19 §6): a Door Lock endpoint maps to `DoorLock` by the same table; `releaseMs` from its `AutoRelockTime` when present.
 
 ## 5. Moving and target
 

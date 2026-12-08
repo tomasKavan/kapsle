@@ -339,7 +339,7 @@ Semantics, enforced by `attach()`'s dispatcher (§3.8) identically for every `dr
 - `'*'` resolves dynamically against the device's *current* table to every GET-able field, never failing the whole request over an unrelated `CALL`-only sibling the way an explicit array naming it would.
 - On `SET`, a named sibling is read-only in the response: driver-kit echoes its current value, it never routes any part of the `SET` payload to it. `'@'` remains the only field actually written.
 - Response shape: with no `returnFields`, `Response.body` is exactly today's bare `'@'` value, unchanged. With `returnFields` present (array or `'*'`), `Response.body` becomes `Readonly<Record<string, Value>>` — one key per returned field, `'@'` included when the device has one, each already decoded to that field's own `schema` shape.
-- A device with no `'@'` (§3.3 permits one): its bare tail answers `GET` only with `returnFields`, and the body holds the named fields alone. A `GET` without `returnFields`, or any `SET`, on that tail is `unknown-address` — nothing lives there. `RemoteDevice.getFields`/`getAll` (§3.8a) depend on this; 12a's device types, which never declare `'@'`, are the first users.
+- A device with no `'@'` (§3.3 permits one): its bare tail answers `GET` only with `returnFields`, and the body holds the named fields alone. A `GET` without `returnFields`, or any `SET`, on that tail is `unknown-address` — nothing lives there. `RemoteDevice.getFields`/`getAll` (§3.8a) depend on this; 19's device types, which never declare `'@'`, are the first users.
 
 ### 3.5b. Groups — how a UI arranges a driver's devices
 
@@ -365,7 +365,7 @@ kit.bindDevice('2.unipi.ro.01', RO, handlers, { label: 'RO2.1', group: '2/ro' as
 - **A device belongs to one group, or none.** An ungrouped device is shown after the groups.
 - **`driver`** is the conventional group of a driver's own management methods — `rescan`, `discover`, `commissioning` — labelled "Driver" with the highest `order`, shown last.
 - **Defining or removing a group** raises the generation like a bind (§3.8) and travels in the change (§4).
-- How each driver fills its groups is in its own doc: 07a §3a (onboard, extension), 10 §6, 11 §2, 12 §7.
+- How each driver fills its groups is in its own doc: 07a §3a (onboard, extension), 16 §6, 17 §2, 18 §7.
 
 ### 3.6. Dynamic binding is user data, not config
 
@@ -450,7 +450,7 @@ function remoteDevice<F extends Record<string, EndpointType | OptionalEndpointTy
 
 ### 3.8b. Reaching another PLC: `RemoteLink`
 
-§3.8a's handles reach a driver in the same daemon. A `RemoteLink` gives the same handles for an endpoint on another kapsle, over that PLC's WS API (33) — a relay output on the house PLC that the garden PLC's rainwater driver switches (12i §5.3).
+§3.8a's handles reach a driver in the same daemon. A `RemoteLink` gives the same handles for an endpoint on another kapsle, over that PLC's WS API (33) — a relay output on the house PLC that the garden PLC's rainwater driver switches (27 §5.3).
 
 ```ts
 // @kapsle/driver-kit
@@ -483,7 +483,7 @@ drivers:
 | Caller sends a deadline | Sent as the remaining duration, rebuilt on the other PLC (04 §6.2a) |
 | Caller sends no deadline | `timeoutMs` |
 | Link down, or not yet up | Every `get`/`set`/`call` answers `unreachable` — `SourceUnreachable` (§3.5), as a local driver that is down; `up` is `false` |
-| Link comes up | Checks the other PLC's `kapsleVersion` against a supported range, as 12a §4b does. Then, per handle, `matchesDeviceType` (§4a) on its address's introspection; subscriptions are made again and each subscribed field is read once |
+| Link comes up | Checks the other PLC's `kapsleVersion` against a supported range, as 19 §7 does. Then, per handle, `matchesDeviceType` (§4a) on its address's introspection; subscriptions are made again and each subscribed field is read once |
 | Version check fails | The link stays down, an error is logged |
 | A handle's check fails | That handle answers `unreachable`, an error is logged; other handles work |
 | Introspection there changes | Followed over the link (§4b); each handle is checked again |
@@ -493,7 +493,7 @@ drivers:
 - **Not fatal at `configure()`.** The other PLC may be off when this one starts; the link retries in the background, forever.
 - **What is reachable** is what the other PLC's api instance lists in its `drivers` (02 §3) — nothing to set up there beyond that.
 - A handle is a §3.8a handle: a consumer can't tell a link endpoint from a local one, except by `unreachable` lasting longer.
-- 07 §4.1's `modbus-remote` is built on this link. 12a §4b's peer link imports home devices and is not this.
+- 07 §4.1's `modbus-remote` is built on this link. 19 §7's peer link imports home devices and is not this.
 - **Credentials:** the link authenticates with the node key in the other PLC's hello (30 §11.2); the other PLC's directory decides what this node may reach.
 
 ### 3.9. REMOVED
@@ -518,8 +518,8 @@ kit.registerRefType('onewire.candidate', {
 ```
 
 - **Listing.** driver-kit answers `CALL <driverId>:$refs { type, filter? } → RefChoice[]` (03 §3) from `list`. An unknown `type` is `bad-payload`.
-- **Validation** is two steps. The codec checks shape only — `validate` is stateless. Then `kit.checkRefs(schema, value)` walks the schema and calls `has` for every `ref` it meets, returning the failures; the handler answers them — `bad-payload`, or its own domain error (12a §5's `invalid-sources`).
-- A stored id whose object later disappears is the consumer's business (12b §7's `device-removed`), never the schema's.
+- **Validation** is two steps. The codec checks shape only — `validate` is stateless. Then `kit.checkRefs(schema, value)` walks the schema and calls `has` for every `ref` it meets, returning the failures; the handler answers them — `bad-payload`, or its own domain error (19 §8's `invalid-sources`).
+- A stored id whose object later disappears is the consumer's business (20 §8's `device-removed`), never the schema's.
 
 ```
 UI   → CALL ow1:$refs { type: 'onewire.candidate' }   → [ { id: '28-0316a2794bff', label: 'DS18B20 · new' } ]

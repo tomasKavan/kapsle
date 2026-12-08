@@ -25,7 +25,7 @@ Six methods, all `CALL`-shaped (05a §3.1) — `get`, `has`, `set`, `delete`, `l
 | `set` | `mutates` | `{ key: string, value: json }` | `json` | echoes exactly the `value` it was given |
 | `delete` | `mutates` | `{ key: string }` | `bool` | idempotent — always resolves `true`, whether or not the key existed |
 | `list` | `none` | *(none)* | `json` | the caller's own keys, as a plain string array |
-| `batch` | `mutates` | `{ ops: ({ op: 'set', key, value } \| { op: 'delete', key })[] }` | `bool` | all ops or none, applied in order; resolves `true`. 12a's Matter controller storage (12a §4a) is the first user |
+| `batch` | `mutates` | `{ ops: ({ op: 'set', key, value } \| { op: 'delete', key })[] }` | `bool` | all ops or none, applied in order; resolves `true`. 19's Matter controller storage (19 §6) is the first user |
 
 `value`'s codec is `json` — the closed vocabulary's own escape hatch for "no stable shape to declare" (03 §5) — because this driver stores exactly what it's given and never interprets it. Array data rides through this the same as anything else: `set('group-1', ['DI.01', 'DI.02'])` needs nothing special. `list`'s result is `json` too for the same reason: the closed `returns` vocabulary has no array-of-scalar member today, only scalars, `enum`, `struct` and `json` itself — widening it is a separate, general question for 05, not something to settle here for one method's sake.
 
@@ -85,7 +85,7 @@ drivers:
 
 ## 5a. Sensitive values — note, not yet designed
 
-Some callers have to persist material whose leak is worse than a wrong label: 37's Matter operational private keys, IPK and group keys, and setup passcode — an api's protocol identity state (29); and the same kind of keys for 12a's own Matter controller fabric — a driver's user data (12a §4a). Direction, to be designed together with 37 and 12a §4a:
+Some callers have to persist material whose leak is worse than a wrong label: 37's Matter operational private keys, IPK and group keys, and setup passcode — an api's protocol identity state (29); and the same kind of keys for 19's own Matter controller fabric — a driver's user data (19 §6). Direction, to be designed together with 37 and 19 §6:
 
 - `set`, and `batch`'s `set` op, gain an optional `sensitive: true`. A sensitive key lives in a second sqlite file beside the first (`path` with `.db` → `.secrets.db`), created with mode `0600`. `get`/`has`/`delete`/`list` work across both files unchanged, so a caller never has to remember where a key went; re-setting a key with the other flag moves it.
 - A sensitive value is never logged, never part of an export or backup by default, and never shown by the Inspector UI (34) — only its key is.
