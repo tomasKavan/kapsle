@@ -83,9 +83,8 @@ const SystemNetwork = Values.struct({
 });
 ```
 
-`subscribe: true`, same scan-loop treatment as `load`. **Open** — routes, DNS resolvers, and whether
-an interface flap should push faster than the scan interval (netlink-driven rather than polling
-`/proc/net`) are post-1.0 questions; v1 is poll-only.
+`subscribe: true`, same scan-loop treatment as `load`. v1 is poll-only: no routes, no DNS
+resolvers, no netlink-driven refresh.
 
 ## 6. Processes — `processes`
 
@@ -211,8 +210,4 @@ a bus:
 
 ## 11. Open
 
-- Hardware identity link to `driver-onboard` (§3.1) — the concrete endpoint depends on 08.
-- Network: routes, DNS, event-driven refresh versus poll-only (§5).
-- Whether a user-settable `label` belongs on `info` at all, and if so where it's stored (the KV-store
-  driver, 10) and what write path exposes it — no driver has a write surface yet, so this is genuinely
-  undecided, not merely deferred.
+- Hardware identity link to `driver-onboard` (§3.1) — the concrete endpoint is added when 14 defines it.

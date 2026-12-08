@@ -83,9 +83,9 @@ drivers:
 
 `path` is this driver's only config key. Talked to through a small interface of this driver's own (`open`/`all`/`upsert`/`remove`), never raw `node:sqlite` calls scattered through the handlers — `basics/02-Coding.md` §6.1's "behind an interface thin enough to swap it out," so a future engine change is one file, not a rewrite.
 
-## 7. Sensitive values — note, not yet designed
+## 7. Sensitive values
 
-Some callers have to persist material whose leak is worse than a wrong label: 37's Matter operational private keys, IPK and group keys, and setup passcode — an api's protocol identity state (29); and the same kind of keys for 19's own Matter controller fabric — a driver's user data (19 §6). Direction, to be designed together with 37 and 19 §6:
+Some callers have to persist material whose leak is worse than a wrong label: 37's Matter operational private keys, IPK and group keys, and setup passcode — an api's protocol identity state (29); and the same kind of keys for 19's own Matter controller fabric — a driver's user data (19 §6). Rules:
 
 - `set`, and `batch`'s `set` op, gain an optional `sensitive: true`. A sensitive key lives in a second sqlite file beside the first (`path` with `.db` → `.secrets.db`), created with mode `0600`. `get`/`has`/`delete`/`list` work across both files unchanged, so a caller never has to remember where a key went; re-setting a key with the other flag moves it.
 - A sensitive value is never logged, never part of an export or backup by default, and never shown by the Inspector UI (34) — only its key is.

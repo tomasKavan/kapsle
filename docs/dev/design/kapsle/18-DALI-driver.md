@@ -338,7 +338,7 @@ Tier 1, against a fixture `LineTransport`/`DaliController` (no hardware, no real
 - Startup reconciliation: a fixture gear restored from a KV fixture is re-pushed to its own bus's transport at `configure()`, not merely re-cached.
 - `dali-foxtron-ASCII`: checksum computed and verified against the datasheet's own worked example (11's own precedent for citing a vendor example verbatim); type-11/13/14 correctly resolve `origin: 'self'`; type-5 sub-codes map onto the right `DaliBusHealth.detail`; `create()` always returns a one-entry map at `busIndex: 0`.
 
-## 13. Open
+## 13. Not in v1
 
 - **DALI2** — 24-bit control-device forward frames (Part 103 and the 2xx device-type parts), memory-bank access, `ENABLE DEVICE TYPE x`.
 - **Scenes** — `GO TO SCENE`/`STORE DTR AS SCENE`/`REMOVE FROM SCENE` are in `DaliFrames` (§5.1) but nothing binds them to a device field yet.

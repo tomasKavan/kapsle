@@ -360,4 +360,3 @@ Tier 1 (basics/03):
 ## 13. Open
 
 - **`@kapsle/ui-sdk`** — the package, its Node-safe `descriptor` entry, the Vite preset, and `Values` usable in a browser → M3.15.
-- **Choosing one `inspector-driver` per driver instance**, when two are installed → later (34 §4.1).

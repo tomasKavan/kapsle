@@ -300,6 +300,8 @@ function mimTransport(t: ModbusTransport, unitId: number, deadline: () => Deadli
 
 ## 10. Open
 
+The hardware items are settled on the rig (§8).
+
 - **Extras on the hardware** — whether the list survives a MIM power cycle; whether `0x4060` and `0x407E` writes work on an FJM wall unit. Test in §8; until then `nasaWrites` is off.
 - **`sleep` and `quiet` on the AR70F** — not in its manual (research/18 §4.3). Not in the model table until seen.
 - **The mode conflict on AJ…TXJ** — E161 and what the losing unit does (research/18 §4.1). §6.1 relies on `outdoor.heatCool`.

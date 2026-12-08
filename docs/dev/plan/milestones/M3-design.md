@@ -150,6 +150,16 @@ Numbering and reorganisation per the map above, M5's docs included — before co
 **Done when:** link check is clean; no forward reference without a target; no memo text left in docs designed in M3; AGENTS.md Tester role defined.
 **Refs:** dev README §4 · AGENTS.md
 
+### M3.14.1 — Design audit of M3.1–M3.9   `area/docs`
+Sanity check of the design as one system, run by subagents, read-only; the report is the input for decisions. Out of scope: topics of M3.15 and later, M5 docs, memo text.
+1. **Traits** (9 agents, one per doc cluster): extract the design traits of each doc; note what a coder would have to guess.
+2. **Collisions** (9 agents, one per topic: naming, lifecycle, msg, values, access, persist, time, config, home): traits checked against traits of all docs.
+3. **E2E** (10 agents, one per flow): core → messaging → driver → api → inspector for boot, read, write, schema, config, plugin, diag, auth, home device, two nodes.
+4. **Resources** (5 agents) and **security** (6 agents, by trust boundary).
+5. **Synthesis** (1 agent): deduplicated, ranked report with decisions for the human.
+**Done when:** the report is delivered; each blocker and major finding has a decision (fix, defer to a named task, reject); accepted fixes are edits in M3.14 or tasks in this file.
+**Refs:** AGENTS.md
+
 ### M3.15 — Packages & dependencies   `area/packages`
 Revisit package definitions and bootstrapping. What is exposed, in which package, and who uses it. Adjust dependency-cruiser. Plugin package bootstrapping (04 §12): the host's `@kapsle/*` seen from a plugin generation, `npm` on the PLC, the daemon's install path.
 **Done when:** basics/01 package list matches every design doc; `WORKSPACE_DEPS` covers every designed package.

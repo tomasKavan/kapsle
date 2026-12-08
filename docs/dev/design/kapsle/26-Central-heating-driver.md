@@ -296,8 +296,8 @@ At daemon start:
 
 ## 10. Open
 
-- **Correction tuning** — thresholds and hold time on the real building, per circuit.
-- **The Wolf's own summer switch** (20 °C average, research/19 §7.2) and the manual `season` can disagree. Whether the Inspector should show a hint when they do.
+- **Correction tuning** — thresholds and hold time on the real building, per circuit. Settled on the real building.
+- **The Wolf's own summer switch** (20 °C average, research/19 §7.2) and the manual `season` can disagree. Whether the Inspector should show a hint when they do. Deferred: not needed yet.
 
 ## 11. Testing
 

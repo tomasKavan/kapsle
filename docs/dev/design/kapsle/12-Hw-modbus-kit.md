@@ -456,7 +456,4 @@ Tier 1, against a fixture `ResolvedDefinition` and the simulator (`design/simula
 
 ## 15. Open
 
-- **ForceOutput / the DirectSwitch write path.** No register named `ForceOutput` exists anywhere in the corpus; a `Synchronised DO/RO` + `Lock` register pair is the only candidate, and it's unverified on live hardware (research/06 §2.5). Not in the catalogue (§11) until confirmed.
-- **RS485 config / Modbus-address registers.** Deliberately not modeled as a Device at all yet — floats per model with no fixed offset, and writing your own Modbus address at runtime is self-disconnecting. Revisit once there's a concrete need.
-- **`unipi.ro` for EMO-R8.** No register map exists anywhere published for this extension. Blocked until one is sourced (EVOK's shipped `EMO-R8.yaml`, a different KB page, or measurement).
-- **Alias and vendor-neutral kinds.** A binder binds its own `kind` only — a third-party device can't be exposed as an existing kind (a foreign relay board as `unipi.ro`). Revisit together with vendor-neutral kind names, once a concrete device needs it.
+None.

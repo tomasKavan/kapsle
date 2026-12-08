@@ -88,7 +88,7 @@ Everything the Inspector shows is a module of one of four plugin kinds, owned by
 | `inspector-config` | `generic` — a form from the schema (06 §4) | module type, app id or ws-extension id | in Config, for that entry |
 | `inspector-extension` | — | a ws-extension id in the api's list | no screen of its own: hooks and slots (§4.4) |
 
-- **Two plugins for one target** (two `inspector-driver`s for `dali`) are a `conflict` (04 §7). Choosing one per driver instance → later.
+- **Two plugins for one target** (two `inspector-driver`s for `dali`) are a `conflict` (04 §7).
 - **A plugin that fails to load** falls back to the built-in for its target, with a notice. The built-ins are fatal if broken, as every built-in (04 §7).
 - **A config plugin never writes.** It produces a value; Config sends it through `main`'s `validate` → `apply` (03 §3).
 

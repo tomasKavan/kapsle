@@ -184,7 +184,7 @@ The BM-2 keeps parameters in EEPROM and Wolf states no write limit (research/19 
 |---|---|
 | `wolf-ism8` | ≥ `writeMinIntervalMs` between writes to one datapoint — against bugs |
 | this driver | ≤ `maxWritesPerDay` per datapoint, rolling 24 h — 48 ⇒ 100 000 writes in about 5.7 years at worst; counts in KV, shown in `link.writes24h` |
-| 26 | writes only on a change of a whole 0.5 K step, with hysteresis, at most every 30 min per circuit (M3.3e) |
+| 26 | writes only on a change of a whole 0.5 K step, with hysteresis, at most every 30 min per circuit |
 
 **Persistence of written values** is not this driver's concern: 26 holds the desired state, compares it with what is reported, and writes only on a difference — after a reconnect, a read-all or a change of demand. A BM-2 that came back from a power cut with other values is corrected the same way.
 
@@ -215,8 +215,8 @@ In `@kapsle/driver-ism8i/home`. A `TemperatureSensor` (21-04) from `ism8i.system
 
 ## 9. Open
 
-- **Mixer circuits 4–5.** Asked of Wolf CZ (research/19 §7.1). An answer may add a source here or in 26.
-- **The write rate.** 48 a day is a guess; raised if Wolf says the BM-2 keeps these values in RAM.
+- **Mixer circuits 4–5.** Asked of Wolf CZ (research/19 §7.1). An answer may add a source here or in 26. Closed when Wolf answers.
+- **The write rate.** 48 a day is a guess; raised if Wolf says the BM-2 keeps these values in RAM. Closed when Wolf answers.
 
 ## 10. Testing
 

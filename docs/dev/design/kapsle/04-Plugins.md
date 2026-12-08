@@ -408,4 +408,4 @@ Tier 1 (unit; `basics/03-Testing.md`) — `module-sdk` and `main`, fixture packa
 ## 12. Open
 
 - **Package bootstrapping** → M3.15: how a generation finds the host's `@kapsle/*`; `npm` on the PLC (a dependency of the Debian package); the daemon's own install path.
-- **Counting usage outside config** — which devices or rules use a plugin — is not designed: the Inspector only warns, by `keptOutside` (34-04-05 §4.2).
+- **Counting usage outside config** — which devices or rules use a plugin — is not designed. Deferred: the Inspector only warns, by `keptOutside` (34-04-05 §4.2).

@@ -369,7 +369,6 @@ The driver's KV namespace (10). No index, no history.
 - **Local anemometer** for `outdoor.wind` and `WindSensor` (21-06 §3.4). → a hardware template with the first anemometer.
 - **`luxPerWm2`** — a verified default (research/17 §8). → when a lux sensor is used for `ghi`.
 - **ČHMÚ CAP feed URL and update rate** (research/17 §8). → before `chmi-cap` is coded.
-- **ICON visibility ends November 2026** (research/17 §3.2): not used here; nothing to replace.
 
 ## 10. Testing
 

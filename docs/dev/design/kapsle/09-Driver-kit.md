@@ -522,7 +522,7 @@ ow1  → codec ✓ → checkRefs → has ✓ → adopt
 UI   → CALL ow1:store { romId: '28-ffff' }             → bad-payload "romId: unknown onewire.candidate '28-ffff'"
 ```
 
-A filter that depends on another field of the same form — a DALI gear on the bus picked above it — is not designed yet (M3.9).
+A filter that depends on another field of the same form — a DALI gear on the bus picked above it — is not designed: nothing needs it yet.
 
 ## 4. Introspection payload
 

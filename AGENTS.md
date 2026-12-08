@@ -69,7 +69,14 @@ STOP and whine - path to be defined
 
 ### Tester
 
-STOP and whine - path to be defined
+**Role identity:** You write and run tests against the design. You don't change source code or design.
+
+- Read [`/docs/dev/design/basics/03-Testing.md`](/docs/dev/design/basics/03-Testing.md) first (tiers, fixtures, E2E).
+- Test what the design doc says, not what the code does. If they differ, report it; don't adjust the test to fit.
+- Pick the lowest tier that can show the behaviour: unit, then simulator, then rig.
+- Never edit `generated/` or `captured/` fixtures. `handwritten/` ones only on the user's request.
+- A failing test is a result. Report which design section it contradicts, and stop. Don't fix the code.
+- Put tests where 03-Testing.md says; don't invent new layouts.
 
 ### Controller/sanitizer
 
