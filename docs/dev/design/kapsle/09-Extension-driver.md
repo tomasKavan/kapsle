@@ -64,6 +64,8 @@ GET EXT:7.typeInfo → { "definition": "modbus/unipi/iaq-thc", "vendor": "unipi"
 
 A consumer finds a unit's devices by the prefix and their kind — under `EXT:7.`, of kind `unipi.co2` — never by parsing the tail. A home template bundle does exactly that (12a §3a).
 
+Each unit is a level-1 group (07a §3a, 05a §3.5b) labelled `Unit <unit> · <definition name>` — "Unit 7 · Unipi IAQ RW-THC"; its definition's groups sit inside it.
+
 ## 4. Serial timing and the shared-bus budget
 
 Wire time dominates here in a way it never does for `08`'s Modbus-TCP-to-loopback case, and that difference is this driver's own to manage, not `07`'s or `07a`'s. Per research/08: a 10-register block at the Unipi default of 19200 baud, 8N1 costs ~17 ms of wire time plus t3.5's own ~2 ms of mandatory inter-frame silence — already handled by `07`'s `ModbusTransport`, never reimplemented here. What `07`'s per-line mutex does *not* do is add up: with M units sharing one line, `cycle time ≈ Σ (transaction + t3.5)` over every scanned block on that line — four `xS11`s at 19200 baud round-robin to ~77 ms; eight to ~154 ms.
@@ -122,7 +124,7 @@ Same two-class split `08 §6` already establishes, restated at the level a share
 
 ## 9. Binding and rates
 
-Delegated entirely to `hw-modbus-kit`, identically to `08 §8`: this driver opens one `ModbusTransport` per instance, calls `handshake()` then `bindDefinition(unit, def, rates)` once per unit (§5), and holds whatever `BoundDefinition` comes back until `stop()`. The built-in `RateTable` defaults are §4's `{ fast: 200, slow: 5000 }`; config's `rates:` (§2) overrides only the names it names.
+Delegated entirely to `hw-modbus-kit`, identically to `08 §8`: this driver opens one `ModbusTransport` per instance, calls `handshake()` then `bindDefinition(unit, def, rates, unitLabel)` once per unit (§5), and holds whatever `BoundDefinition` comes back until `stop()`. The built-in `RateTable` defaults are §4's `{ fast: 200, slow: 5000 }`; config's `rates:` (§2) overrides only the names it names.
 
 ## 10. Testing
 

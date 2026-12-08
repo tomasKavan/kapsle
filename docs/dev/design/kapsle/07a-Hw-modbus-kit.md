@@ -95,6 +95,30 @@ A feature may give its channels a **label** — the name printed on the hardware
 
 Consumers find a unit's devices by the `<unit>.` prefix and the `kind` from introspection, never by parsing the tail (09 §3a).
 
+**Groups** (05a §3.5b). `bindDefinition()` makes the unit a level-1 group, labelled by the driver (08 §8, 09 §3a), and a definition's own groups level-2 groups inside it:
+
+```yaml
+groups:                                   # top level of a definition — optional
+  - { id: di, label: { en: Digital inputs, cs: Digitální vstupy } }
+  - { id: ro, label: { en: Relay outputs,  cs: Reléové výstupy } }
+features:
+  - { kind: unipi.di, count: 4, group: di, label: "DI{unit}.{n}" }
+  - { kind: unipi.ro, count: 5, group: ro, label: "RO{unit}.{n}" }
+  - { kind: unipi.pwmOpt, count: 1 }      # no group → directly in the unit
+```
+
+```
+group '2'      Unit 2 · xS51                 ← the driver's unit label
+group '2/ro'   Relay outputs   parent '2'    ← <unit>/<id>, so two units never share a group
+2.unipi.ro.01  group '2/ro'
+2.typeInfo     group '2', order first
+```
+
+- A definition's group ids are its own; `bindDefinition()` prefixes them with the unit. The groups keep the definition's order.
+- A feature's `group` must name a group the definition declares — checked at load by `hw-definitions`, like a kind without a dot.
+- A definition without `groups:` binds every device directly in its unit.
+- The unit's group is defined by `bindTypeInfo()`, so it exists before the handshake; `BoundDefinition.unbind()` removes the definition's level-2 groups and leaves the unit's, where `typeInfo` stays.
+
 ## 4. `polled()` — the reading helper
 
 ```ts
@@ -398,8 +422,8 @@ interface HwModbusKit {
   resolveBinder(kind: string): Promise<ModbusKindBinder>;                         // §7 — ctx.plugins.resolve('modbus-binder', kind)
   resolveHandshake(name: string): Promise<ModbusHandshake>;                       // §9 — ctx.plugins.resolve('modbus-handshake', name)
   handshake(def: UnresolvedDefinition): Promise<HandshakeResult>;                  // §9 — always before bindDefinition; 'none' never resolves anything
-  bindDefinition(unitId: number, def: ResolvedDefinition, rates: RateTable): BoundDefinition;   // §3a/§6/§7/§8 combined — the one call 08 and 09 share; every tail starts with `<unitId>.`
-  bindTypeInfo(unitId: number, def: UnresolvedDefinition): void;                                // §10.4 — `<unitId>.typeInfo`, config facts only, no wire call
+  bindDefinition(unitId: number, def: ResolvedDefinition, rates: RateTable, unitLabel: LocalizedText): BoundDefinition;   // §3a/§6/§7/§8 combined — the one call 08 and 09 share; every tail starts with `<unitId>.`; the unit is group `<unitId>` labelled `unitLabel`
+  bindTypeInfo(unitId: number, def: UnresolvedDefinition, unitLabel: LocalizedText): void;     // §10.4 — `<unitId>.typeInfo`, config facts only, no wire call; defines group `<unitId>` (§3a)
 }
 
 function createHwModbusKit(
@@ -427,6 +451,7 @@ Tier 1, against a fixture `ResolvedDefinition` and the simulator (`design/simula
 - Handshake refusal: a `census` mismatch, a `hardwareId` mismatch, and a board below every variant's `minFirmware` floor each answer a non-`ok` `HandshakeResult` naming the right `reason`, and `bindDefinition()` is never reached in any of the three.
 - Tails (§3a): two features of one kind in one fixture definition number `.01…` on across both, in YAML order; a `count: 1` feature still binds `.01`; a definition `kind` without a dot is rejected at load time.
 - Labels (§3a): a `label` template renders `{unit}`/`{n}` per channel into `DeviceRef.label`; `labels` whose length differs from `count`, or `label` and `labels` on one feature, is rejected at load time.
+- Groups (§3a): two units binding one definition get groups `1`, `1/ro`, `2`, `2/ro` and never share one; a feature without `group` lands in its unit's group; `typeInfo` is first in its unit; a feature naming an undeclared group is rejected at load time.
 - The registry (§7): a fixture `kind` with no binder and no `device` plugin fails at `bindDefinition()`, naming the kind; `unipi.sectionWatchdog`'s binder plugin is used in preference to the generic walk for its `saveConfig`/`reset` fields, which the generic walk never attempts.
 
 ## 14. Open

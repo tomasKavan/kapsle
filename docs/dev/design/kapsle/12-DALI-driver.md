@@ -177,6 +177,15 @@ Bus index is always part of the tail for anything bus-scoped, even when there's 
 | `bus.<i>.group.<0-15>` | `DaliGroup`, all 16 always bound | one set per bus — §9.4 |
 | `commissioning` | `discoverNextDevice`/`setShortAddress`/`freeShortAddress`/`freeAllShortAddresses`/`saveDevice`/`removeGear` | **not** bus-indexed by tail — every method takes `busIndex` as its own first argument instead — §11 |
 
+**Groups** (05a §3.5b), for a UI without an Inspector view for `dali` (16 §4.1), or in that view's generic tab:
+
+| Group | Label | Holds |
+|---|---|---|
+| `bus.<i>` | Bus <i> | `bus.<i>.raw` |
+| `bus.<i>/gear` | Gear | `bus.<i>.gear.*`, parent `bus.<i>` |
+| `bus.<i>/group` | Groups | `bus.<i>.group.*`, parent `bus.<i>` |
+| `driver` | Driver | `commissioning` |
+
 Its session state (§11) is naturally keyed by `busIndex` internally (`Map<busIndex, CommissioningSession>`), and every one of its methods already names a specific address as an argument — adding `busIndex` alongside it is simpler than multiplying six methods across N tails for no addressing benefit, since nothing subscribes to a commissioning method the way it subscribes to a reading. The data-plane devices get the opposite treatment because that's exactly what driver-kit's own `$introspect`/wildcard machinery (05a §4/§6) already expects an address, not a parameter, to iterate over: `bus.0.gear.*` is an ordinary wildcard subscribe (05a §6); nothing here invents a bus-spanning one (`bus.*.gear.5`) — a client wanting "every gear on every bus" subscribes once per bus it already knows about from `$introspect`.
 
 ### 7.1. Worked examples

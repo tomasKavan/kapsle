@@ -215,6 +215,7 @@ interface BoundDevice<F extends Record<string, EndpointType | OptionalEndpointTy
   readonly tail: Tail;
   readonly kind: string;                                              // DeviceType.kind
   readonly label?: string;                                            // BindOptions.label, as bound
+  readonly group?: GroupId;                                           // BindOptions.group, as bound — §3.5b
   readonly fields: { readonly [K in keyof F]?: BoundEndpoint<...> };  // only fields actually bound — an unbound optional() field is absent
 }
 
@@ -237,6 +238,7 @@ interface BindHandlers<T, TSet, E extends string = never> {
 
 interface BindOptions {
   readonly label?: string;   // name printed on the hardware, e.g. "RO2.1" — introspection only (§4)
+  readonly group?: GroupId;  // a group defined before — §3.5b; an undefined one is fatal, like a duplicate tail
 }
 
 interface DriverKit {
@@ -257,6 +259,8 @@ interface DriverKit {
   attach(): void;                              // §3.8
   remote<E extends EndpointType>(address: Address, field: E): RemoteEndpoint<E>;                                                       // sugar over module-sdk's own remote(ctx, ...) — §3.8a
   remoteDevice<F extends Record<string, EndpointType | OptionalEndpointType>>(address: Address, type: DeviceType<F>): RemoteDevice<F>;  // sugar over remoteDevice(ctx, ...) — §3.8a
+  defineGroup(id: GroupId, group: GroupEntry): void;                                          // §3.5b — a parent's parent, or an unknown parent, is fatal
+  removeGroup(id: GroupId): void;                                                             // §3.5b — its devices and child groups become ungrouped
   registerRefType(type: string, ref: RefType): void;                                          // §3.10 — a duplicate type is fatal
   checkRefs(schema: ValueSchema, value: Value): readonly { path: string; detail: string }[];  // §3.10 — empty ⇒ every ref resolves
 }
@@ -336,6 +340,32 @@ Semantics, enforced by `attach()`'s dispatcher (§3.8) identically for every `dr
 - On `SET`, a named sibling is read-only in the response: driver-kit echoes its current value, it never routes any part of the `SET` payload to it. `'@'` remains the only field actually written.
 - Response shape: with no `returnFields`, `Response.body` is exactly today's bare `'@'` value, unchanged. With `returnFields` present (array or `'*'`), `Response.body` becomes `Readonly<Record<string, Value>>` — one key per returned field, `'@'` included when the device has one, each already decoded to that field's own `schema` shape.
 - A device with no `'@'` (§3.3 permits one): its bare tail answers `GET` only with `returnFields`, and the body holds the named fields alone. A `GET` without `returnFields`, or any `SET`, on that tail is `unknown-address` — nothing lives there. `RemoteDevice.getFields`/`getAll` (§3.8a) depend on this; 12a's device types, which never declare `'@'`, are the first users.
+
+### 3.5b. Groups — how a UI arranges a driver's devices
+
+A driver may sort its devices into groups for a UI — the Inspector's generic view (16-02-00) and any client reading introspection. Groups change no address and no behaviour: a tail stays a tail, and nothing may depend on a group to find a device (that is the tail's and the kind's job, 07a §3a).
+
+```ts
+// @kapsle/module-sdk
+type GroupId = Brand<string, 'GroupId'>;   // a driver's own, e.g. '2', '2/ro', 'bus.0/gear'
+interface GroupEntry {
+  readonly label: LocalizedText;           // 04 §7 — resolved by l10n (13c §4)
+  readonly parent?: GroupId;               // at most two levels: a parent has no parent
+  readonly order?: number;                 // lower first; then by label
+}
+```
+
+```ts
+kit.defineGroup('2' as GroupId, { label: { en: 'Unit 2 · xS51' } });
+kit.defineGroup('2/ro' as GroupId, { label: { en: 'Relay outputs', cs: 'Reléové výstupy' }, parent: '2' as GroupId });
+kit.bindDevice('2.unipi.ro.01', RO, handlers, { label: 'RO2.1', group: '2/ro' as GroupId });
+```
+
+- **Two levels at most.** A UI on a phone has room for a section and a group row, not a tree.
+- **A device belongs to one group, or none.** An ungrouped device is shown after the groups.
+- **`driver`** is the conventional group of a driver's own management methods — `rescan`, `discover`, `commissioning` — labelled "Driver" with the highest `order`, shown last.
+- **Defining or removing a group** raises the generation like a bind (§3.8) and travels in the change (§4).
+- How each driver fills its groups is in its own doc: 07a §3a (onboard, extension), 10 §6, 11 §2, 12 §7.
 
 ### 3.6. Dynamic binding is user data, not config
 
@@ -510,12 +540,14 @@ interface DriverKitIntrospection extends IntrospectionBase {   // form: 'full'
   readonly type: 'driver-kit';
   readonly kinds: Readonly<Record<string, KindEntry>>;   // one entry per kind with at least one bound device
   readonly devices: readonly DeviceRef[];               // every bound tail — a lone endpoint is a single-'@' device (§3.3), not a special wire case
+  readonly groups?: Readonly<Record<GroupId, GroupEntry>>;   // §3.5b — absent when the driver defines none
 }
 
 interface DriverKitChange extends IntrospectionChangeBase {   // form: 'change' — 03 §5a
   readonly type: 'driver-kit';
   readonly devices: Readonly<Record<Tail, DeviceRef | null>>;   // null = unbound; a DeviceRef = bound, new or re-bound
   readonly kinds?: Readonly<Record<string, KindEntry>>;          // only kinds first bound after `from`
+  readonly groups?: Readonly<Record<GroupId, GroupEntry | null>>; // groups defined, changed (entry) or removed (null) after `from` — §3.5b
 }
 
 interface KindEntry {
@@ -526,6 +558,7 @@ interface DeviceRef {
   readonly tail: Tail;
   readonly kind: string;                  // the DeviceType's own kind (§3.3) — key into `kinds`
   readonly label?: string;                // BindOptions.label (§3.5), absent when none was given
+  readonly group?: GroupId;               // BindOptions.group (§3.5b), absent when none was given
   readonly unbound?: readonly string[];   // optional() fields this device left unbound
 }
 
@@ -666,6 +699,7 @@ Tier 1 (unit; `basics/03-Testing.md`), against `driver-kit`'s own fixtures — a
 - `DeviceType`/`bindDevice` (§3.3/§3.5): a `primitive`/`array`-shaped `@` declared alongside any sibling field is rejected when the `DeviceType` is built, before any driver binds it; a required field missing from `bindDevice`'s `handlers` is fatal, while the same `DeviceType` binds successfully with only some `optional()` fields supplied; a second `bindDevice()` whose tail falls inside an already-bound device's namespace, outside its declared fields, is fatal; every field handle in one `bindDevice()` call's `BoundDevice` is independently addressable, and `unbindDevice`ing the device's own tail doesn't silently leave a sibling field bound.
 - `list`/`find` (§3.5): `list()` returns one `BoundDevice` per bound device, with only bound fields in `fields`; `find()` on a field tail returns `undefined`; typed `find(tail, type)` with a `type` whose `kind` differs from the bound device's throws.
 - Label (§3.5, §4): a `label` given to `bindDevice` appears on that device's `DeviceRef` in both `full` and `change`; a device bound without one has no `label` key.
+- Groups (§3.5b): a defined group and a device's `group` appear in `full` and in the next `change`; a removed group is `null` in the `change` and its devices lose `group`; binding with an undefined group, a group whose parent has a parent, and a group naming an unknown parent are each fatal; a driver that defines none has no `groups` key.
 - Wildcard over a device (§6): a `DI.*` subscription against a fixture device with `@` plus one subscribeable sibling field delivers events for both, each carrying its own concrete tail, never the device's bare tail or the pattern.
 - `returnFields` (§3.5a): a strict array naming an unknown field, or a `CALL`-only field, is `bad-payload`; `'*'` on a device with a mixed `GET`/`CALL` sibling set returns every GET-able field and silently skips the `CALL`-only one; `options.returnFields` on `CALL`/`SUBSCRIBE`/`UNSUBSCRIBE` is `bad-payload`; a `SET` naming a sibling echoes its current value in the response without the sibling's own handler ever firing. On a fixture device with no `'@'`: `GET` with `returnFields` returns only the named fields; `GET` without it, and any `SET`, answer `unknown-address`.
 - `RemoteEndpoint`/`RemoteDevice` (§3.8a): `remote`/`remoteDevice` against a fixture driver's own bound device round-trips `get`/`set`/`call` through `field`'s `codec`, never a cast; a `RemoteMethod`'s `call` surfaces a fixture `onCall`'s `domain-error`/`unreachable`/`timeout` arms unchanged; `getFields`/`getAll` issue exactly one request each, via `returnFields`, never one per field, and `getAll`'s result omits a method-shaped field entirely rather than typing it `never`. Compile-time only, never run: a `RemoteDevice<F>` fixture whose `F` has no `'@'` key fails to typecheck on `.get()`, asserted the same way `basics/03-Testing.md` asserts any other type-level contract.

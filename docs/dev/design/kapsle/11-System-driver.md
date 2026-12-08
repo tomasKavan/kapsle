@@ -23,7 +23,7 @@ other; §8 states why that stays one-directional for now.
 
 Five single-`'@'`-field devices (05a §3.3), all bound once at `attach()` (05a §3.8) — the same shape
 06 §4 uses for the KV-store driver. The endpoint table never changes after startup: no dynamic
-binding, no `generation` bump past the first one.
+binding, no `generation` bump past the first one. No groups (05a §3.5b): five devices, shown as one flat list.
 
 ## 3. Host and identity facts — `info`
 

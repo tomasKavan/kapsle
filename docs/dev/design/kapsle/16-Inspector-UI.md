@@ -176,13 +176,11 @@ Each design is a pair: a Markdown file that binds, and an HTML wireframe that il
 | [16-01-01 Layout](16-Inspector-UI/16-01-Common-concepts/16-01-01-Layout.md) | the frame, navigation, URLs, header, content patterns, banners, notifications, user and settings | [mocks A–F](16-Inspector-UI/16-01-Common-concepts/16-01-01-Layout.html) |
 | [16-01-02 Visuals and components](16-Inspector-UI/16-01-Common-concepts/16-01-02-Visuals-and-components.md) | type, colour and its meaning, contrast, spacing, icons, dark mode, density, status words; the components and when to use each | [kit](16-Inspector-UI/16-01-Common-concepts/16-01-02-Visuals-and-components.html) |
 | [16-01-05 Plugins](16-Inspector-UI/16-01-Common-concepts/16-01-05-Plugins.md) | descriptors, browser modules, host context, build, serving, loading, routing, data, failures | — |
-| 16-02-00 Generic | the built-in driver view | [driver](16-Inspector-UI/16-02-Inspector-drivers/16-02-00-Generic.html), [device](16-Inspector-UI/16-02-Inspector-drivers/16-02-00-Generic-device.html) |
+| [16-02-00 Generic](16-Inspector-UI/16-02-Inspector-drivers/16-02-00-Generic.md) | the built-in driver view: URLs, tabs, grouping, controls by shape, live values, the device | [driver](16-Inspector-UI/16-02-Inspector-drivers/16-02-00-Generic.html), [device](16-Inspector-UI/16-02-Inspector-drivers/16-02-00-Generic-device.html) |
 | 16-03-01 Overview | | [screen](16-Inspector-UI/16-03-Inspector-apps/16-03-01-Overview.html) |
 | 16-03-02 Drivers | | [screen](16-Inspector-UI/16-03-Inspector-apps/16-03-02-Drivers.html) |
 
 ## 8. Open
 
 - **App instances and other admin settings:** shared data (§5) or the extension's config (§2) — decided with the Config and app screens.
-- **Arming controls:** whether a driver view's controls must be enabled first (for some minutes) before a SET goes out — decided with 16-02-00.
-- **Grouping in the generic view:** by the first tail segment, or a group label in introspection (05a §4) — decided with 16-02-00.
 - **Who uses a plugin** before it is removed (02b §12) → 16-03-05.

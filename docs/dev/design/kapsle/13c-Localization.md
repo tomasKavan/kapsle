@@ -51,7 +51,7 @@ Only what a schema marks, so l10n never guesses which string is text:
 
 | Where | Resolved | Hook |
 |---|---|---|
-| introspection | `label`, `hint`, `helpMd`, `enumLabels` in every schema (03a §4) | `afterIntrospect`, `onPush` for its changes |
+| introspection | `label`, `hint`, `helpMd`, `enumLabels` in every schema (03a §4); each group's `label` (05a §3.5b) | `afterIntrospect`, `onPush` for its changes |
 | a value whose schema has format `text` | the value | `afterRequest`, `onPush` |
 | a value whose schema has format `schema` | the annotations inside it (a template's form) | `afterRequest`, `onPush` |
 | a `$refs` answer (05a §3.10) | each `RefChoice.label` | `afterRequest` |
