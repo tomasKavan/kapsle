@@ -156,7 +156,7 @@ Sanity check of the design as one system, run by subagents, read-only; the repor
 2. **Collisions** (9 agents, one per topic: naming, lifecycle, msg, values, access, persist, time, config, home): traits checked against traits of all docs.
 3. **E2E** (10 agents, one per flow): core → messaging → driver → api → inspector for boot, read, write, schema, config, plugin, diag, auth, home device, two nodes.
 4. **Resources** (5 agents) and **security** (6 agents, by trust boundary).
-5. **Synthesis** (1 agent): deduplicated, ranked report with decisions for the human.
+5. **Synthesis** (3 digests — collisions and coder, E2E, resources and security — then 1 agent for the report): deduplicated, ranked themes with decisions for the human.
 **Done when:** the report is delivered; each blocker and major finding has a decision (fix, defer to a named task, reject); accepted fixes are edits in M3.14 or tasks in this file.
 **Refs:** AGENTS.md
 
