@@ -208,7 +208,7 @@ A Unipi IAQ sensor (RW-TH, RLW-TH, RW-THC, RLW-THC) on an extension line, as fou
 
 | | |
 |---|---|
-| Anchor | `modbus.typeInfo`, 1 — the unit's `<unit>.typeInfo` (15 §4). Taken only when its `vendor` is `unipi` and its `device` names an IAQ definition; otherwise `invalid-anchor` |
+| Anchor | `modbus-kit.typeInfo`, 1 — the unit's `<unit>.typeInfo` (15 §4). Taken only when its `vendor` is `unipi` and its `device` names an IAQ definition; otherwise `invalid-anchor` |
 | Settings | none |
 
 `resolve` finds each source under the anchor's unit prefix by kind (`ctx.find({ prefix: 'EXT:7.', kind })`):

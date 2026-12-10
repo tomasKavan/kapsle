@@ -28,7 +28,7 @@ All workspace packages are in `/packages`. Some are **published** to npm; the ot
 |---|---|---|
 | **`kapsle`** | the core and the built-ins below | it is the main package: the daemon, the `kapsle` command and the types plugin authors import |
 | **`@kapsle/unipi`** | [`unipi`](/packages/unipi): Unipi hardware definitions and `autogen`; [`driver-onboard`](/packages/driver-onboard) — the controller's own I/O sections, over Modbus TCP ([14](/docs/dev/design/kapsle/14-Onboard-driver.md)) | Unipi only; a plugin package |
-| **`@kapsle/home`** | `driver-home` ([19](/docs/dev/design/kapsle/19-Home-driver.md)–[21](/docs/dev/design/kapsle/21-Home-main-devices.md)) and the Home API ([35](/docs/dev/design/kapsle/35-Home-API.md)) | a plugin package |
+| **`@kapsle/home`** | `driver-home` ([19](/docs/dev/design/kapsle/19-Home-driver.md)–[21](/docs/dev/design/kapsle/21-Home-main-devices.md)), the Home API ([35](/docs/dev/design/kapsle/35-Home-API.md)) and the Matter bridge ([37](/docs/dev/design/kapsle/37-Matter-bridge-API.md)) | a plugin package |
 | **`@kapsle/driver-almanac`**, `-ism8i`, `-mimb19n`, `-central-heating`, `-rainwater`, `-airgenio` | one driver each ([22](/docs/dev/design/kapsle/22-Almanac-driver.md), [24](/docs/dev/design/kapsle/24-ISM8i-driver.md)–[28](/docs/dev/design/kapsle/28-AirGENIO-driver.md)) | plugin packages |
 | **`@kapsle/client`** | the TypeScript client of the WS API and its wire types ([33](/docs/dev/design/kapsle/33-WS-API.md)): connect, reconnect, resubscribe | it runs in browsers and in scripts and must not pull in the daemon |
 | **`@kapsle/ui-sdk`** | the toolkit for Inspector browser plugins ([34-02-03](/docs/dev/design/kapsle/34-Inspector-UI/34-02-Common-concepts/34-02-03-Plugins.md)) | a build-time tool with Vue and Vite behind it |
@@ -93,8 +93,8 @@ npm i kapsle && npx kapsle run       # local, in a deployment directory
 
 | | Service (Debian) | User mode |
 |---|---|---|
-| config: `config.yaml`, `hw_definitions/custom/` | `/etc/kapsle/` | Linux `~/.config/kapsle/` · macOS `~/Library/Application Support/kapsle/config/` · Windows `%APPDATA%\kapsle\config\` |
-| state: dynamic config, KV, secrets, `plugins/` (04 §9.2) | `/var/lib/kapsle/` | Linux `~/.local/share/kapsle/` · macOS `~/Library/Application Support/kapsle/state/` · Windows `%LOCALAPPDATA%\kapsle\state\` |
+| config: `config.yaml`, `hw_definitions/custom/` | `/etc/kapsle/` | Linux `~/.config/kapsle/` · macOS `~/Library/Application Support/kapsle/config/` |
+| state: dynamic config, KV, secrets, `plugins/` (04 §9.2) | `/var/lib/kapsle/` | Linux `~/.local/share/kapsle/` · macOS `~/Library/Application Support/kapsle/state/` |
 | built-in code | `/usr/lib/kapsle/lib/node_modules/kapsle/` | where npm installed `kapsle` |
 | system plugins (04 §9.1) | `/usr/lib/kapsle/plugins/node_modules/` | none |
 

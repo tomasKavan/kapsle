@@ -56,7 +56,7 @@ EXT:7.unipi.temp.01   EXT:7.unipi.co2.01   …   # unit 7, an IAQ
 EXT:7.typeInfo                                  # unit 7's type info
 ```
 
-Each configured unit also has one `modbus.typeInfo` device at `<unit>.typeInfo` (12 §11.4): which definition the config names for it. It is bound at `configure()` from config alone, so it answers while the unit is down or before its handshake (§9) — a consumer can tell what a unit is without it answering. It is never stale.
+Each configured unit also has one `modbus-kit.typeInfo` device at `<unit>.typeInfo` (12 §11.4): which definition the config names for it. It is bound at `configure()` from config alone, so it answers while the unit is down or before its handshake (§9) — a consumer can tell what a unit is without it answering. It is never stale.
 
 ```json
 GET EXT:7.typeInfo → { "definition": "modbus/unipi/iaq-thc", "vendor": "unipi", "device": "iaq-thc", "name": "Unipi IAQ RW-THC" }

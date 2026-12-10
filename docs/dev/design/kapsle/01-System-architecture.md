@@ -93,6 +93,12 @@ kapsle can be extended without changing its own code, at two different levels. B
 | `driver-onboard` | The transport driver for the controller's own onboard I/O. Ships in `@kapsle/unipi`. |
 | `unipi` | Unipi hardware definitions (`hw-definition` plugins) and `autogen`, published with `driver-onboard` as `@kapsle/unipi` (basics/01 §3.3.2). |
 | `driver-modbus-io` | The transport driver for one RS-485/TCP (modbus) extension line. |
+| `line-kit` | The serial/TCP byte transport shared by `modbus-kit` and `driver-dali` (13). |
+| `driver-kv-store` | The `kv` store (10). |
+| `driver-onewire` | 1-Wire over `owserver` (16). |
+| `driver-system` | Host facts, loads, logs (17). |
+| `driver-dali` | DALI controllers, raw bus access, stored gears and groups (18). |
+| `driver-auth` | Authentication and authorization: the driver, the `auth` and `acl` WS extensions and their Inspector plugins (30). |
 | `api-ws` | The WS API — every driver, serves the inspector (33). |
 | `ws-kit` | The server side of the WS protocol, the base of the WS API and the Home API: sessions, hello, relay, fan-out, WS extensions (29 §1, 33). |
 | `simulator` | Test-only stand-in for hardware transports. |
@@ -101,4 +107,4 @@ kapsle can be extended without changing its own code, at two different levels. B
 | `ui` | The Inspector SPA and the `inspector` WS extension that serves it from `api-ws` (34 §2). |
 | `rig` | The hardware-in-the-loop test instrument, deliberately outside the messaging graph. |
 
-The complete set of permitted edges between these packages is `.dependency-cruiser.cjs`'s `WORKSPACE_DEPS` table — that file, not this one, is what a build actually enforces. A driver not yet built (`driver-onewire`, `driver-system`, `driver-kv-store`) is still one of the two kinds above, never a third.
+The complete set of permitted edges between these packages is `.dependency-cruiser.cjs`'s `WORKSPACE_DEPS` table — that file, not this one, is what a build actually enforces. A driver not yet built is still one of the two kinds above, never a third. Plugin packages — `@kapsle/unipi`, `@kapsle/home`, the other `@kapsle/driver-*` — are listed in basics/01 §1.1.

@@ -56,3 +56,8 @@ On M3.17's Modbus simulator: 1-Wire buses, DALI buses.
 Includes the performance baseline (idle CPU, scan timing, API latency) — no capture from stock EVOK.
 **Done when:** test definition format, initial test set and baseline designed.
 **Refs:** design/test-rig · basics/03 §2
+
+### M5.11 — Node certificates   `area/auth`
+How a node gets its own certificate: Let's Encrypt by DNS-01, and IP + self-signed by the node key (30 §12). Certificates from files are already designed (33 §10).
+**Done when:** the acquisition and renewal flows are designed; 30 §12 and 33 §10 follow.
+**Refs:** 30 §12 · 33 §10, §14

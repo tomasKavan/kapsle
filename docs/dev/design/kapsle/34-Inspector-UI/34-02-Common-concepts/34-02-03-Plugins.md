@@ -37,7 +37,7 @@ One package, two outputs: a **descriptor** for Node and **browser files**.
 ```
 
 - `requires @kapsle/ui` is the host API the browser module is built against (§6). Not met → `incompatible` (04 §7).
-- A package may contribute plugins of several kinds — a driver and its `inspector-driver`, or `@kapsle/auth`'s driver, ws-extensions and `inspector-extension`.
+- A package may contribute plugins of several kinds — a driver and its `inspector-driver`, or `driver-auth`'s driver, ws-extensions and `inspector-extension`.
 
 ## 3. Descriptors
 

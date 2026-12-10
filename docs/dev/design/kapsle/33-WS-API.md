@@ -11,7 +11,7 @@ The WS API (`api-ws`, config `type: ws`) is kapsle's own api. It relays internal
 - Who the caller is and what they may do — 30, the `auth` and `acl` extensions.
 - Session language and resolving `LocalizedText` — 32, the `l10n` extension.
 - The Inspector SPA, its HTTP routes and its data — 34, the `inspector` extension.
-- Which package holds which part — M3.15.
+- Which package holds which part — basics/01 §1.1.
 
 ```yaml
 apis:
@@ -418,4 +418,4 @@ Tier 1 (basics/03), with fixture drivers from 05 §13, a fixture extension and a
 
 ## 14. Open
 
-- **TLS certificates** other than files — Let's Encrypt by DNS-01, and IP + self-signed by the node key (30 §12) → M3.15.
+- **TLS certificates** other than files — Let's Encrypt by DNS-01, and IP + self-signed by the node key (30 §12) → M5.11.

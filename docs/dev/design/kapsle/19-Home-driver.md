@@ -290,7 +290,7 @@ Each built-in `DeviceType` (§2) ships with the templates its own built-in sourc
 A **template bundle** creates several devices in one step, from one source the user picks — the **anchor**. Its code finds every other source from the anchor and hands each member template its own. A Unipi IAQ sensor is one unit on an extension line and four home devices (21-04 §3.9):
 
 ```
-anchor  EXT:7.typeInfo    modbus.typeInfo { definition: 'modbus/unipi/iaq-thc' }  (15 §4)
+anchor  EXT:7.typeInfo    modbus-kit.typeInfo { definition: 'modbus/unipi/iaq-thc' }  (15 §4)
   → temperature   temperature-from-sensor   { probes: ['EXT:7.unipi.temp.01'] }
   → humidity      humidity-from-sensor      { input:  ['EXT:7.unipi.humidity.01'] }
   → light         light-from-sensor         { input:  ['EXT:7.unipi.lux.01'] }

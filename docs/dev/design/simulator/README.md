@@ -33,5 +33,5 @@ files have not made yet.
 table in `.dependency-cruiser.cjs`, as `layer-simulator`, `layer-rig` and `rig-no-modbus-client`:
 
 - **`rig` imports nothing of ours at all.**
-- **`simulator` may import `messaging` and `hw-definitions`, and never `modbus`.** It implements its own
+- **`simulator` may import `messaging` and `hw-definitions`, and never `modbus-kit`.** It implements its own
   slave-side CRC-16 and PDU framing.

@@ -2,7 +2,7 @@
 
 ## 1. Scope
 
-The shared binder 14 and 15 both call: turns a `hw-definitions`-resolved definition into bound `driver-kit` devices, over this same package's own `ModbusTransport`, without either onboard or extension driver touching register arithmetic or `bindDevice` directly. It lives inside `packages/modbus` — the `hw-modbus-kit` subpath of what 01 §11 calls `modbus-kit` — not a separate npm package; §10 states what that costs and buys.
+The shared binder 14 and 15 both call: turns a `hw-definitions`-resolved definition into bound `driver-kit` devices, over this same package's own `ModbusTransport`, without either onboard or extension driver touching register arithmetic or `bindDevice` directly. It lives inside `packages/modbus-kit` — the `hw-modbus-kit` subpath of the `modbus-kit` package — not a separate npm package; §10 states what that costs and buys.
 
 For the common case — every per-channel Unipi kind (`unipi.di`, `unipi.do`, `unipi.ro`, `unipi.led`, `unipi.ai`, `unipi.ao`) and every plain sensor kind (`unipi.temp`, `unipi.humidity`, …) — this file needs zero kind-specific code: a single schema-walking algorithm (§6) binds any `reading`/`channel`-shaped `DeviceType` from its own `ValueSchema` plus the YAML's own field addresses. The registry (§8) is for what that walk genuinely cannot do, and it's never about building a new `DeviceType` — every `DeviceType` this file ever binds against already exists and is independently resolvable (09 §3.6); a registered binder only ever supplies *how* to talk to one. A `kind` needs one when the walk has nothing to walk: `unipi.sectionWatchdog`'s `saveConfig`/`reset` are `method`-shaped, and a `CALL` isn't a value with an address, so the real `unipi.sectionWatchdog` `DeviceType` needs its own `bind()` (§8).
 
@@ -122,7 +122,7 @@ group '2/ro'   Relay outputs   parent '2'    ← <unit>/<id>, so two units never
 ## 5. `polled()` — the reading helper
 
 ```ts
-// @kapsle/modbus — hw-modbus-kit
+// @kapsle/modbus-kit — hw-modbus-kit
 function polled<F extends Record<string, ValueType<unknown>>>(
   fields: F, opts?: { subscribe?: boolean }
 ): ReadingType<{ [K in keyof F]: Infer<F[K]> } & { polled: { readAt: Date; stale: boolean } }> {
@@ -132,7 +132,7 @@ function polled<F extends Record<string, ValueType<unknown>>>(
 
 Every register-backed `reading`-shaped kind in the catalogue (§11) is built with this, never a bare `reading()` call — that's what makes §3's `polled` rule a fact about this file rather than a convention someone has to remember per field. `unipi.di`'s `@` field: `polled({ value: Values.bool(), counter: Values.uint32() }, { subscribe: true })`, decoding to `{ value: true, counter: 42, polled: { readAt: ..., stale: false } }`.
 
-A driver not built on this file's scan cache — an event-native one, per 08 §4 — has no reason to use `polled()`; it stays module-sdk's plain `reading()`, and 08 §2's "the driver's own discretion" framing is exactly for that case. Inside `hw-modbus-kit`, there is no discretion: every register-backed reading is scan-cache-backed, so it uses `polled()`. The one reading with no register, `modbus.typeInfo` (§11.4), is a plain `reading()`.
+A driver not built on this file's scan cache — an event-native one, per 08 §4 — has no reason to use `polled()`; it stays module-sdk's plain `reading()`, and 08 §2's "the driver's own discretion" framing is exactly for that case. Inside `hw-modbus-kit`, there is no discretion: every register-backed reading is scan-cache-backed, so it uses `polled()`. The one reading with no register, `modbus-kit.typeInfo` (§11.4), is a plain `reading()`.
 
 ## 6. Wire value → Device value: four stages
 
@@ -156,7 +156,7 @@ Modbus wire (number[] | bool[] | bool | number)
 Everything below is Modbus-aware only where it touches `Encoding`/`decodeWord` (`hw-definitions`, §6's stages 1–2) or issues a wire call; the struct/union walk itself operates purely on `ValueSchema` and would be identical for a future transport that isn't Modbus at all.
 
 ```ts
-// @kapsle/modbus — hw-modbus-kit
+// @kapsle/modbus-kit — hw-modbus-kit
 function decodeValue(schema: ValueSchema, node: YamlFieldNode, ctx: WireBindCtx): unknown {
   switch (schema.type) {
     case 'primitive':
@@ -197,7 +197,7 @@ A worked trace against §3's `unipi.do` feature, `onSet({ mode: 'pwm', value: 40
 ## 8. The escape hatch — `ModbusKindBinder`
 
 ```ts
-// @kapsle/modbus — hw-modbus-kit
+// @kapsle/modbus-kit — hw-modbus-kit
 interface ModbusKindBinder<F extends Record<string, EndpointType | OptionalEndpointType> = any> {
   readonly kind: string;          // matches ResolvedFeature.kind — and the plugin's id (04 §5.1)
   readonly meta?: PluginMeta;     // absent ⇒ the kind is the label
@@ -208,7 +208,7 @@ interface ModbusKindBinder<F extends Record<string, EndpointType | OptionalEndpo
 A binder never builds a `DeviceType` — the type `kind` names already exists, is independently resolvable (09 §3.6), and is resolved before `bind()` runs; a binder only supplies *how* to talk to it over the wire. It is for a kind the generic walk can't handle. `unipi.sectionWatchdog` is the built-in example: its `saveConfig`/`reset` fields are `method`-shaped, and a `CALL` isn't a value with an address, so there's nothing for §7's schema-walker to walk.
 
 ```ts
-// @kapsle/modbus — hw-modbus-kit
+// @kapsle/modbus-kit — hw-modbus-kit
 async function forceCoil(ctx: WireBindCtx, address: number): Promise<CallOutcome<void>> {
   const r = await ctx.tx.writeSingleCoil({ unitId: ctx.unitId, address, value: true });
   return r.ok ? { ok: true, result: undefined } : r;
@@ -245,7 +245,7 @@ A binder is a `modbus-binder` plugin (04 §5.2), its id the device kind it binds
 `modbus-kit` defines the kind:
 
 ```ts
-// @kapsle/modbus — hw-modbus-kit; duck-typed, 04 §5.1
+// @kapsle/modbus-kit — hw-modbus-kit; duck-typed, 04 §5.1
 function isModbusKindBinder(mod: unknown, id: string): ModbusKindBinder {
   if (typeof mod !== 'object' || mod === null
       || typeof (mod as ModbusKindBinder).kind !== 'string'
@@ -271,7 +271,7 @@ Every other built-in kind (§11) resolves through the generic walk alone, no bin
 Owned entirely by this file. `driver-kit` does not provide a generic scan/staleness primitive — see the note on `packages/driver-kit/README.md` and 09 §2, both amended alongside this file — so nothing here is layered on a lower-level helper; it's plain scheduling against this package's own `ModbusTransport`.
 
 ```ts
-// @kapsle/modbus — hw-modbus-kit
+// @kapsle/modbus-kit — hw-modbus-kit
 interface ScanCache {
   get(addr: ResolvedAddress): number | boolean | undefined;        // §6's stages 1–3 applied; undefined until the block's first successful scan — the caller answers `unreachable`
   polledStatus(blockId: string): { readAt: Date; stale: boolean };  // §5's `polled` field, one call
@@ -329,7 +329,7 @@ Block `i` of `n` starts `i × (shortest rate ÷ n)` after the loop starts, so th
 ## 10. Handshake
 
 ```ts
-// @kapsle/modbus — hw-modbus-kit
+// @kapsle/modbus-kit — hw-modbus-kit
 interface HandshakeResult {
   ok: boolean;
   reason?: 'unreachable' | 'timeout' | 'hardware-id-mismatch' | 'census-mismatch' | 'firmware-below-floor';
@@ -393,7 +393,7 @@ IAQ's digital output reuses `unipi.ro` as-is — a plain bool channel, no new ki
 
 | Kind | Fields | Bound by |
 |---|---|---|
-| `modbus.typeInfo` | `@`: reading `{definition: string, vendor: string, device: string, name: string}` — the configured definition's id and header | `bindTypeInfo` (§13), at `configure()`, before any handshake; no register behind it, never stale, no `polled` |
+| `modbus-kit.typeInfo` | `@`: reading `{definition: string, vendor: string, device: string, name: string}` — the configured definition's id and header | `bindTypeInfo` (§13), at `configure()`, before any handshake; no register behind it, never stale, no `polled` |
 
 14 and 15 both bind one per configured unit at `<unit>.typeInfo` (§4).
 
@@ -414,14 +414,14 @@ A device that isn't Unipi's, whose definition we ship in `hw-definitions` under 
 
 ## 12. Placement: native code and process isolation
 
-This file's home is `packages/modbus` — the same package as `ModbusTransport` and `MODBUS_RAW` (11) — not a package of its own. That's a deliberate widening of what was, until this file, a strictly wire-protocol-only boundary: `modbus` now depends on `driver-kit` and `hw-definitions`, where it previously depended on neither, and its own `README.md` is amended accordingly. The split stays visible in the source tree (`packages/modbus/src/hw-modbus-kit/`) even though the DAG can no longer enforce it as a package edge — `packages/modbus`'s own internal organization is what carries the boundary now, not `.dependency-cruiser.cjs`.
+This file's home is `packages/modbus-kit` — the same package as `ModbusTransport` and `MODBUS_RAW` (11) — not a package of its own. That's a deliberate widening of what was, until this file, a strictly wire-protocol-only boundary: `modbus-kit` now depends on `driver-kit` and `hw-definitions`, where it previously depended on neither, and its own `README.md` is amended accordingly. The split stays visible in the source tree (`packages/modbus-kit/src/hw-modbus-kit/`) even though the DAG can no longer enforce it as a package edge — `packages/modbus-kit`'s own internal organization is what carries the boundary now, not `.dependency-cruiser.cjs`.
 
-`driver-onboard` (14) and `driver-modbus-io` (15) own transport lifecycle (`open`/`close`) and unit/line topology; each calls `handshake()` then `bindDefinition()` once per unit and never touches `driver-kit` or a register address directly. Their own DAG entry shrinks from `['messaging', 'driver-kit', 'modbus', 'hw-definitions']` to `['messaging', 'modbus', 'hw-definitions']` — `hw-definitions` stays a direct dependency for id/config resolution (naming which definition a `unit:` config key points at), even though every actual binding call now goes through `modbus`.
+`driver-onboard` (14) and `driver-modbus-io` (15) own transport lifecycle (`open`/`close`) and unit/line topology; each calls `handshake()` then `bindDefinition()` once per unit and never touches `driver-kit` or a register address directly. Their own DAG entry shrinks from `['messaging', 'driver-kit', 'modbus-kit', 'hw-definitions']` to `['messaging', 'modbus-kit', 'hw-definitions']` — `hw-definitions` stays a direct dependency for id/config resolution (naming which definition a `unit:` config key points at), even though every actual binding call now goes through `modbus-kit`.
 
 ## 13. The complete interface
 
 ```ts
-// @kapsle/modbus — hw-modbus-kit
+// @kapsle/modbus-kit — hw-modbus-kit
 type Millis = number;
 type RateTable = Readonly<Record<string, Millis>>;   // named rates resolved by the owning driver's own config
 

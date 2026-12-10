@@ -307,7 +307,6 @@ The hardware items are settled on the rig (§8).
 - **The mode conflict on AJ…TXJ** — E161 and what the losing unit does (research/18 §4.1). §6.1 relies on `outdoor.heatCool`.
 - **A 0.5 °C setpoint** through B+8 — the table uses 1 °C steps.
 - **One FC3 across unit blocks** — would cut requests (§4); not known whether the MIM allows it.
-- **The library in the workspace** — published to npm or vendored as a package. → M3.15.
 
 ## 11. Testing
 
