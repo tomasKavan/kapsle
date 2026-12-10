@@ -5,4 +5,4 @@
  * resolvable entrypoint before any implementation lands. Delete it with the
  * first real export.
  */
-export const packageName: string = '@kapsle/driver-extension';
+export const packageName: string = '@kapsle/module-sdk';

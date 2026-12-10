@@ -1,7 +1,7 @@
 {
   "name": "@kapsle/ui",
   "version": "0.0.0",
-  "description": "The web SPA, served by api-nextgen at `/`.",
+  "description": "The web SPA, served by api-ws at `/`.",
   "type": "module",
   "exports": {
     ".": {
@@ -18,6 +18,10 @@
   "scripts": {
     "build": "tsc -b",
     "clean": "tsc -b --clean"
+  },
+  "dependencies": {
+    "@kapsle/client": "0.0.0",
+    "@kapsle/module-sdk": "0.0.0"
   },
   "publishConfig": {
     "access": "public"

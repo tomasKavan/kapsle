@@ -1,7 +1,7 @@
 {
-  "name": "@kapsle/api-compat",
+  "name": "@kapsle/driver-modbus-io",
   "version": "0.0.0",
-  "description": "The EVOK 3.x surface: REST, JSON, bulk, WebSocket, webhook, JSON-RPC. Owns the projection table.",
+  "description": "Driver for Unipi RTU extensions on one RS-485 line; one instance per line.",
   "type": "module",
   "exports": {
     ".": {
@@ -20,7 +20,10 @@
     "clean": "tsc -b --clean"
   },
   "dependencies": {
-    "@kapsle/messaging": "0.0.0"
+    "@kapsle/module-sdk": "0.0.0",
+    "@kapsle/driver-kit": "0.0.0",
+    "@kapsle/modbus-kit": "0.0.0",
+    "@kapsle/hw-definitions": "0.0.0"
   },
   "publishConfig": {
     "access": "public"

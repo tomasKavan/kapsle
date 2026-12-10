@@ -10,13 +10,13 @@
   ],
   "references": [
     {
-      "path": "../messaging"
+      "path": "../module-sdk"
     },
     {
       "path": "../driver-kit"
     },
     {
-      "path": "../modbus"
+      "path": "../modbus-kit"
     },
     {
       "path": "../hw-definitions"

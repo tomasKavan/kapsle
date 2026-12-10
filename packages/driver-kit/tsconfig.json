@@ -10,7 +10,10 @@
   ],
   "references": [
     {
-      "path": "../messaging"
+      "path": "../module-sdk"
+    },
+    {
+      "path": "../client"
     }
   ]
 }

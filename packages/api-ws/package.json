@@ -1,5 +1,5 @@
 {
-  "name": "@kapsle/api-nextgen",
+  "name": "@kapsle/api-ws",
   "version": "0.0.0",
   "description": "The new WebSocket and HTTP surface. Owns its own public wire schema.",
   "type": "module",
@@ -20,7 +20,7 @@
     "clean": "tsc -b --clean"
   },
   "dependencies": {
-    "@kapsle/messaging": "0.0.0"
+    "@kapsle/module-sdk": "0.0.0"
   },
   "publishConfig": {
     "access": "public"

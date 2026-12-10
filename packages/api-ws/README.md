@@ -1,4 +1,4 @@
-# `@kapsle/api-nextgen`
+# `@kapsle/api-ws`
 
 Our own WS and HTTP surface.
 

@@ -1,7 +1,7 @@
 {
-  "name": "@kapsle/driver-extension",
+  "name": "@kapsle/module-sdk",
   "version": "0.0.0",
-  "description": "Driver for Unipi RTU extensions on one RS-485 line; one instance per line.",
+  "description": "The internal contract: message envelopes, introspection schemas, codecs, correlation, deadlines and cross-driver fan-in.",
   "type": "module",
   "exports": {
     ".": {
@@ -20,10 +20,7 @@
     "clean": "tsc -b --clean"
   },
   "dependencies": {
-    "@kapsle/messaging": "0.0.0",
-    "@kapsle/driver-kit": "0.0.0",
-    "@kapsle/modbus": "0.0.0",
-    "@kapsle/hw-definitions": "0.0.0"
+    "@kapsle/client": "0.0.0"
   },
   "publishConfig": {
     "access": "public"

@@ -1,4 +1,4 @@
-# `@kapsle/modbus`
+# `@kapsle/modbus-kit`
 
 Framing, transaction correlation, timing, backoff and per-device quarantine — the supervising wrapper
 around `modbus-serial`, not our own framer.
@@ -8,7 +8,7 @@ lands before any API and gets verified hardest. A Modbus exception PDU is a fail
 caller can mistake for success (RCD-7).
 
 Also hosts `hw-modbus-kit` (`src/hw-modbus-kit/`, design/07a): the binder that turns a `hw-definitions`-
-resolved definition into bound `driver-kit` devices, shared by `driver-onboard` and `driver-extension` so
+resolved definition into bound `driver-kit` devices, shared by `driver-onboard` and `driver-modbus-io` so
 neither hand-binds a register address itself. Kept in its own subpath, not blended into the transport
 engine above — the source tree still separates "wire protocol" from "hardware definition," even though
 the package boundary no longer does.

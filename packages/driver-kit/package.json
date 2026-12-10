@@ -20,7 +20,8 @@
     "clean": "tsc -b --clean"
   },
   "dependencies": {
-    "@kapsle/messaging": "0.0.0"
+    "@kapsle/client": "0.0.0",
+    "@kapsle/module-sdk": "0.0.0"
   },
   "publishConfig": {
     "access": "public"

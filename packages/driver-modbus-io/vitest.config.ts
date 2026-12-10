@@ -5,7 +5,7 @@ import { defineProject } from 'vitest/config';
 // never run by `npm test`. See docs/rules/testing.md.
 export default defineProject({
   test: {
-    name: 'api-compat',
+    name: 'driver-modbus-io',
     include: ['src/**/*.test.ts', 'tests/{generated,integration,golden}/**/*.test.ts'],
     passWithNoTests: true,
   },

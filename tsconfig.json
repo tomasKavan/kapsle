@@ -2,13 +2,13 @@
   "files": [],
   "references": [
     {
-      "path": "packages/messaging"
+      "path": "packages/module-sdk"
     },
     {
       "path": "packages/hw-definitions"
     },
     {
-      "path": "packages/modbus"
+      "path": "packages/modbus-kit"
     },
     {
       "path": "packages/main"
@@ -20,13 +20,10 @@
       "path": "packages/driver-onboard"
     },
     {
-      "path": "packages/driver-extension"
+      "path": "packages/driver-modbus-io"
     },
     {
-      "path": "packages/api-nextgen"
-    },
-    {
-      "path": "packages/api-compat"
+      "path": "packages/api-ws"
     },
     {
       "path": "packages/simulator"

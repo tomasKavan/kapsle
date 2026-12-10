@@ -1,22 +1,60 @@
 /**
- * The layering DAG, as workspace dependencies. One entry per package; the value is
- * the complete set of workspace packages it may import. Everything absent is
- * forbidden, and every rule below is generated from this table, so the DAG is stated
- * once.
+ * The layering DAG, as workspace dependencies. One entry per designed package
+ * (basics/01 §1.1, 01-System-architecture §11); the value is the complete set of
+ * workspace packages it may import. Everything absent is forbidden, and every rule
+ * below is generated from this table, so the DAG is stated once.
+ *
+ * Many packages are designed and not scaffolded yet. They are listed all the same,
+ * so the day one is created it is already fenced in; the checks below skip what is
+ * not on disk.
+ *
+ * Two readings worth knowing:
+ *  - A plugin package (`unipi`, `home`, the `driver-*` of one device) imports the
+ *    host for types only, through `kapsle` (04 §5.1a). In this table that is an
+ *    edge to the workspace package that owns the type: `module-sdk` for the
+ *    contracts, a kit owner (`driver-kit`, `modbus-kit`, `line-kit`, `ws-kit`) for
+ *    its kit. `main` is never one of them.
+ *  - `client` and `ui-sdk` run in browsers, so they sit at the bottom.
  */
 const WORKSPACE_DEPS = {
-  messaging: [],
-  modbus: ['messaging'],
-  'hw-definitions': ['messaging'],
-  main: ['messaging', 'hw-definitions'],
-  'driver-kit': ['messaging'],
-  'driver-onboard': ['messaging', 'driver-kit', 'modbus', 'hw-definitions'],
-  'driver-extension': ['messaging', 'driver-kit', 'modbus', 'hw-definitions'],
-  'api-nextgen': ['messaging'],
-  'api-compat': ['messaging'],
-  simulator: ['messaging', 'hw-definitions'],
+  // Contracts and shared libraries.
   client: [],
-  ui: [],
+  'module-sdk': ['client'], // re-exports the data half of 06 (06 §1)
+  'hw-definitions': ['module-sdk'],
+  'line-kit': ['module-sdk'],
+  'driver-kit': ['module-sdk', 'client'], // `RemoteLink` (09 §3.12)
+  'modbus-kit': ['module-sdk', 'driver-kit', 'hw-definitions', 'line-kit'], // 11, 12
+  'ws-kit': ['module-sdk', 'driver-kit'], // reads a driver's introspection (29, 33 §5)
+  'ui-sdk': ['module-sdk', 'client'], // 34-02-03 §6.5
+
+  // The core.
+  main: ['module-sdk', 'hw-definitions'],
+  'driver-main': ['module-sdk', 'driver-kit'], // 03 §1: a driver like any other
+  'api-bootstrap': ['module-sdk'], // plain HTTP, no ws-kit (03)
+
+  // Built-in drivers and apis.
+  'driver-kv-store': ['module-sdk', 'driver-kit'],
+  'driver-system': ['module-sdk', 'driver-kit'],
+  'driver-onewire': ['module-sdk', 'driver-kit', 'hw-definitions'],
+  'driver-dali': ['module-sdk', 'driver-kit', 'line-kit', 'modbus-kit'], // modbus-kit optional (18 §1)
+  'driver-modbus-io': ['module-sdk', 'driver-kit', 'modbus-kit', 'hw-definitions'],
+  'driver-auth': ['module-sdk', 'driver-kit', 'ws-kit', 'client', 'ui-sdk'], // driver, ws extensions, Inspector plugins (30)
+  'api-ws': ['module-sdk', 'ws-kit'], // with the `l10n` extension (32, 33)
+  ui: ['module-sdk', 'ws-kit', 'client', 'ui-sdk'], // the `inspector` extension and the SPA (34)
+
+  // Plugin packages.
+  'driver-onboard': ['module-sdk', 'driver-kit', 'modbus-kit', 'hw-definitions'], // ships in @kapsle/unipi
+  unipi: ['module-sdk', 'hw-definitions'],
+  home: ['module-sdk', 'driver-kit', 'ws-kit'], // driver-home, the Home API, the Matter bridge (19, 35, 37)
+  'driver-almanac': ['module-sdk', 'driver-kit', 'home'],
+  'driver-ism8i': ['module-sdk', 'driver-kit', 'home'],
+  'driver-mimb19n': ['module-sdk', 'driver-kit', 'modbus-kit', 'home'],
+  'driver-central-heating': ['module-sdk', 'driver-kit'],
+  'driver-rainwater': ['module-sdk', 'driver-kit', 'home'],
+  'driver-airgenio': ['module-sdk', 'driver-kit', 'modbus-kit', 'home'],
+
+  // Testing and tooling.
+  simulator: ['module-sdk', 'hw-definitions'], // never `modbus-kit` (design/simulator)
   rig: [],
 };
 
@@ -25,11 +63,22 @@ const WORKSPACE_DEPS = {
  * rather than decided by omission.
  */
 const UNDECIDED_DEPS = {
-  client: ['api-nextgen'],
-  ui: ['client', 'api-nextgen'],
+  unipi: ['driver-onboard'], // bundled into @kapsle/unipi by publishing, maybe also by import
 };
 
+/**
+ * A driver's own code never imports `home`; only its `home/` subpath does, for the
+ * `DeviceType`s its templates build on (19 §3, 21-11, 21-12).
+ */
+const HOME_TEMPLATE_DRIVERS = ['driver-almanac', 'driver-ism8i', 'driver-mimb19n', 'driver-rainwater', 'driver-airgenio'];
+
+const fs = require('node:fs');
+const path = require('node:path');
+
+const ROOT = path.dirname(require.resolve('./package.json'));
+
 const PACKAGES = Object.keys(WORKSPACE_DEPS);
+const ON_DISK = new Set(fs.readdirSync(path.join(ROOT, 'packages'), { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name));
 
 /**
  * Matches the source tree of the named packages *and* their node_modules aliases.
@@ -47,11 +96,20 @@ function workspacePath(names) {
  * workspace import resolves as `aliased-workspace`, never as an undeclared npm
  * dependency, so an allowed-but-undeclared edge cruises clean here and breaks only
  * once the package is published. Cheapest place to catch it is at config load.
+ *
+ * Only packages on disk are checked, and only edges to packages on disk can be
+ * required: a package that does not exist cannot be declared.
  */
 function assertManifestsMatchTable() {
   const problems = [];
 
-  for (const pkg of PACKAGES) {
+  for (const dir of ON_DISK) {
+    if (!(dir in WORKSPACE_DEPS)) {
+      problems.push(`packages/${dir} is not in WORKSPACE_DEPS: add it, with its edges, before it gets any code`);
+    }
+  }
+
+  for (const pkg of PACKAGES.filter((name) => ON_DISK.has(name))) {
     const declared = Object.keys(require(`./packages/${pkg}/package.json`).dependencies ?? {})
       .filter((name) => name.startsWith('@kapsle/'))
       .map((name) => name.slice('@kapsle/'.length));
@@ -63,7 +121,7 @@ function assertManifestsMatchTable() {
         problems.push(`packages/${pkg}/package.json declares @kapsle/${dep}, which the DAG forbids`);
       }
     }
-    for (const dep of WORKSPACE_DEPS[pkg]) {
+    for (const dep of WORKSPACE_DEPS[pkg].filter((name) => ON_DISK.has(name))) {
       if (!declared.includes(dep)) {
         problems.push(`packages/${pkg}/package.json does not declare @kapsle/${dep}, which the DAG allows`);
       }
@@ -94,9 +152,19 @@ const layeringRules = PACKAGES.map((pkg) => {
   };
 });
 
+
+const homeSubpathRules = HOME_TEMPLATE_DRIVERS.map((pkg) => ({
+  name: `home-only-in-templates-${pkg}`,
+  comment: `${pkg} may import home for its templates only: src/home/ is the subpath that ships them. The driver itself never depends on the home driver (19 §3).`,
+  severity: 'error',
+  from: { path: `^packages/${pkg}/src/`, pathNot: `^packages/${pkg}/src/home/` },
+  to: { path: workspacePath(['home']) },
+}));
+
 module.exports = {
   forbidden: [
     ...layeringRules,
+    ...homeSubpathRules,
 
     {
       name: 'no-circular',

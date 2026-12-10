@@ -17,18 +17,15 @@ const COVERAGE_FLOORS = {
   // the cases that matter most (docs/plan/STATUS.md, known permanent gaps).
   '**/packages/hw-definitions/src/**': { branches: 100 },
   // modbus framing, correlation, timing.
-  '**/packages/modbus/src/**': { branches: 95 },
+  '**/packages/modbus-kit/src/**': { branches: 95 },
   // messaging: envelope codecs, introspection schemas. Everything crossing the
   // driver↔API boundary is parsed here, and nothing downstream re-checks (RCD-10).
-  '**/packages/messaging/src/**': { branches: 95 },
-  // api-compat's projection table. The one place EVOK's vocabulary meets ours, and
-  // the place a wrong mapping is silent rather than loud.
-  '**/packages/api-compat/src/**': { branches: 95 },
+  '**/packages/module-sdk/src/**': { branches: 95 },
   // driver-kit: the scan loop, reading state and staleness, shared by every driver.
   '**/packages/driver-kit/src/**': { branches: 90 },
   // device decode and lifecycle, per concrete driver.
   '**/packages/driver-onboard/src/**': { branches: 90 },
-  '**/packages/driver-extension/src/**': { branches: 90 },
+  '**/packages/driver-modbus-io/src/**': { branches: 90 },
   // main: config parse and resource-exclusivity validation. Its failure modes are
   // exactly finding 2.7's, so the branches that matter are the rejection paths.
   '**/packages/main/src/**': { branches: 90 },
