@@ -12,7 +12,7 @@ Main features:
 - Inspector UI, Home control UI and a mobile/desktop shell app.
 - Multi-node sites: nodes link to each other, with a local or site-wide identity provider.
 
-Hardware support comes as plugins — e.g. `@kapsle/plugin-unipi` for Unipi PLCs, a replacement for Unipi Technology's EVOK daemon.
+Hardware support comes as plugins — e.g. `@kapsle/unipi` for Unipi PLCs, a replacement for Unipi Technology's EVOK daemon.
 
 ## Unipi devices user and administrators
 

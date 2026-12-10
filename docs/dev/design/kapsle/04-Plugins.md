@@ -82,7 +82,20 @@ A package that owns kinds lists them in `defines`:
 An id is unique within its kind. Kinds are separate: a driver `RO` and a device `RO` never collide.
 
 - **The namespace** of an id is the part before its first `.` — `acme.wm-relay` → `acme`. A kind may say otherwise (`namespaceOf`, §5.1): `hw-definition` takes the second path segment, `modbus/acme/wm-3f` → `acme`. An id without one — `onboard` — is **unprefixed**.
-- **Built-ins** use unprefixed ids and any namespace they need (`unipi`, `home`, `dali`, `dyp`…). Every namespace a built-in uses is reserved.
+- **Built-ins** use unprefixed ids and the namespaces below. Every namespace a built-in uses is reserved.
+- **A namespace belongs to the package that defines the kind**, and is the package's name without its `driver-` or `api-` prefix. One package may hold several (`hw-definitions` carries its vendors').
+
+  | Namespace | Package | | Namespace | Package |
+  |---|---|---|---|---|
+  | `modbus-kit` | `modbus-kit` | | `almanac` | `driver-almanac` |
+  | `unipi` | `unipi` | | `ism8i` | `driver-ism8i` |
+  | `dali` | `driver-dali` | | `mimb19n` | `driver-mimb19n` |
+  | `onewire` | `driver-onewire` | | `heating` | `driver-central-heating` |
+  | `system` | `driver-system` | | `rainwater` | `driver-rainwater` |
+  | `auth` | `driver-auth` | | `airgenio` | `driver-airgenio` |
+  | `home` | `home` | | `dyp`, … | `hw-definitions`, one per vendor of a shipped definition |
+
+  `heating` is the one name that is not the package's. A new built-in adds its row here.
 - **A plugin package** lists its `namespaces`. Every id it contributes and every kind it defines is in one of them; unprefixed or reserved is refused.
 - **One namespace, one plugin package.** A second package claiming it is refused at install (03 §2.5); found at startup, both are `conflict` (§7).
 
@@ -281,7 +294,7 @@ interface PluginRegistry {
   list(kind: string): readonly string[];                        // ids, the manifest only
   resolve<T>(kind: string, id: string): Promise<T>;             // memoized per (kind, id)
   describe(kind: string, id: string): Promise<PluginDescription>;
-  locate(kind: string, id: string): { package: string; root: string };   // the manifest only — root: the package's directory, for a file the export names (§5.1)
+  locate(kind: string, id: string): { package: string; version: string; root: string };   // the manifest only — version: from the package's `package.json`, read at assembly; root: the package's directory, for a file the export names (§5.1)
 }
 
 interface PluginDescription {
@@ -381,9 +394,9 @@ A built-in package cannot be disabled.
   gen-0007/  package.json  package-lock.json  node_modules/…
 ```
 
-- **A generation** is one npm project; its `dependencies` are the installed user packages.
+- **A generation** is one npm project; its `dependencies` are the installed user packages. It is built in `.building-NNNN/`, renamed to `gen-NNNN` when complete, and only then is `next` pointed at it, so every `gen-*` and every `next` is whole.
 - **`current` is never changed while the daemon runs**: a plugin may still be loaded from it lazily (§6.2). Install, update and remove build the next generation from a copy of `next`, or of `current` when nothing is staged.
-- **At startup, before assembly:** with a `next`, `previous` := `current`, `current` := `next`, `next` removed. Any other generation is deleted.
+- **At startup, before assembly:** with a `next`, `previous` := `current`, `current` := `next`, `next` removed. Any other `gen-*` is deleted; a `.building-*` is left alone (an install may be running) and removed when it is older than a day. Promotion takes no lock and never waits.
 - **Rollback** stages `previous` as `next`.
 - **`staged.json`** in a staged generation holds the `name`, `version` and `integrity` of each user package as the preview pinned it (03 §2.5). At promotion `main` compares them with the generation's `package-lock.json`; a difference refuses the generation, `current` stays and the reason is logged.
 - **`plugins.json`** is read at assembly; a change takes effect at the next start too.

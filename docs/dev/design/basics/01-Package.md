@@ -101,7 +101,7 @@ npm i kapsle && npx kapsle run       # local, in a deployment directory
 **Which mode.** `kapsle` takes the first that applies:
 1. `KAPSLE_CONFIG_DIR` and `KAPSLE_STATE_DIR`, where set. `KAPSLE_HOME=<dir>` stands for `<dir>/config` and `<dir>/state`.
 2. Service mode, when `/etc/kapsle/config.yaml` exists.
-3. User mode.
+3. User mode. A missing static file there means the same two lines as the conffile.
 
 ### 3.3. Debian packages
 
@@ -111,7 +111,14 @@ The tool is installed with Debian packages onto [Unipi Base OS](https://kb.unipi
 
 Package lives in [`/packages/main`](/packages/main/README.md). It contains:
 - the npm package `kapsle`, installed at build time from the tarball published to npm for the same version, under `/usr/lib/kapsle/lib/node_modules/kapsle/`, with `/usr/bin/kapsle` pointing to its `bin`;
-- the systemd service, the `kapsle` user and the directories (§3.5).
+- the systemd service, the `kapsle` user and the directories (§3.5);
+- `/etc/kapsle/config.yaml` as a conffile — dpkg keeps what the admin changed — holding what a first start needs:
+  ```yaml
+  main:
+    dynamicConfig: true
+    bootstrap: { enabled: auto }     # /setup until the dynamic config has a WS API (03 §6)
+  ```
+  `kapsle-unipi` adds `autogen.yaml` beside it (§3.3.2).
 
 The service responds to `start`, `stop`, `restart` and `reload`. Reload is described in [02-Main-and-configuration](/docs/dev/design/kapsle/02-Main-and-configuration.md). Package does not recommend `nginx` or any other web server; configuring it is the admin's.
 

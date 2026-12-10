@@ -374,7 +374,8 @@ POST /upload   X-Evok-Upload: u-81   (raw body)      → 200 { size: 4812931, sh
 - **The ref** is 128 random bits, valid 10 min, and only for the session that asked. It travels in a header, never in a URL (30 §9.1).
 - **One POST per ref.** `Content-Length` is required and must not exceed `maxBytes`; a given `sha512` is checked. After a complete POST the bytes do not change.
 - **Swap at relay** (§5): `{ "$upload": ref }` anywhere in a payload becomes the bytes, a `bytes` value (06). The driver never sees HTTP. The ref can be used any number of times until it expires.
-- **Where:** a temporary file in the api's runtime directory, removed when the ref expires, the session closes or the api stops.
+- **Where:** a temporary file in `<state dir>/tmp/uploads/` — flash, not tmpfs, and not `/tmp`, which a service has private (basics/01 §3.5). Removed when the ref expires, the session closes or the api stops; the directory is emptied at start.
+- **Inside the daemon** the bytes travel as a `bytes` value, up to `upload.maxBytes`: a message between two workers of one process has no other limit (05).
 
 | POST answer | When |
 |---|---|

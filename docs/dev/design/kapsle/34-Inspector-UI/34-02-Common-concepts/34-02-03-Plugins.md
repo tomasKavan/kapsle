@@ -323,7 +323,7 @@ One Vue, one router, one WS session. `@kapsle/ui`'s version is the contract: the
 for kind of inspector-driver | -app | -config | -extension
   for id of ctx.plugins.list(kind)                      04 §6.2 — manifest only
     d   = await ctx.plugins.resolve(kind, id)           import dist/plugin.js → guard → meta.label
-    loc = ctx.plugins.locate(kind, id)                  { package, root }
+    loc = ctx.plugins.locate(kind, id)                  { package, version, root }
     serve the directories of d.module and d.styles under /ui/plugins/<package>@<version>/
 ```
 
@@ -338,6 +338,7 @@ for kind of inspector-driver | -app | -config | -extension
 ```
 
 - **Only the directories of `module` and `styles`** are served, never the rest of the package root.
+- **Built-in plugins are plugins.** The Overview, Drivers, Logs, Config, Plugins and Console apps and the `generic` driver view are listed in `plugins.json` and served under `/ui/plugins/@kapsle/ui@<version>-<key>/` like any other; the SPA has no second path for them. Only the shared libraries of §6.2 are `/ui/assets`.
 - **The version and a content key are in the URL** (`…/@acme/kapsle-solar@1.4.0-<key>/…`, the key a hash of the package's `integrity`), so every plugin file is cached as immutable and a changed package never serves old files; `plugins.json` is not cached.
 - **Strict content security policy** on every `/ui/*` answer: `default-src 'self'; object-src 'none'; frame-ancestors 'none'`, no inline scripts. A plugin runs in the page with the page's rights (04 §10).
 - **`LocalizedText` stays whole** in `plugins.json`: it is read before a session, so the SPA resolves it itself.
