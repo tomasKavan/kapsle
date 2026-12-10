@@ -31,7 +31,7 @@ kapsle publishes nodejs client package allowing developers to consume the WS API
 
 ### Replacing EVOK
 
-`kapsle` installs instead of `evok` — the packages conflict. EVOK configuration is not migrated: autogen ([basics/01 §3.1](../basics/01-Package.md)) generates the hardware configuration, the rest is configured again.
+`kapsle` installs instead of `evok` — the packages conflict. EVOK configuration is not migrated: autogen ([basics/01 §3.3.2](../basics/01-Package.md)) generates the hardware configuration, the rest is configured again.
 
 ### Non-goals
 

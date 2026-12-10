@@ -25,7 +25,7 @@ One package, two outputs: a **descriptor** for Node and **browser files**.
 ```jsonc
 {
   "name": "@acme/kapsle-solar", "version": "1.4.0",
-  "devDependencies": { "@kapsle/module-sdk": "^1.0", "@kapsle/ui-sdk": "^1.0" },
+  "devDependencies": { "kapsle": "^1.0", "@kapsle/ui-sdk": "^1.0" },
   "kapsle": {
     "manifest": 2, "namespaces": ["acme"],
     "requires": { "kapsle": ">=1.0 <2", "@kapsle/ui": "^1.0" },
@@ -361,4 +361,4 @@ Tier 1 (basics/03):
 
 ## 13. Open
 
-- **`@kapsle/ui-sdk`** — the package, its Node-safe `descriptor` entry, the Vite preset, and `Values` usable in a browser → M3.15.
+- **`Values` in a browser** — which part of `Values` a plugin module can import without Node → M3.15.

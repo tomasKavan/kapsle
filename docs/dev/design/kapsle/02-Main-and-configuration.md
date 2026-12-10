@@ -156,7 +156,7 @@ interface ModuleInstance<Config> {
 
 `InstanceContext` is what the runner hands every instance regardless of placement — its messaging handle (05) and whatever common services (07) it asked for. Its shape is 05's to define, not this file's.
 
-**`ModuleDescriptor`, `ModuleInstance` and `InstanceContext` — together with the messaging contract a module speaks through it (05) and the plugin contract (04) — are published as `@kapsle/module-sdk`**, along with the guard below. There is no separate `messaging` package: the wire types have the same audience as the module contract, and `module-sdk`, unlike `main`, is actually published — the second package this project publishes, after `client`. A plugin author takes these types by `import type` and everything else from the kit of the factory (04 §5.1a), writes against the real contract, messaging included, and can run the exact check `main` runs, in their own tests, before shipping.
+**`ModuleDescriptor`, `ModuleInstance` and `InstanceContext` — together with the messaging contract a module speaks through it (05) and the plugin contract (04) — are the package `module-sdk`**, with the guard below; `kapsle` exports its public part (basics/01 §3.1). There is no separate `messaging` package: the wire types have the same audience as the module contract. A plugin author takes these types by `import type … from 'kapsle'` and everything else from the kit of the factory (04 §5.1a), writes against the real contract, messaging included, and can run the exact check `main` runs, in their own tests, before shipping.
 
 The guard of the `driver` and `api` kinds (04 §5.2), both owned by `module-sdk`; it gets what the plugin's factory returned:
 
@@ -258,11 +258,11 @@ Every failure from step 1 through 5 in a built-in package or the static file is 
 
 A left-out entry stays in its file, and `main:config` shows it with its issues (03 §2.3); it is only not spawned. Leaving one out never leaves another out. A reload that finds it valid adds it like a new entry; one that does not touch it leaves it out (§7.1).
 
-`kapsle config check` (basics/01 §3.2.1) runs steps 1 through 5 read-only — no generation swap, nothing spawned — and prints the issues.
+`kapsle config check` (basics/01 §3.4) runs steps 1 through 5 read-only — no generation swap, nothing spawned — and prints the issues.
 
 ### 7.1. Reload
 
-**Reload repeats steps 2 through 5 against the files as they are now.** It is triggered by `systemctl reload` (basics/01 §3.2), or by an apply through the `main` driver, right after `main` wrote the dynamic file (03 §3.1). A failure anywhere in those steps — a file no longer parses, an instance's body no longer fits its module's schema — rejects the reload outright: a caught, handled decision, not a thrown exception that could take `main` down. Every running instance is left exactly as it was; reload either replaces the whole config or changes nothing, never partially. **One exception: an entry already left out (§7) and not changed by this reload stays left out** and does not reject it; every entry the reload adds or changes must be valid.
+**Reload repeats steps 2 through 5 against the files as they are now.** It is triggered by `systemctl reload` (basics/01 §3.3.1), or by an apply through the `main` driver, right after `main` wrote the dynamic file (03 §3.1). A failure anywhere in those steps — a file no longer parses, an instance's body no longer fits its module's schema — rejects the reload outright: a caught, handled decision, not a thrown exception that could take `main` down. Every running instance is left exactly as it was; reload either replaces the whole config or changes nothing, never partially. **One exception: an entry already left out (§7) and not changed by this reload stays left out** and does not reject it; every entry the reload adds or changes must be valid.
 
 Once steps 2 through 5 succeed, the new config **is** current — from here on `main` compares against it, whatever happens next to any individual instance. Applying it to the running instances is two rounds, not one, run as a barrier: every id's prepare completes before any id's commit begins. This is what keeps two drivers exchanging a shared transport safe — whichever one is giving it up has released it in prepare, before the one gaining it can acquire anything in commit, and `main` never has to know the two are related to get that ordering right.
 

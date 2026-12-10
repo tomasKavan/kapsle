@@ -20,26 +20,41 @@ To organize source code and logic modules npm workspaces are used. All source co
 
 ### 1.1. Package list
 
-Relevant to the tool:
-- **[`main`](/packages/main/)** - the daemon: config, validation, spawn, supervise, reload. Documented in this file, in [01-Achitecture](/docs/dev/design/kapsle/01-System-architecture.md) and in [02-Main-and-configuration.md](/docs/dev/design/kapsle/02-Main-and-configuration.md).
-- **[`messaging`](/packages/messaging)** - the internal driver↔API contract: envelopes, introspection. Documented in [05-Internal-messaging](/docs/dev/design/kapsle/05-Internal-messaging.md).
-- **[`line-kit`](/packages/line-kit)** - protocol-agnostic serial/TCP byte transport, shared by `modbus-kit` and `driver-dali`. See [13-Line-kit.md](/docs/dev/design/kapsle/13-Line-kit.md).
-- **[`modbus`](/packages/modbus)** - modbus transport layer: framing, correlation, timing, circuit breakers.
-- **[`hw-definitions`](/packages/hw-definitions)** - unipi hardware definitions. Relevant mostly for `driver-onboard` and `driver-extension`.
-- **[`driver-kit`](/packages/driver-kit)** - shared driver runtime: scan loop, reading state, handshake, introspection. See [08-Drivers.md](/docs/dev/design/kapsle/08-Drivers.md).
-- **[`driver-onboard`](/packages/driver-onboard)** - the controller's own I/O sections, over Modbus TCP. Documented in [14-Onboard-driver.md](/docs/dev/design/kapsle/14-Onboard-driver.md).
-- **[`driver-extension`](/packages/driver-extension)** - Unipi RTU extensions, one instance per RS-485 line. For docu see [15-Extension-driver.md](/docs/dev/design/kapsle/15-Extension-driver.md).
-- **[`driver-dali`](/packages/driver-dali)** - pluggable DALI controllers (Foxtron ASCII built in), raw bus access, stored gears/groups, commissioning. See [18-DALI-driver.md](/docs/dev/design/kapsle/18-DALI-driver.md).
-- **[`api-ws`](/packages/api-ws)** - The WS API: every driver over WebSocket, serves the inspector. Documented in [33-WS-API.md](/docs/dev/design/kapsle/33-WS-API.md).
+All workspace packages are in `/packages`. Some are **published** to npm; the others are private and ship inside one that is (§3.1).
+
+**Published**
+
+| npm package | Holds | Separate because |
+|---|---|---|
+| **`kapsle`** | the core and the built-ins below | it is the main package: the daemon, the `kapsle` command and the types plugin authors import |
+| **`@kapsle/unipi`** | [`unipi`](/packages/unipi): Unipi hardware definitions and `autogen`; [`driver-onboard`](/packages/driver-onboard) — the controller's own I/O sections, over Modbus TCP ([14](/docs/dev/design/kapsle/14-Onboard-driver.md)) | Unipi only; a plugin package |
+| **`@kapsle/home`** | `driver-home` ([19](/docs/dev/design/kapsle/19-Home-driver.md)–[21](/docs/dev/design/kapsle/21-Home-main-devices.md)) and the Home API ([35](/docs/dev/design/kapsle/35-Home-API.md)) | a plugin package |
+| **`@kapsle/driver-almanac`**, `-ism8i`, `-mimb19n`, `-central-heating`, `-rainwater`, `-airgenio` | one driver each ([22](/docs/dev/design/kapsle/22-Almanac-driver.md), [24](/docs/dev/design/kapsle/24-ISM8i-driver.md)–[28](/docs/dev/design/kapsle/28-AirGENIO-driver.md)) | plugin packages |
+| **`@kapsle/client`** | the TypeScript client of the WS API and its wire types ([33](/docs/dev/design/kapsle/33-WS-API.md)): connect, reconnect, resubscribe | it runs in browsers and in scripts and must not pull in the daemon |
+| **`@kapsle/ui-sdk`** | the toolkit for Inspector browser plugins ([34-02-03](/docs/dev/design/kapsle/34-Inspector-UI/34-02-Common-concepts/34-02-03-Plugins.md)) | a build-time tool with Vue and Vite behind it |
+
+**Built into `kapsle`**
+- **[`main`](/packages/main/)** - the daemon: config, validation, spawn, supervise, reload. Documented in this file, in [01-Architecture](/docs/dev/design/kapsle/01-System-architecture.md) and in [02-Main-and-configuration.md](/docs/dev/design/kapsle/02-Main-and-configuration.md).
+- **[`module-sdk`](/packages/module-sdk)** - the module, plugin, messaging and value contracts a driver, api or plugin is written against ([02 §4](/docs/dev/design/kapsle/02-Main-and-configuration.md), [04](/docs/dev/design/kapsle/04-Plugins.md), [05](/docs/dev/design/kapsle/05-Internal-messaging.md), [06](/docs/dev/design/kapsle/06-Values-and-schemas.md)). Its public part is what `kapsle` exports to plugin authors.
 - **[`driver-main`](/packages/driver-main)** - the `main` driver: config, instance state, apply, restart. See [03](/docs/dev/design/kapsle/03-Main-driver-and-bootstrap.md).
 - **[`api-bootstrap`](/packages/api-bootstrap)** - sets up the first WS API, then redirects to it. See [03](/docs/dev/design/kapsle/03-Main-driver-and-bootstrap.md).
-- **[`ui`](/packages/ui)** - the web SPA, over the WS API. Described in [34-Inspector-UI.md](/docs/dev/design/kapsle/34-Inspector-UI.md).
+- **[`driver-kit`](/packages/driver-kit)** - shared driver runtime: scan loop, reading state, handshake, introspection. See [09-Driver-kit.md](/docs/dev/design/kapsle/09-Driver-kit.md).
+- **[`line-kit`](/packages/line-kit)** - protocol-agnostic serial/TCP byte transport, shared by `modbus-kit` and `driver-dali`. See [13-Line-kit.md](/docs/dev/design/kapsle/13-Line-kit.md).
+- **[`modbus-kit`](/packages/modbus-kit)** - the Modbus transport layer (framing, correlation, timing, circuit breakers; [11](/docs/dev/design/kapsle/11-Modbus-driver.md)) and the binder that turns a hardware definition into bound devices ([12](/docs/dev/design/kapsle/12-Hw-modbus-kit.md)).
+- **[`hw-definitions`](/packages/hw-definitions)** - the definition format, its loader and load check, and the generic definitions (Dallas 1-Wire chips, say). Unipi's are in `unipi`.
+- **[`driver-kv-store`](/packages/driver-kv-store)** - the `kv` store ([10](/docs/dev/design/kapsle/10-KV-store-driver.md)).
+- **[`driver-extension`](/packages/driver-extension)** - Modbus I/O devices described by definitions, one instance per RS-485/TCP line. For docu see [15-Extension-driver.md](/docs/dev/design/kapsle/15-Extension-driver.md).
+- **[`driver-onewire`](/packages/driver-onewire)** - 1-Wire over `owserver`. See [16-Onewire-driver.md](/docs/dev/design/kapsle/16-Onewire-driver.md).
+- **[`driver-system`](/packages/driver-system)** - host facts, loads, logs. See [17-System-driver.md](/docs/dev/design/kapsle/17-System-driver.md).
+- **[`driver-dali`](/packages/driver-dali)** - pluggable DALI controllers (Foxtron ASCII built in), raw bus access, stored gears/groups, commissioning. See [18-DALI-driver.md](/docs/dev/design/kapsle/18-DALI-driver.md).
+- **[`driver-auth`](/packages/driver-auth)** - authentication and authorization as one vertical package: the driver, the `auth` and `acl` WS extensions and the Inspector plugins. See [30-Auth-and-ACL.md](/docs/dev/design/kapsle/30-Auth-and-ACL.md).
+- **[`ws-kit`](/packages/ws-kit)** - the server side of the WS protocol, the base of the WS API and the Home API. See [29](/docs/dev/design/kapsle/29-APIs.md) and [33](/docs/dev/design/kapsle/33-WS-API.md).
+- **[`api-ws`](/packages/api-ws)** - the WS API: every driver over WebSocket, with the `l10n` extension ([32](/docs/dev/design/kapsle/32-Localization.md)). Documented in [33-WS-API.md](/docs/dev/design/kapsle/33-WS-API.md).
+- **[`ui`](/packages/ui)** - the Inspector SPA and the `inspector` WS extension that serves it. Described in [34-Inspector-UI.md](/docs/dev/design/kapsle/34-Inspector-UI.md).
 
 Supporting, testing and other:
 - **[`simulator`](/packages/simulator)** - Tool to simulate modbus slave based on given static map and configurable event reaction. See [`design/simulator`](/docs/dev/design/simulator/README.md).
-- **[`rig`](/packages/rig)** - hardware-rig control service. Private, low level access to devices. No sharing code with main tool. Documented in [`design/test-rig](/docs/dev/design/test-rig/README.md). Rig is private package.
-- **[`client`](/packages/client)** - WS API wire types and TypeScript client. Based on [user docu](/docs/user/README.md), TBD: deployed to npm.
-- **[`plugin-sdk`](/packages/plugin-sdk)** - published types (`ModuleDescriptor`, `ModuleInstance`, `InstanceContext`) and the runtime guard (`isModuleDescriptor`) a driver or api plugin author builds against — the same check `main` runs on a loaded module. Published to npm, like `client`. See [02-Main-and-configuration.md §4](/docs/dev/design/kapsle/02-Main-and-configuration.md).
+- **[`rig`](/packages/rig)** - hardware-rig control service. Private, low level access to devices. No sharing code with main tool. Documented in [`design/test-rig`](/docs/dev/design/test-rig/README.md). Rig is private package.
 
 ## 2. Toolchain
 
@@ -54,53 +69,86 @@ Test bach is performed by `vitest run` (`npm run test`) or interactively by `vit
 [R ??] **Use NPM shortcuts instead of direct script calls**
 When using toolchain it's desired to use shortcuts defined in package.json instead of calling directly. 
 
-## 3. Packaging and Installation
+## 3. Packaging and installation
 
-Tool is installed with Debian packages onto [Unipi Base OS](https://kb.unipi.technology/en:files:software:os-images:00-start) (Debian arm Linux). Supported versions are Debian 12 and Debian 13. 
+One code, two routes to a machine: npm, and Debian packages for the Unipi Base OS.
 
-There are two packages `kapsle` and `kapsle-data`.
+### 3.1. npm
 
-### 3.1. `kapsle-data`
+`kapsle` is the main package: the core and the built-ins (§1.1). Its `bin` is the one command `kapsle` (§3.4).
 
-Holds configuration files for supported Unipi devices and `autogen` script used by (plugged to) `unipi-os-configurator` to configure specific device.
+```sh
+npm i -g kapsle && kapsle run        # global
+npm i kapsle && npx kapsle run       # local, in a deployment directory
+```
 
-Package lives in [`/packages/hw-definitions`](/packages/hw-definitions/README.md). 
+- **Node ≥ 24** (`engines`). `kapsle run` checks it first and exits with a message that names the version it found.
+- **One tarball, many packages.** Each built-in workspace package is in `kapsle`'s `bundleDependencies`, so it keeps its own `package.json` and `kapsle` manifest (04 §3). Plugin assembly reads a built-in as it reads any package; the built-in root is `kapsle`'s own `node_modules` (04 §9.1).
+- **Types for plugin authors** come from `kapsle`: `import type { ModuleDescriptor } from 'kapsle'`. It exports the public part of `module-sdk` and of the kit owners it contains. There is no separate types package. A package that owns kinds outside `kapsle`, `@kapsle/home` for one, exports the types of its kinds the same way.
+- **Separate packages** (§1.1) are plugin packages. They are installed into the system root (Debian, §3.3) or the user root (04 §9), never into `kapsle`'s own tree.
+- **`@kapsle/client` and `@kapsle/ui-sdk`** run in browsers and in build tools. The daemon depends on `client` like on any library; `ui` serves the browser a built copy of both (34-02-03 §6).
+- npm delivers **code only**: read-only, replaced on update. Configuration and state live elsewhere (§3.2).
 
-Package contains set of yaml files using Modbus transport description format defined at [11-Modbus-driver](/docs/dev/design/kapsle/11-Modbus-driver.md). Each file describes endpoints reacheable using Modbus (TCP or RTU) connected to Unipi device. Modbus driver uses these files to read/write/configure endpoints using Modbus commands.
+### 3.2. Directories
 
-Package also contains [autogen script](/packages/hw-definitions/src/autogen.py). This script is plugged into `unipi-os-configurator` and called after installation and when any HW changes. It creates `autogen.yaml` file in `/etc/kapsle/`. It can be used to configure `kapsle` daemon. See [`02-Main-and-configuration.md`](/docs/dev/design/kapsle/02-Main-and-configuration.md) and respective "configuration" sections of [14-Onboard-driver.md](/docs/dev/design/kapsle/14-Onboard-driver.md) and [16-Onewire-driver.md](/docs/dev/design/kapsle/16-Onewire-driver.md).
+| | Service (Debian) | User mode |
+|---|---|---|
+| config: `config.yaml`, `hw_definitions/custom/` | `/etc/kapsle/` | Linux `~/.config/kapsle/` · macOS `~/Library/Application Support/kapsle/config/` · Windows `%APPDATA%\kapsle\config\` |
+| state: dynamic config, KV, secrets, `plugins/` (04 §9.2) | `/var/lib/kapsle/` | Linux `~/.local/share/kapsle/` · macOS `~/Library/Application Support/kapsle/state/` · Windows `%LOCALAPPDATA%\kapsle\state\` |
+| built-in code | `/usr/lib/kapsle/lib/node_modules/kapsle/` | where npm installed `kapsle` |
+| system plugins (04 §9.1) | `/usr/lib/kapsle/plugins/node_modules/` | none |
 
-Autogen script is installed to `/opt/unipi/os-configurator/run.d/61-kapsle-autogen.sh`. To run autogen after installation postinst script contains
+**Which mode.** `kapsle` takes the first that applies:
+1. `KAPSLE_CONFIG_DIR` and `KAPSLE_STATE_DIR`, where set. `KAPSLE_HOME=<dir>` stands for `<dir>/config` and `<dir>/state`.
+2. Service mode, when `/etc/kapsle/config.yaml` exists.
+3. User mode.
+
+### 3.3. Debian packages
+
+The tool is installed with Debian packages onto [Unipi Base OS](https://kb.unipi.technology/en:files:software:os-images:00-start) (Debian arm Linux). Supported versions are Debian 12 and Debian 13. There are two packages, `kapsle` and `kapsle-unipi`. Neither calls npm.
+
+#### 3.3.1. `kapsle`
+
+Package lives in [`/packages/main`](/packages/main/README.md). It contains:
+- the npm package `kapsle`, installed at build time from the tarball published to npm for the same version, under `/usr/lib/kapsle/lib/node_modules/kapsle/`, with `/usr/bin/kapsle` pointing to its `bin`;
+- the systemd service, the `kapsle` user and the directories (§3.5).
+
+The service responds to `start`, `stop`, `restart` and `reload`. Reload is described in [02-Main-and-configuration](/docs/dev/design/kapsle/02-Main-and-configuration.md). Package does not recommend `nginx` or any other web server; configuring it is the admin's.
+
+Notes:
+- `Depends: nodejs (>= 24)`. Debian 12 and 13 ship older Node, so the admin adds the NodeSource apt repository once. Its `nodejs` includes npm, which the daemon needs to install plugin packages (04 §9.3). Without the repository apt refuses and names the version it found.
+- `Recommends: kapsle-unipi`
+- `Conflicts: evok`
+
+```sh
+# once: add the NodeSource repository for Node 24, then
+apt install kapsle kapsle-unipi
+```
+
+#### 3.3.2. `kapsle-unipi`
+
+Package lives in [`/packages/unipi`](/packages/unipi/README.md). It contains the npm package `@kapsle/unipi`, extracted into the system root: `/usr/lib/kapsle/plugins/node_modules/@kapsle/unipi/` (04 §9.1). In it:
+- `driver-onboard`;
+- the hardware definitions of Unipi devices and their extensions, as `hw-definition` plugins ([11](/docs/dev/design/kapsle/11-Modbus-driver.md)). They are read-only, so there are no conffiles. An operator's own definitions go to `hw_definitions/custom/` in the config directory ([15 §8](/docs/dev/design/kapsle/15-Extension-driver.md));
+- the [`autogen`](/packages/unipi/src/autogen.py) script, plugged into `unipi-os-configurator`. It is called after installation and when any HW changes, and creates `autogen.yaml` in `/etc/kapsle/`. It can be used to configure the `kapsle` daemon. See [`02-Main-and-configuration.md`](/docs/dev/design/kapsle/02-Main-and-configuration.md) and the "configuration" sections of [14-Onboard-driver.md](/docs/dev/design/kapsle/14-Onboard-driver.md) and [16-Onewire-driver.md](/docs/dev/design/kapsle/16-Onewire-driver.md).
+
+Autogen script is installed to `/opt/unipi/os-configurator/run.d/61-kapsle-autogen.sh`. To run autogen after installation `postinst` contains
 ```
 dpkg-trigger os-configurator-force
 ```
-in configure case.
+in the configure case. When autogen has written new files it runs `systemctl try-restart kapsle`, so a daemon that is already running starts with them.
 
 Script greatly inspired by [autogen script](https://github.com/UnipiTechnology/evok-unipi-data/blob/main/evok-autogen.py) in `evok-unipi-data` package.
 
 Notes:
-- `Recommends: unipi-os-configurator kapsle`
-- All yaml files with hw definitions are installed to `/etc/kapsle/hw_definitions`. Files are considered as conffiles and should be listed in controlfile.
+- `Depends: kapsle (>= <the same release>)`
+- `Recommends: unipi-os-configurator`
 
-### 3.2. `kapsle`
+The same `@kapsle/unipi` installs on any system as a user package (04 §9). `autogen` is for Unipi OS only.
 
-Contains the tool, configuration and system.d service. 
+### 3.4. The `kapsle` command
 
-Package lives in [`/packages/main`](/packages/main/README.md).
-
-System.d service responds to `start`, `stop`, `restart` and `reload` commands. Reload is described in [02-Main-and-configuration](/docs/dev/design/kapsle/02-Main-and-configuration.md).
-
-Configuration file is `/etc/kapsle/config.yaml`. Runtime data goes to `/var/lib/kapsle/` directory — with `main.dynamicConfig`, the dynamic config, its revisions and its secrets too ([03 §5.1](/docs/dev/design/kapsle/03-Main-driver-and-bootstrap.md)).
-
-Package is not recommending `nginx` or any other web server. It's user/admin responsibility to configure it if needed.
-
-Notes:
-- `Recommends: unipi-os-configurator kapsle-data`
-- `Conflicts: evok`
-
-#### 3.2.1. The `kapsle` command
-
-`/usr/bin/kapsle` — the `bin` of `@kapsle/main`. One executable, so the daemon and its tools share config parsing, plugin assembly and generations.
+`/usr/bin/kapsle` — the `bin` of `kapsle`. One executable, so the daemon and its tools share config parsing, plugin assembly and generations.
 
 | Subcommand | Does | Exit |
 |---|---|---|
@@ -108,12 +156,12 @@ Notes:
 | `config check [file]` | [02 §7](/docs/dev/design/kapsle/02-Main-and-configuration.md) steps 1–5, read-only: no generation swap, nothing spawned. `file` stands in for the static config; the dynamic file is the current one. Plugins come from `next` when one is staged, else `current` — what the daemon will start with. | 0; 1 with the issues |
 | `plugins sync [--config file] [--update]` | [04 §9.5](/docs/dev/design/kapsle/04-Plugins.md) — `main.plugins.packages` from `file`, by default the static config | 0 with `unchanged` or `staged`; 1 with the reason |
 
-- **It runs as the daemon's user** (§3.2.2) — the owner of `/var/lib/kapsle/`. Started as root, it switches to that user before reading anything; started as another user, it exits 1. `config check` imports plugins (04 §6.2), so this holds for it too.
+- **The user it runs as.** In service mode it runs as the owner of the state directory (§3.5): started as root, it switches to that user before reading anything; started as another user, it exits 1. `config check` imports plugins (04 §6.2), so this holds for it too. In user mode it runs as whoever started it.
 - **Output** is for people on stdout; `--json` prints the same result as JSON, for automation.
 
-#### 3.2.2. Service and user
+### 3.5. Service and user
 
-The daemon runs as the system user **`kapsle`**, never as root by default: a plugin runs with the daemon's rights (04 §10). `postinst` creates the user and group.
+The daemon runs as the system user **`kapsle`**, never as root by default: a plugin runs with the daemon's rights (04 §10). `postinst` of `kapsle` creates the user and group.
 
 ```ini
 # kapsle.service — sketch
@@ -132,14 +180,12 @@ Restart=always                              # restartDaemon exits — 04 §9.4
 | `/etc/kapsle/` | `root:kapsle` | `0750`, files `0640` — the static config belongs to whoever may write `/etc` |
 | `/var/lib/kapsle/` | `kapsle:kapsle` | `0750`; secrets `0600` (03 §5.1) |
 
-**Running as root** stays possible, for hardware that turns out to need it: a systemd drop-in with `User=root`, and `chown -R root: /var/lib/kapsle`. The command follows the owner of `/var/lib/kapsle/` (§3.2.1), so nothing else changes. The daemon logs a warning at startup when it runs as root.
+**Running as root** stays possible, for hardware that turns out to need it: a systemd drop-in with `User=root`, and `chown -R root: /var/lib/kapsle`. The command follows the owner of `/var/lib/kapsle/` (§3.4), so nothing else changes. The daemon logs a warning at startup when it runs as root.
 
-### 3.3. Replacing classic evok
+### 3.6. Replacing classic evok
 
-`evok` and `kapsle` are in conflict. Can't be installed on one system at the same time. (Occupying same port and openning same serial files). `evok-unipi-data` and `kapsle-data` is ok to have on one system simultaneously.
+`evok` and `kapsle` are in conflict. Can't be installed on one system at the same time. (Occupying same port and openning same serial files). `evok-unipi-data` and `kapsle-unipi` is ok to have on one system simultaneously.
 
 EVOK configuration is not migrated. To replace `evok`:
 1. Uninstall or purge `evok`.
-2. Install `kapsle`. Autogen creates the hardware configuration (§3.1); the rest is configured again.
-
-#### 3.3.1. REMOVED
+2. Install `kapsle` and `kapsle-unipi`. Autogen creates the hardware configuration (§3.3.2); the rest is configured again.

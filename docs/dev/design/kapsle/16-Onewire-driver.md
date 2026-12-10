@@ -139,15 +139,14 @@ features:
 
 **`disabled: true`** flips a feature's default off. Everything else defaults on. This exists because some `owserver` properties are synthetic and depend on wiring the chip's own family code can't tell us about — DS2438 is a generic ADC; which humidity sensor (if any) is wired to it is not a fact `familyCode 26` carries. Shipping all five humidity variants disabled-by-default, rather than guessing one, lets a specific adopted device (§5) turn on the one that's actually real for it.
 
-**Directory and packaging**, mirroring 01-Package.md §3.1 exactly, transport segment swapped:
+**Directory and packaging**, as in 15 §8, transport segment swapped:
 
 ```
-packages/hw-definitions/definitions/onewire/dallas/ds18b20.yaml     # this repo, build time
-/etc/kapsle/hw_definitions/onewire/dallas/ds18b20.yaml           # deployed, Debian conffile
-/etc/kapsle/hw_definitions/custom/onewire/acme/...               # operator's own, never touched by us
+packages/hw-definitions/definitions/onewire/dallas/ds18b20.yaml   # this repo; a plugin of `kapsle`, id onewire/dallas/ds18b20
+<config dir>/hw_definitions/custom/onewire/acme/...                # operator's own, never touched by us
 ```
 
-Same `kapsle-data` package, same install path, same `custom/` escape hatch — nothing new. A vendor's package may also ship a chip as a `hw-definition` plugin, id `onewire/<vendor>/<chip>` (04 §5.2, 15 §8).
+The chips ship in `kapsle`, the same `custom/` escape hatch applies — nothing new. A vendor's package may also ship a chip as a `hw-definition` plugin, id `onewire/<vendor>/<chip>` (04 §5.2, 15 §8).
 
 **The familyCode index is this driver's own responsibility, not a new `hw-definitions` capability.** Every other resolution path in this catalogue is a point lookup: config names an exact id, one file loads. `driver-onewire` has no id to look up — only a family code read off a live ROM address — so at `configure()` it walks its own `onewire/` catalog root, plus every `hw-definition` plugin whose id starts with `onewire/` (`ctx.plugins.list`, 04 §6.2), and builds a `familyCode → definition` index in memory. Two definitions claiming one family code fail `configure()`, naming both. `hw-definitions` keeps doing per-file parse and validation exactly as it does for Modbus; it never gains a "resolve by field" API of its own.
 
@@ -202,7 +201,7 @@ Because `owserver` already decoded the value, there is no per-chip driver code a
 
 ## 9. Packaging
 
-Covered by 01-Package.md §3.1: same `kapsle-data` package, same `kapsle`/`kapsle-data` split, same `run.d`/`postinst` mechanics as 14 §9 already narrates for onboard. Nothing about 1-Wire changes the packaging story — only the catalog subtree and the second `autogen-*.yaml` file are new (§3, §4).
+Covered by basics/01 §3.3: the chip definitions ship in `kapsle`; `autogen`, in `kapsle-unipi`, writes the second `autogen-*.yaml` file with the same `run.d`/`postinst` mechanics as 14 §9 already narrates for onboard. Nothing about 1-Wire changes the packaging story — only the catalog subtree and that file are new (§3, §4).
 
 ## 10. Testing
 

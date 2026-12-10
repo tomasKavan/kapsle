@@ -83,19 +83,21 @@ kapsle can be extended without changing its own code, at two different levels. B
 
 | Package | Role |
 |---|---|
-| `module-sdk` | The module contract and the wire contract in one place: `ModuleDescriptor`, `ModuleInstance`, `InstanceContext` and the runtime guard a loaded module is checked against (02 §6); the plugin contract — `KindDefinition`, `PluginRegistry`, the `driver`, `api` and `device` kinds (04); the envelope, addressing, methods and error kinds a module speaks through it (05); the common services every instance receives through `InstanceContext` — `Logger`, `Clock`, `Deadline`, the scheduler (07); the value vocabulary — `ValueType`, `Values`, `checkValue` (06); and the endpoint-type vocabulary a driver and an api both need — the three `EndpointType` shapes and `device()` (09 §3). Depends on nothing of ours — root of the DAG. Published to npm, like `client`, for third-party plugin authors. |
-| `hw-definitions` | Platform facts — device/model definitions, generated inventory, address resolution. Depends on nothing but the module contract; never resolves a `kind` against a real `DeviceType` (12 §2). |
+| `module-sdk` | The module contract and the wire contract in one place: `ModuleDescriptor`, `ModuleInstance`, `InstanceContext` and the runtime guard a loaded module is checked against (02 §6); the plugin contract — `KindDefinition`, `PluginRegistry`, the `driver`, `api` and `device` kinds (04); the envelope, addressing, methods and error kinds a module speaks through it (05); the common services every instance receives through `InstanceContext` — `Logger`, `Clock`, `Deadline`, the scheduler (07); the value vocabulary — `ValueType`, `Values`, `checkValue` (06); and the endpoint-type vocabulary a driver and an api both need — the three `EndpointType` shapes and `device()` (09 §3). Depends on nothing of ours — root of the DAG. Not published on its own: `kapsle` exports its public part to plugin authors (basics/01 §3.1). |
+| `hw-definitions` | Platform facts — the definition format and loader, the generic definitions, address resolution. Unipi's definitions are in `unipi`. Depends on nothing but the module contract; never resolves a `kind` against a real `DeviceType` (12 §2). |
 | `modbus-kit` | The Modbus transport (11), *and* `hw-modbus-kit` (12) — the binder that turns a `hw-definitions`-resolved definition into bound `driver-kit` devices for `driver-onboard`/`driver-extension`. The two stay in separate source subpaths; the package boundary no longer separates them. |
 | `main` | Orchestration: config, the runner, spawn, supervise, reload. |
 | `driver-main` | The `main` driver: config, instance state, apply, restart, over a control channel to `main` (03). |
 | `api-bootstrap` | Sets up the first WS API, then redirects to it (03). |
 | `driver-kit` | Shared driver machinery: scan scheduling, the endpoint dispatcher (`bind`/`unbind`/`attach`), handshake. |
-| `driver-onboard` | The transport driver for the controller's own onboard I/O. |
+| `driver-onboard` | The transport driver for the controller's own onboard I/O. Ships in `@kapsle/unipi`. |
+| `unipi` | Unipi hardware definitions (`hw-definition` plugins) and `autogen`, published with `driver-onboard` as `@kapsle/unipi` (basics/01 §3.3.2). |
 | `driver-extension` | The transport driver for one RS-485/TCP (modbus) extension line. |
 | `api-ws` | The WS API — every driver, serves the inspector (33). |
 | `ws-kit` | The server side of the WS protocol, the base of the WS API and the Home API: sessions, hello, relay, fan-out, WS extensions (29 §1, 33). |
 | `simulator` | Test-only stand-in for hardware transports. |
-| `client` | Wire types and the TS client of the apis on `ws-kit` (33). |
+| `client` | Wire types and the TS client of the apis on `ws-kit` (33). Published on its own: it runs in browsers (basics/01 §1.1). |
+| `ui-sdk` | The toolkit for Inspector browser plugins (34-02-03). Published on its own. |
 | `ui` | The Inspector SPA and the `inspector` WS extension that serves it from `api-ws` (34 §2). |
 | `rig` | The hardware-in-the-loop test instrument, deliberately outside the messaging graph. |
 

@@ -14,7 +14,7 @@ It assumes 02 (config, startup §5, runner §6) and 06 (values). Not here: what 
 | **plugin** | one entry in a package's `contributes`: a kind, an id, where to load it | driver `acme.wm3f` |
 | **kind** | a family of plugins with one shape, defined by one package | `home-template` |
 | **owner** | the package that defines a kind — the only code that runs its plugins | `driver-home` for `home-template` |
-| **built-in** | a package shipped in the `kapsle` Debian package | `@kapsle/driver-onboard` |
+| **built-in** | a package shipped inside the `kapsle` npm package | `@kapsle/driver-dali` |
 | **factory** | what a plugin exports: a function that gets the kit and returns the plugin (§5.1a) | `(kit) => DeviceType` |
 | **kit** | the host's runtime helpers, handed to a factory — never imported (§5.1a) | `Values`, `device` |
 
@@ -28,7 +28,7 @@ Every package declares itself in its own `package.json`:
 {
   "name": "@acme/kapsle-wm3f",
   "version": "1.4.0",
-  "devDependencies": { "@kapsle/module-sdk": "^1.2", "@kapsle/driver-home": "^1.2" },
+  "devDependencies": { "kapsle": "^1.2", "@kapsle/home": "^1.2" },
   "kapsle": {
     "manifest": 2,
     "namespaces": ["acme"],
@@ -47,7 +47,7 @@ A package that owns kinds lists them in `defines`:
 
 ```json
 {
-  "name": "@kapsle/driver-home",
+  "name": "@kapsle/home",
   "kapsle": {
     "manifest": 2,
     "defines": [
@@ -68,14 +68,14 @@ A package that owns kinds lists them in `defines`:
 |---|---|
 | `manifest` | the format's version, not the package's. Only `2` is read. |
 | `namespaces` | a plugin package's namespaces (§4). A built-in leaves it out. |
-| `requires` | package name → semver range. `kapsle` is the release — the version of `@kapsle/main`. Any other name is another package, e.g. the owner of a kind this one contributes to (§5.3). |
+| `requires` | package name → semver range. `kapsle` is the release — the version of the `kapsle` package. Any other name is another package, e.g. the owner of a kind this one contributes to (§5.3). |
 | `defines` | kinds this package owns: `kind`, `path`, `export` → a `KindDefinition` (§5.1). |
 | `contributes` | plugins: `kind`, `id`, `path`, `export`. |
 
 - `path` is relative to the package root and names an ES module of built JavaScript, never source — for every kind (§5.1). `export` defaults to `default`.
 - A package without a `kapsle` key is not read further.
 - Description, author, license and homepage are the `package.json`'s own fields — not repeated here.
-- A plugin package takes `@kapsle/*` for types only: `devDependencies` and `import type`, never `dependencies` (§5.1a, §9.3). What it needs from the host at runtime comes through its factory's kit.
+- A plugin package takes `kapsle` and `@kapsle/*` for types only: `devDependencies` and `import type`, never `dependencies` (§5.1a, §9.3). What it needs from the host at runtime comes through its factory's kit.
 
 ## 4. Ids and namespaces
 
@@ -181,7 +181,7 @@ One device and the template that uses it:
 
 ```ts
 // @acme/kapsle-wm3f — device.ts
-import type { DevicePlugin } from '@kapsle/module-sdk';
+import type { DevicePlugin } from 'kapsle';
 
 const wmRelay = (({ device, reading, channel, Values }) =>
   device('acme.wm-relay', {
@@ -192,7 +192,7 @@ export default wmRelay;
 export type WmRelay = Awaited<ReturnType<typeof wmRelay>>;   // consumers take this type only
 
 // @acme/kapsle-home-wm — template.ts; its manifest `requires` "@acme/kapsle-wm3f"
-import type { HomeTemplatePlugin } from '@kapsle/driver-home';
+import type { HomeTemplatePlugin } from '@kapsle/home';
 import type { WmRelay } from '@acme/kapsle-wm3f';
 
 const plugFromWm: HomeTemplatePlugin<…> = async ({ home }) => {
@@ -364,16 +364,16 @@ apis:
 
 | Source | Root | Installed by | Inspector |
 |---|---|---|---|
-| `builtin` | the daemon's own `node_modules` | the `kapsle` Debian package | read-only |
-| `system` | `/usr/lib/kapsle/plugins/node_modules` | another Debian package | enable, disable |
-| `user` | `/var/lib/kapsle/plugins/current/node_modules` | the `main` driver (03 §2.5), or `kapsle plugins sync` (§9.5) | managed, unless locked (§9.5) |
+| `builtin` | `kapsle`'s own `node_modules` (basics/01 §3.2) | the `kapsle` package, by npm or Debian | read-only |
+| `system` | `/usr/lib/kapsle/plugins/node_modules` — Debian only | another Debian package, `kapsle-unipi` for one | enable, disable |
+| `user` | `<state dir>/plugins/current/node_modules` | the `main` driver (03 §2.5), or `kapsle plugins sync` (§9.5) | managed, unless locked (§9.5) |
 
 A built-in package cannot be disabled.
 
 ### 9.2. The user root
 
 ```
-/var/lib/kapsle/plugins/
+<state dir>/plugins/          (`/var/lib/kapsle/` as a service — basics/01 §3.2)
   plugins.json         { "disabled": ["@acme/kapsle-wm3f"] }   — system and user packages
   current  → gen-0007/
   previous → gen-0006/
@@ -395,15 +395,16 @@ A built-in package cannot be disabled.
 npm install <spec> --omit=dev --ignore-scripts --registry <main.plugins.registry>
 ```
 
+- **`npm`** is the one that comes with the Node the daemon runs on (basics/01 §3.3.1).
 - **`<spec>`** is `name@version` from the registry — the exact version the preview showed, checked against its `integrity` (03 §2.5) — an uploaded `.tgz` (03 §2.5), or a `file:` tarball on the PLC (§9.5).
 - **No install scripts.** Native code comes prebuilt for the PLC's `cpu` and `os` (e.g. `prebuildify`). A package without a build for this machine is `incompatible`.
-- **No `@kapsle/*` in a generation.** A plugin uses them for types only (§5.1a), so they are `devDependencies` and never installed; a generation that ends up holding one is refused. A runtime `import` of one does not resolve, and the plugin is `load-failed`. One object per plugin is the registry's work, not a shared copy's: a template and the home driver both get a `DeviceType` from `resolve` (09 §3.6).
+- **No `kapsle` or `@kapsle/*` in a generation.** A plugin uses them for types only (§5.1a), so they are `devDependencies` and never installed; a generation that ends up holding one is refused. A runtime `import` of one does not resolve, and the plugin is `load-failed`. One object per plugin is the registry's work, not a shared copy's: a template and the home driver both get a `DeviceType` from `resolve` (09 §3.6).
 - **Checked before staging.** After npm, the `main` driver runs assembly (§6.1) over the would-be roots. A package that would not be `active` is refused, and nothing is staged.
 - **The registry** is `main.plugins.registry` (02 §7 step 3), by default `https://registry.npmjs.org`. A private registry's credentials: not in v1.
 
 ### 9.4. Activation
 
-A staged change takes effect at a daemon restart — the manifest is assembled once, and a loaded module cannot be unloaded. `restartDaemon` (03 §2.4) stops every instance (02 §8) and exits; systemd starts the daemon again (`Restart=always`, basics/01 §3.2.2), and the SPA reconnects (03 §7).
+A staged change takes effect at a daemon restart — the manifest is assembled once, and a loaded module cannot be unloaded. `restartDaemon` (03 §2.4) stops every instance (02 §8) and exits; systemd starts the daemon again (`Restart=always`, basics/01 §3.5), and the SPA reconnects (03 §7).
 
 ### 9.5. Provisioned deployments
 
@@ -423,7 +424,7 @@ main:
 
 - **`locked`** freezes the user root and `plugins.json` for the `main` driver: every package write answers `plugins-locked` (03 §2.5). It is independent of `dynamicConfig` — a static config may still leave packages to the Inspector, for home templates and rules, which live in KV, not in config.
 - **`packages`** is the user root's whole content. It needs `locked: true` — without it, the issue `packages-need-lock`, fatal like any static-file issue (02 §7). Exact versions keep every PLC of a fleet identical; a range is allowed.
-- **`kapsle plugins sync`** (basics/01 §3.2.1) builds a generation with exactly `packages` (§9.2, the npm flags and checks of §9.3) and stages it as `next`. It runs as the daemon's user, as every `kapsle` subcommand does; started as root — Ansible's `become` — it switches to that user, so the user root never holds a file the daemon cannot write. The daemon need not run; it never installs anything itself, so a boot never needs the network.
+- **`kapsle plugins sync`** (basics/01 §3.4) builds a generation with exactly `packages` (§9.2, the npm flags and checks of §9.3) and stages it as `next`. It runs as the daemon's user, as every `kapsle` subcommand does; started as root — Ansible's `become` — it switches to that user, so the user root never holds a file the daemon cannot write. The daemon need not run; it never installs anything itself, so a boot never needs the network.
 - **One staging at a time.** `plugins sync` and the `main` driver's package writes (03 §2.5) take `/var/lib/kapsle/plugins/.lock`; a second one waits for it — the `main` driver answers `busy` instead.
 
 ```
@@ -445,7 +446,7 @@ kapsle plugins sync [--config file] [--update]
 - template:
     src: config.yaml.j2
     dest: /etc/kapsle/config.yaml
-    validate: kapsle config check %s      # against the staged plugins — basics/01 §3.2.1
+    validate: kapsle config check %s      # against the staged plugins — basics/01 §3.4
   notify: restart kapsle
 ```
 
@@ -486,5 +487,4 @@ Tier 1 (unit; `basics/03-Testing.md`) — `module-sdk` and `main`, fixture packa
 
 ## 12. Open
 
-- **Package bootstrapping** → M3.15: `npm` on the PLC (a dependency of the Debian package); the daemon's own install path.
 - **Counting usage outside config** — which devices or rules use a plugin — is not designed. Deferred: the Inspector only warns, by `keptOutside` (34-04-05 §4.2).

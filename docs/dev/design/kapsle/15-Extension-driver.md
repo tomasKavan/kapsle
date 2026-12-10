@@ -90,10 +90,10 @@ One driver, one config shape, one handshake/bind path for both — the model nev
 
 The practical path for a device this driver's own authors never heard of, and its limits. Its definition comes from one of two places:
 
-- **A file the operator writes**, `custom/modbus/<vendor>/<device>.yaml` under `/etc/kapsle/hw_definitions/` — `acme`'s `wm-3f` sharing a line with ordinary Unipi units (§2's example).
+- **A file the operator writes**, `custom/modbus/<vendor>/<device>.yaml` under `hw_definitions/` in the config directory (basics/01 §3.2) — `acme`'s `wm-3f` sharing a line with ordinary Unipi units (§2's example).
 - **A `hw-definition` plugin** (04 §5.2) in the vendor's package, id `modbus/<vendor>/<device>`, shipped together with the kinds, binder and handshake below.
 
-A `definition:` id resolves to a file under `/etc/kapsle/hw_definitions/` first, then to a `hw-definition` plugin of that id. They never overlap: our own files use reserved namespaces, and a plugin may use only its own (04 §4). Past the definition itself, three things a custom device may need, each already covered by `12`'s own mechanism rather than anything specific to this driver:
+A `definition:` id resolves to a file under `hw_definitions/` first, then to a `hw-definition` plugin of that id — ours, Unipi's or a vendor's. They never overlap: our own plugins use reserved namespaces, and a plugin may use only its own (04 §4). Past the definition itself, three things a custom device may need, each already covered by `12`'s own mechanism rather than anything specific to this driver:
 
 - **An unknown `kind`.** Resolved the same way as any other — `resolveDeviceKind` (09 §3.6) — to a real `DeviceType` a third-party package ships, `<vendor>.<name>`-shaped like every kind (12 §4). The type itself must already exist and be resolvable — a binder never fabricates one.
 - **A register layout the generic walk can't express.** A `modbus-binder` plugin (`12 §8`), resolved the first time this line's `configure()` needs it.

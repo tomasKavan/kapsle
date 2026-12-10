@@ -91,7 +91,7 @@ All three invoke the same `autogen.py` (§4) as a child process; the third case 
 
 ## 4. `autogen.py`
 
-Lives in `packages/hw-definitions`, shipped by the `kapsle-data` package alongside the YAML catalog it reads from (01-Package.md §3.1) — one package, so the script and the catalog it maps into can never drift out of sync with each other. Installed to `/opt/unipi/os-configurator/run.d/61-kapsle-autogen.sh` or the Debian-12-observed `/usr/lib/unipi/run.d`, whichever exists; `postinst` skips silently if neither does — the standalone path (§3's third caller) still works.
+Lives in `packages/unipi`, shipped by the `kapsle-unipi` package alongside the YAML catalog it reads from (basics/01 §3.3.2) — one package, so the script and the catalog it maps into can never drift out of sync with each other. Installed to `/opt/unipi/os-configurator/run.d/61-kapsle-autogen.sh` or the Debian-12-observed `/usr/lib/unipi/run.d`, whichever exists; `postinst` skips silently if neither does — the standalone path (§3's third caller) still works.
 
 What it does, each run:
 
@@ -139,7 +139,7 @@ This driver's own built-in `RateTable` defaults — the names the shipped catalo
 
 ## 9. Unipi OS interaction and packaging
 
-Install paths, the two-package split (`kapsle` / `kapsle-data`), and the `run.d`/`postinst` mechanics are [01-Package.md §3](../basics/01-Package.md#3-packaging-and-installation)'s to state and are not repeated here — §3 and §4 above narrate this driver's own use of that mechanism, not the packaging design itself.
+Install paths, the two-package split (`kapsle` / `kapsle-unipi`), and the `run.d`/`postinst` mechanics are [01-Package.md §3](../basics/01-Package.md#3-packaging-and-installation)'s to state and are not repeated here — §3 and §4 above narrate this driver's own use of that mechanism, not the packaging design itself.
 
 One thing genuinely unverified and left that way rather than guessed at: whether `unipitcp` accepts more than one concurrent Modbus TCP client. §7's collision note is the only comment this file makes on that subject.
 
