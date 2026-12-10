@@ -30,7 +30,7 @@ All workspace packages are in `/packages`. Some are **published** to npm; the ot
 | **`@kapsle/unipi`** | [`unipi`](/packages/unipi): Unipi hardware definitions and `autogen`; [`driver-onboard`](/packages/driver-onboard) — the controller's own I/O sections, over Modbus TCP ([14](/docs/dev/design/kapsle/14-Onboard-driver.md)) | Unipi only; a plugin package |
 | **`@kapsle/home`** | `driver-home` ([19](/docs/dev/design/kapsle/19-Home-driver.md)–[21](/docs/dev/design/kapsle/21-Home-main-devices.md)), the Home API ([35](/docs/dev/design/kapsle/35-Home-API.md)) and the Matter bridge ([37](/docs/dev/design/kapsle/37-Matter-bridge-API.md)) | a plugin package |
 | **`@kapsle/driver-almanac`**, `-ism8i`, `-mimb19n`, `-central-heating`, `-rainwater`, `-airgenio` | one driver each ([22](/docs/dev/design/kapsle/22-Almanac-driver.md), [24](/docs/dev/design/kapsle/24-ISM8i-driver.md)–[28](/docs/dev/design/kapsle/28-AirGENIO-driver.md)) | plugin packages |
-| **`@kapsle/client`** | the TypeScript client of the WS API and its wire types ([33](/docs/dev/design/kapsle/33-WS-API.md)): connect, reconnect, resubscribe | it runs in browsers and in scripts and must not pull in the daemon |
+| **`@kapsle/client`** | the TypeScript client of the WS API and its wire types ([33](/docs/dev/design/kapsle/33-WS-API.md)): connect, reconnect, resubscribe; and the browser-safe data types and `checkValue` that `module-sdk` re-exports ([06 §1](/docs/dev/design/kapsle/06-Values-and-schemas.md)) | it runs in browsers and in scripts and must not pull in the daemon |
 | **`@kapsle/ui-sdk`** | the toolkit for Inspector browser plugins ([34-02-03](/docs/dev/design/kapsle/34-Inspector-UI/34-02-Common-concepts/34-02-03-Plugins.md)) | a build-time tool with Vue and Vite behind it |
 
 **Built into `kapsle`**
@@ -154,6 +154,7 @@ The same `@kapsle/unipi` installs on any system as a user package (04 §9). `aut
 |---|---|---|
 | `run` | the daemon — the unit's `ExecStart` | — |
 | `config check [file]` | [02 §7](/docs/dev/design/kapsle/02-Main-and-configuration.md) steps 1–5, read-only: no generation swap, nothing spawned. `file` stands in for the static config; the dynamic file is the current one. Plugins come from `next` when one is staged, else `current` — what the daemon will start with. | 0; 1 with the issues |
+| `plugins rollback` | [04 §9.2](/docs/dev/design/kapsle/04-Plugins.md) — stages `previous` as `next`; needs no daemon | 0 with `staged`; 1 with the reason (no `previous`) |
 | `plugins sync [--config file] [--update]` | [04 §9.5](/docs/dev/design/kapsle/04-Plugins.md) — `main.plugins.packages` from `file`, by default the static config | 0 with `unchanged` or `staged`; 1 with the reason |
 
 - **The user it runs as.** In service mode it runs as the owner of the state directory (§3.5): started as root, it switches to that user before reading anything; started as another user, it exits 1. `config check` imports plugins (04 §6.2), so this holds for it too. In user mode it runs as whoever started it.
@@ -165,15 +166,36 @@ The daemon runs as the system user **`kapsle`**, never as root by default: a plu
 
 ```ini
 # kapsle.service — sketch
+[Unit]
+After=network-online.target
+Wants=network-online.target
+
 [Service]
+Type=simple                                 # readiness is the WS API answering (33 §8), not sd_notify
 User=kapsle
 Group=kapsle
-SupplementaryGroups=dialout                 # serial lines, RS-485
+SupplementaryGroups=dialout systemd-journal # serial lines, RS-485; the system driver reads the journal (17)
 AmbientCapabilities=CAP_NET_BIND_SERVICE    # an api on a port below 1024 (29 §9)
 ExecStart=/usr/bin/kapsle run
 ExecReload=/bin/kill -HUP $MAINPID          # 02 §7.1
 Restart=always                              # restartDaemon exits — 04 §9.4
+RestartSec=5
+StartLimitIntervalSec=300
+StartLimitBurst=5                           # five failed starts in five minutes: it stays down
+TimeoutStopSec=30                           # the outer net of 02 §8's per-instance stop budget
+MemoryHigh=70%
+MemoryMax=80%                               # [I] a leak ends the daemon, not sshd; values wait for the hardware baseline (M5.10)
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/kapsle
+LogsDirectory=kapsle                        # the file sink of 07 §3
+PrivateTmp=yes
+ProtectHome=yes
 ```
+
+- **No `PrivateDevices`:** the daemon opens serial and i2c devices.
+- **`npm` runs in the unit's cgroup** (04 §9.3), so an install counts against `MemoryMax`.
+- **`/etc/logrotate.d/kapsle`** ships with the package: weekly, four rotations, compressed, at most 20 MB a file. A journal cap is the admin's: a drop-in would change the whole system.
 
 | Path | Owner | Mode |
 |---|---|---|

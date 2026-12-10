@@ -11,7 +11,7 @@ What a value is beyond the wire's `Value` (05 §2): its TypeScript type, the run
 | a module (02 §6) | its config | `main` (validation), the inspector's config forms (03) |
 | a nestable plugin (04 §8) — a DALI controller, a WS extension | its config, inside a module's | the same |
 
-Published in `@kapsle/module-sdk` (01 §11). Not here: endpoint shapes (09 §3.1), refs (09 §3.13), `LocalizedText` (07 §7), resolving text at the edge (32).
+Published in `@kapsle/module-sdk` (01 §11), except the data half: `Value` (05 §2), `LocalizedText` (07 §7), `ValueSchema` (§2), `Issue`, `IssueCode` and `checkValue` (§5) are defined in `@kapsle/client`, which has no Node dependency, so a browser module checks data without the daemon; `module-sdk` imports and re-exports them. `Codec`, `ValueType` and `Values` stay in `module-sdk`. Not here: endpoint shapes (09 §3.1), refs (09 §3.13), `LocalizedText` (07 §7), resolving text at the edge (32).
 
 ## 2. `ValueType<T>` — a codec and its schema
 
@@ -166,7 +166,7 @@ How a generic form renders each schema:
 ## 5. Checking — `checkValue` and `Issue`
 
 ```ts
-// @kapsle/module-sdk
+// @kapsle/client — browser-safe; re-exported by module-sdk
 function checkValue(schema: ValueSchema, wire: Value, opts?: { limits?: 'advisory' | 'binding' }): Issue[];   // default 'advisory'
 
 interface Issue {

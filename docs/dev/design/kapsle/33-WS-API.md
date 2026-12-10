@@ -149,6 +149,41 @@ type WireError =
 |---|---|
 | `duplicate-id` | `id` of a request still in flight |
 | `too-many-subscriptions` | above `maxSubscriptions` (§6.1) |
+| `connection-lost` | client side only: the connection ended before the response |
+
+### 3.1. `KapsleClient`
+
+What `@kapsle/client` gives a script or a browser module. One instance is one session.
+
+```ts
+// @kapsle/client
+interface KapsleClient {
+  readonly state: ClientState;                                      // 'connecting' | 'open' | 'reconnecting' | 'closed'
+  readonly hello: ServerHello | null;                               // null until the first server hello
+  get(address: Address | ApiAddress, opts?: CallOptions): Promise<Value>;
+  set(address: Address, payload: Value, opts?: CallOptions): Promise<Value>;
+  call(address: Address, payload?: Value, opts?: CallOptions): Promise<Value>;
+  subscribe(address: Address | ApiAddress, on: (e: WireEvent) => void): () => void;   // returns the unsubscribe
+  onState(fn: (s: ClientState) => void): () => void;
+  close(): void;
+}
+interface CallOptions { readonly timeoutMs?: number; readonly options?: Readonly<Record<string, Value>> }
+
+function createClient(cfg: {
+  readonly url: string;
+  readonly hello?: () => Record<string, Value>;                     // extra hello keys (32's `lang`)
+  readonly onControl?: (msg: Control) => void;
+  readonly onClose?: (code: number) => void;                        // auth's 4401 → login (30)
+  readonly proof?: (need: ProofNeed) => Promise<WireProof>;         // called on `proofNeeded`; the request is sent again
+  readonly reconnect?: { readonly minMs: number; readonly maxMs: number };   // default 500 … 10 000, jittered
+}): KapsleClient;
+
+interface ProofNeed { readonly address: Address; readonly method: Method; readonly kinds: readonly WireProof['kind'][]; readonly nonce: string; readonly exp: number }
+```
+
+- **A failed request rejects with `ClientError`** carrying the `WireError`; a lost connection rejects what is in flight with `{ kind: 'ws', code: 'connection-lost' }`.
+- **Subscriptions survive a reconnect:** the client subscribes again and the api sends the current value first (§6.2), so a handler sees the gap as one event.
+- **No optimistic state.** `set` resolves with the echo of the driver, as 09 §3.1 says.
 
 ## 4. Api addresses
 

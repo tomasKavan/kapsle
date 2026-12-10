@@ -172,7 +172,8 @@ The tool grew from narrow tooling for Unipi devices into a general platform, so 
 
 Step 1, done: plugins are factories with a kit (04 §5.1a); 02, 09, 11, 12, 13, 18, 19, 20, 33, 34-02-03 and basics/02 follow it.
 Step 2, done: basics/01 §1.1 and §3 — one `kapsle` package with the built-ins bundled; `@kapsle/unipi`, `@kapsle/home` and the other drivers as plugin packages; `@kapsle/client` and `@kapsle/ui-sdk` published apart; Debian packages `kapsle` (bundles the npm package, needs Node ≥ 24 from NodeSource) and `kapsle-unipi` (replaces `kapsle-data`); plugin types come from `kapsle`; `04` §9 follows.
-The Matter bridge is part of `@kapsle/home`. The `mim-b19n` library stays outside the workspace, like `wolf-ism8`; the driver depends on it through npm. Left in this task: what part of `Values` a browser plugin module can import (34-02-03), the contents of `@kapsle/ui-sdk`, and the hardware and IdP facts of 30 §16.
+The Matter bridge is part of `@kapsle/home`. The `mim-b19n` library stays outside the workspace, like `wolf-ism8`; the driver depends on it through npm. Step 3, done: the unit file with its limits (basics/01 §3.5); the install path — `npm` spawn, cache, bounds, `staged.json`, `plugins rollback` (04 §9.2–9.3); `@kapsle/ui-sdk` entry points and its types, `KapsleClient` (33 §3.1), and the browser-safe data half of 06 in `@kapsle/client`.
+Left in this task: `.dependency-cruiser.cjs` and the package renames on disk (coder), and the hardware and IdP facts of 30 §16.
 **Done when:** basics/01 package list matches every design doc; `WORKSPACE_DEPS` covers every designed package.
 **Refs:** basics/01 · 01 §11 · 04 §5.1a, §9 · `.dependency-cruiser.cjs`
 

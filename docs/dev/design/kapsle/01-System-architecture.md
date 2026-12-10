@@ -102,7 +102,7 @@ kapsle can be extended without changing its own code, at two different levels. B
 | `api-ws` | The WS API — every driver, serves the inspector (33). |
 | `ws-kit` | The server side of the WS protocol, the base of the WS API and the Home API: sessions, hello, relay, fan-out, WS extensions (29 §1, 33). |
 | `simulator` | Test-only stand-in for hardware transports. |
-| `client` | Wire types and the TS client of the apis on `ws-kit` (33). Published on its own: it runs in browsers (basics/01 §1.1). |
+| `client` | Wire types and the TS client of the apis on `ws-kit` (33), and the data types a browser needs — `Value`, `ValueSchema`, `LocalizedText`, `Issue`, `checkValue` (06 §1); `module-sdk` re-exports them. Published on its own: it runs in browsers (basics/01 §1.1). |
 | `ui-sdk` | The toolkit for Inspector browser plugins (34-02-03). Published on its own. |
 | `ui` | The Inspector SPA and the `inspector` WS extension that serves it from `api-ws` (34 §2). |
 | `rig` | The hardware-in-the-loop test instrument, deliberately outside the messaging graph. |

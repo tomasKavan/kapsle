@@ -105,9 +105,9 @@ Each kind's module default-exports one shape, typed with `satisfies` against the
 
 ```ts
 // @kapsle/ui-sdk
-interface InspectorAppModule {
+interface InspectorAppModule<C = unknown> {
   readonly routes: readonly AppRoute[];                    // vue-router records, paths relative to the app's namespace (§9)
-  background?(host: AppHost): void | (() => void);         // at startup; returns cleanup
+  background?(host: AppHost<C>): void | (() => void);      // at startup; returns cleanup
 }
 interface InspectorDriverModule {                          // run by the Drivers app, never by the host directly
   readonly routes: readonly AppRoute[];                    // under /ui/apps/drivers/<driverId>/ — '' is the driver's view
@@ -130,7 +130,7 @@ interface InspectorExtensionModule {                       // the browser half o
 interface SettingItem {
   readonly key: string;
   readonly label: LocalizedText;
-  readonly type: ValueType;                                // 06 — the host draws the control from it
+  readonly type: ValueSchema;                              // 06 — the host draws the control from it
   readonly default: Value;
   apply(value: Value, host: ExtensionHost): void;          // l10n: setLang now, `lang` in the next hello
 }
@@ -198,8 +198,8 @@ interface PageHost {                                                // a mounted
 }
 interface PageAction { readonly id: string; readonly label: LocalizedText; readonly icon?: string; readonly primary?: true; run(): void }
 
-interface AppHost extends InspectorHost {
-  readonly instance: { readonly id: string; readonly label: LocalizedText; readonly config: unknown };   // config already checked
+interface AppHost<C = unknown> extends InspectorHost {
+  readonly instance: { readonly id: string; readonly label: LocalizedText; readonly config: C };   // checked against `app.config` before the host hands it over
   readonly menu: { setLabel(text: LocalizedText): void };           // its own item
   readonly nav: { to(path: string): void };                         // inside its namespace only
   readonly page?: PageHost;                                         // present in a mounted view
@@ -216,6 +216,40 @@ interface ExtensionHost {                                           // before th
   readonly client?: KapsleClient;
   notify: InspectorHost['notify'];
   t: InspectorHost['t'];
+}
+```
+
+An app that sets `app.config: ValueType<C>` in its descriptor types its module `satisfies InspectorAppModule<C>`: `host.instance.config` is a `C`, with no cast, because the host runs `checkValue` first (06 §5).
+
+```ts
+// @kapsle/ui-sdk — the types the interfaces above use
+type Tone = 'primary' | 'success' | 'warning' | 'error' | 'info' | 'neutral';        // 34-02-02 §3.2
+type VueComponent = import('vue').Component;
+
+interface AppRoute {                                               // the subset of vue-router's RouteRecordRaw a plugin may use
+  readonly path: string;                                           // relative to the app's namespace (§9)
+  readonly name?: string;
+  readonly component: () => Promise<VueComponent>;                 // lazy — a chunk
+  readonly children?: readonly AppRoute[];
+}
+
+interface ConfirmRequest {                                         // 34 §6; the host draws it
+  readonly title: LocalizedText;
+  readonly body?: LocalizedText;
+  readonly details?: readonly { readonly label: LocalizedText; readonly value: string }[];   // address, arguments
+  readonly tone?: Tone;                                            // 'error' for a destructive action
+  readonly confirmLabel?: LocalizedText;
+}
+
+type ProofRequest = ProofNeed;                                     // @kapsle/client (33 §3.1)
+type Proof = WireProof;                                            // @kapsle/client (33 §3)
+type Control = import('@kapsle/client').Control;
+
+interface DataScope {                                              // §10: keys are relative, the host adds the prefix
+  get(key: string): Promise<Value | undefined>;
+  set(key: string, value: Value): Promise<void>;
+  remove(key: string): Promise<void>;
+  list(prefix?: string): Promise<readonly string[]>;
 }
 ```
 
@@ -263,6 +297,23 @@ One Vue, one router, one WS session. `@kapsle/ui`'s version is the contract: the
 - Files the module uses are referenced relative to it — `new URL('./panel.svg', import.meta.url)` — and emitted hashed.
 - `menu.icon` and icons in components are names from the host's bundled set. A plugin's own icons are its own SVG files.
 - **Nothing from the internet** (basics/02 §8): no CDN, no font or icon fetch at runtime.
+
+### 6.5. The package
+
+```
+@kapsle/ui-sdk
+  /descriptor   Node-safe, no browser global: InspectorAppPlugin, InspectorDriverPlugin,
+                InspectorConfigPlugin, InspectorExtensionPlugin and the descriptor types (§3)
+  .             browser: the module types (§4), useInspector() and the host types (§5) with
+                their supporting types, GenericEndpoints (34-03-01), the kit components (34-02-02),
+                and from @kapsle/client: KapsleClient, Value, ValueSchema, LocalizedText, checkValue, Issue
+  /vite         the preset (§6.1)
+  /testing      a fake host and a mount function for a module's own tests (§12)
+```
+
+- **No `ValueType`, `Values` or `Codec`.** A browser module checks data against a `ValueSchema` it received; building codecs is Node code (06 §1).
+- **`/descriptor` runs in the daemon** (`kapsle` imports it for the guards of §3), so it holds types and pure functions only.
+- **Vue, Vue Router and Nuxt UI** are peer dependencies; the host provides them (§6.2).
 
 ## 7. Serving
 
@@ -361,4 +412,4 @@ Tier 1 (basics/03):
 
 ## 13. Open
 
-- **`Values` in a browser** — which part of `Values` a plugin module can import without Node → M3.15.
+None.

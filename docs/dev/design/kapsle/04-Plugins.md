@@ -385,20 +385,25 @@ A built-in package cannot be disabled.
 - **`current` is never changed while the daemon runs**: a plugin may still be loaded from it lazily (§6.2). Install, update and remove build the next generation from a copy of `next`, or of `current` when nothing is staged.
 - **At startup, before assembly:** with a `next`, `previous` := `current`, `current` := `next`, `next` removed. Any other generation is deleted.
 - **Rollback** stages `previous` as `next`.
+- **`staged.json`** in a staged generation holds the `name`, `version` and `integrity` of each user package as the preview pinned it (03 §2.5). At promotion `main` compares them with the generation's `package-lock.json`; a difference refuses the generation, `current` stays and the reason is logged.
 - **`plugins.json`** is read at assembly; a change takes effect at the next start too.
-- **Manual recovery** when a generation will not start: stop the daemon, point `current` back at `previous` (`ln -sfn gen-0006 current`), start it. There is no rollback command for this; changes made on the machine (a system package, a locked deployment, the CLI) are the admin's responsibility, including keeping the static config in step with them.
+- **`kapsle plugins rollback`** (basics/01 §3.4) stages `previous` as `next` and needs no daemon: stop it, run the command as the daemon's user, start it. Changes made on the machine (a system package, a locked deployment, the CLI) are the admin's responsibility, including keeping the static config in step with them.
 
 ### 9.3. Installing
 
 ```sh
-# run by the main driver in the next generation, as a child process
-npm install <spec> --omit=dev --ignore-scripts --registry <main.plugins.registry>
+# run by the main driver in the next generation, as a child process — execFile, never a shell
+npm install --omit=dev --ignore-scripts --no-audit --no-fund --no-update-notifier \
+    --registry <main.plugins.registry> --cache <state dir>/plugins/.cache -- <spec>
 ```
 
-- **`npm`** is the one that comes with the Node the daemon runs on (basics/01 §3.3.1).
-- **`<spec>`** is `name@version` from the registry — the exact version the preview showed, checked against its `integrity` (03 §2.5) — an uploaded `.tgz` (03 §2.5), or a `file:` tarball on the PLC (§9.5).
+- **`npm`** is the one that comes with the Node the daemon runs on (basics/01 §3.3.1). The environment is rebuilt: `PATH`, a `HOME` inside the generation, and the user and global `npmrc` files switched off, so a stray `.npmrc` cannot change the registry or add scripts.
+- **`<spec>`** is `name@version` from the registry — the exact version the preview showed, checked against its `integrity` (03 §2.5) — an uploaded `.tgz` (03 §2.5), or a `file:` tarball on the PLC (§9.5). A `name` or `version` outside the npm grammar is `bad-source`; the spec always follows `--`.
 - **No install scripts.** Native code comes prebuilt for the PLC's `cpu` and `os` (e.g. `prebuildify`). A package without a build for this machine is `incompatible`.
-- **No `kapsle` or `@kapsle/*` in a generation.** A plugin uses them for types only (§5.1a), so they are `devDependencies` and never installed; a generation that ends up holding one is refused. A runtime `import` of one does not resolve, and the plugin is `load-failed`. One object per plugin is the registry's work, not a shared copy's: a template and the home driver both get a `DeviceType` from `resolve` (09 §3.6).
+- **Bounded.** One install at a time (`.lock`, §9.5), at most 5 minutes, then the child is killed and nothing is staged. It runs in the daemon's cgroup (basics/01 §3.5), so its memory counts against `MemoryMax`.
+- **The cache** is `<state dir>/plugins/.cache`, emptied after every install, so it never holds flash.
+- **No `npm ci`.** A generation is a directory and rollback only moves a pointer, so nothing is installed from a lock again. The lock of a generation is its record (§9.2).
+- **No `kapsle` or `@kapsle/*` in a generation.** A plugin uses them for types only (§5.1a), so they are `devDependencies` and never installed — there is no `peerDependencies` of them; a generation that ends up holding one is refused. A runtime `import` of one does not resolve, and the plugin is `load-failed`. One object per plugin is the registry's work, not a shared copy's: a template and the home driver both get a `DeviceType` from `resolve` (09 §3.6).
 - **Checked before staging.** After npm, the `main` driver runs assembly (§6.1) over the would-be roots. A package that would not be `active` is refused, and nothing is staged.
 - **The registry** is `main.plugins.registry` (02 §7 step 3), by default `https://registry.npmjs.org`. A private registry's credentials: not in v1.
 
@@ -482,9 +487,10 @@ Tier 1 (unit; `basics/03-Testing.md`) — `module-sdk` and `main`, fixture packa
 - `resolve` order: a plugin without `meta.label` is rejected; an export whose own id differs from the manifest's is rejected; a file an export names outside its package (absolute, `..`) is rejected by the guard; `locate` gives the package's root without importing.
 - Kit (§5.1a): a factory gets `CoreKit` plus the owner kit of its own kind and nothing of another kind; it is called once per plugin in a process; an async factory is awaited; factories waiting on each other are `load-failed`; a plugin that imports a `@kapsle/*` package at runtime is `load-failed`; `createKit(kind)` gives a plugin's own tests the same kit.
 - `Values.plugin` (§8): a non-nestable kind is rejected when the value type is built; an unknown `use`, and a nested `config` issue at its prefixed path, are issues of the module's body; nested `declaredLinks` join the module's; a nested ref inside a nested config is checked.
-- Generations (§9.2): `next` becomes `current` at start and `previous` is kept; an install never writes into `current`; rollback stages `previous`; a generation with its own `@kapsle/*` copy is refused; a fixture install script never runs.
+- Generations (§9.2): a generation whose lock differs from its `staged.json` is refused at promotion and `current` stays; `plugins rollback` stages `previous` and fails when there is none; a `name` outside the npm grammar is `bad-source`; `next` becomes `current` at start and `previous` is kept; an install never writes into `current`; rollback stages `previous`; a generation with its own `@kapsle/*` copy is refused; a fixture install script never runs.
 - Provisioned (§9.5), against a fake npm: a `sync` started as root writes files the daemon's user owns; a `sync` while the `main` driver stages waits for the lock; `plugins sync` stages a generation with exactly `packages`; a second run prints `unchanged` and stages nothing; a changed spec, a `file:` tarball with a new sha512, and `--update` stage again; a would-be `conflict` exits 1 and stages nothing; `packages` without `locked` is `packages-need-lock`; a `current` that differs from `packages` gives `plugins-drift` and the daemon starts.
 
 ## 12. Open
 
+- **Generation size and install cost on the PLC** — disk per generation, `npm` memory and time, flash writes — are measured with the hardware baseline (M5.10). The unit's `MemoryMax` and `MemoryHigh` (basics/01 §3.5) wait for the same numbers.
 - **Counting usage outside config** — which devices or rules use a plugin — is not designed. Deferred: the Inspector only warns, by `keptOutside` (34-04-05 §4.2).
