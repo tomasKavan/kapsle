@@ -43,7 +43,7 @@ All workspace packages are in `/packages`. Some are **published** to npm; the ot
 - **[`modbus-kit`](/packages/modbus-kit)** - the Modbus transport layer (framing, correlation, timing, circuit breakers; [11](/docs/dev/design/kapsle/11-Modbus-driver.md)) and the binder that turns a hardware definition into bound devices ([12](/docs/dev/design/kapsle/12-Hw-modbus-kit.md)).
 - **[`hw-definitions`](/packages/hw-definitions)** - the definition format, its loader and load check, and the generic definitions (Dallas 1-Wire chips, say). Unipi's are in `unipi`.
 - **[`driver-kv-store`](/packages/driver-kv-store)** - the `kv` store ([10](/docs/dev/design/kapsle/10-KV-store-driver.md)).
-- **[`driver-extension`](/packages/driver-extension)** - Modbus I/O devices described by definitions, one instance per RS-485/TCP line. For docu see [15-Extension-driver.md](/docs/dev/design/kapsle/15-Extension-driver.md).
+- **[`driver-modbus-io`](/packages/driver-modbus-io)** - Modbus I/O devices described by definitions, one instance per RS-485/TCP line. For docu see [15-Modbus-IO-driver.md](/docs/dev/design/kapsle/15-Modbus-IO-driver.md).
 - **[`driver-onewire`](/packages/driver-onewire)** - 1-Wire over `owserver`. See [16-Onewire-driver.md](/docs/dev/design/kapsle/16-Onewire-driver.md).
 - **[`driver-system`](/packages/driver-system)** - host facts, loads, logs. See [17-System-driver.md](/docs/dev/design/kapsle/17-System-driver.md).
 - **[`driver-dali`](/packages/driver-dali)** - pluggable DALI controllers (Foxtron ASCII built in), raw bus access, stored gears/groups, commissioning. See [18-DALI-driver.md](/docs/dev/design/kapsle/18-DALI-driver.md).
@@ -129,7 +129,7 @@ apt install kapsle kapsle-unipi
 
 Package lives in [`/packages/unipi`](/packages/unipi/README.md). It contains the npm package `@kapsle/unipi`, extracted into the system root: `/usr/lib/kapsle/plugins/node_modules/@kapsle/unipi/` (04 §9.1). In it:
 - `driver-onboard`;
-- the hardware definitions of Unipi devices and their extensions, as `hw-definition` plugins ([11](/docs/dev/design/kapsle/11-Modbus-driver.md)). They are read-only, so there are no conffiles. An operator's own definitions go to `hw_definitions/custom/` in the config directory ([15 §8](/docs/dev/design/kapsle/15-Extension-driver.md));
+- the hardware definitions of Unipi devices and their extensions, as `hw-definition` plugins ([11](/docs/dev/design/kapsle/11-Modbus-driver.md)). They are read-only, so there are no conffiles. An operator's own definitions go to `hw_definitions/custom/` in the config directory ([15 §8](/docs/dev/design/kapsle/15-Modbus-IO-driver.md));
 - the [`autogen`](/packages/unipi/src/autogen.py) script, plugged into `unipi-os-configurator`. It is called after installation and when any HW changes, and creates `autogen.yaml` in `/etc/kapsle/`. It can be used to configure the `kapsle` daemon. See [`02-Main-and-configuration.md`](/docs/dev/design/kapsle/02-Main-and-configuration.md) and the "configuration" sections of [14-Onboard-driver.md](/docs/dev/design/kapsle/14-Onboard-driver.md) and [16-Onewire-driver.md](/docs/dev/design/kapsle/16-Onewire-driver.md).
 
 Autogen script is installed to `/opt/unipi/os-configurator/run.d/61-kapsle-autogen.sh`. To run autogen after installation `postinst` contains

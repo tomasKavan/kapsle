@@ -32,9 +32,9 @@ drivers:
     # ... the rest is driver-onboard's own schema
 
   EXT:
-    type: extension
+    type: modbus-io
     run: child_process
-    # ... driver-extension's own schema
+    # ... driver-modbus-io's own schema
 
 apis:
   ws:

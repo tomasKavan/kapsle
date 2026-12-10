@@ -1,8 +1,8 @@
-# 15 — Extension driver
+# 15 — Modbus I/O driver
 
 ## 1. Scope
 
-Unipi extensions and accessories over RS-485, plus a third-party Modbus device sharing the same bus — one driver instance per line, never per device. The line, not the unit, is the thing this driver owns: everything else in this file — addressing, the shared-bus budget, failure isolation — follows from that, because a line is a single serialised resource several units contend for, and only the line's own owner can arbitrate it. The transport itself is `11`'s `ModbusTransportConfig`, so `kind: 'modbus-tcp'` is legal here too (01 §11 calls this driver "the transport driver for one RS-485/TCP extension line") — a gateway exposing extensions over TCP, say — but everything below assumes RTU unless said otherwise, since that's every case the corpus actually documents.
+Modbus devices over RS-485 or TCP, described by hardware definitions — Unipi extensions and accessories, and any third-party device sharing the same bus — one driver instance per line, never per device. The line, not the unit, is the thing this driver owns: everything else in this file — addressing, the shared-bus budget, failure isolation — follows from that, because a line is a single serialised resource several units contend for, and only the line's own owner can arbitrate it. The transport itself is `11`'s `ModbusTransportConfig`, so `kind: 'modbus-tcp'` is legal here too (01 §11 calls this driver "the transport driver for one RS-485/TCP extension line") — a gateway exposing extensions over TCP, say — but everything below assumes RTU unless said otherwise, since that's every case the corpus actually documents.
 
 This driver owns transport lifecycle (`open`/`close`) and unit/line topology only. Binding — turning a resolved definition into live `driver-kit` devices — is [`hw-modbus-kit`](12-Hw-modbus-kit.md)'s job, exactly as it is for `14`: this is a `driver-kit` driver, exactly like `14`: it creates the `DriverKit`, hands it to `createHwModbusKit` (12 §13), binds every unit with `bindDefinition()`, calls `kit.attach()` once (09 §3.10), and runs the handshake loop per unit (§9). It never touches a register address directly. Its own DAG entry is `['messaging', 'driver-kit', 'modbus', 'hw-definitions']` (12 §12) — `hw-definitions` stays direct only for id/config resolution.
 
@@ -10,10 +10,10 @@ This driver owns transport lifecycle (`open`/`close`) and unit/line topology onl
 
 ## 2. Configuration
 
-No autogen path exists for this driver at all — `29 §1`: `type: extension` is "always declared; autogen is not allowed." A line's units are never discovered, only declared:
+No autogen path exists for this driver at all — `29 §1`: `type: modbus-io` is "always declared; autogen is not allowed." A line's units are never discovered, only declared:
 
 ```ts
-interface ExtensionConfig {
+interface ModbusIoConfig {
   transport: ModbusTransportConfig;                 // 11 §4 — modbus-rtu, ordinarily
   rates?: Record<string, number>;                   // named rate -> ms; overrides this driver's own defaults, §10
   devices: { unit: number; definition: string }[];   // never optional, never autogen-supplied — always present, possibly empty
@@ -23,7 +23,7 @@ interface ExtensionConfig {
 ```yaml
 drivers:
   EXT:
-    type: extension
+    type: modbus-io
     transport: { kind: modbus-rtu, path: /dev/ttyNS0, baudRate: 19200, parity: none }
     rates: { fast: 200, slow: 5000 }
     devices:
@@ -104,7 +104,7 @@ A `definition:` id resolves to a file under `hw_definitions/` first, then to a `
 ```yaml
 drivers:
   RS2:
-    type: extension
+    type: modbus-io
     transport: { kind: modbus-rtu, path: /dev/ttyNS1, baudRate: 9600, parity: none }
     rates: { slow: 2000 }
     devices:
@@ -130,7 +130,7 @@ Delegated entirely to `hw-modbus-kit`, identically to `14 §8`: this driver open
 
 Tier 1 (`design/basics/03-Testing.md`), against the simulator — no hardware:
 
-- Config parse: two `devices:` entries sharing one `unit` on the same line is rejected, naming both; `devices: []` is accepted; an `autogen` key anywhere on a `type: extension` instance is rejected as a parse error, not silently ignored.
+- Config parse: two `devices:` entries sharing one `unit` on the same line is rejected, naming both; `devices: []` is accepted; an `autogen` key anywhere on a `type: modbus-io` instance is rejected as a parse error, not silently ignored.
 - Definition-resolution fatal: an unresolvable `definition`, `handshake` name, or custom `kind`/binder is rejected at `configure()`, before any transport call, naming which one.
 - Cycle-time budget: a fixture line with several units' worth of fixture blocks computes the expected cycle time; a fixture whose sum exceeds 25% of the shortest fixture unit's factory-default MWD timeout warns (or refuses, past the harder threshold) at `configure()`, before any handshake runs.
 - Runtime-degraded isolation: one fixture unit whose simulator handshake fails never starts a scan loop and never contributes to the line's cycle time, while a sibling unit on the same line handshakes and binds normally, unaffected.

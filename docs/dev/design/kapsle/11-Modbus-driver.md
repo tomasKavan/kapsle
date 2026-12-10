@@ -2,11 +2,11 @@
 
 ## 1. Scope
 
-The shared ancestor of the onboard and extension drivers (14, 15): everything Modbus, nothing Unipi-model-specific. Transport, framing, correlation, timing, batching and breakers live here; a hardware definition — what a register means, which model has which sections, how multi-register values group — never does. That split is what stops 14 and 15 from drifting into two independent implementations of the same wire protocol.
+The shared ancestor of the onboard and Modbus I/O drivers (14, 15): everything Modbus, nothing Unipi-model-specific. Transport, framing, correlation, timing, batching and breakers live here; a hardware definition — what a register means, which model has which sections, how multi-register values group — never does. That split is what stops 14 and 15 from drifting into two independent implementations of the same wire protocol.
 
 Two ways this file gets used. Standalone, configured directly (`type: modbus-kit`), it's the Raw Relay Driver (§6): it owns one transport and exposes it raw, function-code by function-code — the only place this file's own endpoints get bound, and the only kind of instance a `modbus-relay` or `modbus-remote` transport config (§4) can ever name. Embedded, it's not a driver at all — just the engine, constructed and held directly by whatever driver owns or relays a transport, which builds its own typed endpoints on top and never touches a raw endpoint (§7).
 
-This package also hosts `hw-modbus-kit` (12) — the binder that turns a `hw-definitions`-resolved definition into bound `driver-kit` devices, for `driver-onboard` and `driver-extension` alike. It's a distinct concern from everything else in this file, kept in its own `src/hw-modbus-kit/` subpath rather than blended in: this file stays "everything Modbus, nothing hardware-specific," 12 is "everything hardware-specific, on top of this file's own transport."
+This package also hosts `hw-modbus-kit` (12) — the binder that turns a `hw-definitions`-resolved definition into bound `driver-kit` devices, for `driver-onboard` and `driver-modbus-io` alike. It's a distinct concern from everything else in this file, kept in its own `src/hw-modbus-kit/` subpath rather than blended in: this file stays "everything Modbus, nothing hardware-specific," 12 is "everything hardware-specific, on top of this file's own transport."
 
 ## 2. Modbus library: wrap, don't reinvent
 

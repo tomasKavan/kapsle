@@ -24,7 +24,7 @@ Numbering in `design/kapsle/`, M5's docs included: no letters, no gaps. Renumber
 | 12 | Hw-modbus-kit | 07a |
 | 13 | Line-kit | 07b |
 | 14 | Onboard driver | 08 |
-| 15 | Extension driver | 09 |
+| 15 | Modbus I/O driver | 09 |
 | 16 | 1-Wire driver | 10 |
 | 17 | System driver | 11 |
 | 18 | DALI driver | 12 |
@@ -165,14 +165,13 @@ Revisit package definitions and bootstrapping. What is exposed, in which package
 
 The tool grew from narrow tooling for Unipi devices into a general platform, so packaging and distribution are revisited from the start. Intent:
 - **npm is the main channel.** Linux, macOS and Windows; Windows may wait for a later version.
-- **One main package** holds the core (main, config, plugins, messaging, common services) and the built-ins (kv store, extension driver, 1-Wire driver, system driver, DALI driver, vertical auth with its driver and extensions, localization, WS API, Inspector UI). Everything else is a separate package: the Unipi one (onboard), and Home (home driver, Home API, Home UI).
+- **One main package** holds the core (main, config, plugins, messaging, common services) and the built-ins (kv store, Modbus I/O driver, 1-Wire driver, system driver, DALI driver, vertical auth with its driver and extensions, localization, WS API, Inspector UI). Everything else is a separate package: the Unipi one (onboard), and Home (home driver, Home API, Home UI).
 - **Unipi installation** stays two Debian packages, as designed.
 - **Directories:** code, configuration and state are kept apart; a service uses `/etc/kapsle` and `/var/lib/kapsle`, user mode the OS directories; env overrides; the daemon runs as the `kapsle` user in a service and as the invoking user otherwise (basics/01 §3.2, §3.5).
 - **Plugins:** types must be available to plugin authors; injection with a factory replaces inheritance, so a plugin imports types only. Plugin authors install the main package anyway, so there is no separate types package.
 
 Step 1, done: plugins are factories with a kit (04 §5.1a); 02, 09, 11, 12, 13, 18, 19, 20, 33, 34-02-03 and basics/02 follow it.
 Step 2, done: basics/01 §1.1 and §3 — one `kapsle` package with the built-ins bundled; `@kapsle/unipi`, `@kapsle/home` and the other drivers as plugin packages; `@kapsle/client` and `@kapsle/ui-sdk` published apart; Debian packages `kapsle` (bundles the npm package, needs Node ≥ 24 from NodeSource) and `kapsle-unipi` (replaces `kapsle-data`); plugin types come from `kapsle`; `04` §9 follows.
-Next, as a separate pass: rename `driver-extension` to `driver-modbus-io` in every doc.
 Open: generations by a pointer file instead of symlinks, and a reload not tied to `SIGHUP` — for Windows; the Matter bridge in or beside Home; TLS other than files (33 §14); the MIM-B19N library in the workspace (25).
 **Done when:** basics/01 package list matches every design doc; `WORKSPACE_DEPS` covers every designed package.
 **Refs:** basics/01 · 01 §11 · 04 §5.1a, §9 · `.dependency-cruiser.cjs`

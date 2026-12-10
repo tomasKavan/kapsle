@@ -4,7 +4,7 @@
 
 The 1-Wire bus as a driver like any other. Reached through `owserver` only — the daemon owns the wire protocol and hands back already-decoded, named values; this driver never talks to a DS2482 or a kernel `w1` device directly, and `/sys/bus/w1` is not a supported backend.
 
-The xG18 extension is out of scope entirely. It answers over Modbus RTU like any other extension; that its firmware happens to use 1-Wire internally between itself and its own sensors is the board's own business, invisible on the wire we speak to it. `driver-extension` owns it exactly like any other unit.
+The xG18 extension is out of scope entirely. It answers over Modbus RTU like any other extension; that its firmware happens to use 1-Wire internally between itself and its own sensors is the board's own business, invisible on the wire we speak to it. `driver-modbus-io` owns it exactly like any other unit.
 
 **Must not depend on:** any api, `main`, another driver.
 

@@ -69,7 +69,7 @@ EXT:7.unipi.temp.01                        # IAQ, count: 1
 EXT:7.typeInfo
 ```
 
-- `<unit>` — the unit id `bindDefinition()` is called with (§13): the section on onboard (14), the Modbus address on an extension line (15). Two units never collide.
+- `<unit>` — the unit id `bindDefinition()` is called with (§13): the section on onboard (14), the Modbus address on a Modbus I/O line (15). Two units never collide.
 - `<kind>` — the feature's YAML `kind`, verbatim, dots included. Every kind in a definition contains a dot (`<vendor>.<name>`), checked at load by `hw-definitions`. A segment after `<unit>.` without a dot is reserved for driver-level devices — today only `typeInfo` — so it never clashes with a kind.
 - `<nn>` — 1-based, at least two digits. Counted per kind across all features of that kind in one definition, in YAML order. Address strides and `options[].channels` still count within their own feature.
 
@@ -416,7 +416,7 @@ A device that isn't Unipi's, whose definition we ship in `hw-definitions` under 
 
 This file's home is `packages/modbus` — the same package as `ModbusTransport` and `MODBUS_RAW` (11) — not a package of its own. That's a deliberate widening of what was, until this file, a strictly wire-protocol-only boundary: `modbus` now depends on `driver-kit` and `hw-definitions`, where it previously depended on neither, and its own `README.md` is amended accordingly. The split stays visible in the source tree (`packages/modbus/src/hw-modbus-kit/`) even though the DAG can no longer enforce it as a package edge — `packages/modbus`'s own internal organization is what carries the boundary now, not `.dependency-cruiser.cjs`.
 
-`driver-onboard` (14) and `driver-extension` (15) own transport lifecycle (`open`/`close`) and unit/line topology; each calls `handshake()` then `bindDefinition()` once per unit and never touches `driver-kit` or a register address directly. Their own DAG entry shrinks from `['messaging', 'driver-kit', 'modbus', 'hw-definitions']` to `['messaging', 'modbus', 'hw-definitions']` — `hw-definitions` stays a direct dependency for id/config resolution (naming which definition a `unit:` config key points at), even though every actual binding call now goes through `modbus`.
+`driver-onboard` (14) and `driver-modbus-io` (15) own transport lifecycle (`open`/`close`) and unit/line topology; each calls `handshake()` then `bindDefinition()` once per unit and never touches `driver-kit` or a register address directly. Their own DAG entry shrinks from `['messaging', 'driver-kit', 'modbus', 'hw-definitions']` to `['messaging', 'modbus', 'hw-definitions']` — `hw-definitions` stays a direct dependency for id/config resolution (naming which definition a `unit:` config key points at), even though every actual binding call now goes through `modbus`.
 
 ## 13. The complete interface
 

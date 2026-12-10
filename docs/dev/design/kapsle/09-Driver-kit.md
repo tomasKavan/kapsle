@@ -372,7 +372,7 @@ kit.bindDevice('2.unipi.ro.01', RO, handlers, { label: 'RO2.1', group: '2/ro' as
 - **A device belongs to one group, or none.** An ungrouped device is shown after the groups.
 - **`driver`** is the conventional group of a driver's own management methods — `rescan`, `discover`, `commissioning` — labelled "Driver" with the highest `order`, shown last.
 - **Defining or removing a group** raises the generation like a bind (§3.10) and travels in the change (§4).
-- How each driver fills its groups is in its own doc: 12 §4 (onboard, extension), 16 §6, 17 §2, 18 §7.
+- How each driver fills its groups is in its own doc: 12 §4 (onboard, Modbus I/O), 16 §6, 17 §2, 18 §7.
 
 ### 3.9. Dynamic binding is user data, not config
 
@@ -586,7 +586,7 @@ Each kind's schema is written once per payload, never once per device: one kind 
 
 ```json
 {
-  "driverId": "ext1", "driverTypeName": "extension", "type": "driver-kit",
+  "driverId": "ext1", "driverTypeName": "modbus-io", "type": "driver-kit",
   "form": "full", "generation": { "epoch": "k3f9q2", "n": 42 },
   "kinds": {
     "DI": {
