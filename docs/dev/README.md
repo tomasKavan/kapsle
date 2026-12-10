@@ -55,7 +55,7 @@ Testing is important part of the process and extensively described in [`design/b
 3. **[`design/kapsle`](./design/kapsle/README.md)** — The actual architecture and design of the app/daemon.
 4. **[`design/simulator`](./design/simulator/README.md)** — Helper to simulate Unipi hardware for testing purposes. TCP and RTU modbus mocks.
 5. **[`design/test-rig`](./design/test-rig/README.md)** — Design of real HW test rig.
-6. **[`design/tooling`](./design/tooling/README.md)** — Other tooling and misc. (Might not exists until it's really needed).
+6. **`design/tooling`** — Other tooling and misc. Does not exist until it is needed.
 7. **[`research/`](research/README.md)** — the input `design/kapsle` was written from. Collection of findings. Reference and context, **not design guidelines**.
 8. **[`modbus-reg-map/`](modbus-reg-map/README.md)** — official Unipi register maps. Ground truth, read-only, no prose.
 9. **[`design/libs`](./design/libs/README.md)** — Protocol libraries drivers use, each in its own repository (`wolf-ism8`, …). Designed here before the repository exists.

@@ -148,6 +148,7 @@ Users and journeys, the `inspector` WS extension (SPA, plugin assets, client dat
 ### M3.14 — Documentation revision   `area/docs`
 Numbering and reorganisation per the map above, M5's docs included — before code cites sections. Memo text removed from every doc designed in M3. Links, forward references. Brevity, examples, binding definitions. AGENTS.md: the Tester role.
 **Done when:** link check is clean; no forward reference without a target; no memo text left in docs designed in M3; AGENTS.md Tester role defined.
+Done. Remaining links point at packages and test directories that are not created yet; the memos left are M5's and M3.17's.
 **Refs:** dev README §4 · AGENTS.md
 
 ### M3.14.1 — Design audit of M3.1–M3.9   `area/docs`
@@ -158,6 +159,7 @@ Sanity check of the design as one system, run by subagents, read-only; the repor
 4. **Resources** (5 agents) and **security** (6 agents, by trust boundary).
 5. **Synthesis** (3 digests — collisions and coder, E2E, resources and security — then 1 agent for the report): deduplicated, ranked themes with decisions for the human.
 **Done when:** the report is delivered; each blocker and major finding has a decision (fix, defer to a named task, reject); accepted fixes are edits in M3.14 or tasks in this file.
+Done. Decided for the core, plugins, Modbus stack, system, 1-Wire, DALI, WS API, auth and the Inspector (`.agent-journal/2026-12-09-M3.14.1-audit-decisions.md`). Home devices, the later drivers and node-to-node → M5.12 and M5.13; wear numbers → M5.10; the M4 plan (M3.21) leaves them out.
 **Refs:** AGENTS.md
 
 ### M3.15 — Packages & dependencies   `area/packages`

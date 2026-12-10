@@ -100,6 +100,8 @@ For `kind: 'modbus-relay'`, the `ModbusTransport` returned is a facade, not a wi
 
 ### 4.1. `modbus-remote`: a line on another PLC
 
+> Not in the first coding batch (M4): designed here, built in M5.13.
+
 The same facade as `modbus-relay`, but the `MODBUS_RAW` it forwards to is a Raw Relay Driver (§6) on another kapsle. Every method is one `CALL` on `<driverId>:raw.<method>` over a `RemoteLink` (09 §3.12) to that PLC's WS API (`api-ws`); the result comes back unchanged. `url` and `timeoutMs` are the link's config; deadlines, a link that is down and writes in flight follow the link's rules.
 
 ```yaml

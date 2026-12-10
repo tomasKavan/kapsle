@@ -447,6 +447,8 @@ This driver runs one Matter controller, on its own fabric, built on matter.js. I
 
 ## 7. Remote PLCs
 
+> Not in the first coding batch (M4): designed here, built in M5.13.
+
 A **remote** is another kapsle with a home driver. This driver imports that driver's `exposed` devices (§2.1), so one PLC can use another's devices in its own rules, Home UI and Matter bridge.
 
 ```ts

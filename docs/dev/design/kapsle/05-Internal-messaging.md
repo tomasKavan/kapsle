@@ -213,7 +213,7 @@ This is why the mechanism needs no new `Envelope` kind, no new `ErrorKind`, and 
 
 ## 8. Failure
 
-Expected failure is always a `Response` value; nothing on this boundary throws (`basics/02-Coding.md` §2.1, §2.2). `ErrorKind` is a string-literal union (§2.4), grouped by whose problem it is, mirroring HTTP's caller/environment/us split without borrowing its numeric codes — an api translates these to its own wire-level codes at its own boundary (29):
+Expected failure is always a `Response` value; nothing on this boundary throws (`basics/02-Coding.md` §2.1, §2.2). `ErrorKind` is a string-literal union (below), grouped by whose problem it is, mirroring HTTP's caller/environment/us split without borrowing its numeric codes — an api translates these to its own wire-level codes at its own boundary (29):
 
 ```ts
 type ErrorKind =
@@ -419,7 +419,7 @@ Tier 1 (unit; `basics/03-Testing.md`), split by where the code actually lives.
 **`module-sdk`** — pure functions and data only, no runner, no socket:
 
 - Every `Envelope` variant round-trips through JSON unchanged (property test) — the discipline the old standalone `messaging` package's README asked for, now this package's own.
-- Address parsing: `driverId:tail` split — the one context-free string operation this package owns. Wildcard matching is endpoint-table-based resolution, covered by 09's own testing (§5c) instead.
+- Address parsing: `driverId:tail` split — the one context-free string operation this package owns. Wildcard matching is endpoint-table-based resolution, covered by 09's own testing (09 §8) instead.
 - The fan-in helper: partial results merge correctly, keyed by address, when one driver's per-link deadline expires and another's doesn't.
 
 **`main`** — the dispatcher and transport, extending 02 §10's runner/reload fixtures rather than duplicating them:

@@ -345,6 +345,8 @@ node              : the key is the client's; from now on the hello with the key 
 
 ## 11. PLC to PLC
 
+> Not in the first coding batch (M4): designed here, built in M5.13.
+
 ### 11.1. Node key
 
 An Ed25519 key pair, made by `driver-auth` at install. The private key never leaves the node (10 §7); the public key is shown in the Inspector as text and QR. It signs the node's access tokens (§6.1), its TLS certificate when it has no public one (§12), and its hello as a peer.

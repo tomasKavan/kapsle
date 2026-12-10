@@ -61,3 +61,13 @@ Includes the performance baseline (idle CPU, scan timing, API latency) — no ca
 How a node gets its own certificate: Let's Encrypt by DNS-01, and IP + self-signed by the node key (30 §12). Certificates from files are already designed (33 §10).
 **Done when:** the acquisition and renewal flows are designed; 30 §12 and 33 §10 follow.
 **Refs:** 30 §12 · 33 §10, §14
+
+### M5.12 — Home and the later drivers: audit decisions and plan   `area/home`
+The M3.14.1 audit findings for home devices and rules (19–21) and the drivers 22–28 (almanac, ISM8i, MIM-B19N, central heating, rainwater, AirGENIO) get a decision each; then the implementation plan for them, like M3.21's for the core.
+**Done when:** each blocker and major finding of those docs has a decision (fix, defer to a named task, reject); accepted fixes are edits; an implementation plan exists.
+**Refs:** `.agent-journal/2026-12-08-M3.14-audit/` · 19–28
+
+### M5.13 — Node-to-node   `area/nodes`
+`RemoteLink` (09 §3.12), `modbus-remote` (11 §4.1), `remote` devices (19 §7), node keys, delegation and the site IdP replica (30 §11, §7.1): the audit's findings on them get a decision, then the code is planned. Needed by every setup of more than one PLC.
+**Done when:** each audit finding on node-to-node has a decision; the four docs follow; an implementation plan exists.
+**Refs:** 09 §3.12 · 11 §4.1 · 19 §7 · 30 §11 · audit `s-nodes.md`

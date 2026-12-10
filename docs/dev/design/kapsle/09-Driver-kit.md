@@ -455,6 +455,8 @@ function remoteDevice<F extends Record<string, EndpointType | OptionalEndpointTy
 
 ### 3.12. Reaching another PLC: `RemoteLink`
 
+> Not in the first coding batch (M4): designed here, built in M5.13.
+
 §3.11's handles reach a driver in the same daemon. A `RemoteLink` gives the same handles for an endpoint on another kapsle, over that PLC's WS API (33) — a relay output on the house PLC that the garden PLC's rainwater driver switches (27 §5.3).
 
 ```ts
