@@ -119,6 +119,18 @@ const ExampleConfig = Values.struct({
 type ExampleConfig = Infer<typeof ExampleConfig>;   // { transport: { host: string; port: number }; scanMs: number }
 ```
 
+`Values` here is the one of the factory's kit (04 §5.1a); the module is exported as a factory:
+
+```ts
+const example: DriverPlugin<ExampleConfig> = ({ Values, driverKit }) => ({
+  meta: { label: { en: 'Example' } },
+  config: Values.struct({ /* as above */ }),
+  isConfigEqual: (a, b) => a.scanMs === b.scanMs,
+  createInstance: (ctx) => new ExampleDriver(ctx, driverKit.create(ctx)),   // 09 §2
+});
+export default example;
+```
+
 ```ts
 // Pure data and pure functions — safe to load into main's own process without spawning anything.
 // Configurable — meta, config, rules, declaredLinks — is 04 §5.1.
@@ -144,9 +156,9 @@ interface ModuleInstance<Config> {
 
 `InstanceContext` is what the runner hands every instance regardless of placement — its messaging handle (05) and whatever common services (07) it asked for. Its shape is 05's to define, not this file's.
 
-**`ModuleDescriptor`, `ModuleInstance` and `InstanceContext` — together with the messaging contract a module speaks through it (05) and the plugin contract (04) — are published as `@kapsle/module-sdk`**, along with the guard below. There is no separate `messaging` package: the wire types have the same audience as the module contract, and `module-sdk`, unlike `main`, is actually published — the second package this project publishes, after `client`. A plugin author writes against the real contract, messaging included, and can run the exact check `main` runs, in their own tests, before shipping.
+**`ModuleDescriptor`, `ModuleInstance` and `InstanceContext` — together with the messaging contract a module speaks through it (05) and the plugin contract (04) — are published as `@kapsle/module-sdk`**, along with the guard below. There is no separate `messaging` package: the wire types have the same audience as the module contract, and `module-sdk`, unlike `main`, is actually published — the second package this project publishes, after `client`. A plugin author takes these types by `import type` and everything else from the kit of the factory (04 §5.1a), writes against the real contract, messaging included, and can run the exact check `main` runs, in their own tests, before shipping.
 
-The guard of the `driver` and `api` kinds (04 §5.2), both owned by `module-sdk`:
+The guard of the `driver` and `api` kinds (04 §5.2), both owned by `module-sdk`; it gets what the plugin's factory returned:
 
 ```ts
 // Duck-typed, not `instanceof` — 04 §5.1.

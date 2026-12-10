@@ -89,7 +89,7 @@ Example: a ramp (`up`) is running and a client sets another gear: the `SET` wait
 
 A controller that queues or prioritises on its own (`queue` in §3) is used as it declares: the driver keeps at most `depth` frames in flight, passes `priority` on when `priorities` is true, and still orders its own backlog first. A controller's `buffer-full` is answered to the caller; nothing is retried behind its back.
 
-The built-in `dali-foxtron-ASCII` (§6) is a plugin in this package's own manifest; any controller is resolved through `ctx.plugins.resolve('dali-controller', ctrl.use)` (04 §6.2). This package defines the kind; its guard, `isDaliControllerFactory`, checks the shape and `ctrlKind` against the id, the same way as `isModbusKindBinder` (12 §8).
+A controller is a factory (04 §5.1a) and needs no kit: `create` gets its transport and `deps`. The built-in `dali-foxtron-ASCII` (§6) is a plugin in this package's own manifest; any controller is resolved through `ctx.plugins.resolve('dali-controller', ctrl.use)` (04 §6.2). This package defines the kind; its guard, `isDaliControllerFactory`, checks the shape and `ctrlKind` against the id, the same way as `isModbusKindBinder` (12 §8).
 
 `DaliBusExceptionKind` is this driver's own closed `domain-error` vocabulary (05 §8) for a transmission the controller itself refuses or can't complete — `'bus-collision-unresolved' | 'buffer-full' | 'controller-error'` — distinct from `'unreachable'`/`'timeout'`, which cover the controller or line simply not answering at all.
 

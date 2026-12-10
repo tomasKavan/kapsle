@@ -197,7 +197,7 @@ A **template** is a named recipe for assembling one `DeviceType` from other driv
 
 ```ts
 // @kapsle/driver-home
-interface Role extends Selection {    // §2.4 — `types` are the source drivers' own exported DeviceTypes, imported, never redeclared; a role is 1–1 unless it says otherwise
+interface Role extends Selection {    // §2.4 — `types` are the source drivers' own DeviceTypes, got from `home.deviceType`, never redeclared; a role is 1–1 unless it says otherwise
   readonly reachable?: false;          // its sources don't count toward `reachable` (§5.2); the template follows them with `watchReachable`
 }
 
@@ -235,6 +235,30 @@ interface AssemblyTemplate<F extends Record<string, EndpointType | OptionalEndpo
 }
 ```
 
+A template is a factory (04 §5.1a) with the **home kit**, shared by `home-template`, `home-bundle` and `home-rule`: `home.deviceType(kind)` is `plugins.resolve('device', kind)`. The `DeviceType`s of its own device and of its roles come from there, never from an import; their types come by `import type` from the packages that define them.
+
+```ts
+// @kapsle/driver-home
+interface HomeKit { readonly home: { deviceType<T extends DeviceType = DeviceType>(kind: string): Promise<T> } }
+type HomeTemplatePlugin<F, R, S, St = never> = Plugin<AssemblyTemplate<F, R, S, St>, HomeKit>;
+type HomeBundlePlugin<S = unknown>           = Plugin<TemplateBundle<S>, HomeKit>;     // §4
+type HomeRulePlugin<T, A, O>                 = Plugin<RuleKind<T, A, O>, HomeKit>;     // 20 §2
+```
+
+```ts
+import type { DimmableLight } from '@kapsle/driver-home';   // the types the device plugins' packages export
+import type { DaliGear } from '@kapsle/driver-dali';
+
+const dimmableFromDali: HomeTemplatePlugin<…> = async ({ home }) => ({
+  kind: 'dimmable-from-dali',
+  meta: { label: { en: 'Dimmable light on a DALI gear' } },
+  deviceType: await home.deviceType<DimmableLight>('home.DimmableLight'),
+  roles: { gear: { types: [await home.deviceType<DaliGear>('dali.gear')], min: 1, max: 1, label: { en: 'Gear' } } },
+  assemble(ctx) { /* … */ },
+});
+export default dimmableFromDali;
+```
+
 A role's `types` may include home `DeviceType`s: its source is then another device of this driver, of any origin — an `IrrigationSystem`'s zones are `WaterValve`s (21-08 §3.3). Nothing checks for cycles; a device that is its own source, directly or through others, is the admin's mistake.
 
 **A source on another PLC** is `{ url, address }` instead of an address: `url` is that PLC's WS API, `address` as it names it there (05 §3) — a room's heating zone on the boiler-room PLC (21-10 §3.3). It is reached over a `RemoteLink` (09 §3.12), one per `url` per driver instance, shared by every source on it. It counts for `reachable` (§5.2) while its link is up and its handle's check passes. `createDevice` answers `invalid-sources` while the link is down: a device is never created against a source nobody has seen (§8). This is not a `remote` device (§7): the device is this PLC's, only its source is elsewhere.
@@ -259,7 +283,7 @@ Handlers answer from memory, the way every driver does (01): `assemble()` subscr
 
 A `SET` forwarded to a source that can't take it — not up, not answering — throws `SourceUnreachable` (09 §3.6) and is answered `unreachable`. It is never queued and replayed later.
 
-Each built-in `DeviceType` (§2) ships with the templates its own built-in source drivers warrant — listed per type in the 21 index — and a template is itself a `home-template` plugin (04 §5.2; `{ "kind": "home-template", "id": "dimmable-from-dali", … }`), so a driver plugin for hardware this driver doesn't know about yet can ship its own template for an existing `DeviceType` without touching this package — the rainwater driver ships `valve-from-rainwater-supply` for `WaterValve` (21-11 §3). It imports that `DeviceType` from `@kapsle/driver-home`; it never rebuilds one under the same kind (09 §3.6).
+Each built-in `DeviceType` (§2) ships with the templates its own built-in source drivers warrant — listed per type in the 21 index — and a template is itself a `home-template` plugin (04 §5.2; `{ "kind": "home-template", "id": "dimmable-from-dali", … }`), so a driver plugin for hardware this driver doesn't know about yet can ship its own template for an existing `DeviceType` without touching this package — the rainwater driver ships `valve-from-rainwater-supply` for `WaterValve` (21-11 §3). It gets that `DeviceType` from `home.deviceType`; it never rebuilds one under the same kind (09 §3.6).
 
 ## 4. Template bundles
 
@@ -299,7 +323,7 @@ interface TemplateBundle<S = unknown> {
 - **After creation each member is an ordinary `local` device**, with `bundle` set (§5.1): edited and removed on its own, its template's settings changed through `updateDevice`. Only the bundle's name and membership are the bundle's.
 - **Members see each other.** `ctx.peer(member, type)` (§3) is a `RemoteDevice` (09 §3.11) on another member's tail: its last values and its methods — how two members keep an interlock (21-07 §3.2). `undefined` when the device is in no bundle, the member was not created or was removed, or its kind isn't `type`. A peer is never a source: it doesn't count toward `reachable`, and the template answers for it not being there.
 - **A `matter` node needs no bundle**: its devices are already one product, linked by `origin.nodeId` (§5.1). 37 uses either link the same way (37).
-- A bundle is a `home-bundle` plugin, like a template (§3, 04 §5.2): `{ "kind": "home-bundle", "id": "iaq-unipi", … }`.
+- A bundle is a `home-bundle` plugin, like a template (§3, 04 §5.2): `{ "kind": "home-bundle", "id": "iaq-unipi", … }`. It is a factory with the home kit (§3); its `anchor.types` come from `home.deviceType`.
 
 ## 5. Device storage and lifecycle
 

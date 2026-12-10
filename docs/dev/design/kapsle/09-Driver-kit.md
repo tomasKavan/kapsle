@@ -6,7 +6,7 @@
 
 ## 2. Using `driver-kit`, or building bare
 
-What it buys: `bindDevice`/`unbindDevice` and the `$introspect` table they maintain, generic payload validation against a bound endpoint's own `Codec`, wildcard resolution (§7). No generic scan-scheduling helper yet — that turned out to be transport-specific enough that `hw-modbus-kit` (design/12) owns its own rather than this file guessing at a shared shape before a second scan-based driver exists to correct it against; revisit once one does. 05 §5 already covers the fallback — a driver not built on `driver-kit` answers `$introspect` itself, by hand, as ordinary `onRequest` logic; nothing about the address is privileged at the protocol level, only the convenience is. That trade is worth taking deliberately rather than by default: a driver with one endpoint and no interest in wildcards gains little from the machinery and can reasonably skip it.
+What it buys: `bindDevice`/`unbindDevice` and the `$introspect` table they maintain, generic payload validation against a bound endpoint's own `Codec`, wildcard resolution (§7). A driver plugin gets it from the `driver` kit: `driverKit.create(ctx)` in `createInstance` (04 §5.1a). No generic scan-scheduling helper yet — that turned out to be transport-specific enough that `hw-modbus-kit` (design/12) owns its own rather than this file guessing at a shared shape before a second scan-based driver exists to correct it against; revisit once one does. 05 §5 already covers the fallback — a driver not built on `driver-kit` answers `$introspect` itself, by hand, as ordinary `onRequest` logic; nothing about the address is privileged at the protocol level, only the convenience is. That trade is worth taking deliberately rather than by default: a driver with one endpoint and no interest in wildcards gains little from the machinery and can reasonably skip it.
 
 ## 3. Endpoint types and binding
 
@@ -94,6 +94,8 @@ check:   method('none', SessionState, CheckArgs, { access: { inClients: 'forbidd
 
 `T` is meant to come from the `codec` argument, inferred, so these interfaces are rarely written as raw object literals:
 
+The builders below — with `device` and `optional` (§3.4) — are the `device` kit (04 §5.1a): a `device` plugin's factory receives them and never imports them.
+
 ```ts
 // @kapsle/module-sdk
 function reading<T>(codec: ValueType<T>, opts?: { subscribe?: boolean; access?: ReadingType<T>['access'] }): ReadingType<T>;
@@ -120,12 +122,14 @@ function optional<T extends EndpointType>(type: T): OptionalEndpointType<T>;   /
 ```
 
 ```ts
-// di-device.ts — package.json-exposed, reusable by any driver that has this hardware shape
-const DIDevice = device('DI', {
+// di-device.ts — a `device` plugin, reusable by any driver that has this hardware shape
+const DIDevice = (({ device, reading, channel, optional, Values }) => device('DI', {
   '@':          reading(Values.struct({ value: Values.bool(), counter: Values.uint32(), readAt: Values.timestamp(), stale: Values.bool() }), { subscribe: true }),
   debounce:     channel(Values.uint16({ unit: 'ms' })),
   directSwitch: optional(channel(Values.bool())),   // not every DI channel supports a forced override
-});
+})) satisfies DevicePlugin<any>;
+export default DIDevice;
+export type DI = Awaited<ReturnType<typeof DIDevice>>;   // drivers and templates take this type only
 ```
 
 One rule a `device()` builder checks when the `DeviceType` itself is built, not only once some driver binds it — a `DeviceType` failing it is a packaging mistake, same tier as a `Codec`/`ValueSchema` mismatch (06 §2):
@@ -248,7 +252,7 @@ interface DriverKit {
     opts?: BindOptions
   ): BoundDevice<F>;
   unbindDevice(tail: Tail): void;
-  resolveDeviceKind(kind: string): Promise<DeviceType>;    // for a driver that only has a string, e.g. a definition-declared kind it never imported directly — see below
+  resolveDeviceKind<T extends DeviceType = DeviceType>(kind: string): Promise<T>;    // the only way to get a DeviceType — `T` is the type its package exports — see below
   list(): readonly BoundDevice[];                // one entry per bound device
   find<F extends Record<string, EndpointType | OptionalEndpointType>>(tail: Tail, type: DeviceType<F>): BoundDevice<F> | undefined;   // kind-checked, typed — see below
   find(tail: Tail): BoundDevice | undefined;    // untyped
@@ -265,7 +269,7 @@ interface DriverKit {
 }
 ```
 
-`bindDevice` itself stays synchronous, and still takes an already-resolved `DeviceType` — resolving one from a bare `kind` string is always a separate, earlier step, never something `bindDevice` does on a caller's behalf. Most drivers never need that step: `12`'s own built-in kinds (`unipi.di`, `unipi.ao`, …) are `import`ed directly, the same way `DIDevice` above is, and go straight into `bindDevice` with no resolution at all. `resolveDeviceKind(kind)` exists for the other case — a `kind` string with no compile-time import behind it, known only from a definition or a plugin's own runtime data (`12`'s generic walk, resolving a YAML feature's `kind`, is the concrete caller). It's a thin wrapper over `ctx.plugins.resolve('device', kind)` (04 §6.2, 05 §10). `isDeviceType` is the guard of the `device` kind, which `module-sdk` defines (04 §5.2):
+`bindDevice` itself stays synchronous, and takes an already-resolved `DeviceType` — resolving one from a `kind` is always a separate, earlier step, never something `bindDevice` does on a caller's behalf. A driver resolves its types in `configure()` — `const DI = await kit.resolveDeviceKind<DI>('DI')`, with `DI` the type the device's package exports by `import type` — and binds afterwards. `12`'s generic walk, resolving a YAML feature's `kind`, is the same call without a type. `resolveDeviceKind` is a thin wrapper over `ctx.plugins.resolve('device', kind)` (04 §6.2, 05 §10). `isDeviceType` is the guard of the `device` kind, which `module-sdk` defines (04 §5.2):
 
 ```ts
 // @kapsle/module-sdk — duck-typed, 04 §5.1
@@ -287,11 +291,11 @@ const deviceKindDefinition: KindDefinition<DeviceType> = {
 };
 ```
 
-Every `DeviceType` — a built-in one too — is a `device` plugin in its own package's manifest. Importing it directly is only a shortcut to the same object (04 §6.2).
+Every `DeviceType` — a built-in one too — is a `device` plugin in its own package's manifest, and is reached only through the registry (04 §5.1a). A driver never calls a device's factory itself: a second object of one kind is fatal (below).
 
 `bindDevice` is the only way to bind anything — there is no separate `bind()` for a lone endpoint (§3.4: a single-`'@'`-field `DeviceType` is that case, not a special one). It's fatal in any of the following, all the same tier — a packaging or driver-author mistake, never a business-logic case worth degrading gracefully for:
 
-- `type.kind` is not a `device` plugin — `ctx.plugins.has('device', type.kind)`, a lookup in the manifest every process gets at spawn (04 §6.1) — or the object `bindDevice` was actually handed fails the same `isDeviceType` check above. This is `bindDevice`'s own, independent re-check — it runs unconditionally, whether `type` arrived by direct import or by an earlier `resolveDeviceKind` call, because a direct import never goes through `resolveDeviceKind` at all and still needs catching if it's wrong. It's the same `isDeviceType` function above, called directly rather than through `PluginRegistry` — `bindDevice` already has the object in hand, so there's nothing to `import()`, only the guard's own shape/`kind`-agreement check left to run:
+- `type.kind` is not a `device` plugin — `ctx.plugins.has('device', type.kind)`, a lookup in the manifest every process gets at spawn (04 §6.1) — or the object `bindDevice` was actually handed fails the same `isDeviceType` check above. This is `bindDevice`'s own, independent re-check — it runs unconditionally, on whatever object the driver hands in, so an object that never went through the registry is caught too. It's the same `isDeviceType` function above, called directly rather than through `PluginRegistry` — `bindDevice` already has the object in hand, so there's nothing to `import()`, only the guard's own shape/`kind`-agreement check left to run:
 
   ```ts
   isDeviceType(type, type.kind);   // throws synchronously on shape mismatch — bindDevice lets it propagate, unchanged
@@ -380,7 +384,7 @@ Binding or unbinding an endpoint at runtime — in response to a `CALL`, say, ra
 attach(): void;
 ```
 
-No arguments — `createDriverKit(ctx)` already closed over `ctx` at construction. This is the one moment `ctx.messaging.onRequest(...)` is actually called, once, after every `bindDevice()` a driver wants at startup; wildcard resolution (§7) lives inside this same dispatcher, never reimplemented per driver. It also owns the driver's introspection `Generation` (05 §6): `epoch` made once, in memory, by `createDriverKit(ctx)`; `n` raised by one on every `bindDevice`/`unbindDevice`, and each change emitted on `$introspect` as a `DriverKitChange` (§4) — so a client watching for new endpoints never has to poll.
+No arguments — `driverKit.create(ctx)` (§2) already closed over `ctx` at construction. This is the one moment `ctx.messaging.onRequest(...)` is actually called, once, after every `bindDevice()` a driver wants at startup; wildcard resolution (§7) lives inside this same dispatcher, never reimplemented per driver. It also owns the driver's introspection `Generation` (05 §6): `epoch` made once, in memory, by `driverKit.create(ctx)`; `n` raised by one on every `bindDevice`/`unbindDevice`, and each change emitted on `$introspect` as a `DriverKitChange` (§4) — so a client watching for new endpoints never has to poll.
 
 **Change log.** driver-kit keeps the last 16 table changes in memory, one entry per `bindDevice`/`unbindDevice`, and answers `GET $introspect` with `options.since` (05 §6) from it:
 

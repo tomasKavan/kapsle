@@ -35,6 +35,20 @@ interface RuleKind<T extends Slots, A extends Slots, O> {
 }
 ```
 
+A rule kind is a factory with the home kit (19 §3); the `types` of its slots come from `home.deviceType`:
+
+```ts
+const togglePress: HomeRulePlugin<…> = async ({ home, Values }) => ({
+  kind: 'toggle-on-press',
+  meta: { label: { en: 'Toggle on press' } },
+  triggers: { buttons: { types: [await home.deviceType<GenericSwitch>('home.GenericSwitch')], min: 1, label: { en: 'Buttons' }, fields: ['switch'] } },
+  actions:  { lights:  { types: [await home.deviceType<OnOffLight>('home.OnOffLight') /* … the other light types */], min: 1, label: { en: 'Lights' } } },
+  options: Values.struct({ /* event, presses — below */ }),
+  run: async (ctx) => { /* §4 */ },
+});
+export default togglePress;
+```
+
 A kind whose `kind` disagrees with its plugin id, with no trigger slot or no action slot, or whose slots break §3, is a packaging mistake — rejected when the kind is resolved.
 
 ### 2.1. Built-in kinds

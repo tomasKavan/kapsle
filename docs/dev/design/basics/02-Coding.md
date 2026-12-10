@@ -70,6 +70,10 @@ A delay is allowed only as a protocol requirement, with a computed value and a c
 ### 5.1. Prefer a widely used, tested, maintained library
 Prefer a widely used, tested, maintained library to writing your own — behind an interface thin enough to swap it out.
 
+### 5.2. A plugin never imports the host
+
+A plugin package takes `@kapsle/*` for types only — `import type`, `devDependencies` — and gets everything else from the kit of its factory (04 §5.1a). Lint enforces it in every package that is not the host (`consistent-type-imports`, `no-restricted-imports`). A built-in package, being the host, imports its siblings directly.
+
 ## 6. Files and naming
 
 ### 6.1. Naming

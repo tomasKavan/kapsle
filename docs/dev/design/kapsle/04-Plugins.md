@@ -15,6 +15,8 @@ It assumes 02 (config, startup §5, runner §6) and 06 (values). Not here: what 
 | **kind** | a family of plugins with one shape, defined by one package | `home-template` |
 | **owner** | the package that defines a kind — the only code that runs its plugins | `driver-home` for `home-template` |
 | **built-in** | a package shipped in the `kapsle` Debian package | `@kapsle/driver-onboard` |
+| **factory** | what a plugin exports: a function that gets the kit and returns the plugin (§5.1a) | `(kit) => DeviceType` |
+| **kit** | the host's runtime helpers, handed to a factory — never imported (§5.1a) | `Values`, `device` |
 
 Nothing distinguishes a built-in plugin from any other but who is to blame when it is broken (§7).
 
@@ -26,7 +28,7 @@ Every package declares itself in its own `package.json`:
 {
   "name": "@acme/kapsle-wm3f",
   "version": "1.4.0",
-  "peerDependencies": { "@kapsle/module-sdk": "^1.2", "@kapsle/driver-home": "^1.2" },
+  "devDependencies": { "@kapsle/module-sdk": "^1.2", "@kapsle/driver-home": "^1.2" },
   "kapsle": {
     "manifest": 2,
     "namespaces": ["acme"],
@@ -73,7 +75,7 @@ A package that owns kinds lists them in `defines`:
 - `path` is relative to the package root and names an ES module of built JavaScript, never source — for every kind (§5.1). `export` defaults to `default`.
 - A package without a `kapsle` key is not read further.
 - Description, author, license and homepage are the `package.json`'s own fields — not repeated here.
-- `@kapsle/*` are `peerDependencies`, never `dependencies` (§9.3).
+- A plugin package takes `@kapsle/*` for types only: `devDependencies` and `import type`, never `dependencies` (§5.1a, §9.3). What it needs from the host at runtime comes through its factory's kit.
 
 ## 4. Ids and namespaces
 
@@ -96,15 +98,16 @@ drivers:
 
 ```ts
 // @kapsle/module-sdk
-interface KindDefinition<T> {
+interface KindDefinition<T, K extends object = {}> {
   readonly kind: string;                          // equals the manifest's defines[].kind
   readonly meta: PluginMeta;                      // the kind itself — "Home template", for grouping in the UI
   readonly nestable?: true;                       // T is Configurable and may sit in a module's config — §8
   readonly keptOutside?: true;                    // data outside config names its plugins (KV) — removing the package leaves them dangling; the Inspector warns (34-04-05 §4.2)
-  guard(mod: unknown, id: string): T;             // throws on a bad shape or an id disagreement
+  guard(mod: unknown, id: string): T;             // gets what the factory returned; throws on a bad shape or an id disagreement
   metaOf?(p: T): PluginMeta;                      // default: p.meta
   forms?(p: T): Readonly<Record<string, ValueSchema>>;   // describe (§6.2): 'settings', 'options'… — 'config' of a Configurable is added for it
   namespaceOf?(id: string): string;               // default: the part before the first '.'
+  kit?(plugins: PluginRegistry): K;               // the owner kit of this kind's plugins — §5.1a; built once per process
 }
 
 interface PluginMeta {
@@ -122,43 +125,104 @@ interface Configurable<C> {                       // driver, api, and every nest
 }
 ```
 
-**One way to load.** Every plugin is an export of an ES module, `import()`ed in the process that asks. What the kind does with it is its consumer's business, not the plugin system's. A payload that is not code for this process — a browser module, a data file — is named by the export, and the consumer reads it:
+**One way to load.** Every plugin is the export of an ES module — a factory (§5.1a) — `import()`ed in the process that asks and called there with the kit. What the kind does with the result is its consumer's business, not the plugin system's. A payload that is not code for this process — a browser module, a data file — is named by what the factory returns, and the consumer reads it:
 
 ```ts
-// inspector-driver — the export is a descriptor; the browser code is a separate file (34 §4.3)
-export const daliView = { meta: { label: { en: 'DALI view' } }, for: 'dali', module: './dist/inspector.js' };
+// inspector-driver — the factory returns a descriptor; the browser code is a separate file (34 §4.3)
+const daliView: InspectorDriverPlugin = () => ({ meta: { label: { en: 'DALI view' } }, for: 'dali', module: './dist/inspector.js' });
+export default daliView;
 
-// hw-definition — the export carries the data
-export const wm3f = { meta: { label: { en: 'WM-3F' } }, definition: readDefinition(new URL('../defs/wm-3f.yaml', import.meta.url)) };
+// hw-definition — the factory names the file; the owner reads and parses it
+const wm3f: HwDefinitionPlugin = () => ({ meta: { label: { en: 'WM-3F' } }, file: './defs/wm-3f.yaml' });
+export default wm3f;
 ```
 
 - **Safe to import in the daemon.** A module a `path` names never touches browser globals or the Inspector's libraries at import time. The guard cannot check this; the rule stands.
 - **A file the export names** is relative to the package root and stays inside it — no absolute path, no `..`. The guard checks the shape; the consumer opens the file (`locate`, §6.2).
-- **A helper to read a file** — `readDefinition` above — is the owner's, never the plugin system's.
+- **A helper a plugin needs** — reading a file, say — comes from its kit (§5.1a), never from an import of the host.
 
 - **Every plugin has a `PluginMeta`** — `metaOf(p)`, by default its export's own `meta`. The registry checks `label` after the guard.
 - **An export that names its own id** — `DeviceType.kind`, `ModbusKindBinder.kind`, `AssemblyTemplate.kind` — must equal the manifest's `id`. The guard checks it.
-- **Guards are duck-typed**, never `instanceof`: a plugin is built against its own copy of `module-sdk`'s types.
+- **Guards are duck-typed**, never `instanceof`: a plugin holds no code of the host, only its types.
+
+### 5.1a. Factory and kit
+
+A plugin never imports the host at runtime. It takes types by `import type` and receives everything else — builders, libraries, other plugins — as the argument of its **factory**. Where the host is installed is then no business of a plugin, and a process holds one object per plugin (09 §3.6).
+
+```ts
+// @kapsle/module-sdk
+type Plugin<T, K extends object = {}> = (kit: CoreKit & K) => T | Promise<T>;
+
+interface CoreKit {
+  readonly Values: ValuesApi;          // 06
+  readonly plugins: PluginRegistry;    // §6.2 — this process's registry
+}
+
+// every owner publishes an alias for its kind, so an author never writes the kit type
+type DevicePlugin<F> = Plugin<DeviceType<F>, DeviceKit>;
+type DriverPlugin<C> = Plugin<ModuleDescriptor<C>, DriverPluginKit>;
+```
+
+- **The kit** is `CoreKit` plus the **owner kit** of the plugin's own kind (`KindDefinition.kit`, §5.1), and nothing from another kind. §5.2 names each. An owner kit holds what only that kind's plugins need:
+  - `device`: the endpoint builders `device`, `reading`, `channel`, `method`, `optional` (09 §3.3, §3.4).
+  - `driver`: one namespace per library a driver builds on — `driverKit` (09), `modbus` (11, 12), `line` (13).
+  - `api` and `ws-extension`: the `ws` namespace of ws-kit (33).
+  - the home kinds: `home` (19 §3).
+- **A namespace is a library's API**, documented where the library is. Its types come as every other type does, by `import type`.
+- **The registry calls the factory**: once per plugin, in each process that uses it (§6.2). Nothing else does — a second call makes a second object, and two `DeviceType`s of one kind are fatal (09 §3.6). Code that needs another plugin's object asks the registry: `plugins.resolve('device', kind)`.
+- **A factory may be async**, for that very call. Factories waiting on each other fail (§6.2).
+- **A kind may add sugar** over the registry: `home.deviceType(kind)` is `plugins.resolve('device', kind)` (19 §3).
+- **Types of another plugin package** come from that package, by `import type`, and the package is in `requires` (§3).
+- **Built-in packages** are the host itself: they import their sibling libraries directly. They still reach another plugin's object only through the registry.
+- **Browser modules** are another case: the host reaches them through the import map and `host` (34-02-03 §6). This section is about code the daemon loads.
+- **Tests:** `createKit(kind)` of `module-sdk` builds the same kit for a plugin's own tests.
+
+One device and the template that uses it:
+
+```ts
+// @acme/kapsle-wm3f — device.ts
+import type { DevicePlugin } from '@kapsle/module-sdk';
+
+const wmRelay = (({ device, reading, channel, Values }) =>
+  device('acme.wm-relay', {
+    '@':    channel(Values.bool()),
+    energy: reading(Values.struct({ kWh: Values.float32({ unit: 'kWh' }) })),
+  })) satisfies DevicePlugin<any>;
+export default wmRelay;
+export type WmRelay = Awaited<ReturnType<typeof wmRelay>>;   // consumers take this type only
+
+// @acme/kapsle-home-wm — template.ts; its manifest `requires` "@acme/kapsle-wm3f"
+import type { HomeTemplatePlugin } from '@kapsle/driver-home';
+import type { WmRelay } from '@acme/kapsle-wm3f';
+
+const plugFromWm: HomeTemplatePlugin<…> = async ({ home }) => {
+  const Relay = await home.deviceType<WmRelay>('acme.wm-relay');   // the host's object, never a second one
+  return { kind: 'acme-home.plug-from-wm', /* roles: { relay: { types: [Relay], … } }, assemble … */ };
+};
+export default plugFromWm;
+```
 
 ### 5.2. The catalogue
 
-| Kind | Owner | Nestable | Resolves to | Doc |
-|---|---|---|---|---|
-| `driver` | `module-sdk` | top level | `ModuleDescriptor` | 02 §6, 08 |
-| `api` | `module-sdk` | top level | `ModuleDescriptor` | 02 §6, 29 |
-| `device` | `module-sdk` | — | `DeviceType` | 09 §3.4, §3.6 |
-| `ws-extension` | `ws-kit` | yes | `WsExtensionDescriptor` | 33 |
-| `modbus-binder` | `modbus-kit` | — | `ModbusKindBinder` | 12 §8 |
-| `modbus-handshake` | `modbus-kit` | — | `ModbusHandshake` | 12 §10 |
-| `hw-definition` | `hw-definitions` | — | `{ meta, definition }` — a hardware definition, parsed | 12 §3, 15 §8, 16 §4 |
-| `dali-controller` | `driver-dali` | yes | `DaliControllerFactory` | 18 §3 |
-| `home-template` | `driver-home` | — | `AssemblyTemplate` | 19 §3 |
-| `home-bundle` | `driver-home` | — | `TemplateBundle` | 19 §4 |
-| `home-rule` | `driver-home` | — | `RuleKind` | 20 §2 |
-| `inspector-driver` | `ui` | — | `InspectorPluginDescriptor` — an Inspector view of one driver type | 34 §4.1, 34-02-03 §3 |
-| `inspector-app` | `ui` | — | `InspectorAppDescriptor` — menu, instances, config schema; its module exports an `InspectorAppModule` | 34 §4.2, 34-02-03 §3 |
-| `inspector-config` | `ui` | — | `InspectorPluginDescriptor` — a config editor for one module type, app or ws-extension | 34 §4.1, 34-02-03 §3 |
-| `inspector-extension` | `ui` | — | `InspectorPluginDescriptor` — its module exports an `InspectorExtensionModule`, the browser half of a ws-extension | 34 §4.4, 34-02-03 §3 |
+| Kind | Owner | Nestable | Kit | Resolves to | Doc |
+|---|---|---|---|---|---|
+| `driver` | `module-sdk` | top level | `driverKit`, `modbus`, `line` | `ModuleDescriptor` | 02 §6, 08 |
+| `api` | `module-sdk` | top level | `ws` | `ModuleDescriptor` | 02 §6, 29 |
+| `device` | `module-sdk` | — | `device`, `reading`, `channel`, `method`, `optional` | `DeviceType` | 09 §3.4, §3.6 |
+| `ws-extension` | `ws-kit` | yes | `ws` | `WsExtensionDescriptor` | 33 |
+| `modbus-binder` | `modbus-kit` | — | — | `ModbusKindBinder` | 12 §8 |
+| `modbus-handshake` | `modbus-kit` | — | — | `ModbusHandshake` | 12 §10 |
+| `hw-definition` | `hw-definitions` | — | — | `{ meta, file }` — a hardware definition file, read and parsed by the owner | 12 §3, 15 §8, 16 §4 |
+| `dali-controller` | `driver-dali` | yes | — | `DaliControllerFactory` | 18 §3 |
+| `home-template` | `driver-home` | — | `home` | `AssemblyTemplate` | 19 §3 |
+| `home-bundle` | `driver-home` | — | `home` | `TemplateBundle` | 19 §4 |
+| `home-rule` | `driver-home` | — | `home` | `RuleKind` | 20 §2 |
+| `inspector-driver` | `ui` | — | — | `InspectorPluginDescriptor` — an Inspector view of one driver type | 34 §4.1, 34-02-03 §3 |
+| `inspector-app` | `ui` | — | — | `InspectorAppDescriptor` — menu, instances, config schema; its module exports an `InspectorAppModule` | 34 §4.2, 34-02-03 §3 |
+| `inspector-config` | `ui` | — | — | `InspectorPluginDescriptor` — a config editor for one module type, app or ws-extension | 34 §4.1, 34-02-03 §3 |
+| `inspector-extension` | `ui` | — | — | `InspectorPluginDescriptor` — its module exports an `InspectorExtensionModule`, the browser half of a ws-extension | 34 §4.4, 34-02-03 §3 |
+
+A kit column of `—` means the kind's plugins need nothing beyond `CoreKit`. `Values` and `plugins` are in every kit (§5.1a).
 
 `main` owns no kind. It resolves `driver` and `api` like any other consumer (02 §7).
 
@@ -178,6 +242,7 @@ Any package may define a kind — a plugin package too, inside its own namespace
 "contributes": [{ "kind": "acme.inverter-profile", "id": "other.fronius-gen24", "path": "./dist/gen24.js" }]
 ```
 
+- A kind may carry a kit (`KindDefinition.kit`, §5.1a); a package contributing to it gets that kit, built by the owner's code.
 - Only the owner's code resolves and runs the kind's plugins — `acme.solar` through `ctx.plugins` (§6.2). `main` and the Inspector only list and describe them.
 - A package contributing to a plugin kind names the owner in `requires`: plugin kinds change with their owner's release, not with kapsle's.
 - An owner that is not active takes its kind along: the kind's plugins are `unknown-kind`.
@@ -227,17 +292,19 @@ interface PluginDescription {
 
 ```
 resolve('home-template', 'acme.plug-from-wm')
-  1. the kind's KindDefinition   — loaded from defines, once per kind
-  2. the plugin                  — import()
-  3. kind.guard(mod, id)         — shape, own id
-  4. metaOf(p).label present
+  1. the kind's KindDefinition   — loaded from defines, once per kind; its kit() built once
+  2. the plugin's module         — import()
+  3. the factory                 — await mod[export](kit); kit = CoreKit + the kind's owner kit (§5.1a)
+  4. kind.guard(p, id)           — shape, own id
+  5. metaOf(p).label present
   → T, memoized; a failure is memoized too — no retry until the next start
 ```
 
 - **Lazy.** An id nobody names is never loaded, so a broken plugin nobody uses costs nothing.
 - **A rejection means this plugin cannot be used.** What follows is the caller's: a static instance is fatal and a dynamic one is left out (02 §7); a driver's `configure()` rejects (12, 18); the home driver marks the device `missing` (19 §5.2).
-- **Imported by the process that uses it.** `main` imports driver and api modules for the config check (02 §7 step 4); each instance's own worker or child imports its own module; the owner of a kind imports the plugins of that kind; the four inspector kinds are read as descriptors in the ws api's worker. The `main` driver's pre-check of a candidate (03 §2.2) imports in its own worker, limited to 3 s per import.
-- **No registration API.** A built-in plugin is in the manifest like any other. Importing an export directly — for its types, or to pass a `DeviceType` to `bindDevice` — is allowed; there is one copy of each package (§9.3), so the object is the manifest's.
+- **Imported and built by the process that uses it.** Each process calls the factories of the plugins it resolves; nothing is shared between processes. `main` imports driver and api modules for the config check (02 §7 step 4); each instance's own worker or child imports its own module; the owner of a kind imports the plugins of that kind; the four inspector kinds are read as descriptors in the ws api's worker. The `main` driver's pre-check of a candidate (03 §2.2) imports in its own worker, limited to 3 s per import.
+- **No registration API.** A built-in plugin is in the manifest like any other. Nothing imports a plugin's export and calls it: every object comes from `resolve`, built-in code included, so a process has one object per plugin (§5.1a).
+- **A cycle fails.** A factory that waits, directly or through other plugins, on a plugin still being built rejects: every plugin on the cycle is `load-failed`.
 
 ## 7. Failure policy and status
 
@@ -249,7 +316,7 @@ resolve('home-template', 'acme.plug-from-wm')
 | duplicate id within a kind; same package in two roots | fatal | `conflict` |
 | `requires` not met | fatal | `incompatible` |
 | a plugin of a kind no active package defines | fatal | that plugin `unknown-kind` |
-| fails to load, or fails its guard | where it is used (§6.2) | the same |
+| fails to load, its factory throws, or it fails its guard | where it is used (§6.2) | the same |
 
 - **A problem in a built-in package is our bug**: the daemon does not start.
 - **A plugin package that drops out never stops the daemon by itself.** What uses it follows 02 §7: a static entry whose `type` is gone is fatal, a dynamic one is left out. So the `main` driver refuses to disable or remove a package a static entry uses (`in-use`, 03 §2.5).
@@ -325,12 +392,12 @@ A built-in package cannot be disabled.
 
 ```sh
 # run by the main driver in the next generation, as a child process
-npm install <spec> --omit=dev --ignore-scripts --legacy-peer-deps --registry <main.plugins.registry>
+npm install <spec> --omit=dev --ignore-scripts --registry <main.plugins.registry>
 ```
 
 - **`<spec>`** is `name@version` from the registry — the exact version the preview showed, checked against its `integrity` (03 §2.5) — an uploaded `.tgz` (03 §2.5), or a `file:` tarball on the PLC (§9.5).
 - **No install scripts.** Native code comes prebuilt for the PLC's `cpu` and `os` (e.g. `prebuildify`). A package without a build for this machine is `incompatible`.
-- **`@kapsle/*` is always the host's copy.** A plugin lists them as `peerDependencies`; they are never installed into a generation, and one that ends up with its own copy is refused. One copy matters: a template hands the home driver the very `DeviceType` object the home driver binds (09 §3.6).
+- **No `@kapsle/*` in a generation.** A plugin uses them for types only (§5.1a), so they are `devDependencies` and never installed; a generation that ends up holding one is refused. A runtime `import` of one does not resolve, and the plugin is `load-failed`. One object per plugin is the registry's work, not a shared copy's: a template and the home driver both get a `DeviceType` from `resolve` (09 §3.6).
 - **Checked before staging.** After npm, the `main` driver runs assembly (§6.1) over the would-be roots. A package that would not be `active` is refused, and nothing is staged.
 - **The registry** is `main.plugins.registry` (02 §7 step 3), by default `https://registry.npmjs.org`. A private registry's credentials: not in v1.
 
@@ -412,11 +479,12 @@ Tier 1 (unit; `basics/03-Testing.md`) — `module-sdk` and `main`, fixture packa
 - `requires` and cascade: an unmet range is `incompatible`; a disabled owner turns its kind's plugins `unknown-kind` and its dependants `incompatible`.
 - Laziness: assembly imports nothing (a fixture's load counter stays 0); `resolve` twice loads once; a failed `resolve` is not retried.
 - `resolve` order: a plugin without `meta.label` is rejected; an export whose own id differs from the manifest's is rejected; a file an export names outside its package (absolute, `..`) is rejected by the guard; `locate` gives the package's root without importing.
+- Kit (§5.1a): a factory gets `CoreKit` plus the owner kit of its own kind and nothing of another kind; it is called once per plugin in a process; an async factory is awaited; factories waiting on each other are `load-failed`; a plugin that imports a `@kapsle/*` package at runtime is `load-failed`; `createKit(kind)` gives a plugin's own tests the same kit.
 - `Values.plugin` (§8): a non-nestable kind is rejected when the value type is built; an unknown `use`, and a nested `config` issue at its prefixed path, are issues of the module's body; nested `declaredLinks` join the module's; a nested ref inside a nested config is checked.
 - Generations (§9.2): `next` becomes `current` at start and `previous` is kept; an install never writes into `current`; rollback stages `previous`; a generation with its own `@kapsle/*` copy is refused; a fixture install script never runs.
 - Provisioned (§9.5), against a fake npm: a `sync` started as root writes files the daemon's user owns; a `sync` while the `main` driver stages waits for the lock; `plugins sync` stages a generation with exactly `packages`; a second run prints `unchanged` and stages nothing; a changed spec, a `file:` tarball with a new sha512, and `--update` stage again; a would-be `conflict` exits 1 and stages nothing; `packages` without `locked` is `packages-need-lock`; a `current` that differs from `packages` gives `plugins-drift` and the daemon starts.
 
 ## 12. Open
 
-- **Package bootstrapping** → M3.15: how a generation finds the host's `@kapsle/*`; `npm` on the PLC (a dependency of the Debian package); the daemon's own install path.
+- **Package bootstrapping** → M3.15: `npm` on the PLC (a dependency of the Debian package); the daemon's own install path.
 - **Counting usage outside config** — which devices or rules use a plugin — is not designed. Deferred: the Inspector only warns, by `keptOutside` (34-04-05 §4.2).

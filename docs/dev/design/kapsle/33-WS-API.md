@@ -222,6 +222,21 @@ What ws-kit does with a request after the `beforeRequest` hooks (§7):
 
 A WS extension is a plugin inside a ws-kit api (29 §2, 04 §5.2): created once at the api's start, with its own config and private links. auth, acl (30) and l10n (32) are extensions; ws-kit knows none of them.
 
+An extension is a factory (04 §5.1a). Its kit, the `ws` namespace — also the kit of the `api` kind — is ws-kit's library: `ws.refusal` and what an api built on ws-kit uses (29 §1).
+
+```ts
+interface WsKit { readonly ws: { refusal(code: number, reason?: string): WsRefusal /* , the rest of ws-kit's API */ } }
+type WsExtensionPlugin<C> = Plugin<WsExtensionDescriptor<C>, WsKit>;
+
+const acl: WsExtensionPlugin<AclConfig> = ({ Values, ws }) => ({
+  meta: { label: { en: 'ACL' } },
+  config: Values.struct({ idp: Values.string({}) }),
+  create: (ctx, cfg) => ({
+    onConnection(session) { if (!session.state.auth) throw ws.refusal(4401, 'no auth'); },
+  }),
+});
+```
+
 ```ts
 // a ws-extension plugin, nestable (04 §5.2); declaredLinks are its private drivers (05 §9)
 interface WsExtensionDescriptor<Config> extends Configurable<Config> {  // meta, config, rules, declaredLinks — 04 §5.1
@@ -230,7 +245,7 @@ interface WsExtensionDescriptor<Config> extends Configurable<Config> {  // meta,
 
 interface WsExtension {
   readonly messageTypes?: readonly string[];                       // control types it owns, e.g. ['auth'] (30 §9.1)
-  onConnection?(session: Session): Promise<void>;                  // throw WsRefusal to close with its code
+  onConnection?(session: Session): Promise<void>;                  // throw `ws.refusal(code)` to close with its code
   onMessage?(session: Session, msg: Control): void | Promise<void>; // its types, once the session is open
   onClose?(session: Session): void;
   beforeRequest?(ctx: RequestCtx): void | Promise<void>;           // may change ctx.msg, or ctx.refuse(…)
@@ -255,7 +270,7 @@ interface Session {
   close(code: number, reason?: string): void;
 }
 
-class WsRefusal extends Error { constructor(readonly code: number, readonly reason?: string) }
+interface WsRefusal extends Error { readonly code: number; readonly reason?: string }   // made by `ws.refusal(code, reason?)` — the `ws` kit
 
 interface RequestCtx  { readonly session: Session; msg: WireRequest; refuse(error: { kind: string; code: string; detail?: string }): void }
 interface ResponseCtx { readonly session: Session; readonly msg: WireRequest; res: WireResponse }

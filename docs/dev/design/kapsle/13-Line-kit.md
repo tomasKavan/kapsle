@@ -29,7 +29,7 @@ interface LineTransport {
 function createLineTransport(config: LineTransportConfig, deps: { clock: Clock; log: Logger }): LineTransport;
 ```
 
-Whoever owns a `LineTransport` calls `open()` in its own `configure()` and `close()` in its own `stop()` — the same lifecycle split `ModbusTransport` already has (11 §4); this package has no lifecycle of its own beyond that.
+A driver plugin gets `createLineTransport` from the `line` namespace of the driver kit (04 §5.1a); a built-in imports it. Whoever owns a `LineTransport` calls `open()` in its own `configure()` and `close()` in its own `stop()` — the same lifecycle split `ModbusTransport` already has (11 §4); this package has no lifecycle of its own beyond that.
 
 `write`/`onData` move raw bytes only — no message boundaries, no correlation. A consumer that needs request/response matching (both current ones do) builds it on top, against its own protocol's own framing; this file has no opinion on where one message ends and the next begins.
 

@@ -214,16 +214,17 @@ async function forceCoil(ctx: WireBindCtx, address: number): Promise<CallOutcome
   return r.ok ? { ok: true, result: undefined } : r;
 }
 
-const sectionWatchdogBinder: ModbusKindBinder<SectionWatchdogFields> = {
+const sectionWatchdogBinder: Plugin<ModbusKindBinder<SectionWatchdogFields>> = () => ({
   kind: 'unipi.sectionWatchdog',
   bind: (ctx, feature, deviceType) => ({
     saveConfig: { onCall: () => forceCoil(ctx, feature.coils.saveConfig) },
     reset:      { onCall: () => forceCoil(ctx, feature.coils.reset) },
   }),
-};
+});
+export default sectionWatchdogBinder;
 ```
 
-`SectionWatchdogDevice` is a same-package built-in — `hw-modbus-kit` imports it directly (09 §3.6's direct-import path).
+`SectionWatchdogDevice` is a `device` plugin like any other; `hw-modbus-kit` gets it by kind (09 §3.6). A binder is a factory (04 §5.1a) and needs no kit.
 
 A binder is a `modbus-binder` plugin (04 §5.2), its id the device kind it binds. The built-in `unipi.sectionWatchdog` is in `modbus-kit`'s own manifest; a third party's is in its own package:
 
@@ -351,7 +352,7 @@ interface ModbusHandshake {        // a modbus-handshake plugin — 04 §5.2
 
 **`handshake: none`** short-circuits to `{ok: true}` before any wire call at all — no identity check, no firmware-variant selection, neither partially. For a bring-your-own definition with no known identity block (15 §8), this is the honest choice over pretending census-checking degrades gracefully; a definition that wants partial checking names its own handshake plugin instead, which does exactly as much as it chooses to.
 
-**A third-party handshake** is a `modbus-handshake` plugin in its own package, `id` its name — `acme.wm-handshake`, say — resolved through `resolveHandshake(name)` (§13). A name that is no plugin is fatal before any wire traffic, the same tier as an unresolvable `kind` (§2). `modbus-kit` defines the kind; its guard checks `name` equals the id and `run` is a function, and `metaOf` falls back to `{ label: name }` (04 §5.1).
+**A third-party handshake** is a `modbus-handshake` plugin in its own package, `id` its name — `acme.wm-handshake`, say — resolved through `resolveHandshake(name)` (§13). Like a binder, it is a factory and needs no kit (04 §5.1a). A name that is no plugin is fatal before any wire traffic, the same tier as an unresolvable `kind` (§2). `modbus-kit` defines the kind; its guard checks `name` equals the id and `run` is a function, and `metaOf` falls back to `{ label: name }` (04 §5.1).
 
 ## 11. The built-in kind catalogue
 
@@ -452,7 +453,7 @@ function createHwModbusKit(
 ): HwModbusKit;
 ```
 
-`kit` is the owning driver's `DriverKit` (09): 14 and 15 are driver-kit drivers like any other, and use `hw-modbus-kit` for the Modbus side. The driver creates `createHwModbusKit(kit, tx, deps)` once, binds every unit, then calls `kit.attach()` once (09 §3.10).
+`kit` is the owning driver's `DriverKit` (09): 14 and 15 are driver-kit drivers like any other, and use `hw-modbus-kit` for the Modbus side. A driver plugin gets `createHwModbusKit` from the `modbus` namespace of the driver kit (04 §5.1a); a built-in imports it. The driver creates `createHwModbusKit(kit, tx, deps)` once, binds every unit, then calls `kit.attach()` once (09 §3.10).
 
 ## 14. Testing
 

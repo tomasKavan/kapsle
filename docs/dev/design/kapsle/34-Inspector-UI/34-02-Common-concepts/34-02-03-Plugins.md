@@ -25,7 +25,7 @@ One package, two outputs: a **descriptor** for Node and **browser files**.
 ```jsonc
 {
   "name": "@acme/kapsle-solar", "version": "1.4.0",
-  "peerDependencies": { "@kapsle/module-sdk": "^1.0", "@kapsle/ui-sdk": "^1.0" },
+  "devDependencies": { "@kapsle/module-sdk": "^1.0", "@kapsle/ui-sdk": "^1.0" },
   "kapsle": {
     "manifest": 2, "namespaces": ["acme"],
     "requires": { "kapsle": ">=1.0 <2", "@kapsle/ui": "^1.0" },
@@ -41,7 +41,7 @@ One package, two outputs: a **descriptor** for Node and **browser files**.
 
 ## 3. Descriptors
 
-Every `inspector-*` plugin resolves to a descriptor. It is safe to import in the daemon (04 §5.1): no browser globals, no Vue, no Nuxt UI.
+Every `inspector-*` plugin resolves to a descriptor. It is safe to import in the daemon (04 §5.1): no browser globals, no Vue, no Nuxt UI. A descriptor is built by a factory (04 §5.1a); the four kinds have no owner kit, so it gets `Values` and `plugins`.
 
 ```ts
 // @kapsle/ui-sdk/descriptor — Node-safe
@@ -73,10 +73,9 @@ interface InspectorAppDescriptor extends InspectorPluginDescriptor {
 
 ```ts
 // src/plugin.ts
-import { Values } from '@kapsle/module-sdk';
-import type { InspectorAppDescriptor } from '@kapsle/ui-sdk/descriptor';
+import type { InspectorAppPlugin } from '@kapsle/ui-sdk/descriptor';   // = Plugin<InspectorAppDescriptor>
 
-export const solarBoard: InspectorAppDescriptor = {
+export const solarBoard: InspectorAppPlugin = ({ Values }) => ({
   meta: { label: { en: 'Solar board', cs: 'Solární panel' }, description: { en: 'Inverter output and alarms' } },
   module: './dist/inspector/entry.js',
   styles: ['./dist/inspector/entry.css'],
@@ -88,8 +87,10 @@ export const solarBoard: InspectorAppDescriptor = {
     }),
     menu: { label: { en: 'Solar' }, icon: 'sun' },
   },
-};
+});
 ```
+
+Each kind has an alias, `Plugin<descriptor>` (04 §5.1a): `InspectorDriverPlugin`, `InspectorAppPlugin`, `InspectorConfigPlugin`, `InspectorExtensionPlugin`.
 
 **The guard** (`ui`'s `KindDefinition`s) refuses:
 - `module` or a `styles` entry absolute, with `..`, or not ending in `.js` / `.css`;
@@ -100,7 +101,7 @@ export const solarBoard: InspectorAppDescriptor = {
 
 ## 4. Browser modules
 
-Each kind's module default-exports one shape, built with a `define*` helper from `@kapsle/ui-sdk`. The SPA checks the shape after `import()`.
+Each kind's module default-exports one shape, typed with `satisfies` against the interface from `@kapsle/ui-sdk`. The SPA checks the shape after `import()`.
 
 ```ts
 // @kapsle/ui-sdk
@@ -138,9 +139,9 @@ interface SettingItem {
 
 ```ts
 // src/inspector/entry.ts
-import { defineInspectorApp } from '@kapsle/ui-sdk';
+import type { InspectorAppModule } from '@kapsle/ui-sdk';
 
-export default defineInspectorApp({
+export default {
   routes: [
     { path: '',        component: () => import('./Board.vue') },
     { path: 'history', component: () => import('./History.vue') },
@@ -152,7 +153,7 @@ export default defineInspectorApp({
       if (!v.active && alarm) { alarm.cancel(); alarm = undefined; }
     });
   },
-});
+} satisfies InspectorAppModule;
 ```
 
 - **A config module never writes** (34 §4.1): it emits a value; Config validates and applies.
@@ -236,7 +237,7 @@ So a driver plugin's notification counts on the Drivers item and on that driver'
 
 ### 6.1. The preset
 
-`@kapsle/ui-sdk/vite` builds `src/inspector/` as an ES library into `dist/inspector/`. `dist/plugin.js` is an ordinary Node build with `@kapsle/*` external.
+`@kapsle/ui-sdk/vite` builds `src/inspector/` as an ES library into `dist/inspector/`. `dist/plugin.js` is an ordinary Node build of the factory; its `@kapsle/*` imports are types, erased.
 
 ### 6.2. Shared libraries
 

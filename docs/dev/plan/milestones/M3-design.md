@@ -161,9 +161,19 @@ Sanity check of the design as one system, run by subagents, read-only; the repor
 **Refs:** AGENTS.md
 
 ### M3.15 — Packages & dependencies   `area/packages`
-Revisit package definitions and bootstrapping. What is exposed, in which package, and who uses it. Adjust dependency-cruiser. Plugin package bootstrapping (04 §12): the host's `@kapsle/*` seen from a plugin generation, `npm` on the PLC, the daemon's install path.
+Revisit package definitions and bootstrapping. What is exposed, in which package, and who uses it. Adjust dependency-cruiser. Plugin package bootstrapping (04 §12): `npm` on the PLC, the daemon's install path.
+
+The tool grew from narrow tooling for Unipi devices into a general platform, so packaging and distribution are revisited from the start. Intent:
+- **npm is the main channel.** Linux, macOS and Windows; Windows may wait for a later version.
+- **One main package** holds the core (main, config, plugins, messaging, common services) and the built-ins (kv store, extension driver, 1-Wire driver, system driver, DALI driver, vertical auth with its driver and extensions, localization, WS API, Inspector UI). Everything else is a separate package: the Unipi one (onboard), and Home (home driver, Home API, Home UI).
+- **Unipi installation** stays two Debian packages, as designed.
+- **To decide:** the directory and file structure under npm — where configs live, where packages are installed, whether a global install is needed, which user runs the daemon, best practice for each.
+- **Plugins:** types must be available to plugin authors; injection with a factory replaces inheritance, so a plugin imports types only. Plugin authors install the main package anyway, so there is no separate types package.
+
+Step 1, done: plugins are factories with a kit (04 §5.1a); 02, 09, 11, 12, 13, 18, 19, 20, 33, 34-02-03 and basics/02 follow it.
+Open from the first discussion, as proposals: service and user mode directories by env override (`KAPSLE_HOME`, config and state dirs); the Debian package bundling Node ≥ 24 with npm; generations by a pointer file instead of symlinks and a reload not tied to `SIGHUP`, for Windows; `driver-extension` in the Unipi package; the Matter bridge in or beside Home; the npm package name.
 **Done when:** basics/01 package list matches every design doc; `WORKSPACE_DEPS` covers every designed package.
-**Refs:** basics/01 · 01 §11 · 04 §9, §12 · `.dependency-cruiser.cjs`
+**Refs:** basics/01 · 01 §11 · 04 §5.1a, §9, §12 · `.dependency-cruiser.cjs`
 
 ### M3.16 — Testing: unit test review   `area/testing`
 **Done when:** basics/03 tier 1 rules match the final design.

@@ -31,7 +31,7 @@ RTU's serial-port handling comes from `line-kit` (`@kapsle/line-kit`, 13) — a 
 
 ## 4. The engine
 
-One class, `ModbusTransport`, constructed by `createModbusTransport` — never subclassed, never a `ModuleInstance` itself. Whatever owns it — the standalone driver in §6, or an embedding driver per §7 — is responsible for calling `open()` in its own `configure()` and `close()` in its own `stop()`; the engine has no lifecycle of its own beyond that.
+One class, `ModbusTransport`, constructed by `createModbusTransport` — never subclassed, never a `ModuleInstance` itself. Whatever owns it — the standalone driver in §6, or an embedding driver per §7 — is responsible for calling `open()` in its own `configure()` and `close()` in its own `stop()`; the engine has no lifecycle of its own beyond that. A driver plugin gets `createModbusTransport` and the `createHwModbusKit` of 12 §13 from the `modbus` namespace of the driver kit (04 §5.1a); a built-in driver imports them.
 
 ```ts
 // @kapsle/modbus-kit
@@ -209,13 +209,12 @@ interface ModbusDriverConfig {
 }
 
 class ModbusDriver implements ModuleInstance<ModbusDriverConfig> {
-  private kit: DriverKit;
   private transport?: ModbusTransport;
 
-  constructor(private ctx: InstanceContext) { this.kit = createDriverKit(ctx); }
+  constructor(private ctx: InstanceContext, private kit: DriverKit, private modbus: ModbusLib) {}   // from the factory's kit — below
 
   async configure(config: ModbusDriverConfig): Promise<void> {
-    this.transport = createModbusTransport(config.transport, this.ctx);
+    this.transport = this.modbus.createModbusTransport(config.transport, this.ctx);
     await this.transport.open();
   }
 
@@ -239,11 +238,13 @@ class ModbusDriver implements ModuleInstance<ModbusDriverConfig> {
   async stop(): Promise<void> { await this.transport?.close(); }
 }
 
-const modbusDriverDescriptor: ModuleDescriptor<ModbusDriverConfig> = {
-  schema: ModbusDriverConfigSchema,
+const modbusDriver: DriverPlugin<ModbusDriverConfig> = ({ Values, driverKit, modbus }) => ({
+  meta: { label: { en: 'Modbus' } },
+  config: Values.struct({ /* transport: §3 */ }),
   isConfigEqual: (a, b) => deepEqual(a.transport, b.transport),
-  createInstance: (ctx) => new ModbusDriver(ctx),
-};
+  createInstance: (ctx) => new ModbusDriver(ctx, driverKit.create(ctx), modbus),
+});
+export default modbusDriver;
 ```
 
 Every `onCall` is a pure forward, nothing translated in between — the engine and the endpoint speak the same `CallOutcome` shape (09 §3.6), so there is no separate mapping layer for this file to get wrong.
