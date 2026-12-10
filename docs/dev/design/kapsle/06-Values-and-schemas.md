@@ -220,6 +220,8 @@ main at startup (02 §7)            the same chain
 driver-kit, SET/CALL payload       checkValue(schema, payload) → bad-payload (09 §3.6)
 ```
 
+The chain above covers every constraint that needs only the config — types, ranges, required fields, `rules`. What needs the world (a file that must exist, a free port, a peer that answers) is left to the instance's `configure()` or `start()` (02 §8).
+
 ## 6. Testing
 
 Tier 1 (unit; `basics/03-Testing.md`), `module-sdk` only — no driver, no daemon:

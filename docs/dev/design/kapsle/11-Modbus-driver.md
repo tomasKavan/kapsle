@@ -45,7 +45,7 @@ interface ModbusRequestBase {
 interface ModbusHealth {
   state: 'unknown' | 'probing' | 'online' | 'degraded' | 'offline';
   consecutiveFailures: number;
-  lastSuccessAt: Millis | null;
+  lastSuccessAt: Date | null;   // calendar time (07 §4.1.1): health crosses worker, process and node boundaries, where a monotonic value means nothing
 }
 
 type ModbusTransportConfig =
@@ -77,9 +77,22 @@ interface ModbusTransport {
 function createModbusTransport(config: ModbusTransportConfig, ctx: InstanceContext): ModbusTransport;
 ```
 
+**Defaults** — every one is a config key of the transport (`timeoutMs`, `maxFailures`, `probeMs`) and may be overridden per line:
+
+| What | Default |
+|---|---|
+| request timeout | 5 × the nominal transaction time of the request on this line + 50 ms (RTU: from `baudRate` and frame length; TCP: 500 ms) |
+| unit goes `offline` | after 2 consecutive failures; its requests then fail at once with `unreachable` |
+| probe of an `offline` unit | one request every 5 s; success → `online` |
+| retries | none inside the engine; a caller that wants one asks again |
+
+Example: a dead unit on a 19200 baud line costs one timeout, then nothing until the next probe — a healthy unit on the same line is not slowed for more than one timeout.
+
+**Limits** are checked before the wire, with `kind: 'bad-payload'` (05 §8): `unitId` 0–255; a read ≤ 125 registers or ≤ 2000 coils; a write ≤ 123 registers or ≤ 1968 coils; `address + count ≤ 65536`. The args codecs of §6 carry the same bounds.
+
 Every register is a `number` — a 16-bit unsigned value, exactly what Modbus itself defines it as — and every coil a `boolean`, never a `Buffer`. What a register's bytes *mean* — signed or not, which two registers form a wider value, word order — is never decided here; that's a hardware definition's job (14, 15), and this file stops exactly at the wire's own unit of transfer.
 
-`createModbusTransport` takes the owning instance's whole `ctx` (05 §10), not just `{clock, log}` — `kind: 'modbus-relay'` needs `ctx.messaging` to forward calls; `reportFatal` still has no legitimate use here. `clock` stays load-bearing for both direct kinds: every default timeout, `lastSuccessAt`, and t3.5's own pacing read it, and it has to be the same clock the rest of the owning instance uses, so a `FakeClock` swap in a test reaches this file too (07 §4).
+`createModbusTransport` takes the owning instance's whole `ctx` (05 §10), not just `{clock, log}` — `kind: 'modbus-relay'` needs `ctx.messaging` to forward calls; `reportFatal` still has no legitimate use here. `clock` stays load-bearing for both direct kinds: every default timeout and t3.5's own pacing read it; `lastSuccessAt` reads `ctx.calendar`, and it has to be the same clock the rest of the owning instance uses, so a `FakeClock` swap in a test reaches this file too (07 §4).
 
 For `kind: 'modbus-relay'`, the `ModbusTransport` returned is a facade, not a wire: every method forwards as a `CALL` to `driverId`'s own `MODBUS_RAW` device (§6) at its static `raw` tail, trivial precisely because that device's bound methods already share the exact same `CallOutcome` shape these methods return — no translation layer, every method a 1:1 forward. `health()` relays the same way, through `MODBUS_RAW`'s ninth field (§6), the one method on that device that isn't a function code, added for exactly this case, since a relay has no local breaker state of its own to read. `open()`/`close()` on this facade only flip a local ready flag; the wire's actual lifecycle belongs to the Raw Relay Driver instance `driverId` names, shared across however many facades point at it, and is never itself opened or closed by any one of them. A `driverId` that doesn't resolve to a Raw Relay Driver instance is fatal at `configure()`, same tier as any other unresolvable reference.
 
@@ -171,7 +184,8 @@ export const WRITE_SINGLE_REGISTER    = method('mutates', Values.uint16(), Modbu
 export const WRITE_MULTIPLE_COILS     = method('mutates', Values.void, ModbusMultipleCoilsArgsCodec, { errorKinds: MODBUS_EXCEPTION_KINDS });
 export const WRITE_MULTIPLE_REGISTERS = method('mutates', Values.void, ModbusMultipleRegistersArgsCodec, { errorKinds: MODBUS_EXCEPTION_KINDS });
 
-const ModbusHealthArgsCodec = Values.struct({ unitId: Values.uint16() });   // omitted ⇒ whole-line health, same as ModbusTransport.health() itself
+const ModbusHealthArgsCodec = Values.optional(Values.struct({ unitId: Values.uint16() }));   // omitted ⇒ whole-line health, same as ModbusTransport.health() itself
+const ModbusHealthCodec = Values.struct({ state: Values.string(), consecutiveFailures: Values.uint32(), lastSuccessAt: Values.optional(Values.timestamp()) })   // state: one of ModbusHealth.state; absent lastSuccessAt = null;
 export const HEALTH = method('none', ModbusHealthCodec, ModbusHealthArgsCodec);   // not a function code — see below
 
 // One Device, nine sibling fields, no '@' — there's no single "primary" operation to root the tail on,

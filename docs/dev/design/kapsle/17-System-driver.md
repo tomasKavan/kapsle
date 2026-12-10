@@ -7,6 +7,10 @@ reads, exposed through the same driver-kit contract every other driver uses (09)
 the filesystem and `/proc`, not a bus — 01 §2 already treats system configuration as a driver for
 exactly this reason, the same way 10 treats a KV store as one.
 
+**Sources are files only in v1** — `/proc`, `/sys`, `/etc/os-release`, `/etc/machine-id`, `/var/lib/dpkg/status` and configured plain log files. A systemd journal source needs a child process and is not part of the first batch.
+
+**Every read is bounded:** at most 1 MB and 2 s; a longer one answers `timeout`. A log page is the last 200 lines at most.
+
 **No write surface exists here in v1.** No `channel`, no `SET`, no mutating `method` — everything
 below is `reading` or a `CALL` with `effect: 'none'`. This driver can see more of the host than any
 other; §8 states why that stays one-directional for now.
@@ -108,13 +112,13 @@ framing 10 §3 gives `get`/`has`.
 | `log` | `none` | `call: 'manage'` (09 §3.2) | `LogQuery` | `LogPage` | `errorKinds: ['source-not-found', 'cursor-invalid']` |
 
 ```ts
-type LogCursor = string;   // opaque per source — a journald cursor, or "<inode>:<byteOffset>" for a file
+type LogCursor = string;   // opaque per source — "<inode>:<byteOffset>" for a file
 
 interface LogQuery {
   readonly source: string;              // a ref of type system.logSource (09 §3.13)
   readonly since?: LogCursor;           // lines after it — following a source
   readonly before?: LogCursor;          // a page of lines before it — going back
-  readonly limit?: number;              // default 200, at most 1000
+  readonly limit?: number;              // default 200, at most 200
   readonly minLevel?: Level;            // 07 §3.6; a line without a level passes only when minLevel is absent
   readonly instanceId?: string;         // only lines an instance wrote (07 §3.5)
 }
@@ -128,7 +132,7 @@ interface LogPage {
 interface LogLine {
   readonly time: Date;
   readonly text: string;                         // a pino line's msg, or the raw line
-  readonly level?: Level;                        // pino's level, or journald's PRIORITY (below); absent for a plain line
+  readonly level?: Level;                        // pino's level; absent for a plain line
   readonly instanceId?: string;
   readonly correlationId?: string;
   readonly fields?: Readonly<Record<string, Value>>;   // the rest of a pino line — placement, err with its stack, the call's own fields
@@ -138,7 +142,7 @@ interface LogLine {
 - **Without `since` and `before`** the page is the last `limit` lines that pass the filters. **`since`** gives what is new — at most `limit`, and a `cursor` to continue; **`before`** gives the `limit` lines before it.
 - **Filters apply in the driver**, so a page of 200 warnings is 200 warnings, however many info lines lie between.
 - `cursor-invalid` — never a silently empty read — covers a file source that rotated out from under an old offset; the client starts again without `since`. A cursor from one source used with another is `cursor-invalid` too.
-- **Levels.** A pino line (§7.1 `parse: pino`) brings its own. A journal line without one maps journald's `PRIORITY`: 0–2 `fatal`, 3 `error`, 4 `warn`, 5–6 `info`, 7 `debug`. A file line with `parse: none` has none.
+- **Levels.** A pino line (§7.1 `parse: pino`) brings its own. A file line with `parse: none` has none.
 - Lines with a level below the daemon's `main.logging.level` (07 §3.3) were never written; the Logs app says so rather than showing an empty debug view as "nothing happened".
 
 ### 7.1. Sources are configured, never named freely
@@ -153,12 +157,9 @@ drivers:
           kind: file
           path: /var/log/unipitcp.log    # cursor is "<inode>:<offset>"
           parse: none                    # default for a file — pino for the built-in kapsle source
-        - id: owserver
-          kind: journal
-          unit: owserver.service         # journalctl --unit=..., --after-cursor for `since`
 ```
 
-- **`kapsle`** is built in and always first: the daemon's own log (07 §3.3) — `main.logging.file` when set, else the journal unit `kapsle.service` — parsed as pino. A configured source may not use the id `kapsle`.
+- **`kapsle`** is built in and always first: the daemon's own log (07 §3.3) — `main.logging.file` — parsed as pino. When `main.logging.file` is not set there is no `kapsle` source and `log` answers `source-not-found` for it. A configured source may not use the id `kapsle`.
 - **`parse`:** `pino` reads each line as 07 §3.5's fields; `none` keeps the raw line as `text`. A line that does not parse as pino is kept raw, never dropped.
 - **Sources are a ref type**, `system.logSource` (09 §3.13): `CALL SYS:$refs { type: 'system.logSource' }` lists them for a picker, with their ids as labels.
 
@@ -199,11 +200,11 @@ a bus:
   a dpkg status db) into the exact struct shapes above; a malformed fixture is a parse failure, never
   a crash.
 - `processes` against a fixture `/proc`-shaped directory tree — never the real one.
-- `log`: additive read-then-resume against a fixture journal export and a fixture file, including the
+- `log`: additive read-then-resume against a fixture file, including the
   rotated-file case answering `cursor-invalid`; a `source` not in config answers `source-not-found`;
   without `since`/`before` the last `limit` lines; `before` pages back to the start, where `older` is
   absent; `minLevel` and `instanceId` filter before `limit` counts; a pino line yields level, instance,
-  correlation and fields, a malformed one stays raw; journald `PRIORITY` maps as §7; `kapsle` exists
+  correlation and fields, a malformed one stays raw; `kapsle` exists
   without config and cannot be redefined; `system.logSource` lists every source.
 - Permissions: assert no test double for `child_process.exec`/`spawn` is ever invoked by this
   package — a standing guard, not a one-off assertion.

@@ -65,15 +65,17 @@ GET /ui/                 SPA, then GET /ui/plugins.json
 WS  /ws                  same origin as the page — 33 §2
 → hello { v: 1, client: 'inspector/<version>', …keys from inspector-extensions, e.g. lang }
    auth: a cookie → auth_ok at once; none → 4401 → the auth inspector-extension sends the browser to /auth/login (30 §7.2)
-← hello { apiId, kapsleVersion, session, limits }
+← hello { apiId, kapsleVersion, build, session, limits }   // `build`: id of the running plugin set
 → SUBSCRIBE $links, then <driver>:$introspect of each linked driver (05 §5)
 ```
 
 - **Subscribe what is on screen.** Leaving a view unsubscribes it. Backpressure and coalescing are the server's (33 §6.3).
 - **A driver down in `$links`** freezes its values on screen (stale style) and shows a banner; up again, the fresh reads (33 §6.2) replace them.
 - **Introspection changes** (09 §6) update an open view in place; a removed device shows as gone, not as an error.
-- **Connection lost:** banner, reconnect with backoff 1, 2, 5, 10, 30 s, then resubscribe. A config apply that touches the SPA's own api follows 03 §7.
-- **Session renewal** belongs to the auth inspector-extension (30 §9.1).
+- **Connection lost:** a "disconnected" banner, every control disabled, reconnect with backoff 1, 2, 5, 10, 30 s, then resubscribe. A config apply that touches the SPA's own api follows 03 §7.
+- **After a restart the page reloads itself** when `build` in the new hello differs from the one it was loaded with, so it never runs old plugin files (34-02-03 §7).
+- **No optimistic state.** The UI shows only values the server sent. A control that sends a write shows it as pending; a failed `SET` shows its error kind (`unreachable`, `forbidden`, `timeout`…); an unknown outcome shows "not confirmed" and reads the value once (05 §8).
+- **Session renewal** belongs to the auth inspector-extension (30 §9.1): the lifetime comes from the auth config, the extension renews silently at half of it. When renewal fails the browser goes to the login **page** `/auth/login` (30 §7.2) — not an overlay — and an unsaved config draft is kept for after the login. The close codes are 33 §2's one list.
 
 ## 4. Modules
 
@@ -150,13 +152,13 @@ The Inspector's own data — not config, not readings — through the `inspector
 - **user** needs `session.state.auth` (30 §9.1). Without an auth extension it is refused: `{ kind: 'inspector', code: 'no-user' }`. Only shared is served.
 - **SUBSCRIBE** keeps two tabs in step: a SET is published to every session subscribed to that address — for user data, only that user's sessions.
 - **Settings** from the gear menu are user data under `settings.*` with an auth extension, and stay in the browser's `localStorage` without one (34-02-01 §9).
-- A value is any `Value`, at most 64 KiB; keys match `[a-z0-9._-]{1,64}`.
+- A value is any `Value`, at most 64 KiB; keys match `[a-z0-9._-]{1,64}`; one user has at most 64 keys and 256 KiB in total (10 §3). User data and config drafts (34-04-04) live in this namespace and are in the backup (03 §5.3).
 
 ## 6. Safety
 
-- **Access marks decide what is shown** (09 §3.2): below `read` — hidden (acl already drops it, 30 §5.3); below `write` or `call` — the control is disabled and says what it needs.
+- **The UI computes no grants.** It shows what its filtered introspection contains (30 §5.3); a call the server refuses answers `forbidden` and the UI shows that. Where the introspection carries a mark the session lacks (`write` or `call`), the control is disabled and says what it needs.
 - **Every write is explicit** — a button, a switch, Enter. Never on blur, hover or scroll.
-- **A method with `effect: 'mutates'` confirms**, showing the address and the arguments. A `proof` call goes through the auth extension's `proof` (§4.4).
+- **A method with `effect: 'mutates'` confirms**, showing the address and the arguments. A `proof` call goes through the auth extension's `proof` (§4.4); the prompt for it is a host component the Inspector draws itself, never one a plugin supplies.
 - **What is sent is what is shown:** the confirm shows the value in the unit of the schema, and the echo (09 §3.1) replaces the shown value.
 
 ## 7. The folder `34-Inspector-UI/`

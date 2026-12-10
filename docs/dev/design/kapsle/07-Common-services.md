@@ -111,6 +111,19 @@ interface Clock {
 
 `SystemClock` wraps `process.hrtime.bigint()` and is what `InstanceContext` actually hands out. A `FakeClock` — settable, advanceable by a test — is the only other implementation that should ever exist; nothing else needs a second one. Every duration and every staleness check in the codebase reads this clock, never the wall clock.
 
+### 4.1.1. The calendar clock
+
+The one place a wall-clock date is allowed. It is a separate object, so a duration can never be built from it by mistake:
+
+```ts
+// @kapsle/module-sdk
+interface CalendarClock {
+  now(): Date;     // wall clock; may step with NTP; never for durations, ages or staleness
+}
+```
+
+`ctx.calendar` hands it out; `FakeCalendarClock` is the test implementation. Use it for what a person reads or a calendar decides: `readAt` on the wire, "sunrise today", a time-of-day rule. Example: a scan stores `{ at: clock.now(), readAt: calendar.now() }` — `at` answers "how old", `readAt` answers "when".
+
 One consequence worth stating plainly: `process.hrtime`'s reference point is chosen once, per process, and means nothing to any other process. Two instances always read *different* clocks now that every one runs in its own `worker_thread` or `child_process` (01 §3) — `now()` values, and anything built from one without going back through `remaining`/`deadlineFrom` first, are never comparable across that boundary. §6.3 is the consequence for `Deadline` specifically.
 
 ## 5. Scheduling

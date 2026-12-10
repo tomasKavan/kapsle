@@ -81,7 +81,7 @@ A batched, cross-driver read — an api asking for several qualified addresses i
 
 - `$introspect` — `GET` returns the driver's introspection payload (01 §6, §5); also `SUBSCRIBE`-able — §6.
 - `$subscriptions` — `GET` returns the caller's own active subscriptions on that driver.
-- `$health` — a driver `emit`s here whenever its own reachability or degradation state changes; its value's shape and meaning are that driver's own business, exactly like any other address — consumed like any other address, by `subscribe` (§4). `main` never inspects it — a driver's degradation is a business signal for whoever subscribes, not something `main` supervises (§12 covers what `main` actually reacts to).
+- `$health` — a driver `emit`s here whenever its own reachability or degradation state changes; its value is the same shape for every driver: `{ state: 'ok' | 'degraded' | 'offline', since: Date, detail?: string }` (`since` is the calendar time of the last change of `state`, 07 §4.1.1; `detail` is a short human text). It is consumed like any other address, by `subscribe` (§4); the Inspector reads it for every instance. `main` never inspects it — a driver's degradation is a business signal for whoever subscribes, not something `main` supervises (§12 covers what `main` actually reacts to).
 - `$refs` — `CALL` lists the objects of one ref type the driver accepts as ids — 09 §3.13.
 - `$getCallProgress.<id>` — parameterized by a `CALL` `Request`'s own `MessageId`, not a fixed string; exists only while that call is in flight. Both `GET`-able and `subscribe`-able — §7.2.
 
@@ -190,6 +190,8 @@ Resolving anything beyond a literal, concrete address — a whole family of endp
 
 `subscribe`/`unsubscribe` (§4) are how a module asks for events; underneath, they still travel as ordinary `SUBSCRIBE`/`UNSUBSCRIBE` requests. For a literal, concrete address, this layer resolves them completely on its own, never touching the driver author's own `onRequest` — the same bookkeeping split as `$subscriptions`/`$getCallProgress.<id>` (§3). Resolving anything else — a wildcard pattern — first is out of scope here; whatever the driver relies on for that (09 §7 is one mechanism) hands this layer a literal address before any of the below applies. A driver's code only ever calls `emit(tail, value)` on its own base address when a value changes; the dispatcher fans that out to whoever is currently subscribed, at whatever address they actually asked for.
 
+**A new subscription — first or replayed — starts with the address's current value** as its first event, so a subscriber never needs a `GET` to learn the state; after a driver restart the replay re-sends it. `Seq` is counted per subscription. A driver answering `not-ready` when a subscription arrives gets it replayed once it is ready (§11).
+
 **Every event is a full snapshot, never a diff.** This one choice is what keeps the rest of subscription simple:
 
 - **Gaps are harmless, and there is no resync protocol.** Each driver's events carry a monotonic `Seq`; it only orders them — higher is newer for the same address. A subscriber sees a subset of the driver's events, and coalescing (below) drops superseded ones, so a jump is not a loss. Events are lost only when the link goes down (§12); after it, the replayed subscription is new and a fresh `GET` gives the current value, because the driver's in-memory state is always current. Diffing would need a resync handshake; snapshots don't.
@@ -226,7 +228,7 @@ type ErrorKind =
 | `unsupported-method` | endpoint doesn't support this method | caller |
 | `bad-payload` | failed the endpoint's declared payload check | caller |
 | `not-subscribed` | `unsubscribe` on something never subscribed | caller |
-| `domain-error` | a `method`-shaped endpoint's own business logic produced a named failure outside this protocol vocabulary; `domainErrorKind` narrows it, drawn from the closed set the endpoint itself declares (09 §3.1/§3.6) — 10's `get` is the first user | depends on `domainErrorKind` |
+| `domain-error` | a `method`-shaped endpoint's (or a `channel`'s SET) own business logic produced a named failure outside this protocol vocabulary; `domainErrorKind` narrows it, drawn from the closed set the endpoint itself declares (09 §3.1/§3.6) — 10's `get` is the first user | depends on `domainErrorKind` |
 | `not-ready` | module hasn't called `onRequest` yet | timing |
 | `unreachable` | driver is up, its device/bus isn't answering (08's degradation state); also directly returnable from a `CALL` handler for that one call, and thrown as `SourceUnreachable` from a `SET` handler (09 §3.6) | environment |
 | `timeout` | driver tried, no answer within its own budget; also directly returnable from a `CALL` handler for that one call (09 §3.6) | environment |
@@ -234,7 +236,7 @@ type ErrorKind =
 | `link-down` | the peer process/thread itself is gone | infrastructure |
 | `internal-error` | handler threw | our bug |
 
-`unreachable` and `link-down` are kept apart deliberately: one is a device/bus degradation a driver reports about itself, the other is the driver's own host being gone — different operator response, different signal to `main`'s own supervision (§12). Every link now crosses a real process/thread boundary (§11), so `link-down` is the *only* outcome of a crash — there is no in-process case left where a dependent could still get an application-level answer instead.
+`unreachable` and `link-down` are kept apart deliberately: one is a device/bus degradation a driver reports about itself, the other is the driver's own host being gone — different operator response, different signal to `main`'s own supervision (§12). **A write whose answer is `timeout`, `deadline-exceeded` or `link-down` has an unknown outcome**: the device may have applied it. A caller does not retry blindly; a UI shows "not confirmed" and reads the value once. `unreachable` on a write means it was not sent. Every link now crosses a real process/thread boundary (§11), so `link-down` is the *only* outcome of a crash — there is no in-process case left where a dependent could still get an application-level answer instead.
 
 ## 9. Links: declared, not discovered
 
@@ -292,13 +294,15 @@ This needs one addition to 02 §10.5's `computeReloadPlan`: for an id in the "ch
 
 One mechanism, unconditionally, now that every instance runs in its own `worker_thread` or `child_process` (01 §3) — there is no in-process case left to special-case. Every link is a Unix domain socket. `main` binds one listening socket per driver that has at least one dependent, at `/run/kapsle/links/<driverId>.sock`; every dependent opens its own client connection to it. One accepted connection *is* one link — there is no envelope-level demultiplexing to design, the OS connection boundary already does that job. Framing is length-prefixed JSON; research/08 already showed software overhead is nowhere near the bottleneck, so there's no case yet for a binary codec. A `Request`'s `deadline` never travels as the sender's raw value — 07 §6.3 says how it's reconstructed at each end.
 
+**Who is calling is decided by core.** `main` creates every link from the config — `drivers:` and `apis:` entries and their declared links (§9) — and accepts each connection in its own thread before handing it to the driver. A driver never opens a link to anything the config does not name; what the admin writes there is the admin's responsibility.
+
 The rule for who listens and who connects is the same as §9's declaration rule: **the depended-on driver listens, whoever declared the link connects.** A connection that drops — cold-start ordering, a peer torn down and respawned, or a crash (§12) — is retried with backoff by the connecting side, bounded by the same `Clock`/`Deadline` machinery as everything else (07 §6), never a bespoke retry loop. One reconnect mechanism covers all three; the caller doesn't need to know which one it is, only that the socket isn't there yet.
 
 ## 12. Lifecycle: start, stop, reload, fatal, and a crash
 
 `readyToStop` needs no separate signal: it is `drain()`'s own promise resolving, and `main` already awaits it (02 §6, §8). `health` is ordinary event traffic on the reserved `$health` address (§3) — a business signal for whoever subscribes, not something `main` consumes. Only genuine escalation to `main` needed a new primitive: `ctx.reportFatal(detail)` (§10), fire-and-forget, for the case 07 §3.6 already names — "the instance cannot continue" — discovered after `start()` has already resolved, with no other call in flight to reject.
 
-A module that never calls `reportFatal` isn't unsafe, just uncovered by its own choice. If something throws uncaught, the `worker_thread`/`child_process` hosting it (01 §3) simply dies, and `main`'s runner finds out the same way it finds out about anything else it didn't ask for: the `'error'`/`'exit'` listener it attached at spawn (02 §8). A crash and an explicit `reportFatal` end at the same cleanup, `onInstanceLost` below — `reportFatal` just gets one extra, best-effort step first, since the code calling it is, by definition, still alive enough to be asked nicely. Neither path is retried automatically; same stance 02 §7 already takes for a `start()` that rejected during commit.
+A module that never calls `reportFatal` isn't unsafe, just uncovered by its own choice. If something throws uncaught, the `worker_thread`/`child_process` hosting it (01 §3) simply dies, and `main`'s runner finds out the same way it finds out about anything else it didn't ask for: the `'error'`/`'exit'` listener it attached at spawn (02 §8). A crash and an explicit `reportFatal` end at the same cleanup, `onInstanceLost` below — `reportFatal` just gets one extra, best-effort step first, since the code calling it is, by definition, still alive enough to be asked nicely. Neither path is retried automatically; same stance 02 §7 already takes for a `start()` that rejected during commit. A `configure()` or `start()` that rejects or overruns its 30 s (02 §8) ends the same way: that instance `failed`, every other one goes on.
 
 Pseudocode below, not a literal API — it exists to make the ordering unambiguous. `Runner`, `ModuleDescriptor`, `ModuleInstance`, `DriverId` and `computeReloadPlan` are 02's/03's own defined types; the rest (`Instance`, `ConfigById`, `runners`, `registry`, `wireContext`, `closeLinks`/`openLinks`, `env`, `onInstanceLost`, and so on) are this sketch's own scratch names, not new surface.
 
@@ -307,10 +311,12 @@ Pseudocode below, not a literal API — it exists to make the ordering unambiguo
 async function startAll(instances: Instance[]): Promise<void> {
   const runners = instances.map(i => runnerFactory.spawn(i.descriptor, i.id, i.run, i.links));
   const kv = instances.findIndex(i => i.id === 'kv');                            // always present — 02 §5
-  await runners[kv].configure(instances[kv].config);
-  await Promise.all(runners.map((r, i) => i === kv ? undefined : r.configure(instances[i].config)));   // barrier 1
-  await Promise.all(runners.map(r => r.start()));                              // barrier 2
+  await settle(runners[kv].configure(instances[kv].config), runners[kv]);
+  await Promise.all(runners.map((r, i) => i === kv ? undefined : settle(r.configure(instances[i].config), r)));   // barrier 1
+  await Promise.all(runners.map(r => settle(r.start(), r)));                   // barrier 2
 }
+// settle: a reject, or no answer within 30 s (02 §8), marks that runner `failed` and logs it; the others go on.
+// A failed instance's links stay down (§11), as for a crash.
 
 // RunnerFactory.spawn — starts the hosting environment and, up front, the one thing
 // that lets main learn about a crash it didn't ask for (02 §8).
@@ -327,7 +333,7 @@ function spawn(descriptor, id, placement, links): Runner {
 async function configure(this: Runner, config: Config): Promise<void> {
   this.ctx = wireContext(this.links);            // bind sockets §11, build the MessagingHandle
   this.instance = this.descriptor.createInstance(this.ctx);
-  await this.instance.configure(config);         // may call onRequest, may await readiness on a peer
+  await this.instance.configure(config);         // may call onRequest; never waits for a peer — that is `start()` (02 §8)
 }
 
 // Runner.stop — the graceful path, main-initiated, nothing wrong with the instance

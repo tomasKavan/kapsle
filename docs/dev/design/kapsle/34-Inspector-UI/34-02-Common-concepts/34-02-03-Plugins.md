@@ -286,7 +286,8 @@ for kind of inspector-driver | -app | -config | -extension
 ```
 
 - **Only the directories of `module` and `styles`** are served, never the rest of the package root.
-- **The version is in the URL**, so every plugin file is cached as immutable; `plugins.json` is not cached.
+- **The version and a content key are in the URL** (`…/@acme/kapsle-solar@1.4.0-<key>/…`, the key a hash of the package's `integrity`), so every plugin file is cached as immutable and a changed package never serves old files; `plugins.json` is not cached.
+- **Strict content security policy** on every `/ui/*` answer: `default-src 'self'; object-src 'none'; frame-ancestors 'none'`, no inline scripts. A plugin runs in the page with the page's rights (04 §10).
 - **`LocalizedText` stays whole** in `plugins.json`: it is read before a session, so the SPA resolves it itself.
 - **History routing:** every `/ui/*` path that is not a file answers `index.html`.
 

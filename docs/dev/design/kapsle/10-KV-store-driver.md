@@ -27,6 +27,16 @@ Six methods, all `CALL`-shaped (09 §3.1) — `get`, `has`, `set`, `delete`, `li
 | `list` | `none` | *(none)* | `json` | the caller's own keys, as a plain string array |
 | `batch` | `mutates` | `{ ops: ({ op: 'set', key, value } \| { op: 'delete', key })[] }` | `bool` | all ops or none, applied in order; resolves `true`. 19's Matter controller storage (19 §6) is the first user |
 
+**Limits**, checked by every operation and answered `bad-payload` when exceeded:
+
+| What | Limit |
+|---|---|
+| one value | 256 KiB |
+| keys per owner (namespace) | 10 000 |
+| user data of one user (the Inspector's, 33) | 64 keys, 256 KiB in total |
+
+Example: `set('layout', <300 KiB>)` answers `bad-payload`; the 10 001st key of one namespace likewise. A `batch` is checked as a whole before anything is written.
+
 `value`'s codec is `json` — the closed vocabulary's own escape hatch for "no stable shape to declare" (05 §5) — because this driver stores exactly what it's given and never interprets it. Array data rides through this the same as anything else: `set('group-1', ['DI.01', 'DI.02'])` needs nothing special. `list`'s result is `json` too for the same reason: the closed `returns` vocabulary has no array-of-scalar member today, only scalars, `enum`, `struct` and `json` itself — widening it is a separate, general question for 08, not something to settle here for one method's sake.
 
 `get`'s `key-not-found` domain error and `has`'s plain boolean look like they're solving the same problem twice, and they are, on purpose: `has` exists for a caller that only wants the question answered, without paying to move a value across the process boundary it doesn't want.
@@ -94,7 +104,7 @@ Some callers have to persist material whose leak is worse than a wrong label: 37
 
 ## 8. In-memory mirror
 
-`Map<Namespace, Map<Key, Value>>`, hydrated once at `configure()` from `SELECT * FROM kv`, kept in sync on every `set`/`delete`. `get`/`has`/`list` answer from this and never touch disk — 01 §8's "never a synchronous disk read" applies here exactly as it does to any other driver's `GET`. No library: this is a plain nested `Map`, not a cache — there is no eviction, because everything stays resident. That's safe specifically because this driver's job is metadata (aliases, labels, settings), never readings or timeseries — both are non-goals stated elsewhere (root README, 08 §2) — so unbounded growth was never the shape of this data to begin with.
+`Map<Namespace, Map<Key, Value>>`, hydrated once at `configure()` from `SELECT * FROM kv`, kept in sync on every `set`/`delete`. `get`/`has`/`list` answer from this and never touch disk — 01 §8's "never a synchronous disk read" applies here exactly as it does to any other driver's `GET`. No library: this is a plain nested `Map`, not a cache — there is no eviction, because everything stays resident. That's safe specifically because this driver's job is metadata (aliases, labels, settings), never readings or timeseries — both are non-goals stated elsewhere (root README, 08 §2) — so unbounded growth was never the shape of this data to begin with; the limits of §3 keep a chatty plugin from filling RAM and flash.
 
 ## 9. Writes: order and durability
 

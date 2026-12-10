@@ -93,7 +93,7 @@ if (fabrics === undefined) openCommissioningWindow()
 
 ## 5. The gate
 
-**Every message to a driver has passed an api's authentication and ACL.** A driver trusts the call it gets. There is no user model shared by all apis: each api authenticates in its own way (30 for apis on `ws-kit`, fabrics for Matter, whatever a plugin brings).
+**Every message to a driver comes from an api, and the api authenticates and applies its ACL when it is set up to.** An api with no auth plugin enforces nothing — a freshly bootstrapped ws api is open until auth is configured (30 §3.4). A driver never checks and trusts the call it gets. There is no user model shared by all apis: each api authenticates in its own way (30 for apis on `ws-kit`, fabrics for Matter, whatever a plugin brings).
 
 - `Origin.client` (05 §2) is for logs and debugging. Nothing decides on it.
 - A refusal by the gate is the api's own wire error, not an `ErrorKind` (05 §8): the driver never sees the call.
@@ -127,7 +127,7 @@ unlock: method('mutates', Values.void, Values.struct({ by: Values.actor() }), { 
 | Api | Uses the privilege marks |
 |---|---|
 | Home API (35) | yes, as written — no override |
-| WS API (33) | yes, as written — no override, the same for every client |
+| WS API (33) | yes, as written — no override, the same for every client — when its `acl` extension is configured; without it nothing is enforced |
 | Matter bridge (37) | no — Matter's own ACL and cluster spec |
 | an API plugin | its own choice |
 

@@ -57,7 +57,8 @@ interface DaliBusHealth {
 interface DaliController {
   open(): Promise<void>;
   close(): Promise<void>;
-  send(frame: DaliFrame, deadline?: Deadline): Promise<CallOutcome<DaliBusTransaction, DaliBusExceptionKind>>;
+  send(frame: DaliFrame, deadline?: Deadline, priority?: DaliPriority): Promise<CallOutcome<DaliBusTransaction, DaliBusExceptionKind>>;   // `priority` only matters when `queue.priorities` is true
+  readonly queue?: { readonly depth: number; readonly priorities?: boolean };   // a controller with its own frame queue states it; absent ⇒ one frame in flight, no priorities
   onTraffic(cb: (t: DaliBusTransaction) => void): void;   // every transaction observed, ours or not — §8
   health(): DaliBusHealth;                                // pull — seeds this bus's health field, answerable on demand
   onHealth(cb: (h: DaliBusHealth) => void): void;         // push — a controller with no spontaneous fault reporting just never calls this
@@ -71,6 +72,22 @@ interface DaliControllerFactory<Config> extends Configurable<Config> {   // meta
 ```
 
 `create()` returns one `DaliController` per DALI bus the resolved config actually exposes over this one transport, keyed by `busIndex` — the controller's own numbering, never inferred, validated for contiguity, or renumbered by this driver; it's used only as an opaque map key and tail segment (§7). `dali-foxtron-ASCII` (§6) always returns a one-entry map at `busIndex: 0` — not a special case this driver branches on, just the common size of that map. An empty map is fatal at `configure()`, same tier as an unresolvable `ctrl.use`.
+
+### 3.1. One queue per bus
+
+Every sender on a bus — a client `SET`, the `status` poll, an `up`/`down` loop, start-up configuration, commissioning, raw `send` — goes through this driver's queue for that bus; nothing calls `DaliController.send` directly.
+
+```ts
+type DaliPriority = 'commissioning' | 'set' | 'poll';   // served in this order; FIFO inside a priority
+
+// 64 frames waiting at most per bus; one more answers `buffer-full` (§3's DaliBusExceptionKind)
+// frames in flight = controller.queue?.depth ?? 1
+// `sendTwice` frames are two sends inside the queue, never two queue entries
+```
+
+Example: a ramp (`up`) is running and a client sets another gear: the `SET` waits for the frame in flight, then goes before the next ramp frame; a status poll never delays either.
+
+A controller that queues or prioritises on its own (`queue` in §3) is used as it declares: the driver keeps at most `depth` frames in flight, passes `priority` on when `priorities` is true, and still orders its own backlog first. A controller's `buffer-full` is answered to the caller; nothing is retried behind its back.
 
 The built-in `dali-foxtron-ASCII` (§6) is a plugin in this package's own manifest; any controller is resolved through `ctx.plugins.resolve('dali-controller', ctrl.use)` (04 §6.2). This package defines the kind; its guard, `isDaliControllerFactory`, checks the shape and `ctrlKind` against the id, the same way as `isModbusKindBinder` (12 §8).
 
@@ -231,7 +248,7 @@ The tail grammar is identical either way; what differs is only whether one contr
 
 ### 7.2. Health
 
-`$health` (05 §3) is driver-scoped and singular, so it never carries a specific bus's own detail. `bus.<i>.raw`'s `health` field (§8) is that one bus's current `DaliBusHealth`, fed directly from its own `DaliController.health()`/`onHealth()` (§3). `$health` itself is this driver's own aggregate across every bound bus — the worst state present — for a client that only wants "is this instance healthy at all" without enumerating buses first.
+`$health` (05 §3) is driver-scoped and singular, so it never carries a specific bus's own detail. `bus.<i>.raw`'s `health` field (§8) is that one bus's current `DaliBusHealth`, fed directly from its own `DaliController.health()`/`onHealth()` (§3). `$health` itself (05 §3: `{ state, since, detail? }`) is this driver's own aggregate across every bound bus — the worst state present, `online` → `ok`, `unknown`/`probing`/`degraded` → `degraded`, `offline` → `offline` — for a client that only wants "is this instance healthy at all" without enumerating buses first.
 
 ## 8. Raw bus access
 
@@ -279,7 +296,7 @@ A successful `SET`'s own requested value is written straight into the cache — 
 
 ### 9.3. `up`/`down`/`stop`/`dimming`
 
-`UP`/`DOWN` are each a single ~200ms ramp-and-stop, not a continuous action (per the standard's own timing) — continuous dimming is this driver re-issuing the same command back-to-back. `up()`/`down()` starts a `scheduleRepeating(clock, 200ms, 'skip', ...)` loop that keeps sending the same command until: `stop()` is called, or the gear's own cached intensity (updated from each iteration — there's no backward frame for `UP`/`DOWN`, so a `queryActualLevel` runs once the loop actually stops, never mid-loop) reaches `maxLevel` (`up`) or `minLevel` (`down` — `DOWN` never crosses into off, matching §9.2's off/minLevel split). `dimming` reflects `'up'|'down'|'none'` for exactly as long as the loop runs, emitted on every transition.
+`UP`/`DOWN` are each a single ~200ms ramp-and-stop, not a continuous action (per the standard's own timing) — continuous dimming is this driver re-issuing the same command back-to-back. `up()`/`down()` starts a `scheduleRepeating(clock, 200ms, 'skip', ...)` loop (each send is a `'set'`-priority queue entry) that keeps sending the same command until: `stop()` is called, a 10 s deadline passes, or the gear's own cached intensity (updated from each iteration — there's no backward frame for `UP`/`DOWN`, so a `queryActualLevel` runs once the loop actually stops, never mid-loop) reaches `maxLevel` (`up`) or `minLevel` (`down` — `DOWN` never crosses into off, matching §9.2's off/minLevel split). `dimming` reflects `'up'|'down'|'none'` for exactly as long as the loop runs, emitted on every transition.
 
 ### 9.4. `DaliGroup` — `bus.<i>.group.<0-15>`, all 16 always bound
 
@@ -298,7 +315,7 @@ A DALI bus is slow (~1200 bps) and shared with other masters (DALI is explicitly
 
 ### 10.1. Startup
 
-For every gear/group `bindDevice`'d from KV-store on `configure()` (09 §3.9's replay), this driver **re-pushes** its last-known `intensity`/`fadeTime`/`fadeRate`/`groups`/etc. to its own bus — the same `SET` path a client call would take, not a passive cache repopulation — because the ballast, not just this process, may have restarted, and a plain reconciliation read (per §10's own reasoning) is exactly the expensive thing being avoided here.
+For every gear/group `bindDevice`'d from KV-store on `configure()` (09 §3.9's replay), this driver **re-pushes its configuration** — `fadeTime`, `fadeRate`, `groups`, scenes — to its own bus, as `'poll'`-priority queue entries. It **never pushes `intensity`**: a restart of kapsle does not change a light. Levels are read back (`queryActualLevel`, same priority) instead. Example: kapsle restarts at 03:00 with a gear at level 0 in KV — the gear stays at its real level, and the cache learns it from the read-back.
 
 ## 11. Device management and commissioning
 

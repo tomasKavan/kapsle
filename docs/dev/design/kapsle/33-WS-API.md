@@ -69,7 +69,7 @@ interface Limits {
 }
 ```
 
-ws-kit's close codes. An extension's codes are in its own doc (30 §9.1).
+The one list of close codes — an extension uses codes from it and adds none of its own.
 
 | Code | When |
 |---|---|
@@ -79,6 +79,9 @@ ws-kit's close codes. An extension's codes are in its own doc (30 §9.1).
 | 4400 | not JSON; not a message of §3; no hello first; a request before the server hello |
 | 4408 | no hello within 10 s (30 uses it for `auth` too) |
 | 4426 | `v` not supported (§12) |
+| 4401 | not authenticated: no valid token, cookie or signature (30 §9.1) |
+| 4403 | the session was revoked or the principal disabled (30 §9.1) |
+| 4410 | the access token expired and was not renewed (30 §9.1) |
 | 4429 | the client does not read its events (§6.3) |
 
 ## 3. Messages
@@ -102,6 +105,14 @@ interface WireRequest {
   readonly payload?: Value;
   readonly options?: Readonly<Record<string, Value>>;
   readonly timeoutMs?: number;
+  readonly proof?: WireProof;                                     // 30 §8.2 — the same request sent again after `proofNeeded`
+}
+
+interface WireProof {
+  readonly nonce: string;                                         // from the `proofNeeded` error
+  readonly kind: 'uv' | 'pin' | 'ack';
+  readonly keyId?: string; readonly sig?: string;                 // uv
+  readonly pin?: string;                                          // pin
 }
 
 type WireResponse =
@@ -176,6 +187,7 @@ What ws-kit does with a request after the `beforeRequest` hooks (§7):
 
 `options` (09 §3.7's `returnFields`, `since`) and `$refs` (09 §3.13) are relayed as they are.
 
+- **The ACL covers everything a client can see or ask for** (30 §5.3): a wildcard address or `returnFields: '*'` yields only the devices and fields the session may read; a reserved tail (`$…`) is reachable only as 29 §6 lists; a response body is filtered by `afterRequest` like an introspection. When a session's grants grow, nothing is pushed: the client reconnects, or subscribes again, to see more.
 - **A driver not built on driver-kit** — its introspection `type` is not `driver-kit` (09 §4) — is ignored: not relayed, not in `$links`, logged once when it links. ws-kit reads nothing of its introspection past `type`.
 
 ## 6. Subscriptions
@@ -184,7 +196,7 @@ What ws-kit does with a request after the `beforeRequest` hooks (§7):
 
 - **One internal subscription per address** for the whole api, however many sessions want it. The last session to leave unsubscribes it (29 §6).
 - `SUBSCRIBE` answers `ok`, `body: null`, once the session is registered; the current value follows as an event (§6.2).
-- A session's subscriptions end with the session. At most `maxSubscriptions` per session.
+- A session's subscriptions end with the session, so a client that reconnects subscribes again. At most `maxSubscriptions` per session. A driver that answers `not-ready` when the api subscribes gets the subscription again once it is ready (29 §7).
 - **`$introspect`** (05 §6) is subscribed like any address, `since` in `options`. The `afterIntrospect` and `onPush` hooks give each session its own payload (§7).
 
 ### 6.2. Events

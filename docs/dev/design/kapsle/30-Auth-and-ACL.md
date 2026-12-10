@@ -92,6 +92,10 @@ const AuthConfig = Values.struct({
 
 The Home API fixes both (35); the WS API lists them in config (33). Both take `{ idp: <driver-auth id> }` and declare it as a private link.
 
+### 3.4. Setting it up
+
+The first WS API (made by `/setup`, 03 §6.2) has no auth: **everything is open until auth is set up**, and the Inspector shows a banner saying so. The auth package ships one Inspector app that sets up everything auth needs in one place — the `driver-auth` instance (the first admin is entered here), the `auth` and `acl` extensions on the ws api, and the Inspector's auth extension. The app refuses to configure anything while the browser is on plain `http` (the page's `location.protocol`, or a request without TLS that no `trustedProxies` entry vouches for), except `http://localhost`. TLS itself — certificate files in `listen.tls` (33 §10), or a terminator in front — is the admin's.
+
 ## 4. Directory
 
 ### 4.1. Principals and roles
@@ -142,7 +146,7 @@ The Home API fixes both (35); the WS API lists them in config (33). Both take `{
 
 ### 5.1. Privileges and marks
 
-`view < operate < manage < administer`. What each operation needs is the type's access mark, or its default (09 §3.2); 30 never redefines a mark. The WS API and the Home API use the marks as written, for every client (29 §5).
+`view < operate < manage < administer`. What each operation needs is the type's access mark, or its default (09 §3.2); 30 never redefines a mark. The WS API and the Home API use the marks as written, for every client (29 §5). A mark is only the endpoint's attribute; it is enforced by this package's `acl` extension and nowhere else — an api without it enforces nothing, and a driver never checks a mark.
 
 ### 5.2. Scopes
 
@@ -275,11 +279,13 @@ Freshness is kept apart, as the time of each factor (`auth_time`), not as more l
 
 `access.proof` is binding: an api that cannot get a proof refuses the call (29 §5). A proof is for **one call**:
 
+The frames are 33 §3's: the client sends the same request again with a `proof` member (`WireProof`); there is no other shape.
+
 ```jsonc
-→ { "id": 7, "call": "home:device.local.12.unlock" }
-← { "re": 7, "ok": false, "error": { "kind": "auth", "code": "proofNeeded", "kinds": ["uv", "pin"], "nonce": "n-3f…", "exp": 1793376060 } }
-→ { "id": 8, "call": "home:device.local.12.unlock", "proof": { "nonce": "n-3f…", "kind": "uv", "keyId": "k-iphone-b", "sig": "…" } }
-← { "re": 8, "ok": true }
+→ { "id": "7", "address": "home:device.local.12.unlock", "method": "CALL" }
+← { "re": "7", "ok": false, "error": { "kind": "auth", "code": "proofNeeded", "kinds": ["uv", "pin"], "nonce": "n-3f…", "exp": 1793376060 } }
+→ { "id": "8", "address": "home:device.local.12.unlock", "method": "CALL", "proof": { "nonce": "n-3f…", "kind": "uv", "keyId": "k-iphone-b", "sig": "…" } }
+← { "re": "8", "ok": true, "body": null }
 ```
 
 | Kind | How | Allowed |
@@ -314,12 +320,7 @@ Message framing is 33's; the content below is binding.
 - **A browser** with a valid cookie gets `auth_ok` at once, without `auth_required`.
 - **Renewal in-band:** another `auth` with a fresh token on the open socket — a control message the extension owns (33 §7). Without one, the api closes at `exp` + 30 s.
 
-| Close | When |
-|---|---|
-| 4401 | not authenticated, invalid token or signature |
-| 4403 | session revoked, principal disabled |
-| 4408 | no `auth` within 10 s |
-| 4410 | token expired, not renewed |
+Close codes 4401, 4403, 4408 and 4410 are 33 §2's list.
 
 - On `auth_ok` it calls `grantsOf` and keeps the grants, the level and `sid` in `session.state.auth` for `acl`; `changes` keeps them current.
 - Other extensions read the user from `session.state.auth` too — the Inspector's user data (34 §5). They are listed after `auth`; without `auth` the key is absent.
@@ -382,7 +383,7 @@ A call relayed for a user — Petr unlocks a `DoorLock` imported from `garden`: 
 ## 12. Names and TLS
 
 - **One canonical name per node** (`byt3.t86.cz`), its `publicUrl` (33) — one origin, so one cookie, one passkey, one redirect URI. At home, split-horizon DNS points it to the LAN address; hairpin NAT is the fallback.
-- **The node holds its own certificate** for that name — Let's Encrypt via DNS-01, no open port — so the LAN never depends on a reverse proxy. A reverse proxy for the public side is optional; `X-Forwarded-*` is believed only from `trustedProxies` (33).
+- **The node holds its own certificate** for that name (not in the first batch: until then the admin brings `listen.tls` files or a terminator) — Let's Encrypt via DNS-01, no open port — so the LAN never depends on a reverse proxy. A reverse proxy for the public side is optional; `X-Forwarded-*` is believed only from `trustedProxies` (33).
 - **`.local`** (mDNS) only for discovery and a redirect to `publicUrl` — never a second login origin.
 - **The shell** finds a node on the LAN by mDNS (`_evok._tcp`, with `nodeId` and the key fingerprint), connects to its LAN address and checks it as the canonical name (SNI) or by the pinned node key; elsewhere it uses `publicUrl`. It offers advertised nodes to add, confirmed by the fingerprint.
 - **IP + self-signed** (signed by the node key) stays possible: secure in the shell by pinning; a plain browser gets a warning and no passkeys.
@@ -396,6 +397,8 @@ A call relayed for a user — Petr unlocks a `DoorLock` imported from `garden`: 
 | node key, `apiToken` | secrets (03 §4, 10 §7) |
 | tokens | `jose` (EdDSA JWT); the IdP side with `openid-client` (OIDC discovery, code flow, JWKS); `oidc-provider` only if third-party OIDC clients ever come |
 | PIN hashes on a local IdP | Argon2id (`crypto.argon2`; scrypt where missing) |
+
+**Lost admin access:** `kapsle auth reset-admin` on the machine sets a new password for the admin in `driver-auth`'s SQLite file (the file's 0600 mode is the proof of access to the machine). The config holds only the file's path and, in `site` mode, the sync `apiToken` — never users or hashes, and KV is not used for them.
 
 **Clock:** after a power cut with no NTP and no IdP, the saved time is used — behind, never ahead — and new offline sessions are logged. `auth_ok` carries the node's time.
 

@@ -236,6 +236,7 @@ resolve('home-template', 'acme.plug-from-wm')
 
 - **Lazy.** An id nobody names is never loaded, so a broken plugin nobody uses costs nothing.
 - **A rejection means this plugin cannot be used.** What follows is the caller's: a static instance is fatal and a dynamic one is left out (02 §7); a driver's `configure()` rejects (12, 18); the home driver marks the device `missing` (19 §5.2).
+- **Imported by the process that uses it.** `main` imports driver and api modules for the config check (02 §7 step 4); each instance's own worker or child imports its own module; the owner of a kind imports the plugins of that kind; the four inspector kinds are read as descriptors in the ws api's worker. The `main` driver's pre-check of a candidate (03 §2.2) imports in its own worker, limited to 3 s per import.
 - **No registration API.** A built-in plugin is in the manifest like any other. Importing an export directly — for its types, or to pass a `DeviceType` to `bindDevice` — is allowed; there is one copy of each package (§9.3), so the object is the manifest's.
 
 ## 7. Failure policy and status
@@ -318,6 +319,7 @@ A built-in package cannot be disabled.
 - **At startup, before assembly:** with a `next`, `previous` := `current`, `current` := `next`, `next` removed. Any other generation is deleted.
 - **Rollback** stages `previous` as `next`.
 - **`plugins.json`** is read at assembly; a change takes effect at the next start too.
+- **Manual recovery** when a generation will not start: stop the daemon, point `current` back at `previous` (`ln -sfn gen-0006 current`), start it. There is no rollback command for this; changes made on the machine (a system package, a locked deployment, the CLI) are the admin's responsibility, including keeping the static config in step with them.
 
 ### 9.3. Installing
 
@@ -326,7 +328,7 @@ A built-in package cannot be disabled.
 npm install <spec> --omit=dev --ignore-scripts --legacy-peer-deps --registry <main.plugins.registry>
 ```
 
-- **`<spec>`** is `name@range` from the registry, an uploaded `.tgz` (03 §2.5), or a `file:` tarball on the PLC (§9.5).
+- **`<spec>`** is `name@version` from the registry — the exact version the preview showed, checked against its `integrity` (03 §2.5) — an uploaded `.tgz` (03 §2.5), or a `file:` tarball on the PLC (§9.5).
 - **No install scripts.** Native code comes prebuilt for the PLC's `cpu` and `os` (e.g. `prebuildify`). A package without a build for this machine is `incompatible`.
 - **`@kapsle/*` is always the host's copy.** A plugin lists them as `peerDependencies`; they are never installed into a generation, and one that ends up with its own copy is refused. One copy matters: a template hands the home driver the very `DeviceType` object the home driver binds (09 §3.6).
 - **Checked before staging.** After npm, the `main` driver runs assembly (§6.1) over the would-be roots. A package that would not be `active` is refused, and nothing is staged.
@@ -386,7 +388,16 @@ A config that fails the check is never written, the play fails, and the restart 
 
 ## 10. Security
 
-- **A plugin runs inside the daemon, with its rights.** There is no sandbox and no permission model: installing a package is trusting its author.
+- **A plugin runs inside the daemon, with its rights.** There is no sandbox and no permission model: installing a package is trusting its author, like installing the daemon itself. This is the design, not a limit of the first release.
+
+  | A plugin can | Because |
+  |---|---|
+  | read and write every file of the daemon's user, `/var/lib/kapsle` and the secrets file included | same OS user |
+  | open any network connection, serve any port | same process rights |
+  | send messages to every driver it is linked to, and use any exported function of any loaded package | same process |
+  | open a link or a listener the config did not name | nothing stops code in the same process; core itself creates only what the config names (05 §9) |
+
+  Real isolation (an own OS user per instance) is a separate, later decision.
 - **Managing packages is `administer` with proof** (03 §2.5, 09 §3.2). A locked deployment (§9.5) leaves it to whoever may write the static config and run `plugins sync` on the PLC.
 - **Before an install** the Inspector shows the name, version, publisher and the npm `integrity` (sha512) — `inspectPackage`. Signatures: not in v1.
 - **Install scripts never run** (§9.3). Plugin text is rendered without raw HTML (06 §4).

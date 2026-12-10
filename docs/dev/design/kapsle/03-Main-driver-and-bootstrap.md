@@ -35,7 +35,7 @@ type InstanceKey = `drivers.${string}` | `apis.${string}`;   // as in config pat
 type Entry = { type: string; run?: Placement; drivers?: readonly string[]; [body: string]: Value };   // head + body, 02 §7 step 3
 ```
 
-`main` validates, because only `main` sees the whole picture — both files, every module's value type, links, cycles. Before it does, the `main` driver resolves every `type` and every nested plugin (04 §8) in the candidate in its own worker (04 §6.2): a plugin that throws or hangs on import is an issue there and never reaches `main`.
+`main` validates, because only `main` sees the whole picture — both files, every module's value type, links, cycles. Before it does, the `main` driver resolves every `type` and every nested plugin (04 §8) in the candidate in its own worker (04 §6.2): a plugin that throws or hangs on import is an issue there and never reaches `main`, which imports only what that probe passed.
 
 ### 2.3. Readings
 
@@ -102,7 +102,7 @@ type PackageInfo = {
 | `restart` | `mutates` | `{ key }` | void | `unknown-instance` |
 | `reload` | `mutates` | — | void | `busy` |
 | `inspectPackage` | `none` | `{ source }` | `PackageReport` | `npm-failed`, `busy` |
-| `installPackage` | `mutates` | `{ source }` | `PackageReport` | `plugins-locked`, `not-active`, `npm-failed`, `busy` |
+| `installPackage` | `mutates` | `{ source }` | `PackageReport` | `plugins-locked`, `not-active`, `in-use`, `integrity-mismatch`, `npm-failed`, `busy` |
 | `removePackage` | `mutates` | `{ name }` | `PackageReport` | `plugins-locked`, `unknown-package`, `builtin`, `system`, `in-use`, `busy` |
 | `enablePackage`, `disablePackage` | `mutates` | `{ name }` | void | `plugins-locked`, `unknown-package`, `builtin`, `in-use` (disable) |
 | `discardStaged` | `mutates` | — | void | `plugins-locked`, `busy` |
@@ -124,6 +124,7 @@ type ApplyResult =
 - **Access** (09 §3.2): `describe`, `validate`, `revisions` and `revision` need `manage`; `apply`, `rollback`, `restart` and `reload` need `administer`, and `apply` and `rollback` also `proof`. The readings keep the default `view`: they hold refs, never a stored secret.
 - `set` replaces a whole entry, never merges into it (02 §4). A static id in `set` or `remove` is an issue.
 - Every entry the changeset adds or changes must be valid, and so must the cross-instance checks. A left-out entry the changeset does not touch stays left out (02 §7.1).
+- `restartDaemon` answers its caller first, then stops every instance (02 §8's stop order) and exits.
 - `restart` is 02 §7.1's explicit restart: the runner stops and starts the instance. `drivers.main` cannot be restarted this way (`unknown-instance`).
 - `reload` answers before it runs, like `apply` (§3.1). A rejected reload shows as `phase: 'rejected'`, its issues in `config.issues`.
 - `main`'s own cross-instance checks report `code: 'rule'` with these ids: `static-entry`, `reserved-id`, `reserved-type`, `id-collision`, `unknown-type`, `load-failed`, `unknown-link`, `cycle`, `bootstrap-needs-dynamic`, `restart-needed` (a changed `dynamicConfig`, 02 §7.1), `packages-need-lock` and `plugins-drift` (04 §9.5).
@@ -146,12 +147,12 @@ restartDaemon()                                      04 §9.4
 
 ```ts
 type PackageSource =
-  | { npm: { name: string; version?: string } }    // version: a semver range; omitted ⇒ latest
+  | { npm: { name: string; version?: string; integrity?: string } }   // version: an exact version or a range; omitted ⇒ latest. `integrity`: the sha512 the preview showed
   | { tarball: Uint8Array };                       // an uploaded .tgz — format bytes
 
 type PackageReport = {
   name: string; version: string; publisher?: string;
-  integrity: string;                               // sha512, from npm — 04 §10
+  integrity: string;                               // sha512, from npm — 04 §10. `installPackage` after `inspectPackage` passes the exact `version` and this `integrity`; the registry's bytes must match (`integrity-mismatch`), so what is installed is what was previewed — even when a newer version was published in between
   requires: Readonly<Record<string, { range: string; met: boolean }>>;
   status: PackageStatus;                           // as it would be after the restart — 04 §7
   plugins: readonly { kind: string; id: string; status: PluginStatus }[];
@@ -161,14 +162,14 @@ type PackageReport = {
 ```
 
 ```
-installPackage({ npm: { name: '@acme/kapsle-wm3f', version: '^1.4' } })
+installPackage({ npm: { name: '@acme/kapsle-wm3f', version: '1.4.2', integrity: 'sha512-…' } })   // as inspectPackage showed it
   → { name: '@acme/kapsle-wm3f', version: '1.4.2', status: 'active', integrity: 'sha512-…',
       plugins: [ { kind: 'driver', id: 'acme.wm3f', status: 'unresolved' }, … ],
       changes: [ { name: '@acme/kapsle-wm3f', to: '1.4.2' }, { name: 'crc', to: '4.3.2' } ], usedBy: [] }
 packages.pending → true
 ```
 
-- **Refused, nothing staged:** a package that would not be `active` — `not-active`, with the report; removing or disabling one a static entry uses — `in-use`. One a dynamic entry uses is allowed: the entry will be left out (02 §7), and `usedBy` says which.
+- **Refused, nothing staged:** a package that would not be `active` — `not-active`, with the report; removing, disabling, or installing a version that would make a plugin a static entry uses disappear — `in-use` (the check is only that the static entries' `type`s still resolve, not the full config check). One a dynamic entry uses is allowed: the entry will be left out (02 §7), and `usedBy` says which.
 - **A built-in** is never removed or disabled (`builtin`); **a system package** only enabled or disabled (`system`).
 - **One staging at a time** (`busy`), shared with `kapsle plugins sync` through a lock file (04 §9.5). npm runs with a deadline; its failure answers `npm-failed` with npm's own message.
 - **Access:** every package write is `administer` with `proof`; `inspectPackage` is `administer` (09 §3.2).
@@ -318,7 +319,7 @@ onConfig(c => {
 });
 ```
 
-**Configured, not running.** A ws api counts in either file, left out or not (02 §7). One that fails to start therefore never reopens a bootstrap without auth: the only window without auth is before the first setup. Bootstrap is setup, not lockout recovery — recovery is a static ws api (02 §4), or a rollback over SSH: copy a revision over the dynamic file and `systemctl reload`.
+**Configured, not running.** A ws api counts in either file, left out or not (02 §7). One that fails to start therefore never reopens a bootstrap. **The ws api that `/setup` creates has no auth: everything is open until auth is set up in the Inspector (30 §3.4)** — the Inspector shows a banner while it is. `/setup` runs on plain `http`; the auth setup refuses to run over it (30 §3.4). Bootstrap is setup, not lockout recovery — recovery is a static ws api (02 §4), a rollback over SSH (copy a revision over the dynamic file and `systemctl reload`), or `kapsle auth reset-admin` for a lost admin password (30 §13).
 
 ### 6.3. HTTP
 

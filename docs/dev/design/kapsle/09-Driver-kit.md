@@ -25,17 +25,18 @@ interface ReadingType<T> {
   readonly subscribe: boolean;
   readonly codec: Codec<T>;
   readonly schema: ValueSchema;    // §4 — carried into introspection, not just kept locally
-  readonly access?: { readonly read?: Privilege; readonly relay?: false };   // §3.2
+  readonly access?: { readonly read?: Privilege; readonly inClients?: 'allowed' | 'forbidden' };   // §3.2
 }
 
-interface ChannelType<T, TSet = T> {
+interface ChannelType<T, TSet = T, E extends string = never> {
   readonly shape: 'channel';       // GET+SET (+SUBSCRIBE if `subscribe`); effect: 'mutates', implied
   readonly subscribe: boolean;
   readonly codec: Codec<T>;
   readonly schema: ValueSchema;
   readonly setCodec?: Codec<TSet>;    // only when SET's payload/echo genuinely differs from T
   readonly setSchema?: ValueSchema;   // present iff setCodec is
-  readonly access?: { readonly read?: Privilege; readonly write?: Privilege; readonly proof?: true; readonly relay?: false };   // §3.2
+  readonly access?: { readonly read?: Privilege; readonly write?: Privilege; readonly proof?: true; readonly inClients?: 'allowed' | 'forbidden' };   // §3.2
+  readonly errorKinds?: readonly E[];   // the one named refusal a SET may answer — `DomainRefusal(kind)`, §3.6; absent ⇒ none
 }
 
 interface MethodType<R, A = void, E extends string = never> {
@@ -45,24 +46,24 @@ interface MethodType<R, A = void, E extends string = never> {
   readonly resultSchema: ValueSchema;
   readonly argsCodec?: Codec<A>;    // omitted ⇒ no payload
   readonly argsSchema?: ValueSchema;  // present iff argsCodec is
-  readonly access?: { readonly call?: Privilege; readonly proof?: true; readonly relay?: false };   // §3.2
+  readonly access?: { readonly call?: Privilege; readonly proof?: true; readonly inClients?: 'allowed' | 'forbidden' };   // §3.2
   readonly errorKinds?: readonly E[];   // the closed, endpoint-owned vocabulary `onCall` (§3.6) may
                                          // resolve as `domainErrorKind` — absent ⇒ `E` is `never`, so
                                          // `CallOutcome`'s domain-error arm isn't constructible at all
-                                         // for this endpoint. Not offered on `reading`/`channel` —
+                                         // for this endpoint. Not offered on `reading` —
                                          // those answer from held state, which either exists or the
                                          // endpoint doesn't (05 §8's `unknown-address` already covers
                                          // that case); 10's `get` is the first user of this one.
 }
 
-type EndpointType<T = unknown, TSet = T, E extends string = never> = ReadingType<T> | ChannelType<T, TSet> | MethodType<T, TSet, E>;
+type EndpointType<T = unknown, TSet = T, E extends string = never> = ReadingType<T> | ChannelType<T, TSet, E> | MethodType<T, TSet, E>;
 ```
 
 A `channel`'s `SET` always returns exactly what it was given — `TSet` — never something narrower or nothing at all. A bus that can't confirm a write still trivially has the value it was just asked to set.
 
 ### 3.2. Access marks
 
-A type may state what a caller needs for each of its operations. The marks are the type author's requirements, written once for every api. **The driver never checks them** — an api does, if it wishes (29 §5).
+A type may state what a caller needs for each of its operations. The marks are the type author's requirements, written once for every api. **The driver never checks them** — an api does, if it wishes (29 §5). A mark is only an attribute of the endpoint; it becomes enforcement only through an auth plugin on the api, so an api without one enforces nothing. A driver that exposes raw bus access (11's `MODBUS_RAW`) is a different scope: whoever exposes it on an api builds the grants to match.
 
 | Shape | Mark | Operation | Default |
 |---|---|---|---|
@@ -314,7 +315,11 @@ Every handler's final argument is the `Request` it's answering — `origin`, `de
 
 One narrow exception to `onGet`/`onSet` never throwing (§2): a handler may throw `RejectedPayload(detail)` (from `driver-kit`) specifically to answer `bad-payload` for a structurally valid write its own business state can't accept right now. A `union`-shaped channel's SET naming a mode the device isn't currently in (§3.5) is the motivating case — `Codec.validate` is stateless and can check the payload is *some* known variant but never which one this particular binding currently allows, so that check can only happen inside the handler. Driver-kit's dispatcher answers it `bad-payload`, never `internal-error`.
 
-A second exception, just as narrow: an `onSet` that forwards the write to a source it doesn't own — another driver's device (§3.11), a networked device — throws `SourceUnreachable(detail)` (from `driver-kit`) when that source can't take the write now. The dispatcher answers `unreachable` (05 §8), never `internal-error`. The write is never queued for later: replaying it once the source returns could act on a state someone has changed meanwhile. These two are the only thrown types the dispatcher recognizes; anything else thrown from `onGet`/`onSet` is still a bug, unchanged from §2.
+A second exception, just as narrow: an `onSet` that forwards the write to a source it doesn't own — another driver's device (§3.11), a networked device — throws `SourceUnreachable(detail)` (from `driver-kit`) when that source can't take the write now. The dispatcher answers `unreachable` (05 §8), never `internal-error`. The write is never queued for later: replaying it once the source returns could act on a state someone has changed meanwhile. A third, for a `channel` that declares `errorKinds` (§3.1): an `onSet` may throw `DomainRefusal(kind)` to refuse a write for a named, business reason — a lock that is already locked, a mode that forbids it. The dispatcher answers `domain-error` with `domainErrorKind: kind`; a `kind` outside the channel's `errorKinds` is a driver bug and answers `internal-error`.
+
+A read of a device whose source is down answers `unreachable` (05 §8). Subscribers are notified once when it becomes unreachable and get the current value again when it recovers (05 §7.1).
+
+These three are the only thrown types the dispatcher recognizes; anything else thrown from `onGet`/`onSet` is still a bug, unchanged from §2.
 
 `onCall`'s three `CallOutcome` shapes are the entire expected-failure channel for a `method` endpoint (§2's "never throws," restated at this layer): resolving `{ok:true, result}` answers a success `Response`; resolving `{ok:false, kind:'domain-error', domainErrorKind, ...}` answers `Response.ok:false, kind:'domain-error'` with that same `domainErrorKind` — driver-kit checks it against the endpoint's own declared `errorKinds` (§3.1) first, and a value outside that set is treated exactly like a handler-shape mismatch above: a driver bug, reported as `internal-error` rather than trusted, since it's data-dependent and can't be caught at `bindDevice()` time the way a shape mismatch can; resolving `{ok:false, kind:'unreachable'|'timeout', ...}` answers that `Response` kind directly, with no `domainErrorKind` — the one place a handler picks a built-in, non-`domain-error` kind itself, because whether the device answered *this* call is exactly the handler's own, synchronous knowledge (05 §8). A handler that actually throws is unchanged from §2: driver-kit's dispatcher catches it, answers `internal-error`, and logs and counts it — nothing above is something the handler opts into, it's the only way any of these three outcomes reach the wire.
 
@@ -568,7 +573,7 @@ interface FieldEntry {
     readonly write?: Privilege;         // channel only
     readonly call?: Privilege;          // method only
     readonly proof?: true;              // channel, method
-    readonly relay?: false;             // any
+    readonly inClients?: 'allowed' | 'forbidden';   // any
   };
 }
 ```

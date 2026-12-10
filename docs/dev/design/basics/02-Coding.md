@@ -60,7 +60,7 @@ Every external input — HTTP body, socket frame, config file, byte buffer — g
 No unbounded loop, no promise without a timeout, no `setTimeout` or `setInterval` without an abort path tied to a lifecycle. No floating promises.
 
 ### 4.2. Inject the clock
-Durations and staleness come from a monotonic source. `Date.now()` is banned outside logging: an NTP step on a box with no battery clock would corrupt every age computed from it.
+Durations and staleness come from a monotonic source. `Date.now()` is banned outside logging and the calendar clock (07 §4.1.1): an NTP step on a box with no battery clock would corrupt every age computed from it.
 
 ### 4.3. No `sleep()` as a synchronisation primitive, and no `process.env` outside the config module
 A delay is allowed only as a protocol requirement, with a computed value and a comment naming the clause it comes from — never a number that made a flaky test pass.

@@ -16,7 +16,7 @@ This file is where that string becomes a bound device. `bindDefinition()` (§13)
 
 Four rules this file assumes hold on every `hw-definitions` feature it's handed, none of them new: they're existing 09 mechanics plus this file's own scan cache, reused rather than reinvented on the YAML side of the boundary.
 
-**A feature's field keys mirror the `DeviceType` field's own schema path.** YAML `fields` nest exactly as that field's `schema` does — `pwm: { value: { duty, prescaler, cycle } }` because `DOValue`'s `pwm` variant is `struct({ value: PwmValue })`. A mismatch here — YAML nesting that doesn't line up with the schema — is exactly what `validateAgainstManifest` (`hw-definitions`, checked before this file ever runs) exists to catch.
+**A feature's field keys mirror the `DeviceType` field's own schema path.** YAML `fields` nest exactly as that field's `schema` does — `pwm: { value }` because `DOValue`'s `pwm` variant is `struct({ value: uint16 })`. A mismatch here — YAML nesting that doesn't line up with the schema — is exactly what `validateAgainstManifest` (`hw-definitions`, checked before this file ever runs) exists to catch.
 
 **A union's discriminant option names its own `variant`.** Never positional, never code-ordered:
 
@@ -181,7 +181,10 @@ function encodeValue(schema: ValueSchema, node: YamlFieldNode, value: unknown, c
   //    even when both exist (§3's write-preference rule; FC5's atomicity is why);
   //  - a struct's leaf writes, if every one is register-backed and contiguous (asserted by hw-definitions'
   //    own validate() via `stride`, never re-checked here), batch into one writeMultipleRegisters —
-  //    this is what makes the DO pwm triple "computed together" without either side knowing it's PWM;
+  //    contiguous writes are computed together without either side knowing what they encode;
+  //  - writes are ordered value first, then mode: a failure after the first leaves the channel in its old mode with a new value that is not yet used;
+  //    on any failed write `onSet` returns the error (`unreachable` / `timeout`) and the cache is not patched;
+  //  - addresses and counts are checked against the Modbus limits (unit 0–255, ≤ 125 registers, ≤ 2000 coils per read; ≤ 123 / 1968 per write) before the wire;
   //  - a mismatched mode write (schema.tag's value naming a variant this feature's options exclude for
   //    this channel) throws RejectedPayload (09 §3.6) before any write reaches the wire.
 }
@@ -189,7 +192,7 @@ function encodeValue(schema: ValueSchema, node: YamlFieldNode, value: unknown, c
 
 `ResolvedAddress` (`hw-definitions`) carries its own `blockId`, resolved once at load time from the declared `blocks:` ranges — that's what makes the `polled` case above a direct lookup rather than something threaded through `ctx`. `blockId` is never a property of `WireBindCtx` itself (§10); it travels on the resolved address.
 
-A worked trace against §3's `unipi.do` feature, `onSet({ mode: 'pwm', value: { duty: 4000 } })`: `decodeValue`/`encodeValue` walk `DOValue`'s `union` arm, resolve `variant: pwm` to `code: 1`, write holding register 2 (`mode`) then register 30+`channelIndex` (`pwm.value`, one register — no batching needed, since `pwm.value` is now a bare `uint16`, not a struct, per §3's split). Against `unipi.ao`'s feature from the same board, `onSet({ mode: 'current20', value: 8000 })` on channel 0 (AO1): `decodeValue` finds `opt.channels = [3, 4]`, doesn't include `1` (1-based, matching the YAML), and `encodeValue` throws `RejectedPayload` before either register write.
+A worked trace against §3's `unipi.do` feature, `onSet({ mode: 'pwm', value: 4000 })`: `decodeValue`/`encodeValue` walk `DOValue`'s `union` arm, resolve `variant: pwm` to `code: 1`, write register 30+`channelIndex` (`pwm.value`, one register) first, then holding register 2 (`mode`). Against `unipi.ao`'s feature from the same board, `onSet({ mode: 'current20', value: 8000 })` on channel 0 (AO1): `decodeValue` finds `opt.channels = [3, 4]`, doesn't include `1` (1-based, matching the YAML), and `encodeValue` throws `RejectedPayload` before either register write.
 
 ## 8. The escape hatch — `ModbusKindBinder`
 
@@ -269,41 +272,56 @@ Owned entirely by this file. `driver-kit` does not provide a generic scan/stalen
 ```ts
 // @kapsle/modbus — hw-modbus-kit
 interface ScanCache {
-  get(addr: ResolvedAddress): number | boolean;                    // §6's stages 1–3 already applied
+  get(addr: ResolvedAddress): number | boolean | undefined;        // §6's stages 1–3 applied; undefined until the block's first successful scan — the caller answers `unreachable`
   polledStatus(blockId: string): { readAt: Date; stale: boolean };  // §5's `polled` field, one call
+  patch(addr: ResolvedAddress, value: number | boolean): void;     // a successful SET updates the cache at once; the next scan confirms it
 }
 
 class DefaultScanCache implements ScanCache {
-  private blocks = new Map<string, { words: readonly number[] | readonly boolean[]; at: Millis; failed: boolean }>();
-  constructor(private defBlocks: readonly ResolvedBlock[], private clock: Clock) {}
+  private blocks = new Map<string, { words: readonly number[] | readonly boolean[]; readAt: Date; failed: boolean }>();
+  constructor(private defBlocks: readonly ResolvedBlock[], private calendar: CalendarClock) {}   // 07 §4.1.1 — `readAt` is a calendar time; staleness never reads a clock
 
-  updateFromScan(block: ResolvedBlock, raw: readonly number[] | readonly boolean[]) {
-    this.blocks.set(block.id, { words: raw, at: this.clock.now(), failed: false });
+  /** Stores the snapshot; returns true when any word differs from the previous one. */
+  updateFromScan(block: ResolvedBlock, raw: readonly number[] | readonly boolean[]): boolean {
+    const prev = this.blocks.get(block.id);
+    this.blocks.set(block.id, { words: raw, readAt: this.calendar.now(), failed: false });
+    return !prev || prev.failed || !sameWords(prev.words, raw);
   }
-  markScanFailed(blockId: string) {
+  markScanFailed(blockId: string): boolean {            // true when this flips the block from fresh to stale
     const b = this.blocks.get(blockId);
-    if (b) b.failed = true;   // prior snapshot and its age stay exactly as they were
+    if (!b) return false;
+    const was = b.failed; b.failed = true;              // prior snapshot and its readAt stay exactly as they were
+    return !was;
   }
-  get(addr: ResolvedAddress): number | boolean { /* locate the owning block, decodeWord, applyScale — §6's stages 1–3 */ }
+  get(addr: ResolvedAddress): number | boolean | undefined { /* locate the owning block; undefined when none has succeeded — §6's stages 1–3 */ }
+  patch(addr: ResolvedAddress, value: number | boolean): void { /* overwrite the word in the owning block's snapshot */ }
   polledStatus(blockId: string): { readAt: Date; stale: boolean } {
     const b = this.blocks.get(blockId);
-    return { readAt: b ? new Date(b.at) : new Date(0), stale: !b || b.failed };
+    return { readAt: b ? b.readAt : new Date(0), stale: !b || b.failed };
   }
 }
 
-function startScanLoop(tx: ModbusTransport, unitId: number, blocks: readonly ResolvedBlock[], cache: DefaultScanCache, rates: RateTable, scheduler: Scheduler): () => void {
-  const stop = blocks.map(b => scheduler.every(rates[b.rate], async () => {
-    const raw = b.type === 'coil' ? await tx.readCoils({ unitId, address: b.start, count: b.count })
-                                   : await tx.readHoldingRegisters({ unitId, address: b.start, count: b.count });
-    if (raw.ok) cache.updateFromScan(b, raw.result);
-    else cache.markScanFailed(b.id);
+function startScanLoop(
+  tx: ModbusTransport, unitId: number, blocks: readonly ResolvedBlock[], cache: DefaultScanCache,
+  rates: RateTable, clock: Clock, onChange: (block: ResolvedBlock) => void,   // onChange: the owning driver `emit`s the block's devices
+): () => void {
+  const tasks = blocks.map((b, i) => scheduleRepeating(clock, rates[b.rate], 'skip', async () => {   // 'skip': a slow line never piles scans up in the line mutex (13)
+    const raw = await readBlock(tx, unitId, b);       // by b.type: coil → readCoils, discreteInput → readDiscreteInputs, holdingReg → readHoldingRegisters, inputReg → readInputRegisters
+    const changed = raw.ok ? cache.updateFromScan(b, raw.result) : cache.markScanFailed(b.id);
+    if (changed) onChange(b);                         // a change of value, or fresh→stale, is an event; an unchanged scan is silent
     // the prior snapshot is never discarded on failure — only marked stale. Nothing is ever thrown out of
     // the scheduler itself, matching 05 §8's "never fails silently into a wrong value" extended to a
     // background loop that has no caller to answer directly.
   }));
-  return () => stop.forEach(s => s());
+  return () => tasks.forEach(t => t.stop());
 }
 ```
+
+A scan decides "changed" by comparing values, never read times — a scan that returns the same words emits nothing. `onChange` is the one place a scan becomes an event (05 §4); 14 and 15 pass a callback that `emit`s the devices bound on that block.
+
+Block `i` of `n` starts `i × (shortest rate ÷ n)` after the loop starts, so the blocks of a unit do not all hit the line in one burst.
+
+**Before the first scan** a `get` has no value: `ScanCache.get` returns `undefined` and the endpoint answers `unreachable` (09 §3.4), never a made-up `0`. After a successful `SET` the cache is patched, so a read right after a write shows the new state without waiting for the next scan.
 
 `stale` is deliberately **not** "older than N seconds" — it's "the most recent scan attempt for this block failed, or none has ever succeeded." A block that scans successfully once and is then never touched again (a driver bug, say) reports `stale: false` forever; that's a gap to know about, not one this file closes.
 
@@ -327,7 +345,7 @@ interface ModbusHandshake {        // a modbus-handshake plugin — 04 §5.2
 }
 ```
 
-`handshake(def)` (§13) looks up `def.handshake` — a name, defaulting to `'unipi.handshake'` when the YAML key is absent, which is every definition in the shipped catalog today; no existing definition needs editing — and dispatches to the `modbus-handshake` plugin of that name. The caller-facing contract, `handshake(def): Promise<HandshakeResult>`, doesn't change regardless of which handshake actually runs: `14`/`15` still call it exactly once, before `bindDefinition()`, and still treat a non-`ok` result as their own cue to refuse the unit outright — "refusal to run, not a warning," per research/13 §2.1 — never something this file downgrades to a log line. So `14 §5` needs no edit for any of this.
+`handshake(unitId, def)` (§13) looks up `def.handshake` — a name, defaulting to `'unipi.handshake'` when the YAML key is absent, which is every definition in the shipped catalog today; no existing definition needs editing — and dispatches to the `modbus-handshake` plugin of that name. The caller-facing contract, `handshake(unitId, def): Promise<HandshakeResult>`, doesn't change regardless of which handshake actually runs: `14`/`15` call it once per attempt, per unit. A non-`ok` result is "refusal to run, not a warning" (research/13 §2.1) — never downgraded to a log line — and the unit keeps its devices registered, answering `unreachable`. The owning driver retries every 5 s until the handshake succeeds, then calls `markReady()`; the kit makes one attempt and owns no retry loop. `bindDefinition()` runs before the handshake, so introspection lists the unit's devices at once.
 
 **`'unipi.handshake'`** is the built-in, a plugin in `modbus-kit`'s own manifest — the algorithm this section always described: runs the identity check (research/13 §2.1 — `hardwareId` where known, `census` otherwise) and firmware-variant selection (§2.2) against a live unit, reading the identification block (holding 1000–1009) directly, through raw transport calls, before anything is bound. Once `bindDefinition()` runs, `unipi.info` (§11) exposes the same registers to ordinary clients through the generic scan-cache path — two different read paths over the same physical registers, never in conflict, since a handshake never runs again after bind.
 
@@ -415,23 +433,26 @@ interface WireBindCtx {
 interface BoundDefinition {
   readonly unitId: number;
   health(): ModbusHealth;      // re-exported verbatim from this same package's transport engine (11 §4) — no second breaker concept
+  markReady(): void;            // the handshake succeeded: starts the scan loop; handlers answer from the cache
   unbind(): void;               // tears down every device this call bound, stops its scan loop
 }
 
 interface HwModbusKit {
   resolveBinder(kind: string): Promise<ModbusKindBinder>;                         // §8 — ctx.plugins.resolve('modbus-binder', kind)
   resolveHandshake(name: string): Promise<ModbusHandshake>;                       // §10 — ctx.plugins.resolve('modbus-handshake', name)
-  handshake(def: UnresolvedDefinition): Promise<HandshakeResult>;                  // §10 — always before bindDefinition; 'none' never resolves anything
-  bindDefinition(unitId: number, def: ResolvedDefinition, rates: RateTable, unitLabel: LocalizedText): BoundDefinition;   // §4/§7/§8/§9 combined — the one call 14 and 15 share; every tail starts with `<unitId>.`; the unit is group `<unitId>` labelled `unitLabel`
+  handshake(unitId: number, def: UnresolvedDefinition): Promise<HandshakeResult>;  // §10 — one attempt; the owning driver retries
+  bindDefinition(unitId: number, def: ResolvedDefinition, rates: RateTable, unitLabel: LocalizedText, onChange: (block: ResolvedBlock) => void): BoundDefinition;   // §4/§7/§8/§9 combined — the one call 14 and 15 share; binds every device at once, handlers answer `unreachable` until `markReady()`; every tail starts with `<unitId>.`; the unit is group `<unitId>` labelled `unitLabel`
   bindTypeInfo(unitId: number, def: UnresolvedDefinition, unitLabel: LocalizedText): void;     // §11.4 — `<unitId>.typeInfo`, config facts only, no wire call; defines group `<unitId>` (§4)
 }
 
 function createHwModbusKit(
   kit: DriverKit,
   tx: ModbusTransport,                       // one per owning driver instance — embedded, 11 §7
-  deps: { clock: Clock; log: Logger; scheduler: Scheduler; plugins: PluginRegistry },   // `plugins` is `ctx.plugins` (05 §10) — what resolveBinder/resolveHandshake reach through
+  deps: { clock: Clock; calendar: CalendarClock; log: Logger; plugins: PluginRegistry },   // `plugins` is `ctx.plugins` (05 §10) — what resolveBinder/resolveHandshake reach through
 ): HwModbusKit;
 ```
+
+`kit` is the owning driver's `DriverKit` (09): 14 and 15 are driver-kit drivers like any other, and use `hw-modbus-kit` for the Modbus side. The driver creates `createHwModbusKit(kit, tx, deps)` once, binds every unit, then calls `kit.attach()` once (09 §3.10).
 
 ## 14. Testing
 
