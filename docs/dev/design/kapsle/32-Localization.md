@@ -93,10 +93,15 @@ Without l10n in an api's list, the api relays every `LocalizedText` as drivers s
 
 ## 7. Testing
 
-Tier 1 (basics/03), with a fixture driver whose schemas and values carry `LocalizedText`, and ws-kit:
+Tier 1 (basics/03), with a fixture driver whose schemas and values carry `LocalizedText`, the extension called without a socket:
 
 - **Fallback:** `['de', 'cs']` gets `cs`; `cs-CZ` gets `cs`; a language no text has gets `en`; no `lang` and no `Accept-Language` gets `defaultLang`.
 - **`*`:** schemas and values arrive as the driver sent them.
-- **`setLang`:** a `lang` message follows; a full `GET $introspect` then arrives in the new language.
 - **Formats:** a `text` value, the annotations inside a `schema` value and a `$refs` label are resolved; a plain `string` member holding a record is not.
+
+**Tier 2/3 (E2E)** — cases that join modules or touch a transport:
+
+With a fixture driver and `ws-kit`, over a WS client:
+
+- **`setLang`:** a `lang` message follows; a full `GET $introspect` then arrives in the new language.
 - **Cache:** two sessions with one language list share one entry; with `acl` before it, each still sees only what its grants allow.

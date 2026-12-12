@@ -283,7 +283,7 @@ How likely that is in practice is a separate question from whether it's possible
 
 ## 9. Testing
 
-Tier 1, `packages/modbus-kit`, against the simulator (`design/simulator`) — no hardware, no real serial port:
+Tier 1, `packages/modbus-kit`, against a `FakeLineTransport` scripted with frames and a `FakeClock` — no simulator, no hardware, no real serial port:
 
 - Stale-frame flush: a response arriving after its own request already timed out must never be returned as the next request's answer.
 - t3.5 pacing: consecutive RTU transactions are never closer together than the baud-derived minimum gap.
@@ -293,6 +293,9 @@ Tier 1, `packages/modbus-kit`, against the simulator (`design/simulator`) — no
 - The TCP transaction-id cap: outstanding requests never exceed the table's own slot count.
 - Exception mapping: each of the standard exception codes surfaces as its matching `ModbusExceptionKind`, and an unrecognised code surfaces as `unknown-exception` with `info.code` carrying the raw value, never `internal-error`.
 - Per-unit breaker isolation: one unit answering nothing must not affect calls addressed to a different unit on the same line.
+
+**Tier 2/3 (E2E)** — cases that join modules or touch a transport:
+
 - `modbus-remote` (§4.1), against a fixture WS API serving a Raw Relay Driver:
   - Every method forwards 1:1; a slave exception arrives as the same `ModbusExceptionKind`.
   - Link down → every call answers `unreachable`, `health()` is `offline`.

@@ -183,10 +183,11 @@ Deferred to the hardware: the hardware and IdP facts of 30 §16.
 
 ### M3.16 — Testing: unit test review   `area/testing`
 **Done when:** basics/03 tier 1 rules match the final design.
+Done. Tier 1 is one module with fakes: no simulator, transport, socket, child process or real clock (basics/03 §1.1). Shared fakes live in `@kapsle/testing`. Every design doc's Tests section lists Tier 1 cases first and Tier 2/3 cases after them.
 **Refs:** basics/03
 
 ### M3.17 — Testing: Modbus simulator   `area/testing`
-The Modbus simulator: Unipi board and extensions from the register-map corpus, RS-485 line behaviour, fidelity policy, stub drivers and apis. 1-Wire and DALI are M5.7.
+The Modbus simulator: Unipi board and extensions from the register-map corpus, RS-485 line behaviour, fidelity policy, stub drivers and apis. 1-Wire and DALI are M5.7. Takes the Tier 2/3 cases that M3.16 moved out of Tier 1 into the design docs' Tests sections, and decides the E2E tooling (browser tests for the Inspector, fixture naming).
 **Done when:** `design/simulator` README, 01 and 05 designed.
 **Refs:** design/simulator · 11 · 12 · 13
 

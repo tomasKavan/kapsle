@@ -52,10 +52,15 @@ One reconnect-with-backoff policy, for both transport kinds, driven by consecuti
 
 ## 7. Testing
 
-Tier 1, against the simulator's own serial/TCP fixtures (`design/simulator`) — no real hardware, no real port:
+Tier 1 — no simulator, no real hardware, no real port:
+
+- Config validation: a malformed `path`/`host`/`port` is rejected at `createLineTransport`'s own construction, before `open()` is ever called.
+
+**Tier 2/3 (E2E)** — cases that join modules or touch a transport:
+
+Against the simulator's serial and TCP endpoints (`design/simulator`):
 
 - `write`/`onData` round-trip arbitrary byte sequences unchanged, for both transport kinds.
 - Reconnect: a dropped connection (fixture close, or a simulated serial unplug) is retried with backoff; `health()` reports `reconnecting` throughout and `open` once it succeeds — never left at `unknown`.
 - `health().consecutiveFailures` resets to 0 on a successful reconnect, and climbs on repeated failures — asserted against a fixture that fails N times before succeeding.
-- Config validation: a malformed `path`/`host`/`port` is rejected at `createLineTransport`'s own construction, before `open()` is ever called.
 - No framing behaviour leaks in: a consumer's own multi-write sequence arrives at the fixture's other end as the same bytes, unsegmented by this package into anything message-shaped.

@@ -137,15 +137,19 @@ The compact list (34-02-02 §9.4): name and note left, status right, version and
 
 ## 10. Testing
 
-Tier 1 (basics/03), against a fake `main` driver and fixture packages:
+Tier 1 (basics/03), logic only — no DOM — against a fake `main` driver and fixture packages:
 
 - **List:** status words per §3; a staged update shows `1.4.0 → 1.4.2`; problems sort first; `show=problems` and `show=staged` filter.
 - **Package:** controls follow §4.1; `usedBy` entries link to Config; the notice appears for a package with a `keptOutside` plugin and for none other.
-- **Install:** a report renders every field; a non-`active` report offers no Install; `not-active`, `npm-failed` and `busy` each show their message; the upload ref is the same in Inspect and Install; a `.tgz` above `upload.maxBytes` is refused before upload.
+- **Install:** a non-`active` report offers no Install; `not-active`, `npm-failed` and `busy` each show their message; the upload ref is the same in Inspect and Install; a `.tgz` above `upload.maxBytes` is refused before upload.
 - **Confirms:** Remove and Disable name the config entries; a static one is refused with `in-use`; Restart lists every staged change and goes through proof.
 - **After:** Check plugins sets `ok` and `load-failed` from fixture `describe`; Roll back packages is hidden without `hasPrevious`; Discard removes the bar.
 - **Locked:** every write is disabled with its reason; drift shows its alert; Check plugins and Restart work.
 - **Access:** below `administer` the writes are disabled; the list stays.
+
+**Tier 2/3 (E2E)** — rendering, routing and DOM behaviour in a browser:
+
+- **Install:** a report renders every field.
 
 ## 11. Open
 

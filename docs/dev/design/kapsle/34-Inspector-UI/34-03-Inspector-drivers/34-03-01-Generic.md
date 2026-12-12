@@ -124,9 +124,14 @@ import { GenericEndpoints } from '@kapsle/ui-sdk';
 
 ## 10. Testing
 
-Tier 1 (basics/03), with fixture introspections:
+Tier 1 (basics/03), logic only — no DOM — with fixture introspections:
 
 - **Grouping:** sections and rows in `order`, then label; a one-device group renders as a row; a driver without groups is grouped by kind; `driver` is last.
 - **Controls:** each shape and schema of §6 gives its control; a field above the grant is disabled with its marker; a mutating method asks for confirmation before any request.
-- **Live:** only rows in view are subscribed; a stale read renders struck through, an unknown one as "—"; a removed device leaves an open slideover marked removed.
-- **URLs:** a deep link to `…/endpoints/<tail>` opens the slideover over the list; a tail named `info` opens a device, not the Info tab.
+- **Live:** a stale read renders struck through, an unknown one as "—".
+- **URLs:** a tail named `info` opens a device, not the Info tab.
+
+**Tier 2/3 (E2E)** — rendering, routing and DOM behaviour in a browser:
+
+- **Live:** only rows in view are subscribed; a removed device leaves an open slideover marked removed.
+- **URLs:** a deep link to `…/endpoints/<tail>` opens the slideover over the list.

@@ -145,12 +145,15 @@ One thing genuinely unverified and left that way rather than guessed at: whether
 
 ## 10. Testing
 
-Tier 1 (`design/basics/03-Testing.md`), against the simulator — no hardware:
+Tier 1 (`design/basics/03-Testing.md`), against a `FakeModbusTransport` — no simulator, no hardware:
 
 - Config parse: `source: autogen` with `transport` or `devices` is rejected (`unknown-field`); `source: manual` missing either is rejected (`required`); `devices: []` under `source: manual` is accepted.
 - `autogen.yaml` parse: a well-formed fixture loads; a stale `fingerprint` against fixture "current facts" triggers the daemon-fallback invocation of `autogen.py` (§3); a missing file does the same.
 - Definition-resolution fatal: a `devices:` entry naming an id with no matching file anywhere (shipped or custom) rejects `configure()`, naming the id — asserted before any `ModbusTransport.open()` call.
-- Reachability, not fatal: a fixture unit whose simulator handshake fails (census mismatch) is still listed in introspection; a `GET` against it answers `unreachable`; a later simulator fix that lets handshake succeed brings it to a normal bound state without a restart.
+- Reachability, not fatal: a fixture unit whose handshake fails (census mismatch) is still listed in introspection; a `GET` against it answers `unreachable`; a later change in the fake transport that lets the handshake succeed brings it to a normal bound state without a restart.
 - Rate resolution: a fixture definition naming a `rate` this driver has no built-in default for and no config override for is fatal at `configure()`, naming the rate.
 - Tails: two units whose definitions share a kind bind without a duplicate-tail fatal, each under its own `<unit>.` prefix; `<unit>.typeInfo` answers while that unit's handshake is still failing.
+
+**Tier 2/3 (E2E)** — cases that join modules or touch a transport:
+
 - One full run against a simulated board `00` end to end: `configure()` → `handshake()` → `bindDefinition()` → a `GET`/`SET` round-trip against at least one `unipi.di` and one `unipi.do` channel.

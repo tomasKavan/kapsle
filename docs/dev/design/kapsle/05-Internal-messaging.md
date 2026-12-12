@@ -422,7 +422,7 @@ Tier 1 (unit; `basics/03-Testing.md`), split by where the code actually lives.
 - Address parsing: `driverId:tail` split — the one context-free string operation this package owns. Wildcard matching is endpoint-table-based resolution, covered by 09's own testing (09 §8) instead.
 - The fan-in helper: partial results merge correctly, keyed by address, when one driver's per-link deadline expires and another's doesn't.
 
-**`main`** — the dispatcher and transport, extending 02 §10's runner/reload fixtures rather than duplicating them:
+**`main`** — the dispatcher, extending 02 §10's runner/reload fixtures rather than duplicating them:
 
 - `not-ready` before `onRequest`, for `GET`/`SET`/`CALL` and for any `subscribe`/`unsubscribe` call made before it.
 - `internal-error` on a handler that throws — logged and counted (`basics/02-Coding.md` §2.3), never propagated, never hanging the caller past its deadline.
@@ -430,10 +430,14 @@ Tier 1 (unit; `basics/03-Testing.md`), split by where the code actually lives.
 - Subscription bookkeeping (§7.1): the per-address coalescing buffer under backpressure — deliver-latest-only, never a superseded snapshot; `subscribe` on an already-active address replaces the handler rather than adding a second one; `listSubscriptions()` reflects the consumer's own want-list exactly, distinct from a provider's `$subscriptions`.
 - `get`/`set`/`call`/`introspect` (§4): each delegates to the same underlying request path as the others and to `subscribe`/`unsubscribe`/`onRequest` where relevant — no behavior difference from what the old single `send` produced for the same method, `introspect(driverId)` produces exactly the `Request` a hand-built `GET <driverId>:$introspect` would, and `introspect(driverId, since)` the same with `options.since` set.
 - Call progress (§7.2): `getProgress()` reads back the default `{progress: 0}` before a fixture handler ever calls `reportProgress`; a `reportProgress` call updates both a subsequent `getProgress()` poll and fires an `Event` to an existing `subscribe`r on `$getCallProgress.<id>`, through the same coalescing buffer as §7.1; `getProgress()` (poll or subscribe) answers `unknown-address` once the matching `Response` has been sent; no subscription to `$getCallProgress.<id>` survives past that point — assert it's actually gone from the provider's bookkeeping, not just silent.
+- The two-phase startup barrier (§10): no instance's `start()` fires before every instance's `configure()` has resolved.
+- Reload's link diff (§10): closes exactly what changed and nothing else.
+- `reportFatal` (above): a fixture instance calling it gets a bounded attempt at `instance.stop()` first (assert the mock's `stop` was actually invoked, within the deadline), then ends its runner in `failed` — same outcome as a crash, one extra step first.
+
+**Tier 2/3 (E2E)** — cases that join modules or touch a transport:
+
 - Reconnect and resubscribe (§7.1, below): sever a link mid-test (kill the fixture worker), assert dependents see `link-down`, then bring a fresh instance up at the same socket path and assert every previously-`subscribe`d address is replayed automatically, events resume with no fixture code calling `subscribe` again, and `Seq` for each address restarts rather than being read as a gap.
 - Transport (§11): every link round-trips a `Request`/`Response`/`Event` over a real Unix socket — bind path, listen/connect roles, reconnect-with-backoff after the listener restarts mid-test.
 - Deadline reconstruction (07 §6.3): a `Request` sent with a near-expired deadline from one process still carries a sane, independently-clamped `Deadline` on arrival at the other — assert it's derived from the *receiver's* clock, not a raw copy of the sender's.
-- The two-phase startup barrier (§10): no instance's `start()` fires before every instance's `configure()` has resolved.
-- Reload's link diff (§10): closes exactly what changed and nothing else; a link whose declaration didn't change survives an in-place `reload()` untouched — assert the same connection object, never closed and reopened.
 - Crash detection (above): kill a fixture worker/child directly, not via `reportFatal`; assert `main`'s `'error'`/`'exit'` listener fires, that runner ends in `failed`, its links are closed and its socket path is freed for a respawn, and the daemon process itself is unaffected.
-- `reportFatal` (above): a fixture instance calling it gets a bounded attempt at `instance.stop()` first (assert the mock's `stop` was actually invoked, within the deadline), then ends its runner in `failed` — same outcome as a crash, one extra step first.
+- Reload's link diff (§10): a link whose declaration didn't change survives an in-place `reload()` untouched — assert the same connection object, never closed and reopened.

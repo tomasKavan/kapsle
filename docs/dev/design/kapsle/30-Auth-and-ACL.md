@@ -417,18 +417,23 @@ A call relayed for a user — Petr unlocks a `DoorLock` imported from `garden`: 
 
 ## 15. Testing
 
-Tier 1 (basics/03), against a fixture IdP (OIDC discovery, JWKS, token endpoint, the directory REST API), a fixture home driver and `ws-kit`:
+Tier 1 (basics/03), with a `FakeClock`, fixture grants and a fixture hierarchy — no socket, no running IdP:
+
+- **Check:** a tenant of flat 3 lists only flat 3 and common devices; SET on another flat is `forbidden`; moving a device out of the zone (`hierarchyRev`) ends its subscription; `device:` and `node:` grants for another node grant nothing here.
+- **Sync:** a malformed grant is skipped with an issue and the group's other grants apply; an unknown `v` skips the attribute; the disabled flag wins over a sync.
+- **Proof:** a nonce used twice, for another address or other arguments, or after `exp` is refused; `ack` passes only within 5 min of `uv`; a PIN call runs as the PIN's user with their grants; failures add delay.
+- **In clients:** `inClients: 'forbidden'` fields of `driver-auth` never appear in a client's introspection and answer `forbidden`, even with `auth` in `drivers:`.
+- **Enrolment:** a code works once and for 10 min; a client's key from another node is refused.
+
+**Tier 2/3 (E2E)** — cases that join modules or touch a transport:
+
+Against a fixture IdP (OIDC discovery, JWKS, token endpoint, the directory REST API), a fixture home driver and `ws-kit`:
 
 - **Hello:** nothing before `auth_ok`; 4408 after 10 s; a wrong `Origin` is refused at the upgrade; renewal keeps the socket; 4410 at `exp` + 30 s; revoke closes with 4403 at once.
 - **Site login:** a bound ID token without K's DPoP proof, with another node's `htu`, or for an inactive user is refused; with it, a session opens without any call to the fixture IdP.
 - **Browser:** the callback sets the cookie with HttpOnly, Secure, SameSite=Strict; the node keeps no IdP token.
-- **Check:** a tenant of flat 3 lists only flat 3 and common devices; SET on another flat is `forbidden`; moving a device out of the zone (`hierarchyRev`) ends its subscription; `device:` and `node:` grants for another node grant nothing here.
-- **Sync:** a malformed grant is skipped with an issue and the group's other grants apply; an unknown `v` skips the attribute; the disabled flag wins over a sync.
-- **Proof:** a nonce used twice, for another address or other arguments, or after `exp` is refused; `ack` passes only within 5 min of `uv`; a PIN call runs as the PIN's user with their grants; failures add delay.
 - **Offline:** with the fixture IdP stopped, sessions refresh; §7.4 by PIN works on a fresh node; by K + B only where registered.
 - **Peers:** the hello fails with a wrong key or a replayed nonce; a peer without `delegate` gets `actor` overwritten and `proof` refused; with it, `via` is set.
-- **In clients:** `inClients: 'forbidden'` fields of `driver-auth` never appear in a client's introspection and answer `forbidden`, even with `auth` in `drivers:`.
-- **Enrolment:** a code works once and for 10 min; a client's key from another node is refused.
 
 ## 16. Open
 

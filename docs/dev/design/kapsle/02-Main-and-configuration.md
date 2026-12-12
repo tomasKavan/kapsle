@@ -350,7 +350,7 @@ What `main` does do: at parse time, warn on a detectable collision — same port
 
 ## 10. Testing
 
-Tier 1 (unit) only, scoped to `main`'s own package — no simulator, no hardware, no other module's code. See [`design/basics/03-Testing.md`](../basics/03-Testing.md) for the tiers.
+Tier 1 (unit), scoped to `main`'s own package — fakes only. See [`design/basics/03-Testing.md`](../basics/03-Testing.md) for the tiers. Cases that need a real thread or process are in §10.8.
 
 ### 10.1. Fixture modules
 
@@ -389,13 +389,10 @@ Worth naming §7.1's removed/unchanged/changed/links-only/added logic as its own
 
 ### 10.6. The runner
 
-Against `module-ok`, in both placements:
+Against `module-ok` and a fake worker handle:
 
-- `spawn` constructs the instance via a real `Worker`/child (assert a pid/threadId, or that non-cloneable data fails to cross, as proof it's genuinely out-of-process — both placements guarantee this now, with no in-process case left to compare against).
 - `configure()` then `start()` are two separate calls now (§8); graceful and errored runs (mock rejecting at either step) are each asserted via the lifecycle log / the rejection surfacing through the matching call.
-- `stop()` sequences `drain → stop`; assert the underlying thread/process actually exits.
 - Idempotency: a second `stop()` doesn't re-invoke `instance.stop()`; `start()` while running is a no-op — assert via the mock's own call count.
-- Cleanup after a failed `start()`: the thread/process is still alive, and a retried `start()` completes against the same instance, not a re-spawn.
 
 ### 10.7. Reload
 
@@ -408,3 +405,11 @@ Using a spy `RunnerFactory` — no real threads; real placement is already cover
 - A left-out entry the reload does not change stays left out and does not reject it; a changed entry that is invalid rejects the whole reload.
 - `main.bootstrap` changed: bootstrap is added, removed or reloaded; `dynamicConfig` changed: nothing moves, `main:config` carries `restart-needed`.
 - One id's `start()` failing during commit doesn't affect siblings or reject the reload as a whole.
+
+### 10.8. Tier 2/3 (E2E)
+
+Real `worker_thread` and `child_process`, `module-ok` in both placements:
+
+- `spawn` constructs the instance via a real `Worker`/child (assert a pid/threadId, or that non-cloneable data fails to cross, as proof it's genuinely out-of-process — both placements guarantee this now, with no in-process case left to compare against).
+- `stop()` sequences `drain → stop`; assert the underlying thread/process actually exits.
+- Cleanup after a failed `start()`: the thread/process is still alive, and a retried `start()` completes against the same instance, not a re-spawn.

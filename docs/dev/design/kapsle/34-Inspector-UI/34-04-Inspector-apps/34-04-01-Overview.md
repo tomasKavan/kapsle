@@ -75,7 +75,7 @@ Needs attention first, the tiles two by two, then the cards in the order above.
 
 ## 7. Testing
 
-Tier 1 (basics/03), against fixture readings:
+Tier 1 (basics/03), logic only — no DOM — against fixture readings:
 
 - Each condition of §4 gives its entry, tone and target; none gives the success line; entries order by tone, then time.
 - A meter at 89, 90 and 95 % renders neutral, `warning`, `error`.

@@ -338,7 +338,7 @@ Every method below takes `busIndex` as its first argument; an argument naming a 
 
 ## 12. Testing
 
-Tier 1, against a fixture `LineTransport`/`DaliController` (no hardware, no real serial port — 13's own fixture, shared with `modbus-kit`'s tests):
+Tier 1, against a `FakeLineTransport` and a fake `DaliController` (no hardware, no real serial port):
 
 - Frame constructors: every `sendTwice: true` constructor in §5.1's table sends exactly twice, gap-free, on the fixture transport's own call log; every other constructor sends exactly once.
 - `off(t, {fade:false})` issues opcode `0x00` in command form, never a DAPC value-`0x00` frame; `off(t, {fade:true})` is the reverse.

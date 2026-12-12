@@ -441,16 +441,21 @@ const WsApiConfig = Values.struct({
 
 ## 13. Testing
 
-Tier 1 (basics/03), with fixture drivers from 05 §13, a fixture extension and a WS client:
+Tier 1 (basics/03), with fixture drivers from 05 §13, a fixture extension and a fake WS client — no socket:
+
+- **Relay:** `timeoutMs` clamped; `kv`, a private link, a driver outside driver-kit (absent from `$links` too) and an `inClients: 'forbidden'` field → `unknown-address`; a duplicate `id` refused; call progress by the client's id.
+- **Hooks:** onion order; a throwing `beforeRequest` → `internal-error` with a ref; `onPush` returning `null` drops the event.
+- **Extension addresses:** an undeclared `$ext.…` address or method → `unknown-address`; a pattern outside the extension's prefix, an overlap or a repeated extension id fails `start`; `SUBSCRIBE` → a read through `onApiRequest`, then `publish` reaches only the sessions it selects; `ctx.kv` keys land under `ext.<id>.`.
+
+**Tier 2/3 (E2E)** — cases that join modules or touch a transport:
+
+With fixture drivers from 05 §13, a fixture extension and a real WS client:
 
 - **Connection:** no hello in 10 s → 4408; wrong `v` → `unsupported`, 4426; a request before the server hello → 4400; a foreign `Origin` → 403; extensions run in list order, and a `WsRefusal` stops the next ones.
-- **Relay:** `timeoutMs` clamped; `kv`, a private link, a driver outside driver-kit (absent from `$links` too) and an `inClients: 'forbidden'` field → `unknown-address`; a duplicate `id` refused; call progress by the client's id.
 - **Subscriptions:** two sessions on one address → one internal subscription, gone after both leave; `SUBSCRIBE` → a read without `seq`; a read older than a driver's event is dropped.
 - **Loss and return:** kill the fixture → `$links` down; respawn → `$links` up and a fresh read per subscription (29 §7).
 - **Backpressure:** a client that does not read gets only the newest value per address, then 4429 after `stallMs`.
 - **Uploads:** a ref of another session → `upload-unknown`; a second POST → 409; a wrong `sha512` → 422; the file is gone after expiry and after the session closes.
-- **Hooks:** onion order; a throwing `beforeRequest` → `internal-error` with a ref; `onPush` returning `null` drops the event.
-- **Extension addresses:** an undeclared `$ext.…` address or method → `unknown-address`; a pattern outside the extension's prefix, an overlap or a repeated extension id fails `start`; `SUBSCRIBE` → a read through `onApiRequest`, then `publish` reaches only the sessions it selects; `ctx.kv` keys land under `ext.<id>.`.
 
 ## 14. Open
 

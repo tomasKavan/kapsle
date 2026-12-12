@@ -281,6 +281,9 @@ MQTT is an example here, not a shipped package.
 Tier 1 (basics/03), with fixture drivers from 05 §13:
 
 - **Gate:** a client value in an `actor` member never reaches the fixture; an operation marked `proof` without proof never reaches it; an api that uses the privilege marks refuses a call below the mark.
-- **Loss and return:** kill the fixture worker — clients see down; respawn — clients see up and a fresh value per subscription; a write in flight is not re-sent.
 - **Errors:** `internal-error` leaves with a reference only; the log holds the detail under it.
 - **Unknown driver:** a linked driver of an unknown introspection `type` is skipped, the api starts.
+
+**Tier 2/3 (E2E)** — cases that join modules or touch a transport:
+
+- **Loss and return:** kill the fixture worker — clients see down; respawn — clients see up and a fresh value per subscription; a write in flight is not re-sent.

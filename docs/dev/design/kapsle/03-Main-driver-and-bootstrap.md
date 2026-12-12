@@ -365,8 +365,12 @@ Tier 1 (unit; `basics/03-Testing.md`), against a fake `MainControl` and a fixtur
 - Secrets (§4): a ref keeps the value, a plain value gets a new ref, a left-out optional member is removed; a ref from another entry is `sensitive-missing`; no reading, issue or log line ever holds a stored value.
 - Static mode: every config write is `static-config`; readings, `describe`, `restart`, `reload` and `restartDaemon` work; package writes work unless locked.
 - Locked: every package write is `plugins-locked`, in static and dynamic mode alike; `inspectPackage` and `restartDaemon` work.
-- Bootstrap: `auto` opens and closes as `wsSeesMain` changes; `always` redirects; POST answers 409 when a ws api sees `main`, 422 with issues, 201 with the created entry.
+- Bootstrap: `auto` opens and closes as `wsSeesMain` changes.
 - `urlOf` (§7): `publicUrl` unchanged with a new port → no redirect; no `publicUrl` and a new port or host → redirect; a wildcard host keeps the browser's hostname.
+
+**Tier 2/3 (E2E)** — cases that join modules or touch a transport:
+
+- Bootstrap, over plain HTTP: `always` redirects; POST answers 409 when a ws api sees `main`, 422 with issues, 201 with the created entry.
 
 ## 9. Open
 

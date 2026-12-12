@@ -92,16 +92,22 @@ The composer, then the transcript, with Subscriptions and Recent as bottom sheet
 
 ## 9. Testing
 
-Tier 1 (basics/03), against a fake WS client and fixture introspections:
+Tier 1 (basics/03), logic only — no DOM — against a fake WS client and fixture introspections:
 
 - **Link:** `address`, `method` and `payload` fill the composer; nothing is sent; an unknown method is ignored.
 - **Composer:** completion follows `$links` and the introspection; a known method shows its arguments, `effect` and access; an invalid payload is marked but Send works; invalid JSON blocks Send; GET and SUBSCRIBE disable Payload.
-- **Send:** a `mutates` method, and a SET on an unlisted address, ask for confirm; a field with `proof` calls the extension; no access disables Send with its reason; Enter in a field does not send.
-- **Transcript:** a request, its response with latency, events with and without `seq`, and an `internal-error` with only its `ref` render as §5; Raw wire shows the frames; Pause holds lines and Clear empties them; 500 lines are kept; Export writes NDJSON.
+- **Send:** a `mutates` method, and a SET on an unlisted address, ask for confirm; a field with `proof` calls the extension; no access disables Send with its reason.
+- **Transcript:** Pause holds lines and Clear empties them; 500 lines are kept; Export writes NDJSON.
 - **Progress:** a `CALL` over 1 s updates its line from `$getCallProgress`.
-- **Subscriptions:** Stop sends `UNSUBSCRIBE`; leaving the app stops all; a driver down marks its subscriptions frozen.
+- **Subscriptions:** Stop sends `UNSUBSCRIBE`; a driver down marks its subscriptions frozen.
 - **Recent:** 50 kept in `localStorage`, none on the server; Clear removes them.
 - **Access:** below `manage` the app shows the notice and sends nothing.
+
+**Tier 2/3 (E2E)** — rendering, routing and DOM behaviour in a browser:
+
+- **Send:** Enter in a field does not send.
+- **Transcript:** a request, its response with latency, events with and without `seq`, and an `internal-error` with only its `ref` render as §5; Raw wire shows the frames.
+- **Subscriptions:** leaving the app stops all.
 
 ## 10. Open
 

@@ -128,13 +128,16 @@ Delegated entirely to `hw-modbus-kit`, identically to `14 §8`: this driver open
 
 ## 11. Testing
 
-Tier 1 (`design/basics/03-Testing.md`), against the simulator — no hardware:
+Tier 1 (`design/basics/03-Testing.md`), against a `FakeModbusTransport` — no simulator, no hardware:
 
 - Config parse: two `devices:` entries sharing one `unit` on the same line is rejected, naming both; `devices: []` is accepted; an `autogen` key anywhere on a `type: modbus-io` instance is rejected as a parse error, not silently ignored.
 - Definition-resolution fatal: an unresolvable `definition`, `handshake` name, or custom `kind`/binder is rejected at `configure()`, before any transport call, naming which one.
 - Cycle-time budget: a fixture line with several units' worth of fixture blocks computes the expected cycle time; a fixture whose sum exceeds 25% of the shortest fixture unit's factory-default MWD timeout warns (or refuses, past the harder threshold) at `configure()`, before any handshake runs.
-- Runtime-degraded isolation: one fixture unit whose simulator handshake fails never starts a scan loop and never contributes to the line's cycle time, while a sibling unit on the same line handshakes and binds normally, unaffected.
+- Runtime-degraded isolation: one fixture unit whose handshake fails never starts a scan loop and never contributes to the line's cycle time, while a sibling unit on the same line handshakes and binds normally, unaffected.
 - Extensions vs accessories: a fixture accessory-shaped definition (sensor kinds only) binds with no `unipi.sectionWatchdog` present; a fixture `xG18`-shaped definition (extension unit, accessory kinds) binds identically to any other accessory.
-- Bring-your-own, end to end: a fixture custom unit of its own fixture kind, using a fixture package's `hw-definition`, `modbus-binder` and `modbus-handshake` plugins, handshakes and binds correctly, and a `GET`/`SET` round-trip reaches the binder's own handlers.
 - Tails: two units of the same fixture definition on one line bind without a duplicate-tail fatal, each under its own `<unit>.` prefix; `<unit>.typeInfo` answers the configured definition while its unit's handshake is still failing.
+
+**Tier 2/3 (E2E)** — cases that join modules or touch a transport:
+
+- Bring-your-own, end to end: a fixture custom unit of its own fixture kind, using a fixture package's `hw-definition`, `modbus-binder` and `modbus-handshake` plugins, handshakes and binds correctly, and a `GET`/`SET` round-trip reaches the binder's own handlers.
 - One full run against two simulated units on one line, of different kinds, end to end: `configure()` → per-unit `handshake()` → `bindDefinition()` → a `GET`/`SET` round-trip against at least one channel on each.

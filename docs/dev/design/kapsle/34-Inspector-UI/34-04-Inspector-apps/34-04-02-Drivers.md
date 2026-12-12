@@ -76,10 +76,14 @@ The compact list (34-02-02 §9.4): id and its note on the left, the status and i
 
 ## 7. Testing
 
-Tier 1 (basics/03), against fixture `main` readings and introspections:
+Tier 1 (basics/03), logic only — no DOM — against fixture `main` readings and introspections:
 
 - Rows: `main`, `kv` and a left-out entry appear; `kv` cannot be opened; a left-out entry opens its Config entry.
 - Status: each condition of §3.2 gives its word; problems sort first.
-- Views: a driver type with a plugin opens it; its failure falls back to the generic view with a notice; `background` runs once per driver of that type and is cleaned up when the driver leaves `$links`.
+- Views: `background` runs once per driver of a type and is cleaned up when the driver leaves `$links`.
 - Notifications: down and degraded raise one sticky each, cancelled on recovery; counts follow on the menu item and the row.
 - Restart is offered for every driver but `main`, and asks for confirmation.
+
+**Tier 2/3 (E2E)** — rendering, routing and DOM behaviour in a browser:
+
+- Views: a driver type with a plugin opens it; its failure falls back to the generic view with a notice.

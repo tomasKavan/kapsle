@@ -205,13 +205,13 @@ Covered by basics/01 §3.3: the chip definitions ship in `kapsle`; `autogen`, in
 
 ## 10. Testing
 
-Tier 1 (`design/basics/03-Testing.md`), against a fixture/simulated `owserver` — no hardware:
+Tier 1 (`design/basics/03-Testing.md`), against a fake `owserver` connection — no simulator, no hardware:
 
 - Config parse: `source: autogen` with `transport:` is rejected (`unknown-field`); `source: manual` without `transport:` is rejected (`required`).
 - Catalog index: a fixture `onewire/` root with two definitions builds a correct `familyCode → id` index at `configure()`; a `familyCode` claimed by two definitions is a load-time error.
 - Discovery: `discover()` against a fixture bus reports a known-family ROM id with its resolved kind and an unresolved one as unresolved; a ROM id already adopted is reported as such, not as new.
 - Adoption: `store` binds exactly the features left enabled by its `endpoints` (defaults from `disabled`, §4, when omitted); a later `store` on the same `romId` merges rather than replaces; `remove` unbinds every tail and deletes the KV record — a subsequent `discover` reports it as unadopted again, not as gone.
-- Reachability, never fatal: a fixture ROM id whose simulated `owserver` read fails answers `unreachable` on every enabled endpoint, stays listed, and recovers without a restart once the fixture read succeeds again — the #101 case, asserted with at least two adopted devices so the failing one is shown not to affect the other.
+- Reachability, never fatal: a fixture ROM id whose fake `owserver` read fails answers `unreachable` on every enabled endpoint, stays listed, and recovers without a restart once the fixture read succeeds again — the #101 case, asserted with at least two adopted devices so the failing one is shown not to affect the other.
 - Scan throttling: enough fixture-adopted endpoints to exceed the configured interval triggers the effective-interval warning exactly once per change of value, never once per tick.
 - `scanFactor`: an endpoint with `scanFactor: 10` is read on the tenth tick and not before.
 - One full round trip: `store` a fixture DS18B20-shaped ROM id → scan loop populates its cache → `GET` answers with `readAt`/`stale` → `remove` → the tail answers `unknown-address`.

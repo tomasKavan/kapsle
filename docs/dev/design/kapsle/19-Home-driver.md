@@ -651,7 +651,7 @@ house PLC:   attachRemote({ remoteId: 'garden', node: 'room', id: <Terrace>, und
 
 ## 10. Testing
 
-Tier 1, against fixture drivers (no hardware) that each expose a handful of `bindDevice`'d devices the same way a real `unipi`/`dali` driver would; `matter` and `remote` cases against an in-process matter.js test node and a fixture WS API server:
+Tier 1, against fixture drivers (no hardware) that each expose a handful of `bindDevice`'d devices the same way a real `unipi`/`dali` driver would:
 
 - A template's `assemble()` wires its returned handlers to the fixture source devices it was handed — a `channel` written through the assembled device reaches the fixture source's own `onSet`, never a copy; a `GET` answers the last value the source emitted without a round trip.
 - Every assembled device binds every `CommonFields` member except `identify`; `identify` is bound exactly when the template's `indicator` role has a source, and otherwise appears in the device's `unbound` (09 §4).
@@ -667,12 +667,6 @@ Tier 1, against fixture drivers (no hardware) that each expose a handful of `bin
 - Hierarchy: `listDevices()` reports a device's own `groupId` unchanged by anything except `updateDevice`; removing a `Group` a device still references is rejected, never silently orphaning the reference.
 - `SET` on a `local` device whose source is down answers `unreachable`, never `internal-error`; once the source returns, the write is not replayed.
 - `origin`, `exposed` and `controllable` reflect the record; `updateDevice` changing either flag persists before it emits.
-- Matter: commissioning a node with N mapped endpoints creates N bound devices, plus an unbound record per unknown endpoint; an endpoint leaving the PartsList becomes `missing` and keeps its record; a bridged endpoint returning under a new number with the same `uniqueId` returns to `ok` on its old tail; `unpair` of an unreachable node answers `decommissioned: false` and removes its records.
-- Matter, restart: the controller's storage restores from KV and the paired nodes reconnect without pairing again.
-- Matter binding: a `SET` answers after the ack with the requested value and emits it at once; with no session it answers `unreachable`; a Matter status error answers `bad-payload`; a `null` report makes the device not `reachable`; `identify` is bound exactly when the endpoint has Identify; a `name` set here is never written to the device.
-- Remote: only `exposed` devices are imported, of any origin; a device the remote drops or stops exposing becomes `missing`; `updateDevice` on an imported device answers `read-only` for anything but `overrides`; `overrides.exposed` replaces the remote's value, `overrides.controllable: false` disables control and `true` answers `bad-payload`; `SET name` reaches the remote; with the link down, `reachable` is false and `SET` answers `unreachable`.
-- Remote, version: a remote whose `kapsleVersion` is out of range is `incompatible` and nothing is imported; a device whose kind fails `matchesDeviceType` is skipped.
-- Remote, hierarchy: an attached room and its groups answer `read-only` to any change; an imported device in an attached group is listed there, otherwise under its `overrides.groupId`.
 - Hierarchy: `createZone` with a known id answers `duplicate-zone`; a `parentId` making a cycle answers `zone-cycle`; removing a zone a room or zone still points to answers `in-use`; `hierarchyRev` grows on every node change, on a device's `groupId` change and on an attached node following its remote; an attached room under a local zone other than its remote zone is listed in `warnings`.
 - Tails: a removed device's number is never reused; tails are unchanged after a restart and after `updateDevice`.
 - `DimmableLight` from a fixture source: `move` up raises `level` until `stop`, and stops on its own at 254.
@@ -680,7 +674,18 @@ Tier 1, against fixture drivers (no hardware) that each expose a handful of `bin
 - A template with no roles binds a device that is `reachable` at once.
 - Forms: `listTemplates` answers a `form` whose `sources` hold one ref array per role, kinds taken from `types`, and whose `settings` carry the template's defaults; `createDevice` without `settings` stores every default; a 0–1 role may be omitted.
 - Bundles: `createBundle` on a fixture `iaq-unipi` anchor creates one device per non-null member, each with `bundle` set, in one KV `batch`; a member failing its form creates nothing; an anchor the bundle refuses answers `invalid-anchor`; removing the last member removes the bundle; `removeBundle` with `keep` clears `bundle` on every member.
-- `battery`: bound on every device of a fixture Matter node whose root endpoint has a battery Power Source with an empty `EndpointList`; `percent` is `BatPercentRemaining / 2`; unbound on every `local` device.
 - `$refs`: `home.device` lists only devices of the filtered kinds, with `name` and hierarchy path; `home.source` lists only devices of `config.local` drivers, plus this driver's own for a `home.*` kind.
 - Several sources: a 1–4 role accepts 1–4 addresses and answers `invalid-sources` for 0 or 5; `reachable` is false while any source is down; a `SET` with one source unreachable answers `unreachable`, and the other source keeps the write.
 - `manage` is one bound device of kind `home.Manage`; each method answers at `home:manage.<method>` and takes one args struct.
+
+**Tier 2/3 (E2E)** — cases that join modules or touch a transport:
+
+`matter` and `remote` cases, against an in-process matter.js test node and a fixture WS API server:
+
+- Matter: commissioning a node with N mapped endpoints creates N bound devices, plus an unbound record per unknown endpoint; an endpoint leaving the PartsList becomes `missing` and keeps its record; a bridged endpoint returning under a new number with the same `uniqueId` returns to `ok` on its old tail; `unpair` of an unreachable node answers `decommissioned: false` and removes its records.
+- Matter, restart: the controller's storage restores from KV and the paired nodes reconnect without pairing again.
+- Matter binding: a `SET` answers after the ack with the requested value and emits it at once; with no session it answers `unreachable`; a Matter status error answers `bad-payload`; a `null` report makes the device not `reachable`; `identify` is bound exactly when the endpoint has Identify; a `name` set here is never written to the device.
+- Remote: only `exposed` devices are imported, of any origin; a device the remote drops or stops exposing becomes `missing`; `updateDevice` on an imported device answers `read-only` for anything but `overrides`; `overrides.exposed` replaces the remote's value, `overrides.controllable: false` disables control and `true` answers `bad-payload`; `SET name` reaches the remote; with the link down, `reachable` is false and `SET` answers `unreachable`.
+- Remote, version: a remote whose `kapsleVersion` is out of range is `incompatible` and nothing is imported; a device whose kind fails `matchesDeviceType` is skipped.
+- Remote, hierarchy: an attached room and its groups answer `read-only` to any change; an imported device in an attached group is listed there, otherwise under its `overrides.groupId`.
+- `battery`: bound on every device of a fixture Matter node whose root endpoint has a battery Power Source with an empty `EndpointList`; `percent` is `BatPercentRemaining / 2`; unbound on every `local` device.

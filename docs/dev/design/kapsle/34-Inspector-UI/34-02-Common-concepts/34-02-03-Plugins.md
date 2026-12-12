@@ -403,13 +403,17 @@ host.data.user.set('range', '7d')     // → $ext.inspector.user.app.acme.solar-
 
 ## 12. Testing
 
-Tier 1 (basics/03):
+Tier 1 (basics/03), logic only — no DOM, no HTTP server:
 
 - **Guards:** each refusal of §3; a descriptor that imports a browser global fails at `resolve`, not later.
-- **Serving:** a file outside the directories of `module` and `styles` → 404; a plugin that does not resolve is absent from `plugins.json`; the URL changes with the package version; a non-file `/ui/*` path answers `index.html`.
-- **SPA,** with fixture plugin modules: a deep link into an app not yet imported lands on its route; a module with a wrong export falls back or is marked failed as §11; `background` cleanup runs when its instance is removed; `host.data` writes under the §10 prefix only.
+- **SPA,** with fixture plugin modules: `background` cleanup runs when its instance is removed; `host.data` writes under the §10 prefix only.
 - **Drivers app wrapping:** a driver plugin's notification carries its driver id as origin and a `to` under `/ui/apps/drivers/<driverId>/`; its `background` runs once per driver of its type.
 - **Settings items:** an extension's item is drawn from its `type`, stored under `settings.<extId>.<key>` (user data or `localStorage`, 34-02-01 §9) and `apply` runs on change and at startup.
+
+**Tier 2/3 (E2E)** — rendering, routing and DOM behaviour in a browser:
+
+- **Serving:** a file outside the directories of `module` and `styles` → 404; a plugin that does not resolve is absent from `plugins.json`; the URL changes with the package version; a non-file `/ui/*` path answers `index.html`.
+- **SPA,** with fixture plugin modules: a deep link into an app not yet imported lands on its route; a module with a wrong export falls back or is marked failed as §11.
 
 ## 13. Open
 
