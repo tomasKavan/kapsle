@@ -183,15 +183,20 @@ Deferred to the hardware: the hardware and IdP facts of 30 §16.
 
 ### M3.16 — Testing: unit test review   `area/testing`
 **Done when:** basics/03 tier 1 rules match the final design.
-Done. Tier 1 is one module with fakes: no simulator, transport, socket, child process or real clock (basics/03 §1.1). Shared fakes live in `@kapsle/testing`. Every design doc's Tests section lists Tier 1 cases first and Tier 2/3 cases after them.
+Done. Tier 1 is one module with fakes: no simulator, transport, socket, child process or real clock (basics/03 §1.1). Shared fakes: see M3.16.1. Every design doc's Tests section lists Tier 1 cases first and Tier 2/3 cases after them.
 **Refs:** basics/03
 
+### M3.16.1 — Testing: fakes   `area/testing`
+Design the Tier 1 fakes. A fake lives in the package that owns the interface (`<pkg>/testing`); `@kapsle/testing` is dissolved. Each behavioural fake has a contract suite that runs against the fake and the real implementation: Tier 1 where no transport is needed, Tier 2 over the simulator otherwise. Each owner doc's Tests section gets a Fakes subsection: control surface and contract cases.
+**Done when:** basics/03 §1.1.6–1.1.7 match this; docs 05/07, 09, 11, 13, 30, 33 list their fakes; the coder items are in `STATUS.md`.
+**Refs:** basics/03 · basics/01 · 05 · 07 · 09 · 11 · 13 · 30 · 33 · `.dependency-cruiser.cjs`
+
 ### M3.17 — Testing: Modbus simulator   `area/testing`
-The Modbus simulator: Unipi board and extensions from the register-map corpus, RS-485 line behaviour, fidelity policy, stub drivers and apis. 1-Wire and DALI are M5.7. Takes the Tier 2/3 cases that M3.16 moved out of Tier 1 into the design docs' Tests sections, and decides the E2E tooling (browser tests for the Inspector, fixture naming).
+The Modbus simulator: Unipi board and extensions from the register-map corpus, RS-485 line behaviour, fidelity policy, stub drivers and apis. 1-Wire and DALI are M5.7. Takes the Tier 2/3 cases that M3.16 moved out of Tier 1 into the design docs' Tests sections, and decides the E2E tooling (browser tests for the Inspector, fixture naming). Hosts the contract tests of basics/03 §1.2.7 and the differential-agreement test of RT-15.
 **Done when:** `design/simulator` README, 01 and 05 designed.
 **Refs:** design/simulator · 11 · 12 · 13
 
 ### M3.21 — Development plan   `area/plan`
-Plan M4 — core implementation: which packages, in which order, each with its tests.
+Plan M4 — core implementation: which packages, in which order, each with its tests. Each fake ships with its owner package.
 **Done when:** `milestones/M4-*.md` exists; M4 is `planned` in `roadmap.md`.
 **Refs:** this file · `STATUS.md`

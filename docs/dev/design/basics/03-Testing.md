@@ -19,7 +19,7 @@ A unit test checks one module on its own. Whatever joins modules or talks to a t
 Unit tests use vitest. Run them with `npm run test` (`vitest run`); watch mode is `npm run test:watch` (`vitest`).
 
 #### 1.1.1. What a unit test may touch
-Allowed: the module under test, fakes of everything else (see [1.1.6](#116-shared-fakes-kapsletesting)), fake timers, a temp directory.
+Allowed: the module under test, fakes of everything else (see [1.1.6](#116-fakes)), fake timers, a temp directory. Stand-ins are fakes, not `vi.mock` of our own modules.
 
 Not allowed: the simulator, any transport (real or virtual), sockets, child processes, real time, and the real code of anything that does I/O or runs on its own (a transport, a driver, an api). Libraries the module is built on that do no I/O (e.g. `module-sdk`, `driver-kit`) are used as they are.
 
@@ -50,14 +50,64 @@ The whole battery finishes under 2 minutes.
 
 Run them on every save, or at least before every commit. CI runs them on every PR.
 
-#### 1.1.6. Shared fakes: `@kapsle/testing`
-Fakes of the interfaces other modules offer live in one private package, `@kapsle/testing`: `FakeClock`, `FakeModbusTransport`, `FakeLineTransport`, `FakeRemoteLink`, `FakeMainControl`, a fake WS client. It is a devDependency only and is never published.
+#### 1.1.6. Fakes
+A fake stands in for a dependency of the unit under test. It implements the dependency's real interface, and only Tier 1 uses it. Every fake has three faces: the real interface, a control surface to build the world, and a call log to assert on.
 
-- It imports `module-sdk` at runtime and every other package with `import type` only. This keeps the package graph free of cycles.
+```ts
+// Sketch
+interface FakeModbusTransport extends ModbusTransport {
+  device(unit: UnitId, state: Registers): void   // behavioural: rules and state
+  fault(unit: UnitId, kind: FaultKind): void
+  nextReply(unit: UnitId, frame: Bytes): void    // scripted: one exact answer
+  readonly calls: readonly Call[]
+}
+```
+
+A fake is *behavioural* (keeps state, answers by rules) or *scripted* (replays what the test says). Scripted is for cases where the exact bytes or the exact order are the point.
+
+**Owner.** The package that defines the interface owns the fake: `src/testing/`, exported as `<pkg>/testing`.
+
+| Package | Fakes |
+|---|---|
+| `module-sdk` | `fakeContext()`, `FakeClock`, `FakeCalendarClock`, `FakeLogger`, `FakeMessaging`, `FakeKv` |
+| `line-kit` | `FakeLineTransport` |
+| `modbus-kit` | `FakeModbusTransport` |
+| `driver-kit` | the shared fixture driver (05 §13), fake source devices, `FakeRemoteLink` |
+| `client` | fake WS client |
+| `driver-main` | `FakeMainControl` |
+| `driver-auth` | `FakeIdp` |
+
+Exceptions: a fake of a library outside the workspace belongs to the package that depends on it. A fake used by one package stays in that package.
+
+**Rules**
 - A fake follows the interface, not the implementation. When the interface changes, the fake changes.
-- A fake used by one package only stays in that package's tests. So does a fixture driver built on `driver-kit`.
+- A fake imports only what its owner may import. It imports no `vitest` and does no I/O.
+- Only test files import `*/testing`. Shipped code never does, and the subpath is not published.
+- A package may import `P/testing` only if it may import `P`. Test-only edges are listed in `TEST_DEPS` in `.dependency-cruiser.cjs`.
 
-#### 1.1.7. Type-level contracts
+#### 1.1.7. Contract tests
+A behavioural fake gets a contract suite, exported by its owner as `<pkg>/testing/contract`. It checks what the interface promises (result shapes, error kinds, settle-once, ordering), not device data.
+
+```ts
+// Sketch. Written once by the owner, run against the fake and the real thing.
+export function modbusTransportContract(make: () => Harness) {
+  test('missing register → exception kind', async () => {
+    const h = make()
+    h.device(unit, { holding: {} })
+    expect(await h.transport.read(unit, HOLDING, 0x99, 1))
+      .toMatchObject({ ok: false, kind: 'illegal-data-address' })
+  })
+}
+```
+
+It runs twice: against the fake, and against the real implementation.
+
+- The real one needs no transport: Tier 1, in the real one's package (the `kv` driver on a temp sqlite file, `SystemClock`, `main`'s dispatcher).
+- The real one needs a transport: Tier 2, in `tests/e2e/sim/contract/` (`modbus-kit` and `line-kit` over the simulator, see [1.2.7](#127-contract-tests-over-the-simulator)).
+
+A scripted fake has no contract suite.
+
+#### 1.1.8. Type-level contracts
 A promise made at compile time is tested with `expectTypeOf` and `@ts-expect-error` in `*.test-d.ts` files, run by vitest `typecheck`.
 
 ```ts
@@ -66,7 +116,7 @@ A promise made at compile time is tested with `expectTypeOf` and `@ts-expect-err
 remoteDevice<{ a: number }>(driver).get()
 ```
 
-#### 1.1.8. UI code
+#### 1.1.9. UI code
 Tier 1 tests plain TypeScript logic only: no DOM, no emulated browser. Keep logic out of `.vue` files; a component only shows what a function returned.
 
 ```ts
@@ -79,7 +129,7 @@ groupRows(introspection): Section[]
 
 Rendering, routing and the real WS connection are Tier 2.
 
-#### 1.1.9. Coverage floors
+#### 1.1.10. Coverage floors
 Branch-coverage floors are set per package in `vitest.config.ts` and checked by `npm run coverage`. A floor is switched on in the PR that adds the first module it names.
 
 ### 1.2. Tier 2: Simulator testing
@@ -120,6 +170,9 @@ Simulator static behaviour should be validated against generated fixtures with d
 
 Dynamic behaviour may on be captured by fixtures, but rather implemented directly in unit test module.
 
+#### 1.2.7. Contract tests over the simulator
+The suites of [1.1.7](#117-contract-tests) run in `tests/e2e/sim/contract/` against the real `modbus-kit` and `line-kit` over the simulator. The fake, the kit and the simulator's own slave are three independent implementations, so this is also the differential-agreement test RT-15 owes. The `simulator` package imports no fake.
+
 ### 1.3. Tier 3: Hardware rig testing
 
 Second level of E2E test is physical hardware test rig. Test rig is set up on maintainer premises and only maintainer can run tests on it. 
@@ -148,7 +201,7 @@ Fake timers or an injected clock. A test that sleeps is a test that goes flaky o
 No shared mutable module state.
 
 #### 1.4.3. No mocking our own code in E2E tests
-If you need to mock there - use the simulator. Mocks assert what we believe; the simulator asserts what the maps say.
+If you need to mock there - use the simulator. Mocks assert what we believe; the simulator asserts what the maps say. Fakes are Tier 1 only. The contract test ([1.1.7](#117-contract-tests)) is the one place a fake meets the real thing.
 
 ## 2. End to end (E2E) test suite
 

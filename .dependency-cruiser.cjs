@@ -59,6 +59,30 @@ const WORKSPACE_DEPS = {
 };
 
 /**
+ * Test-only edges: what a package's tests may import from another package's fakes
+ * (`<pkg>/testing`, basics/03 §1.1.6) although the table above does not allow the
+ * package itself. Fakes only, never the runtime. The manifest lists the package in
+ * `devDependencies` (basics/02 §5.2), never in `dependencies`.
+ *
+ * Wherever the table lets a package import `P`, its tests may import `P/testing` with
+ * no entry here. List an edge only when it would otherwise not exist.
+ */
+const TEST_DEPS = {};
+
+/**
+ * The instruments import no fake: they share no code with what they measure
+ * (design/simulator, RT-15).
+ */
+const INSTRUMENTS = ['simulator', 'rig'];
+
+/**
+ * A package's fakes: its `testing` subpath, in source or built (`src/testing/`).
+ * Contract suites (`src/testing/contract`) sit there too; they are tests, so unlike
+ * the fakes they may import vitest.
+ */
+const TESTING_PATH = '(^|/)(packages|node_modules/@kapsle)/[^/]+/(src|dist)/testing([/.]|$)';
+
+/**
  * Edges that are neither allowed nor forbidden yet, and are therefore left unruled
  * rather than decided by omission.
  */
@@ -115,15 +139,25 @@ function assertManifestsMatchTable() {
       .map((name) => name.slice('@kapsle/'.length));
 
     const permitted = new Set([...WORKSPACE_DEPS[pkg], ...(UNDECIDED_DEPS[pkg] ?? [])]);
+    const testOnly = TEST_DEPS[pkg] ?? [];
 
     for (const dep of declared) {
-      if (!permitted.has(dep)) {
+      if (testOnly.includes(dep)) {
+        problems.push(`packages/${pkg}/package.json declares @kapsle/${dep} in dependencies; the DAG allows it for tests only, so devDependencies`);
+      } else if (!permitted.has(dep)) {
         problems.push(`packages/${pkg}/package.json declares @kapsle/${dep}, which the DAG forbids`);
       }
     }
     for (const dep of WORKSPACE_DEPS[pkg].filter((name) => ON_DISK.has(name))) {
       if (!declared.includes(dep)) {
         problems.push(`packages/${pkg}/package.json does not declare @kapsle/${dep}, which the DAG allows`);
+      }
+    }
+
+    const declaredDev = Object.keys(require(`./packages/${pkg}/package.json`).devDependencies ?? {});
+    for (const dep of testOnly.filter((name) => ON_DISK.has(name))) {
+      if (!declaredDev.includes(`@kapsle/${dep}`)) {
+        problems.push(`packages/${pkg}/package.json does not declare @kapsle/${dep} in devDependencies, which the DAG allows for tests`);
       }
     }
   }
@@ -139,7 +173,7 @@ function assertManifestsMatchTable() {
 assertManifestsMatchTable();
 
 const layeringRules = PACKAGES.map((pkg) => {
-  const allowed = new Set([pkg, ...WORKSPACE_DEPS[pkg], ...(UNDECIDED_DEPS[pkg] ?? [])]);
+  const allowed = new Set([pkg, ...WORKSPACE_DEPS[pkg], ...(UNDECIDED_DEPS[pkg] ?? []), ...(TEST_DEPS[pkg] ?? [])]);
   const forbidden = PACKAGES.filter((other) => !allowed.has(other));
   const permitted = WORKSPACE_DEPS[pkg].length > 0 ? WORKSPACE_DEPS[pkg].join(', ') : 'nothing of ours';
 
@@ -153,6 +187,14 @@ const layeringRules = PACKAGES.map((pkg) => {
 });
 
 
+const testOnlyRules = Object.entries(TEST_DEPS).map(([pkg, deps]) => ({
+  name: `test-only-${pkg}`,
+  comment: `${pkg} imports ${deps.join(', ')} for their fakes only (\`<pkg>/testing\`), never their runtime (basics/03 §1.1.6).`,
+  severity: 'error',
+  from: { path: `^packages/${pkg}/` },
+  to: { path: workspacePath(deps), pathNot: TESTING_PATH },
+}));
+
 const homeSubpathRules = HOME_TEMPLATE_DRIVERS.map((pkg) => ({
   name: `home-only-in-templates-${pkg}`,
   comment: `${pkg} may import home for its templates only: src/home/ is the subpath that ships them. The driver itself never depends on the home driver (19 §3).`,
@@ -164,7 +206,35 @@ const homeSubpathRules = HOME_TEMPLATE_DRIVERS.map((pkg) => ({
 module.exports = {
   forbidden: [
     ...layeringRules,
+    ...testOnlyRules,
     ...homeSubpathRules,
+
+    {
+      name: 'testing-only-from-tests',
+      comment:
+        'A `testing` subpath is not published (basics/03 §1.1.6). Shipped code that imports a fake works on our machine and fails on the box. Only *.test.ts and *.test-d.ts files may, and the fakes of the same package.',
+      severity: 'error',
+      from: { path: '^packages/[^/]+/src/', pathNot: ['\\.test(-d)?\\.ts$', '/src/testing/'] },
+      to: { path: TESTING_PATH },
+    },
+
+    {
+      name: 'instruments-no-fakes',
+      comment:
+        'The simulator and the rig share no code with what they measure (design/simulator, RT-15). A fake is our belief about that code.',
+      severity: 'error',
+      from: { path: `^packages/(${INSTRUMENTS.join('|')})/` },
+      to: { path: TESTING_PATH },
+    },
+
+    {
+      name: 'fakes-no-vitest',
+      comment:
+        'A fake imports no vitest (basics/03 §1.1.6), so it runs under any runner. Contract suites (src/testing/contract) are tests and may.',
+      severity: 'error',
+      from: { path: '^packages/[^/]+/src/testing/', pathNot: '/src/testing/contract([/.]|$)' },
+      to: { path: '(^|/)node_modules/(vitest|@vitest)(/|$)' },
+    },
 
     {
       name: 'no-circular',
@@ -205,9 +275,9 @@ module.exports = {
     {
       name: 'not-to-dev-dep',
       comment:
-        'Shipped code importing a devDependency works on our machine and fails on the box, where devDependencies are not installed.',
+        'Shipped code importing a devDependency works on our machine and fails on the box, where devDependencies are not installed. The `testing` subpath is not shipped (basics/03 §1.1.6), so it may.',
       severity: 'error',
-      from: { path: '^packages/[^/]+/src/', pathNot: '\\.test\\.ts$' },
+      from: { path: '^packages/[^/]+/src/', pathNot: ['\\.test\\.ts$', '/src/testing/'] },
       to: { dependencyTypes: ['npm-dev'] },
     },
   ],
