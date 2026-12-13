@@ -301,7 +301,7 @@ At daemon start:
 
 ## 11. Testing
 
-Tier 1 (basics/03), fake `Clock`, fake relay sources, a fake 24 circuit:
+Tier 1 (basics/03), `FakeClock`, fixture relay sources (09 §8.1), a fixture 24 circuit:
 
 - Config: every fatal case of §2.
 - Modes: each row of §5.1, the reference zone always open, `fallback` after the timeout, `fault` with no base relay.

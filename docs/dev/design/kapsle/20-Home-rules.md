@@ -313,7 +313,7 @@ Both are found by decoding the form and running `checkRefs` (09 §3.13).
 
 ## 10. Testing
 
-Tier 1, against fixture home devices and a fake `Clock`:
+Tier 1, against fixture home devices and a `FakeClock`:
 
 - `listRuleKinds` answers one `form` per kind: a `home.device` ref array per slot, kinds taken from `types`, plus `options`; a slot's `fields` are not in it. `createRule` omitting an option with a default stores the default; a device option naming a device of another kind answers `invalid-options`.
 

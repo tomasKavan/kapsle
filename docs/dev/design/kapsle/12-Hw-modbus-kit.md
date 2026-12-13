@@ -457,7 +457,7 @@ function createHwModbusKit(
 
 ## 14. Testing
 
-Tier 1, against a fixture `ResolvedDefinition` and a `FakeModbusTransport` — no simulator, no hardware:
+Tier 1, against a fixture `ResolvedDefinition` and a `FakeModbusTransport` (11 §9.1; the "fixture transport's own call log" below is its `calls`) — no simulator, no hardware:
 
 - Schema-walk roundtrip: a struct with a nested struct field, and a union whose active variant is picked from a live `mode` register, both decode and encode correctly; a union field path that doesn't match the current variant is never fabricated.
 - `polled` synthesis: a `reading`-shaped fixture kind built with `polled()` never sees `polled` as a YAML key; a fixture `channel` (or `setSchema`) declaring a `polled` member is fatal at `bindDevice()` time, before `attach()`.

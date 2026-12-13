@@ -54,7 +54,7 @@ Which tests, which tier. If hardware was involved, which rig elements.
 Only if this PR changes `docs/dev/`. What the design said, what it now says, and why. Approving this PR approves the new design.
 
 ## Checklist
-- [ ] Tests added or updated (docs/rules/testing.md)
+- [ ] Tests added or updated (docs/dev/design/basics/03-Testing.md)
 - [ ] docs/plan/STATUS.md updated
 - [ ] Docs updated here, or a `docs-debt` issue opened
 - [ ] Any decision made is recorded in `docs/dev/`; any divergence from it is under **Design change**

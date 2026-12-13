@@ -710,3 +710,60 @@ Tier 1 (unit; `basics/03-Testing.md`), against `driver-kit`'s own fixtures — a
 - `followIntrospection` (§6): delivers a `full` first, then each `change` in order; against a fixture source that drops a change, it calls `get(since)` and delivers the merged `change`; after a fixture restart (new epoch), it delivers a `full`.
 - `watchDevice` (§6): calls `onResult` once, immediately; again exactly once when a later answer flips `check`'s result; never re-runs `check` for a `change` that doesn't name its tail.
 - Refs (§3.13): `$refs` answers `list(filter)`; an unknown type is `bad-payload`; `checkRefs` reports every unresolved ref inside nested structs and arrays, and nothing for a valid value; with `has` omitted it falls back to `list`; registering one type twice is fatal.
+
+### 8.1. Fakes
+
+In `driver-kit/testing` (`basics/03-Testing.md` §1.1.6). A fake here is built on the real `driver-kit`, which does no I/O, so a test drives a real dispatcher, real introspection and a real `bindDevice` check against fake data.
+
+**`FixtureDriver`** is a driver of a test's own making. Three uses: the driver under test in §8's cases, the source device another driver reads or switches (a relay `unipi.ro`, a valve), and the driver an api or the WS API serves in 29, 30, 32, 33.
+
+```ts
+class FixtureDriver {
+  constructor(ctx: FakeContext, opts?: { id?: DriverId })        // a real driver-kit driver on `ctx`
+  bind<F>(tail: Tail, type: DeviceType<F>, initial?: Initial<F>, opts?: BindOptions): FixtureDevice<F>   // real `bindDevice`; handlers backed by memory
+  unbind(tail: Tail): void
+  attach(): void                                                 // real `attach()`
+  readonly peer: Peer                                            // `other.messaging.peer('ONB', drv.peer)`
+  readonly kit: DriverKit                                        // the real one, for the tests of driver-kit itself
+}
+
+interface FixtureDevice<F> {
+  value<K extends keyof F>(field: K): Value
+  set<K extends keyof F>(field: K, value: Value): void           // the world changes: stored, and emitted to subscribers
+  readonly sets: readonly { field: string; value: Value }[]      // every SET a consumer sent
+  readonly calls: readonly { field: string; payload: Value }[]   // every CALL
+  callResult(field: string, outcome: CallOutcome<Value, string>): void   // what the next CALL of that method answers
+  unreachable(on = true): void                                   // GET, SET and CALL answer `unreachable` (`SourceUnreachable`, §3.6)
+}
+
+const ctx = fakeContext()
+const onb = new FixtureDriver(ctx, { id: 'ONB' })
+const valve = onb.bind('2.ro.04', fixtureTypes.ro, { '@': false })
+onb.attach()
+
+const other = fakeContext()                                      // the consumer under test
+other.messaging.peer('ONB', onb.peer)
+const relay = remoteDevice(other, 'ONB:2.ro.04', fixtureTypes.ro)
+await relay.fields['@'].set(true)
+expect(valve.sets).toEqual([{ field: '@', value: true }])
+```
+
+`fixtureTypes` is a handful of `DeviceType`s: `di` (a boolean `reading`), `ro` (a boolean `channel`), `temp` (a numeric `reading`), `cmd` (a `method`), `text` (a `reading` of `LocalizedText`, for 32). `bind` takes any real `DeviceType` too, so a source device wears the type its real driver's device wears.
+
+`FixtureDriver` is real code on fake data, so it has no contract suite. A source device is a stand-in for a real driver's device, and that is checked: `sourceDeviceContract(type, make)`, per `DeviceType` that other drivers consume. A GET answers the current value; a SET answers the written value and emits it; an unreachable device answers `unreachable`; an optional field left unbound is absent. It runs against a `FixtureDevice` and, in the owning driver's package, against its real device. Example: `driver-onboard`'s `unipi.ro` on a `FakeModbusTransport`. Both Tier 1.
+
+**`FakeRemoteLink`** implements `RemoteLink` (§3.12) over an in-memory second PLC.
+
+```ts
+class FakeRemoteLink implements RemoteLink {
+  constructor(opts?: { url?: string; up?: boolean })
+  driver(id: DriverId): FixtureDriver                            // the other PLC's driver; created on first use
+  drop(): void                                                   // `up` is false, `onUp` fires; every call answers `unreachable`; a write in flight answers `unreachable` and is not sent again
+  restore(): void                                                // back up: subscriptions are made again, each subscribed field is read once
+  rejectHandle(address: Address): void                           // that handle's check fails: it answers `unreachable`, the others work
+}
+```
+
+Behavioural, following the table of §3.12. Not mirrored: the version check and the real `matchesDeviceType` of each handle, which `rejectHandle` stands in for. Not in the first coding batch, like the real link (M5.13).
+
+**Contract.** `remoteLinkContract(make)`: the rows of the §3.12 table: link down, a write in flight, coming back up, a failed handle, the deadline sent as a duration. It runs against `FakeRemoteLink` (Tier 1) and against the real `remoteLink` over `api-ws` serving a `FixtureDriver` (Tier 2).

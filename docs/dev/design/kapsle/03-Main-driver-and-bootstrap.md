@@ -353,13 +353,13 @@ When a changeset touches the api the inspector (34 §3) is connected to:
 
 ## 8. Testing
 
-Tier 1 (unit; `basics/03-Testing.md`), against a fake `MainControl` and a fixture file system:
+Tier 1 (unit; `basics/03-Testing.md`), against a `FakeMainControl` and `FakeNpm` (§8.1) and a temp directory for the files:
 
 - Readings follow `snapshot`/`onChange`; a left-out entry shows `state: 'left-out'` with its issues.
 - `apply`: a stale `baseRevision` is `conflict`; a second apply while one runs is `busy`; `invalid` writes nothing; the answer precedes the first prepare.
-- A fixture plugin that throws on import: `describe` answers `load-failed`, its status in `packages` turns `load-failed`, and the fake `main` never resolves it.
+- A fixture plugin that throws on import: `describe` answers `load-failed`, its status in `packages` turns `load-failed`, and `FakeMainControl` never resolves it.
 - `usedBy` in `packages` follows the config: a dynamic entry's type puts its key in the package's list, a nested plugin too; `keptOutside` follows the kind; `hasPrevious` is false until a generation was replaced.
-- Packages (§2.5), against a fake npm: `installPackage` stages `next` and never writes `current`; a would-be `conflict` answers `not-active` and stages nothing; removing a package a static entry uses is `in-use`, one a dynamic entry uses is staged with `usedBy`; a built-in is `builtin`; a second install while one runs is `busy`; `discardStaged` and `rollbackPackages` move only `next`.
+- Packages (§2.5), against `FakeNpm`: `installPackage` stages `next` and never writes `current`; a would-be `conflict` answers `not-active` and stages nothing; removing a package a static entry uses is `in-use`, one a dynamic entry uses is staged with `usedBy`; a built-in is `builtin`; a second install while one runs is `busy`; `discardStaged` and `rollbackPackages` move only `next`.
 - Write order (§5.2): stopped after each step, the files on disk read back consistent; the missing revision copy is written at startup.
 - Revisions: `revision` returns a kept revision's file with refs only and `unknown-revision` for a pruned one; `changed` lists the entries that differ from the revision before; pruning beyond `keepRevisions`; a secret survives while a kept revision refers to it; `rollback` makes a new revision.
 - Secrets (§4): a ref keeps the value, a plain value gets a new ref, a left-out optional member is removed; a ref from another entry is `sensitive-missing`; no reading, issue or log line ever holds a stored value.
@@ -371,6 +371,42 @@ Tier 1 (unit; `basics/03-Testing.md`), against a fake `MainControl` and a fixtur
 **Tier 2/3 (E2E)** — cases that join modules or touch a transport:
 
 - Bootstrap, over plain HTTP: `always` redirects; POST answers 409 when a ws api sees `main`, 422 with issues, 201 with the created entry.
+
+### 8.1. Fakes
+
+In `driver-main/testing` (`basics/03-Testing.md` §1.1.6). Both are scripted; neither has a contract suite — see the end.
+
+**`FakeMainControl`** implements `MainControl` (§2.2). The `main` driver is an adapter over it, so a test says what `main` answers and checks what the driver asked.
+
+```ts
+class FakeMainControl implements MainControl {
+  constructor(initial?: Partial<ControlSnapshot>)
+  set(patch: Partial<ControlSnapshot>): void                  // the world changes: config, runner states, reload progress; `onChange` fires
+  onValidate(reply: { issues: Issue[]; plan: ReloadPlan } | ((c: DynamicFile) => { issues: Issue[]; plan: ReloadPlan })): void
+  onApply(reply: ApplyResult | ((c: DynamicFile, baseRevision: number) => ApplyResult | Promise<ApplyResult>)): void   // a promise left pending is an apply that is running
+  readonly calls: readonly { method: 'validate' | 'apply' | 'restart' | 'reload' | 'restartDaemon'; args: readonly Value[] }[]
+}
+```
+
+`restart`, `reload` and `restartDaemon` resolve and are logged in `calls`. `validate` and `apply` with no reply set throw in the test.
+
+**`FakeNpm`** stands in for the `npm` run of 04 §9.2 and the registry behind it. The driver takes it as `deps?: { npm?: NpmRunner }`; the real runner spawns `npm`.
+
+```ts
+interface NpmRunner {
+  install(spec: string, dir: string, opts: { deadlineMs: number }): Promise<{ name: string; version: string; integrity: string }>
+}
+
+class FakeNpm implements NpmRunner {
+  publish(pkg: { name: string; version: string; files: Record<string, string>; integrity?: string }): void   // the registry knows it
+  fail(kind: 'npm-failed' | 'timeout', times = 1): void                 // the next installs fail so
+  readonly runs: readonly { spec: string; dir: string }[]
+}
+```
+
+An install resolves an exact version or `latest`, writes `dir/node_modules/<name>/` from `files` and answers the package's `integrity`. Anything else is `npm-failed`. Checking `integrity` against the preview is the driver's job (§2.5), not the fake's.
+
+`MainControl` is typed and implemented once, in `main`, and `main`'s own tests meet the real one. `NpmRunner` meets the real `npm` in Tier 2, with a `file:` source (04 §9.2).
 
 ## 9. Open
 

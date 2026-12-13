@@ -338,7 +338,7 @@ Every method below takes `busIndex` as its first argument; an argument naming a 
 
 ## 12. Testing
 
-Tier 1, against a `FakeLineTransport` and a fake `DaliController` (no hardware, no real serial port):
+Tier 1, against a `FakeLineTransport` (13 §7.1) and a `FakeDaliController` (§12.1) (no hardware, no real serial port):
 
 - Frame constructors: every `sendTwice: true` constructor in §5.1's table sends exactly twice, gap-free, on the fixture transport's own call log; every other constructor sends exactly once.
 - `off(t, {fade:false})` issues opcode `0x00` in command form, never a DAPC value-`0x00` frame; `off(t, {fade:true})` is the reverse.
@@ -355,7 +355,30 @@ Tier 1, against a `FakeLineTransport` and a fake `DaliController` (no hardware, 
 - Startup reconciliation: a fixture gear restored from a KV fixture is re-pushed to its own bus's transport at `configure()`, not merely re-cached.
 - `dali-foxtron-ASCII`: checksum computed and verified against the datasheet's own worked example (11's own precedent for citing a vendor example verbatim); type-11/13/14 correctly resolve `origin: 'self'`; type-5 sub-codes map onto the right `DaliBusHealth.detail`; `create()` always returns a one-entry map at `busIndex: 0`.
 
-## 13. Not in v1
+### 12.1. Fakes
+
+In `driver-dali/testing` (`basics/03-Testing.md` §1.1.6). `FakeDaliController` implements `DaliController` (§2) and is scripted: the driver's queue, cache and sequences are what is under test, so a test says what the bus answers.
+
+```ts
+class FakeDaliController implements DaliController {
+  constructor(opts?: { queue?: { depth: number; priorities?: boolean } })   // absent ⇒ one frame in flight, as the interface says
+  reply(match: Partial<DaliFrame> | ((f: DaliFrame) => boolean),
+        outcome: CallOutcome<DaliBusTransaction, DaliBusExceptionKind>): void   // first match wins; a frame nobody matches throws in the test
+  traffic(t: DaliBusTransaction): void          // `onTraffic`: a transaction on the bus that is not ours
+  health(h: DaliBusHealth): void                // sets `health()` and calls `onHealth`
+  hold(match: Partial<DaliFrame> | ((f: DaliFrame) => boolean)): () => void   // `send` stays pending until the returned function runs
+  readonly sent: readonly { frame: DaliFrame; deadline?: Deadline; priority?: DaliPriority }[]   // in order
+  readonly state: 'new' | 'open' | 'closed'
+}
+
+class FakeDaliControllerFactory implements DaliControllerFactory<unknown> {
+  constructor(buses: Record<number, FakeDaliController>)                    // `busIndex` → controller
+  readonly created: readonly { transport: unknown; config: unknown }[]
+}
+```
+
+No contract suite: `DaliController` has several real implementations, and each is tested against the interface's rules on its own transport (§6 for `dali-foxtron-ASCII`, on a `FakeLineTransport`).
+
 
 - **DALI2** — 24-bit control-device forward frames (Part 103 and the 2xx device-type parts), memory-bank access, `ENABLE DEVICE TYPE x`.
 - **Scenes** — `GO TO SCENE`/`STORE DTR AS SCENE`/`REMOVE FROM SCENE` are in `DaliFrames` (§5.1) but nothing binds them to a device field yet.

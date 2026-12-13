@@ -42,6 +42,18 @@ client                                        ws-kit
 - **The client hello** is the first message, within 10 s. ws-kit reads `v` and `client`; other keys belong to the extensions that document them (32's `lang`).
 - **Extensions in list order.** Each `onConnection` may exchange its own control messages with the client (§7) and may reject. A rejection closes the connection with the extension's code; the following extensions do not run.
 - **The server hello** opens the session. Nothing but control messages before it.
+- **The seam.** The HTTP server checks `Origin` at the upgrade and hands the socket to the session protocol as a `WireConnection`. Everything from the client hello on is in `acceptConnection`; Tier 1 calls it with a fake (§13.1).
+
+```ts
+// ws-kit
+interface WireConnection {
+  send(frame: string): void;
+  onFrame(cb: (frame: string) => void): void;
+  onClose(cb: (code: number, reason: string) => void): void;
+  close(code: number, reason?: string): void;
+}
+acceptConnection(conn: WireConnection): void;     // the hello timer, extensions in list order, then requests
+```
 
 ```ts
 // @kapsle/client — wire types
@@ -441,21 +453,63 @@ const WsApiConfig = Values.struct({
 
 ## 13. Testing
 
-Tier 1 (basics/03), with fixture drivers from 05 §13, a fixture extension and a fake WS client — no socket:
+Tier 1 (basics/03), with fixture drivers (09 §8.1), a fixture extension and a `FakeWireClient` (§13.1) — no socket:
 
+- **Connection:** no hello in 10 s → 4408 (`FakeClock`); wrong `v` → `unsupported`, 4426; a request before the server hello → 4400; extensions run in list order and a `WsRefusal` stops the next ones.
 - **Relay:** `timeoutMs` clamped; `kv`, a private link, a driver outside driver-kit (absent from `$links` too) and an `inClients: 'forbidden'` field → `unknown-address`; a duplicate `id` refused; call progress by the client's id.
 - **Hooks:** onion order; a throwing `beforeRequest` → `internal-error` with a ref; `onPush` returning `null` drops the event.
 - **Extension addresses:** an undeclared `$ext.…` address or method → `unknown-address`; a pattern outside the extension's prefix, an overlap or a repeated extension id fails `start`; `SUBSCRIBE` → a read through `onApiRequest`, then `publish` reaches only the sessions it selects; `ctx.kv` keys land under `ext.<id>.`.
 
 **Tier 2/3 (E2E)** — cases that join modules or touch a transport:
 
-With fixture drivers from 05 §13, a fixture extension and a real WS client:
+With fixture drivers (09 §8.1), a fixture extension and a real WS client:
 
-- **Connection:** no hello in 10 s → 4408; wrong `v` → `unsupported`, 4426; a request before the server hello → 4400; a foreign `Origin` → 403; extensions run in list order, and a `WsRefusal` stops the next ones.
+- **Connection:** a foreign `Origin` → 403; a hello, a request and its response over a real socket.
 - **Subscriptions:** two sessions on one address → one internal subscription, gone after both leave; `SUBSCRIBE` → a read without `seq`; a read older than a driver's event is dropped.
 - **Loss and return:** kill the fixture → `$links` down; respawn → `$links` up and a fresh read per subscription (29 §7).
 - **Backpressure:** a client that does not read gets only the newest value per address, then 4429 after `stallMs`.
 - **Uploads:** a ref of another session → `upload-unknown`; a second POST → 409; a wrong `sha512` → 422; the file is gone after expiry and after the session closes.
+
+### 13.1. Fakes
+
+In `client/testing` and `ws-kit/testing` (`basics/03-Testing.md` §1.1.6).
+
+**`FakeKapsleClient`** implements `KapsleClient` (§3.1), for the logic of a script or a browser module that sees only that interface — the Inspector apps (34), the shell. Scripted, with one rule from the real client: a subscription starts with the current value.
+
+```ts
+class FakeKapsleClient implements KapsleClient {
+  constructor(opts?: { hello?: Partial<ServerHello> })                       // starts 'open'
+  answer(address: Address | ApiAddress, op: 'get' | 'set' | 'call',
+         reply: Value | ClientError | ((arg: Value) => Value | ClientError)): void   // what the api says; an introspection is a `get` answer
+  push(address: Address | ApiAddress, value: Value, seq?: number): void     // an event to the subscribers
+  drop(): void                                                               // 'reconnecting'; in flight rejects { kind: 'ws', code: 'connection-lost' }
+  restore(): void                                                            // 'open'; each live subscription gets the current value first
+  readonly requests: readonly { op: 'get' | 'set' | 'call' | 'subscribe' | 'unsubscribe'; address: string; payload?: Value; opts?: CallOptions }[]
+  readonly subscriptions: readonly string[]                                  // live ones
+}
+
+const client = new FakeKapsleClient()
+client.answer('$ext.lang.strings', 'get', { de: { ok: 'OK' } })
+client.answer('ONB.2.ro.04', 'call', new ClientError(forbidden))
+```
+
+- The current value of an address is the last `get` answer or `push`. A request nobody answered throws in the test, naming the address and the op.
+- `kapsleClientContract` — the rules above and §3.1's (`set` resolves with the echo, a lost connection rejects what is in flight, a reconnect gives the current value first) — runs against the fake and, in Tier 2, against `createClient` + `api-ws` + a `FixtureDriver`.
+
+**`FakeWireClient`** plays a client against ws-kit's session protocol through `acceptConnection` (§2), with no socket. It is a caller, not a stand-in for something the code under test depends on, so it has no contract suite.
+
+```ts
+class FakeWireClient {
+  constructor(host: { acceptConnection(conn: WireConnection): void })
+  hello(extra?: Record<string, Value>): void                                 // sends ClientHello { v: 1, … }
+  send(msg: Value): void                                                     // any frame: an extension's control message, a request
+  request(address: string, op: Op, payload?: Value): Promise<WireResponse>   // a fresh id; resolves with its response
+  readonly received: readonly Value[]                                        // every frame from the server, in order
+  readonly closed: { code: number; reason: string } | null
+}
+```
+
+The hello timer, `stallMs` and the extension hooks run on `ctx.clock`, so a test moves time with `FakeClock.advance()` (07 §8.1). The `Origin` check, the HTTP upgrade and uploads (§9) are HTTP and stay in Tier 2.
 
 ## 14. Open
 

@@ -105,7 +105,7 @@ Traps deliberately not inherited from `60-evok-autogen.sh`: no string-slicing `U
 
 ## 5. Model identification and handshake
 
-Fully specified by [12 §10](12-Hw-modbus-kit.md#9-handshake), §2.1 and §2.2 of research/13; this section only narrates it from this driver's own vantage point, never re-derives it. Every board answers the same identification block at holding 1000–1009. Per configured unit, once per attempt (retries: §6):
+Fully specified by [12 §10](12-Hw-modbus-kit.md#10-handshake), §2.1 and §2.2 of research/13; this section only narrates it from this driver's own vantage point, never re-derives it. Every board answers the same identification block at holding 1000–1009. Per configured unit, once per attempt (retries: §6):
 
 - `identifies.hardwareId` (register 1004) is the authoritative check where known.
 - `census` (registers 1001/1002) is the fallback everywhere else — most of the supported set, since Unipi publishes no hardware-ID table. A definition with a null `hardwareId` is normal, not incomplete.
@@ -150,7 +150,7 @@ Tier 1 (`design/basics/03-Testing.md`), against a `FakeModbusTransport` — no s
 - Config parse: `source: autogen` with `transport` or `devices` is rejected (`unknown-field`); `source: manual` missing either is rejected (`required`); `devices: []` under `source: manual` is accepted.
 - `autogen.yaml` parse: a well-formed fixture loads; a stale `fingerprint` against fixture "current facts" triggers the daemon-fallback invocation of `autogen.py` (§3); a missing file does the same.
 - Definition-resolution fatal: a `devices:` entry naming an id with no matching file anywhere (shipped or custom) rejects `configure()`, naming the id — asserted before any `ModbusTransport.open()` call.
-- Reachability, not fatal: a fixture unit whose handshake fails (census mismatch) is still listed in introspection; a `GET` against it answers `unreachable`; a later change in the fake transport that lets the handshake succeed brings it to a normal bound state without a restart.
+- Reachability, not fatal: a fixture unit whose handshake fails (census mismatch) is still listed in introspection; a `GET` against it answers `unreachable`; a later change in the `FakeModbusTransport` that lets the handshake succeed brings it to a normal bound state without a restart.
 - Rate resolution: a fixture definition naming a `rate` this driver has no built-in default for and no config override for is fatal at `configure()`, naming the rate.
 - Tails: two units whose definitions share a kind bind without a duplicate-tail fatal, each under its own `<unit>.` prefix; `<unit>.typeInfo` answers while that unit's handshake is still failing.
 

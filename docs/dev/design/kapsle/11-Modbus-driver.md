@@ -74,8 +74,10 @@ interface ModbusTransport {
   health(unitId?: number): ModbusHealth;   // whole line if omitted, one slave's breaker state if given
 }
 
-function createModbusTransport(config: ModbusTransportConfig, ctx: InstanceContext): ModbusTransport;
+function createModbusTransport(config: ModbusTransportConfig, ctx: InstanceContext, deps?: { line?: LineTransport }): ModbusTransport;
 ```
+
+`deps.line` replaces the `LineTransport` that `config` would build (13 §2). It is the seam of the engine's Tier 1 tests (§9.1) and has no other caller; `modbus-relay` and `modbus-remote` ignore it.
 
 **Defaults** — every one is a config key of the transport (`timeoutMs`, `maxFailures`, `probeMs`) and may be overridden per line:
 
@@ -302,3 +304,48 @@ Tier 1, `packages/modbus-kit`, against a `FakeLineTransport` scripted with frame
   - The deadline arrives as a remaining duration, rebuilt on the receiver's clock.
   - A write in flight when the link drops is never re-sent after the reconnect.
   - A remote `driverId` that isn't a Raw Relay Driver, or an out-of-range `kapsleVersion`, keeps the link down.
+
+### 9.1. Fakes
+
+In `modbus-kit/testing` (`basics/03-Testing.md` §1.1.6): one fake for the engine, one for the line under it.
+
+**`FakeModbusTransport`** replaces the engine for everything above it: `driver-onboard`, `driver-modbus-io`, `hw-modbus-kit`, the MIM and AirGENIO drivers.
+
+```ts
+class FakeModbusTransport implements ModbusTransport {
+  constructor(opts: { clock: Clock; calendar?: CalendarClock; maxFailures?: number; probeMs?: number })
+  unit(id: number, memory?: Partial<Memory>): FakeUnit   // creates the unit, or returns it
+  readonly calls: readonly ModbusCall[]                  // every request in order: { method, unitId, address, count | value | values, at }
+  readonly maxInFlight: number                           // most requests pending at once
+}
+
+interface FakeUnit {
+  readonly coils, discreteInputs, holdingRegisters, inputRegisters: Map<number, boolean | number>   // the unit's memory; a test reads and sets it directly
+  fail(kind: 'timeout' | 'unreachable' | ModbusExceptionKind, opts?: { times?: number; address?: number }): void
+  gone(): void                                           // stops answering: every call times out
+  back(): void
+  delay(ms: number): void                                // answers `ms` later on the clock; a deadline before that gives `timeout`
+}
+```
+
+```ts
+const t = new FakeModbusTransport({ clock })
+t.unit(3, { holdingRegisters: { 0x10: 0x0123 } })
+await t.readHoldingRegisters({ unitId: 3, address: 0x10, count: 1 })   // { ok: true, result: [0x0123] }
+await t.readHoldingRegisters({ unitId: 3, address: 0x20, count: 1 })   // domain-error, 'illegal-data-address'
+await t.writeSingleRegister({ unitId: 3, address: 0x10, value: 7 })    // { ok: true, result: 7 }; the register now holds 7
+expect(t.calls).toHaveLength(3)
+```
+
+Behavioural. It follows §4:
+- An address the unit was not given answers `illegal-data-address`. The four spaces are separate, and a write is visible to the next read.
+- `writeSingleCoil` and `writeSingleRegister` echo the value; the multiple writes return nothing. Limits are checked before the wire, answered as §4 says.
+- A unit that fails `maxFailures` times in a row (default 2) answers `unreachable` at once, without touching its memory, until `probeMs` (default 5000) has passed on the clock. Then one call goes through, and a success brings the unit back. Other units are unaffected, and `health()` follows.
+- `fail` answers the next `times` calls (default 1): a Modbus exception kind as `domain-error`, or `timeout` or `unreachable`. `address` limits it to calls that touch that address.
+- It never waits. A `timeout` arrives at once; `delay` is the one way to make a call take time.
+
+Not mirrored, because the engine's own tests cover them: framing, t3.5 pacing, transaction ids, and the `modbus-relay` and `modbus-remote` facades.
+
+**`FakeLineTransport`** (13 §7.1) is the line under the engine in the engine's own tests: `createModbusTransport(config, ctx, { line })`.
+
+**Contract.** `modbusTransportContract(make)`: reading back a write, the four separate spaces, an address the unit lacks, the echoed values, the limits, each exception kind, a silent unit settling with `timeout` and never hanging, and the breaker (`unreachable` at once after `maxFailures`, other units untouched, recovery after `probeMs`). It runs against `FakeModbusTransport` (Tier 1) and against the real engine over a simulated unit (Tier 2, `tests/e2e/sim/contract/`, `basics/03-Testing.md` §1.2.7), with `timeoutMs`, `maxFailures` and `probeMs` set small.

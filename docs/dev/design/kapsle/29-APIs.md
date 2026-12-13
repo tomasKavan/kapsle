@@ -278,7 +278,7 @@ MQTT is an example here, not a shipped package.
 
 ## 11. Testing
 
-Tier 1 (basics/03), with fixture drivers from 05 §13:
+Tier 1 (basics/03), with fixture drivers (09 §8.1):
 
 - **Gate:** a client value in an `actor` member never reaches the fixture; an operation marked `proof` without proof never reaches it; an api that uses the privilege marks refuses a call below the mark.
 - **Errors:** `internal-error` leaves with a reference only; the log holds the detail under it.

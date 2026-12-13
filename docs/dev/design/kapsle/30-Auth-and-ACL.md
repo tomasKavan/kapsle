@@ -417,7 +417,7 @@ A call relayed for a user — Petr unlocks a `DoorLock` imported from `garden`: 
 
 ## 15. Testing
 
-Tier 1 (basics/03), with a `FakeClock`, fixture grants and a fixture hierarchy — no socket, no running IdP:
+Tier 1 (basics/03), with a `FakeClock`, a `FakeIdp` (§15.1), fixture grants and a fixture hierarchy — no socket, no running IdP:
 
 - **Check:** a tenant of flat 3 lists only flat 3 and common devices; SET on another flat is `forbidden`; moving a device out of the zone (`hierarchyRev`) ends its subscription; `device:` and `node:` grants for another node grant nothing here.
 - **Sync:** a malformed grant is skipped with an issue and the group's other grants apply; an unknown `v` skips the attribute; the disabled flag wins over a sync.
@@ -427,7 +427,7 @@ Tier 1 (basics/03), with a `FakeClock`, fixture grants and a fixture hierarchy �
 
 **Tier 2/3 (E2E)** — cases that join modules or touch a transport:
 
-Against a fixture IdP (OIDC discovery, JWKS, token endpoint, the directory REST API), a fixture home driver and `ws-kit`:
+Against a fixture IdP — a `FakeIdp` served over HTTP: OIDC discovery, JWKS, token endpoint, the directory REST API — a fixture home driver and `ws-kit`:
 
 - **Hello:** nothing before `auth_ok`; 4408 after 10 s; a wrong `Origin` is refused at the upgrade; renewal keeps the socket; 4410 at `exp` + 30 s; revoke closes with 4403 at once.
 - **Site login:** a bound ID token without K's DPoP proof, with another node's `htu`, or for an inactive user is refused; with it, a session opens without any call to the fixture IdP.
@@ -435,7 +435,38 @@ Against a fixture IdP (OIDC discovery, JWKS, token endpoint, the directory REST 
 - **Offline:** with the fixture IdP stopped, sessions refresh; §7.4 by PIN works on a fresh node; by K + B only where registered.
 - **Peers:** the hello fails with a wrong key or a replayed nonce; a peer without `delegate` gets `actor` overwritten and `proof` refused; with it, `via` is set.
 
+### 15.1. Fakes
+
+In `driver-auth/testing` (`basics/03-Testing.md` §1.1.6). In `site` mode the driver asks the IdP two things: its keys (to check an ID token, §7.1) and its directory (sync, §4.3). Both go through a small seam, so Tier 1 has no HTTP.
+
+```ts
+interface IdpClient {                                   // the real one: `openid-client` and the directory REST API (§13)
+  keys(): Promise<JSONWebKeySet>
+  directory(apiToken: string): Promise<DirectorySnapshot>   // users (id, name, active), groups, membership, parents, attributes — §4.3
+}
+// driver-auth takes it as deps?: { idp?: IdpClient }
+
+class FakeIdp implements IdpClient {
+  constructor(opts?: { apiToken?: string })              // `directory` with another token rejects `unauthorized`
+  user(id: string, o?: { name?: string; active?: boolean }): this
+  group(id: string, o?: { parents?: string[]; members?: string[]; attributes?: Record<string, string> }): this   // attribute values are raw strings, so a malformed grant is a string
+  setActive(userId: string, active: boolean): void
+  down(on = true): void                                  // `keys` and `directory` reject — §14, the IdP is off
+  idToken(claims: { sub: string; aud: string; cnf?: JWK; exp?: number }): Promise<string>   // signed with the fake's current key
+  rotateKeys(): void
+  readonly calls: readonly { method: 'keys' | 'directory'; apiToken?: string }[]
+}
+
+const idp = new FakeIdp({ apiToken: 't' })
+idp.group('flat-3', { attributes: { 'evok.grants': 'v1:…' }, members: ['anna'] }).user('anna')
+```
+
+It is behavioural: it holds a directory and a key pair, and a token it signs verifies against its own `keys()`. A test builds the world with the same calls in Tier 1 and over HTTP in Tier 2.
+
+Its contract is open (§16): nothing yet shows that it answers as authentik does.
+
 ## 16. Open
 
+- **`FakeIdp` against a real IdP.** Responses captured from authentik (discovery, JWKS, the directory calls) replayed through the real `IdpClient`, and the same calls against `FakeIdp`; how to capture them → M3.15.
 - **PIN uniqueness** is the admin's for now; generated PINs and a check that does not leak other users' PINs → M5.1, with the IdP's PIN flow for the 2N.
 - **Hardware and IdP facts**, settled on hardware or by test (M3.15): the Patron's RTC and TPM; `crypto.argon2` in the Node build on Unipi; the §5.3 check on a Cortex-A53; authentik's `amr` after an in-flow step-up and its group API for incremental sync; the PIN format Access Commander reads over LDAP (M5.1); Chrome's Local Network Access for WebSockets.

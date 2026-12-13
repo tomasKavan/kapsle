@@ -220,7 +220,7 @@ In `@kapsle/driver-ism8i/home`. A `TemperatureSensor` (21-04) from `ism8i.system
 
 ## 10. Testing
 
-Tier 1 (basics/03), fake `Clock`, a fake `wolf-ism8` session fed with frames:
+Tier 1 (basics/03), `FakeClock`, a `FakeIsm8Server` (§10.1) fed with datapoints:
 
 - Binding from config; fatal cases of §2; fields absent until reported.
 - Field ↔ datapoint for every field of §3, by the library's keys; enums both ways.
@@ -228,3 +228,27 @@ Tier 1 (basics/03), fake `Clock`, a fake `wolf-ism8` session fed with frames:
 - Jump filter: held once, taken on confirmation or after 10 min.
 - `SET`: echo answer, field unchanged until reported; equal value not sent; `bad-payload`, `unreachable`, `rateLimited` by interval and by budget; counts survive a restart through KV.
 - `temperature-from-ism8i-outdoor`: value, absent ⇒ not reachable.
+
+### 10.1. Fakes
+
+In `driver-ism8i/testing` (`basics/03-Testing.md` §1.1.6) — the fake of an external library lives with the package that uses it. Only the socket is faked: each connection is a real `Ism8Session` over a `ByteStream` the fake holds, so the library's codec, ACKs, keepalive and rate limit are the real ones. The driver takes the server as `deps?: { server?: Pick<Ism8Server, 'on' | 'listen' | 'close' | 'session'>; fetchInfo?: typeof fetchInfo }`.
+
+```ts
+class FakeIsm8Server {                                    // stands for `Ism8Server` (libs/01 §6)
+  constructor(clock: Clock, opts?: SessionOptions)         // the sessions run on the test's clock
+  connect(peer?: { address: string; port?: number }): FakeIsm   // the ISM opens a connection; an open session is `replaced`
+  failListen(err: Error, times = 1): void                  // `listen` fails: an `error` event, retried every 30 s (§8)
+  readonly fetchInfo: typeof fetchInfo
+  info(result: { firmware?: string; hardware?: string; serial?: string } | Error): void   // what `ismHost` answers
+}
+
+class FakeIsm {
+  report(key: string | number, value: Value): void         // the ISM sends a datapoint — the library's key or id, encoded by its codec
+  keepalive(): void                                        // DP 767
+  readonly written: readonly { id: number; value: Value }[]   // what the driver wrote, decoded by the codec
+  readonly session: Ism8Session
+  close(): void                                            // the ISM drops the connection (`remote`)
+}
+```
+
+No contract suite: `ByteStream` is the library's own seam, and its loopback tests of `Ism8Server` (libs/01 §9) are the real side.

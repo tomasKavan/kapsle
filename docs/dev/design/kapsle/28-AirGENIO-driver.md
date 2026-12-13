@@ -243,7 +243,7 @@ Once per unit, with the Inspector and the Raw Relay Driver's `MODBUS_RAW` (11 §
 
 ## 9. Testing
 
-Tier 1 (basics/03), fake `Clock`, a fake `ModbusTransport`:
+Tier 1 (basics/03), `FakeClock`, a `FakeModbusTransport` (11 §9.1):
 
 - Address base 0 and 1; block reads and `gapMs`; one request at a time.
 - `polled` staleness per block; a block failing keeps the last values.

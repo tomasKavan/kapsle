@@ -106,10 +106,11 @@ The point of reusing pino's own six rather than inventing a parallel set: when 0
 // @kapsle/module-sdk
 interface Clock {
   now(): Millis;   // monotonic; never wall-clock, never affected by an NTP step
+  sleep(ms: Millis, signal?: AbortSignal): Promise<void>;   // settles once `ms` have passed on this clock; rejects with `signal.reason` if aborted first
 }
 ```
 
-`SystemClock` wraps `process.hrtime.bigint()` and is what `InstanceContext` actually hands out. A `FakeClock` — settable, advanceable by a test — is the only other implementation that should ever exist; nothing else needs a second one. Every duration and every staleness check in the codebase reads this clock, never the wall clock.
+`SystemClock` wraps `process.hrtime.bigint()` and `setTimeout`, and is what `InstanceContext` actually hands out. `FakeClock` (§8.1) is the only other implementation that should ever exist; nothing else needs a second one. All waiting goes through `sleep`: `scheduleRepeating` (§5.2) and `signalFor` (§6.4) set no timer of their own, so a test that advances a `FakeClock` drives every wait in the code under test. Every duration and every staleness check in the codebase reads this clock, never the wall clock.
 
 ### 4.1.1. The calendar clock
 
@@ -198,3 +199,50 @@ function resolveText(text: LocalizedText, langs: readonly LanguageTag[]): string
 ```
 
 Which language to ask for is the UI's choice. A module never picks one: `LocalizedText` travels in full, every language, inside the daemon, and the `l10n` WS extension resolves it for the session's languages at the edge (32). A value that is itself such text has the schema format `text` (06 §4).
+
+## 8. Testing
+
+Tier 1 (unit; `basics/03-Testing.md`), against a `FakeClock`:
+
+- `scheduleRepeating`: ticks fall at `start + n * intervalMs` however long each run takes (no drift); an overrunning run with `'skip'` loses that tick, with `'coalesce'` it is followed by exactly one run; `stop()` leaves nothing pending.
+- `signalFor` aborts when the deadline is reached and not before; a deadline already past aborts at once.
+- `remaining` is clamped at 0; a `Deadline` crosses to a clock with another origin as a duration and is rebuilt there (§6.3).
+- A `CalendarClock` step moves `calendar.now()` and changes no age computed from `clock`.
+
+### 8.1. Fakes
+
+In `module-sdk/testing` (`basics/03-Testing.md` §1.1.6). Only `FakeClock` is behavioural; the other two hold values.
+
+```ts
+class FakeClock implements Clock {
+  constructor(startMs: Millis = 0)
+  now(): Millis
+  sleep(ms: Millis, signal?: AbortSignal): Promise<void>
+  advance(ms: Millis): Promise<void>   // fires each sleep that falls due, in order, then lets what it woke settle
+  readonly pending: number             // sleeps neither fired nor aborted
+}
+
+class FakeCalendarClock implements CalendarClock {
+  constructor(start: Date | string, follows?: FakeClock)   // with `follows`, advancing the clock moves this one too
+  now(): Date
+  set(date: Date | string): void       // the wall clock steps (NTP); the monotonic clock does not
+}
+
+class FakeLogger implements Logger {
+  readonly entries: readonly { level: Level; msg: string; err?: unknown; fields: Record<string, unknown> }[]
+  child(fields): FakeLogger            // same `entries`; the child's fields are merged into each of its entries
+}
+```
+
+Time moves only when a test calls `advance`: never by itself, never by a real timer. Sleeps due at the same instant fire in the order they were made. A test asserts on the structure of `entries` (level, msg, fields), never on formatted text; no fake touches pino.
+
+```ts
+const clock = new FakeClock()
+const task = scheduleRepeating(clock, 1000, 'skip', async () => { runs++ })
+await clock.advance(3500)
+expect(runs).toBe(3)
+task.stop()
+expect(clock.pending).toBe(0)        // no timer outlives stop() (basics/02 §4.1)
+```
+
+**Contract.** `clockContract(make)` runs against `FakeClock` and `SystemClock`, both Tier 1 in `module-sdk`: `now()` never decreases; `sleep(ms)` settles with `now() ≥ start + ms`; two sleeps fire in the order of their due time; a sleep aborted before it is due rejects with `signal.reason` and never fires; an already-aborted signal rejects at once. The `SystemClock` run really waits a few milliseconds: the one test allowed to (03 §1.4.1). `FakeCalendarClock` and `FakeLogger` mirror no behaviour, so they have no suite.

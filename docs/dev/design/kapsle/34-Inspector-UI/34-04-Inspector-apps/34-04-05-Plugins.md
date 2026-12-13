@@ -137,7 +137,7 @@ The compact list (34-02-02 §9.4): name and note left, status right, version and
 
 ## 10. Testing
 
-Tier 1 (basics/03), logic only — no DOM — against a fake `main` driver and fixture packages:
+Tier 1 (basics/03), logic only — no DOM — against a `FakeKapsleClient` (33 §13.1) answering `main`'s methods and fixture packages:
 
 - **List:** status words per §3; a staged update shows `1.4.0 → 1.4.2`; problems sort first; `show=problems` and `show=staged` filter.
 - **Package:** controls follow §4.1; `usedBy` entries link to Config; the notice appears for a package with a `keptOutside` plugin and for none other.

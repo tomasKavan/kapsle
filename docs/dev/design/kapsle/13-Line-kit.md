@@ -64,3 +64,29 @@ Against the simulator's serial and TCP endpoints (`design/simulator`):
 - Reconnect: a dropped connection (fixture close, or a simulated serial unplug) is retried with backoff; `health()` reports `reconnecting` throughout and `open` once it succeeds — never left at `unknown`.
 - `health().consecutiveFailures` resets to 0 on a successful reconnect, and climbs on repeated failures — asserted against a fixture that fails N times before succeeding.
 - No framing behaviour leaks in: a consumer's own multi-write sequence arrives at the fixture's other end as the same bytes, unsegmented by this package into anything message-shaped.
+
+### 7.1. Fakes
+
+`FakeLineTransport`, in `line-kit/testing` (`basics/03-Testing.md` §1.1.6). It replaces the line under a consumer: the Modbus engine (11 §9.1) and the DALI controllers (18).
+
+```ts
+class FakeLineTransport implements LineTransport {
+  constructor(opts: { clock: Clock })
+  // the far end: the test plays the device
+  feed(bytes: Uint8Array): void                     // bytes arrive; `onData` gets them as given, split or glued as the test says
+  respond(when: (written: Uint8Array) => boolean, reply: Uint8Array | readonly Uint8Array[], afterMs = 0): void   // answers one matching write, on the clock
+  drop(): void                                      // the line goes: `reconnecting`, writes reject
+  restore(): void                                   // it comes back: `open`
+  failOpen(times: number): void                     // the next `times` opens fail
+  readonly written: readonly { bytes: Uint8Array; at: Millis }[]   // every write; `at` is the clock, for pacing asserts
+}
+
+const line = new FakeLineTransport({ clock })
+line.respond((w) => w[1] === 0x03, replyFrame, 20)    // a read request is answered 20 ms later
+await engine.readHoldingRegisters({ unitId: 1, address: 0, count: 1 })
+await clock.advance(20)
+```
+
+Scripted, except `health()`, which follows §5: `consecutiveFailures` counts failed opens and drops and resets on `open`, and `lastOpenAt` is the clock's. It moves bytes and nothing else: no framing, no correlation, and never an answer the test did not give (§2).
+
+**Contract.** `lineTransportContract(make)` is the Tier 2 list above as one suite over a far end the harness controls: written bytes arrive unchanged, fed bytes reach `onData` unchanged and unsegmented, a drop gives `reconnecting` and a restore gives `open` with the failures reset, failed opens climb `consecutiveFailures`. It runs against `FakeLineTransport` (Tier 1) and against the real transport over the simulator's serial and TCP endpoints (Tier 2, `basics/03-Testing.md` §1.2.7).

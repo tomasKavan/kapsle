@@ -501,7 +501,23 @@ Tier 1 (unit; `basics/03-Testing.md`) — `module-sdk` and `main`, fixture packa
 - Kit (§5.1a): a factory gets `CoreKit` plus the owner kit of its own kind and nothing of another kind; it is called once per plugin in a process; an async factory is awaited; factories waiting on each other are `load-failed`; a plugin that imports a `@kapsle/*` package at runtime is `load-failed`; `createKit(kind)` gives a plugin's own tests the same kit.
 - `Values.plugin` (§8): a non-nestable kind is rejected when the value type is built; an unknown `use`, and a nested `config` issue at its prefixed path, are issues of the module's body; nested `declaredLinks` join the module's; a nested ref inside a nested config is checked.
 - Generations (§9.2): a generation whose lock differs from its `staged.json` is refused at promotion and `current` stays; `plugins rollback` stages `previous` and fails when there is none; a `name` outside the npm grammar is `bad-source`; `next` becomes `current` at start and `previous` is kept; an install never writes into `current`; rollback stages `previous`; a generation with its own `@kapsle/*` copy is refused; a fixture install script never runs.
-- Provisioned (§9.5), against a fake npm: a `sync` while the `main` driver stages waits for the lock; `plugins sync` stages a generation with exactly `packages`; a second run prints `unchanged` and stages nothing; a changed spec, a `file:` tarball with a new sha512, and `--update` stage again; a would-be `conflict` exits 1 and stages nothing; `packages` without `locked` is `packages-need-lock`; a `current` that differs from `packages` gives `plugins-drift` and the daemon starts.
+- Provisioned (§9.5), against `FakeNpm` (03 §8.1): a `sync` while the `main` driver stages waits for the lock; `plugins sync` stages a generation with exactly `packages`; a second run prints `unchanged` and stages nothing; a changed spec, a `file:` tarball with a new sha512, and `--update` stage again; a would-be `conflict` exits 1 and stages nothing; `packages` without `locked` is `packages-need-lock`; a `current` that differs from `packages` gives `plugins-drift` and the daemon starts.
+
+**Fakes** (`module-sdk/testing`, `basics/03-Testing.md` §1.1.6). `ctx.plugins` for a module under test:
+
+```ts
+const plugins = new FakePluginRegistry()
+  .add('home-template', 'acme.plug-from-wm', myTemplate)     // the object the factory returns
+  .addFailing('device', 'acme.broken', new Error('boom'))    // `resolve` rejects, memoized like the real one
+const ctx = fakeContext({ plugins })
+
+await plugins.resolve('home-template', 'acme.plug-from-wm')
+expect(plugins.loads).toEqual([['home-template', 'acme.plug-from-wm']])   // loaded once, however often resolved
+```
+
+Behavioural, implements `PluginRegistry` (§6.2): `has` and `list` answer from what was added and load nothing; `resolve` is memoized per `(kind, id)`, a failure too; an unknown id rejects; `loads` lists each real load. `describe` and `locate` answer from the optional third argument of `add` (`{ forms, package, version, root }`).
+
+**Contract.** `pluginRegistryContract(make)`: the manifest-only reads, memoized `resolve`, memoized failure, unknown id. Runs against `FakePluginRegistry` and against a registry assembled from fixture packages (the cases above). Both Tier 1.
 
 **Tier 2/3 (E2E)** — cases that join modules or touch a transport:
 

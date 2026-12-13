@@ -310,7 +310,7 @@ The hardware items are settled on the rig (§8).
 
 ## 11. Testing
 
-Tier 1 (basics/03), fake `Clock`, fake `ModbusTransport` scripted as a MIM:
+Tier 1 (basics/03), `FakeClock`, a `FakeModbusTransport` (11 §9.1) holding a MIM's memory:
 
 - Polling: order and periods, one request in flight per MIM, `gapMs` after each response, writes first, the read 1 s after a write; stale after three periods.
 - Start: tracking, then ready only at bits 0–2 = 7; a unit not ready not reachable.

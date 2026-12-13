@@ -205,13 +205,36 @@ Covered by basics/01 §3.3: the chip definitions ship in `kapsle`; `autogen`, in
 
 ## 10. Testing
 
-Tier 1 (`design/basics/03-Testing.md`), against a fake `owserver` connection — no simulator, no hardware:
+Tier 1 (`design/basics/03-Testing.md`), against a `FakeOwserver` (§10.1) — no simulator, no hardware:
 
 - Config parse: `source: autogen` with `transport:` is rejected (`unknown-field`); `source: manual` without `transport:` is rejected (`required`).
 - Catalog index: a fixture `onewire/` root with two definitions builds a correct `familyCode → id` index at `configure()`; a `familyCode` claimed by two definitions is a load-time error.
 - Discovery: `discover()` against a fixture bus reports a known-family ROM id with its resolved kind and an unresolved one as unresolved; a ROM id already adopted is reported as such, not as new.
 - Adoption: `store` binds exactly the features left enabled by its `endpoints` (defaults from `disabled`, §4, when omitted); a later `store` on the same `romId` merges rather than replaces; `remove` unbinds every tail and deletes the KV record — a subsequent `discover` reports it as unadopted again, not as gone.
-- Reachability, never fatal: a fixture ROM id whose fake `owserver` read fails answers `unreachable` on every enabled endpoint, stays listed, and recovers without a restart once the fixture read succeeds again — the #101 case, asserted with at least two adopted devices so the failing one is shown not to affect the other.
+- Reachability, never fatal: a fixture ROM id whose `FakeOwserver` read fails answers `unreachable` on every enabled endpoint, stays listed, and recovers without a restart once the fixture read succeeds again — the #101 case, asserted with at least two adopted devices so the failing one is shown not to affect the other.
 - Scan throttling: enough fixture-adopted endpoints to exceed the configured interval triggers the effective-interval warning exactly once per change of value, never once per tick.
 - `scanFactor`: an endpoint with `scanFactor: 10` is read on the tenth tick and not before.
 - One full round trip: `store` a fixture DS18B20-shaped ROM id → scan loop populates its cache → `GET` answers with `readAt`/`stale` → `remove` → the tail answers `unknown-address`.
+
+### 10.1. Fakes
+
+In `driver-onewire/testing` (`basics/03-Testing.md` §1.1.6). The driver reaches `owserver` through one small interface, so Tier 1 needs no socket; it takes it as `deps?: { owserver?: (t: { host: string; port: number }) => OwserverClient }`.
+
+```ts
+interface OwserverClient {
+  dir(): Promise<readonly string[]>                                  // every ROM id on the bus: '28.67C6697351FF'
+  read(romId: string, attribute: string): Promise<number | string>   // '28.67C6697351FF', 'temperature' — already decoded (§1)
+  close(): void
+}
+
+class FakeOwserver implements OwserverClient {
+  device(romId: string, attrs: Record<string, number | string>): this   // on the bus
+  set(romId: string, attribute: string, value: number | string): void   // the world changes
+  remove(romId: string): void                                           // off the bus; reads of it fail
+  fail(romId: string, on = true): void                                  // reads of that device fail — the #101 case; the others answer
+  down(on = true): void                                                 // `owserver` itself unreachable: `dir` and `read` reject
+  readonly reads: readonly { romId: string; attribute: string }[]
+}
+```
+
+It keeps what the test put on the bus and answers from it; a read of an attribute nobody set throws in the test. There is no simulator for 1-Wire, so it meets the real `owserver` in Tier 3 only, on a rig bus with known devices.

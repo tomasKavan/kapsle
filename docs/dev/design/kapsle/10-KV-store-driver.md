@@ -135,3 +135,26 @@ Tier 1 (unit; `basics/03-Testing.md`), scoped to `packages/driver-kv-store`, aga
 - `batch`: a forced failure on its last op leaves none of its ops applied, on disk or in the mirror; ops apply in order (`set` then `delete` of one key leaves it absent).
 - `kvClient`: `get` of a missing key resolves `undefined`; any other error rejects with its `ResponseError`; the default target is `kv`.
 - Reload: a `path` change closes the old handle, rehydrates from the new file, and a request arriving mid-swap resolves only after the swap completes rather than racing it; a config change that leaves `path` untouched never calls `prepareReload`/`reload` at all.
+
+### 12.1. Fakes
+
+`FakeKv`, in `module-sdk/testing` next to `kvClient`: drivers and apis import `kvClient` from `module-sdk` and never `driver-kv-store`.
+
+```ts
+class FakeKv {                                      // a peer for FakeMessaging (05 §13): `messaging.peer('kv', kv)`
+  constructor(initial?: Record<string, Json>)
+  onRequest(req: Request): Promise<Response>        // the six methods of §3
+  readonly data: ReadonlyMap<string, Json>          // what is stored
+  readonly calls: readonly { method: KvMethod; args: unknown }[]
+  fail(method: KvMethod, error: ResponseError, times = 1): void   // the next `times` calls of `method` answer `error`
+}
+
+const kv = new FakeKv({ 'adopted.28-0001': { enabled: ['temperature'] } })
+ctx.messaging.peer('kv', kv)
+await driver.remove('28-0001')
+expect(kv.data.has('adopted.28-0001')).toBe(false)
+```
+
+Behavioural, one namespace: the caller's. The origin namespacing of §4 is not modelled. It answers as §3 says: `get` of a missing key is `domain-error`/`key-not-found`, `has` never errors, `delete` of a missing key resolves, `set` echoes, `batch` applies in order and all or nothing, a non-string key is `bad-payload`.
+
+**Contract.** `kvContract(make)`: the cases of the list above that the interface promises (missing key, `has`, `delete`, `set` echo including array-shaped values, `list`, `batch` order and all-or-nothing against an invalid last op, `kvClient`'s default target). It runs against `FakeKv` and, in `driver-kv-store`, against this driver on a temp sqlite file wired as the peer. Both Tier 1.

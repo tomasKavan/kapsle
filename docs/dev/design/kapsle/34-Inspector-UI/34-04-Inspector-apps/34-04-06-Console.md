@@ -92,7 +92,7 @@ The composer, then the transcript, with Subscriptions and Recent as bottom sheet
 
 ## 9. Testing
 
-Tier 1 (basics/03), logic only — no DOM — against a fake WS client and fixture introspections:
+Tier 1 (basics/03), logic only — no DOM — against a `FakeKapsleClient` (33 §13.1) and fixture introspections:
 
 - **Link:** `address`, `method` and `payload` fill the composer; nothing is sent; an unknown method is ignored.
 - **Composer:** completion follows `$links` and the introspection; a known method shows its arguments, `effect` and access; an invalid payload is marked but Send works; invalid JSON blocks Send; GET and SUBSCRIBE disable Payload.

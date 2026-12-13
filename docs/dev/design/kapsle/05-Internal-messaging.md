@@ -266,6 +266,7 @@ An api's `drivers:` may hold `'*'`: every driver in the merged config (02 §4) e
 interface InstanceContext {
   readonly log: Logger;                 // 07 §3
   readonly clock: Clock;                // 07 §4
+  readonly calendar: CalendarClock;     // 07 §4.1.1 — wall-clock dates, never durations
   readonly messaging: MessagingHandle;  // §4
   readonly plugins: PluginRegistry;     // 04 §6.2 — this placement's own; built once from the plugin manifest, at spawn
   reportFatal(detail: string): void;    // fire-and-forget — never awaited, never throws — §12
@@ -433,6 +434,53 @@ Tier 1 (unit; `basics/03-Testing.md`), split by where the code actually lives.
 - The two-phase startup barrier (§10): no instance's `start()` fires before every instance's `configure()` has resolved.
 - Reload's link diff (§10): closes exactly what changed and nothing else.
 - `reportFatal` (above): a fixture instance calling it gets a bounded attempt at `instance.stop()` first (assert the mock's `stop` was actually invoked, within the deadline), then ends its runner in `failed` — same outcome as a crash, one extra step first.
+
+**Fakes** (`module-sdk/testing`, `basics/03-Testing.md` §1.1.6). Every module test starts from one call:
+
+```ts
+const ctx = fakeContext()                         // an InstanceContext, every field a fake
+ctx.messaging.peer('kv', new FakeKv())            // a driver this module links to
+const instance = createInstance(ctx)
+await instance.configure(config)
+
+const res = await ctx.messaging.request({ method: 'GET', address: 'onboard:0.di1' })   // the test plays the consumer
+expect(res).toMatchObject({ ok: true, body: false })
+```
+
+```ts
+interface FakeContext extends InstanceContext {
+  readonly log: FakeLogger                        // 07 §8.1
+  readonly clock: FakeClock                       // 07 §8.1
+  readonly calendar: FakeCalendarClock            // 07 §4.1.1; follows `clock`
+  readonly messaging: FakeMessaging
+  readonly plugins: FakePluginRegistry            // 04 §11
+  readonly fatal: readonly string[]               // every `reportFatal(detail)`
+}
+function fakeContext(opts?: { start?: Date | string }): FakeContext
+
+class FakeMessaging implements MessagingHandle {
+  // the drivers this module calls
+  peer(id: DriverId, handler: Peer): this         // `Peer`: a function, a `FakeKv`, a fixture driver's `onRequest`
+  linkDown(id: DriverId): void                    // fires `onLink(id, false)`; calls to it answer `link-down`
+  linkUp(id: DriverId): void
+
+  // the module as a driver: the test plays the consumer
+  request(req: { address: Address; method: Method; payload?: Value }): Promise<Response>   // goes through the handler given to `onRequest`
+  readonly events: readonly Event[]               // what the module `emit`ted, as a subscriber sees it
+  readonly calls: readonly Request[]              // every request the module made, in order
+}
+```
+
+Behavioural. It promises exactly this, and the contract suite checks exactly this:
+- Before the module calls `onRequest`, `request()` answers `not-ready` (§4).
+- A handler that throws answers `internal-error`; nothing rejects (§4).
+- `subscribe` on an active address replaces the handler; the first event is the current value; `listSubscriptions()` reads back the want-list (§7.1).
+- A peer that has not answered by the request's deadline answers `deadline-exceeded`, driven by `ctx.clock` (§8).
+- `linkDown` and `linkUp` fire `onLink` and change `links()` (§4).
+
+A call to a driver that is not a peer throws in the test, naming the id: a fake never invents an answer for something nobody set up. `emit`, `reportProgress` and the call-progress addresses follow §7; the fake does not coalesce, so a test that asserts on coalescing uses the real dispatcher.
+
+**Contract.** `messagingContract(make)` runs against `FakeMessaging` and against `main`'s real dispatcher, driven without a socket as the `main` cases above are. Both Tier 1.
 
 **Tier 2/3 (E2E)** — cases that join modules or touch a transport:
 

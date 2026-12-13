@@ -56,10 +56,9 @@ A fake stands in for a dependency of the unit under test. It implements the depe
 ```ts
 // Sketch
 interface FakeModbusTransport extends ModbusTransport {
-  device(unit: UnitId, state: Registers): void   // behavioural: rules and state
-  fault(unit: UnitId, kind: FaultKind): void
-  nextReply(unit: UnitId, frame: Bytes): void    // scripted: one exact answer
-  readonly calls: readonly Call[]
+  unit(id: number, memory?: Partial<Memory>): FakeUnit   // behavioural: rules and state
+  // FakeUnit.fail(kind, { times, address })              // a fault, for the next calls
+  readonly calls: readonly ModbusCall[]
 }
 ```
 
@@ -69,19 +68,21 @@ A fake is *behavioural* (keeps state, answers by rules) or *scripted* (replays w
 
 | Package | Fakes |
 |---|---|
-| `module-sdk` | `fakeContext()`, `FakeClock`, `FakeCalendarClock`, `FakeLogger`, `FakeMessaging`, `FakeKv` |
+| `module-sdk` | `fakeContext()`, `FakeClock`, `FakeCalendarClock`, `FakeLogger`, `FakeMessaging`, `FakeKv`, `FakePluginRegistry` |
 | `line-kit` | `FakeLineTransport` |
 | `modbus-kit` | `FakeModbusTransport` |
-| `driver-kit` | the shared fixture driver (05 §13), fake source devices, `FakeRemoteLink` |
-| `client` | fake WS client |
-| `driver-main` | `FakeMainControl` |
+| `driver-kit` | `FixtureDriver` with its fixture devices and types, `FakeRemoteLink` |
+| `client` | `FakeKapsleClient` |
+| `ws-kit` | `FakeWireClient` |
+| `main` | `FakeWorkerHandle`, `FakeRunnerFactory` |
+| `driver-main` | `FakeMainControl`, `FakeNpm` |
 | `driver-auth` | `FakeIdp` |
 
-Exceptions: a fake of a library outside the workspace belongs to the package that depends on it. A fake used by one package stays in that package.
+Exceptions: a fake of a library outside the workspace belongs to the package that depends on it (`FakeIsm8Server` in `driver-ism8i`). A fake used by one package stays in that package (`FakeOwserver`, `FakeDaliController`, `FakeIsm8Server`).
 
 **Rules**
 - A fake follows the interface, not the implementation. When the interface changes, the fake changes.
-- A fake imports only what its owner may import. It imports no `vitest` and does no I/O.
+- A fake imports only what its owner may import. It imports no `vitest` and does no I/O. A contract suite (1.1.7) is a test and may import `vitest`.
 - Only test files import `*/testing`. Shipped code never does, and the subpath is not published.
 - A package may import `P/testing` only if it may import `P`. Test-only edges are listed in `TEST_DEPS` in `.dependency-cruiser.cjs`.
 
@@ -134,10 +135,10 @@ Branch-coverage floors are set per package in `vitest.config.ts` and checked by 
 
 ### 1.2. Tier 2: Simulator testing
 
-First level of E2E test is simulator. There is a set of [simulator tools](/packages/simulator/README.md), documented in [`/docs/dev/design/simulator`](/docs/dev/design/simulator/README.md). E2E Test suite (see [End to end (E2E) test suite](#end-to-end-e2e-test-suite)) runs prescribed tests using simulation tools.
+First level of E2E test is simulator. There is a set of [simulator tools](/packages/simulator/README.md), documented in [`/docs/dev/design/simulator`](/docs/dev/design/simulator/README.md). E2E Test suite (see [End to end (E2E) test suite](#2-end-to-end-e2e-test-suite)) runs prescribed tests using simulation tools.
 
 #### 1.2.1. Simulator testing
-Tests live in [`/tests/e2e/sim`](/tests/e2e/sim/). To learn how to write a test, see [End to end (E2E) test suite](#end-to-end-e2e-test-suite).
+Tests live in [`/tests/e2e/sim`](/tests/e2e/sim/). To learn how to write a test, see [End to end (E2E) test suite](#2-end-to-end-e2e-test-suite).
 
 Every case that joins modules or touches a transport is Tier 2. Design docs list such cases in the **Tests** section, under *Tier 2/3*.
 
@@ -177,7 +178,7 @@ The suites of [1.1.7](#117-contract-tests) run in `tests/e2e/sim/contract/` agai
 
 Second level of E2E test is physical hardware test rig. Test rig is set up on maintainer premises and only maintainer can run tests on it. 
 
-Test rig is controlled by [test rig service](/packages/rig/README.md), documented in [`/docs/dev/design/test-rig`](/docs/dev/design/test-rig/README.md). E2E Test Suite (see [End to end (E2E) test suite](#end-to-end-e2e-test-suite)) runs prescribed tests using test rig client library.
+Test rig is controlled by [test rig service](/packages/rig/README.md), documented in [`/docs/dev/design/test-rig`](/docs/dev/design/test-rig/README.md). E2E Test Suite (see [End to end (E2E) test suite](#2-end-to-end-e2e-test-suite)) runs prescribed tests using test rig client library.
 
 #### 1.3.1. Test rig tests scope
 Tests live in [`/tests/e2e/rig`](/tests/e2e/rig/). Test rig should run the same tests as simulator does. Some simulator tests might be explicitly omitted due to a lack of HW or Test rig capabilities - in this case always explain in the sim test comments. 

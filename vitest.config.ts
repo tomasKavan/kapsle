@@ -1,7 +1,7 @@
 import { defineConfig } from 'vitest/config';
 
 /**
- * Per-module branch-coverage floors from docs/rules/testing.md. Wired here rather
+ * Per-module branch-coverage floors from docs/dev/design/basics/03-Testing.md. Wired here rather
  * than written down in prose so that turning them on is a one-line change instead
  * of a research exercise.
  *

@@ -188,8 +188,8 @@ Done. Tier 1 is one module with fakes: no simulator, transport, socket, child pr
 
 ### M3.16.1 — Testing: fakes   `area/testing`
 Design the Tier 1 fakes. A fake lives in the package that owns the interface (`<pkg>/testing`); `@kapsle/testing` is dissolved. Each behavioural fake has a contract suite that runs against the fake and the real implementation: Tier 1 where no transport is needed, Tier 2 over the simulator otherwise. Each owner doc's Tests section gets a Fakes subsection: control surface and contract cases.
-**Done when:** basics/03 §1.1.6–1.1.7 match this; docs 05/07, 09, 11, 13, 30, 33 list their fakes; the coder items are in `STATUS.md`.
-**Refs:** basics/03 · basics/01 · 05 · 07 · 09 · 11 · 13 · 30 · 33 · `.dependency-cruiser.cjs`
+**Done when:** basics/03 §1.1.6–1.1.7 match this; docs 02, 03 (main driver), 04, 05, 07, 09, 10, 11, 13, 16, 18, 24, 30, 33 list their fakes; the coder items are in `STATUS.md`.
+**Refs:** basics/03 · basics/01 · 02 · 03 · 04 · 05 · 07 · 09 · 10 · 11 · 13 · 16 · 18 · 24 · 30 · 33 · `.dependency-cruiser.cjs`
 
 ### M3.17 — Testing: Modbus simulator   `area/testing`
 The Modbus simulator: Unipi board and extensions from the register-map corpus, RS-485 line behaviour, fidelity policy, stub drivers and apis. 1-Wire and DALI are M5.7. Takes the Tier 2/3 cases that M3.16 moved out of Tier 1 into the design docs' Tests sections, and decides the E2E tooling (browser tests for the Inspector, fixture naming). Hosts the contract tests of basics/03 §1.2.7 and the differential-agreement test of RT-15.

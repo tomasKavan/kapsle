@@ -389,16 +389,16 @@ Worth naming §7.1's removed/unchanged/changed/links-only/added logic as its own
 
 ### 10.6. The runner
 
-Against `module-ok` and a fake worker handle:
+Against `module-ok` and a `FakeWorkerHandle` (§10.9):
 
 - `configure()` then `start()` are two separate calls now (§8); graceful and errored runs (mock rejecting at either step) are each asserted via the lifecycle log / the rejection surfacing through the matching call.
 - Idempotency: a second `stop()` doesn't re-invoke `instance.stop()`; `start()` while running is a no-op — assert via the mock's own call count.
 
 ### 10.7. Reload
 
-Using a spy `RunnerFactory` — no real threads; real placement is already covered by §10.6:
+Using a `FakeRunnerFactory` (§10.9) — no real threads; real placement is covered by §10.8:
 
-- The barrier: delay one id's prepare, assert no commit fires before it resolves.
+- The barrier: hold one id's prepare, assert no commit fires before it is released.
 - An instance stopped in prepare is freshly spawned in commit.
 - A config failing parse/schema touches zero runners.
 - A links-only instance never sees `prepareReload`/`reload`; its `onLink` fires for each link closed and opened.
@@ -413,3 +413,43 @@ Real `worker_thread` and `child_process`, `module-ok` in both placements:
 - `spawn` constructs the instance via a real `Worker`/child (assert a pid/threadId, or that non-cloneable data fails to cross, as proof it's genuinely out-of-process — both placements guarantee this now, with no in-process case left to compare against).
 - `stop()` sequences `drain → stop`; assert the underlying thread/process actually exits.
 - Cleanup after a failed `start()`: the thread/process is still alive, and a retried `start()` completes against the same instance, not a re-spawn.
+
+### 10.9. Fakes
+
+In `main/testing` (`basics/03-Testing.md` §1.1.6). Both are for `main`'s own tests; no other package imports them.
+
+**`FakeWorkerHandle`** stands under a real `Runner`. The real runner takes `host?: (placement: Placement) => WorkerHandle`; the default starts a `Worker` or forks a process (§8).
+
+```ts
+interface WorkerHandle {
+  postMessage(msg: Value): void;
+  onMessage(cb: (msg: Value) => void): void;
+  onError(cb: (e: Error) => void): void;
+  onExit(cb: (code: number) => void): void;
+  terminate(): Promise<void>;
+}
+
+class FakeWorkerHandle implements WorkerHandle {          // runs the real bootstrap in this thread, over a `MessageChannel`
+  hang(method: 'configure' | 'start' | 'drain' | 'stop'): void   // never answers — §8's time limits, moved with `FakeClock`
+  crash(error?: Error): void                                // `error`, then `exit`
+  readonly sent: readonly Value[]
+  readonly terminated: boolean
+}
+```
+
+The messages and the bootstrap are the real ones; only the thread or process is missing. §10.6's cases are its contract: §10.8 runs the same cases with a real `Worker` and a forked process.
+
+**`FakeRunnerFactory`** implements `RunnerFactory` (§8) for the reload tests, with no instance behind its runners. Scripted.
+
+```ts
+class FakeRunnerFactory implements RunnerFactory {
+  readonly spawned: readonly { id: string; type: string; placement: Placement; links: readonly DriverId[] }[]
+  readonly calls: readonly { id: string; method: string; args: readonly Value[] }[]   // every runner's calls, in one order
+  runner(id: string): FakeRunner
+}
+interface FakeRunner<Config = Value> extends Runner<Config> {
+  readonly calls: readonly { method: 'configure' | 'start' | 'prepareReload' | 'commitReload' | 'relink' | 'stop'; args: readonly Value[] }[]   // in order
+  hold(method: 'configure' | 'start' | 'prepareReload' | 'commitReload' | 'stop'): () => void   // the call stays pending until the returned function runs
+  failAt(method: 'configure' | 'start' | 'prepareReload' | 'commitReload' | 'stop', error?: Error): void
+}
+```

@@ -359,7 +359,7 @@ None.
 
 ## 12. Testing
 
-Tier 1 (basics/03), fake `Clock`, fake source devices, a fake `RemoteLink`:
+Tier 1 (basics/03), `FakeClock`, fixture source devices (09 §8.1), a `FakeRemoteLink`:
 
 - Each §5.1 row: start condition, what opens, each end condition. Targets are relative to the start level.
 - `refillFromUpper` switches to mains when the upper tank runs empty, by the estimate and the check at rest (§6.3).
