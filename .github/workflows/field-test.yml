@@ -1,0 +1,10 @@
+# .github/workflows/field-test.yml  (delete after the test)
+name: field-test
+on:
+  issues:
+    types: [field_added, field_removed]
+jobs:
+  echo:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo '${{ toJSON(github.event) }}'

@@ -1,6 +1,6 @@
 # Planning with issues
 
-From M4 on, the plan and its progress live in GitHub issues; git holds design and code. Roles are in [`AGENTS.md`](/AGENTS.md), the pipeline of one step in [`05-Process.md`](05-Process.md), branches and PRs in [`04-Git.md`](04-Git.md).
+From M4 on, the plan and its progress live in GitHub issues; git holds design and code. Roles are in [`AGENTS.md`](/AGENTS.md), the pipeline of one step in [`06-Pipeline.md`](06-Pipeline.md), branches and PRs in [`04-Git.md`](04-Git.md).
 
 Nothing here depends on a GitHub Project: the Actions token cannot write to a user-owned Project. State lives in issue types, fields, labels and relationships. A Project board may show them; no agent reads it.
 
@@ -10,7 +10,7 @@ Nothing here depends on a GitHub Project: the Actions token cannot write to a us
 |---|---|---|---|---|
 | Phase | A run of Features that ends in something you can look at (§4) | maintainer | none | all its Features are closed and the maintainer has looked |
 | Feature | A larger set of functionality, one step of the milestone | maintainer | none | all its sub-issues are closed |
-| Design | The design of one Feature, in `docs/dev/design/`. Every Feature has at least one | maintainer; an agent for `needs-spec` (05-Process §5) | `design/<n>-<slug>`, PR under `docs/dev/design/**` | the design is merged — or at once, when it already exists |
+| Design | The design of one Feature, in `docs/dev/design/`. Every Feature has at least one | maintainer; an agent for `needs-spec` (06-Pipeline §5) | `design/<n>-<slug>`, PR under `docs/dev/design/**` | the design is merged — or at once, when it already exists |
 | Task | A development step. Usually fully agentic | Planner, or the maintainer | leaf: `<type>/<n>-<slug>`, one PR | leaf: PR merged · parent: all children closed |
 | Bug | A malfunction. No milestone | anyone | none | all its Tasks are closed |
 
@@ -47,7 +47,7 @@ Bug  Stale frame after reconnect             no milestone
 - **Closed means done.** A leaf is closed by its PR's merge, never earlier. A container is closed by the Project manager when its last child is closed; a Phase only by the maintainer.
 - Close reasons: `completed` is done; `not planned` is dropped. When a blocker is dropped, the Tasks it blocked get `needs-human`.
 - Merged work that turns out wrong is a new Bug, never a reopened issue.
-- A Feature half done on `main` is harmless: nothing is released from `main` without a changeset (04-Git §4.2).
+- A Feature half done on `main` is harmless: nothing is released from `main` without a changeset (04-Git §3).
 
 ## 4. Blocking and phases
 
@@ -61,9 +61,11 @@ effective    effectiveBlockers(t) = t.blockedBy ∪ effectiveBlockers(t.parent)
 - A Feature blocked by a Feature waits for the whole blocker, because it is planned from the finished API reports.
 - Whoever creates an issue sets its relations. GitHub shows the issue as Blocked; `is:blocked` finds them.
 
-A **phase** is a Phase issue: a run of Features that ends in something you can start and look at, for example "the daemon boots and a client reads a value over WS". The Features are its sub-issues; its progress bar is the phase's progress. The next Phase is `blocked by` this one, and through `effectiveBlockers` every Feature below it waits. When the last Feature of a phase closes, the Project manager lists the merged PRs in the Phase issue; the maintainer closes it after looking at the result (05-Process §6).
+A **phase** is a Phase issue: a run of Features that ends in something you can start and look at, for example "the daemon boots and a client reads a value over WS". The Features are its sub-issues; its progress bar is the phase's progress. The next Phase is `blocked by` this one, and through `effectiveBlockers` every Feature below it waits. When the last Feature of a phase closes, the Project manager lists the merged PRs in the Phase issue; the maintainer closes it after looking at the result (06-Pipeline §6).
 
-## 5. Dev process
+## 5. Fields and labels
+
+### 5.1. `Dev process`
 
 An issue field on Feature, Task and Bug, with the values `Manual` and `Released for agents`. Empty means `Manual`. The Project manager and the Planner never touch an issue that is not released.
 
@@ -80,6 +82,33 @@ ready(t) = t.type == Task && t.open && t.isLeaf && released(t)
         && every effectiveBlockers(t) is closed as completed
 ```
 
+### 5.2. `Stage`
+
+A single-select field on Task: `scout`, `interface`, `tests`, `build`, `freeze`, `docs`, `review` ([`06-Pipeline`](06-Pipeline.md) §1.1). Empty means not started. The Project manager sets the first value, each stage job the next, the Controller sets an earlier one on a reject; an agent that raises `needs-spec` clears it.
+
+### 5.3. Labels
+
+Labels carry what types, fields and relations do not.
+
+| Group | Values |
+|---|---|
+| `area/` | a workspace package name (`modbus-kit`, `driver-kit`, `api-ws`, …), `ci`, `docs` |
+| `risk/` | `high` (actuates hardware, or touches addressing or transport), `normal` |
+| `state` | `needs-spec`, `needs-human` |
+| other | `hardware-required` (unused until Tier 3 is enabled), `upstream-regression` |
+
+`needs-human` waits for the maintainer ([`06-Pipeline`](06-Pipeline.md) §4), `needs-spec` for its Design issue ([`06-Pipeline`](06-Pipeline.md) §5). Both are independent of `Stage`.
+
+### 5.4. Releasing a Feature or Bug
+
+A Feature or Bug may be released to agents only if it states the acceptance criteria testably, the packages and roughly the files, the test strategy and tier, and links to the relevant design sections (§6). Otherwise it is `needs-human`.
+
+This gate matters more than any other rule here. An underspecified issue handed to an agent does not produce a question — it produces confident, plausible, wrong code, and reviewing that costs more than specifying the issue would have.
+
+### 5.5. `risk/high`
+
+A `risk/high` issue must name a Tier 2 (simulator) or generated-table verification in its acceptance criteria, not just unit tests. A hardware (Tier 3) verification is not required until a milestone enables it.
+
 ## 6. Who does what
 
 ```text
@@ -87,7 +116,7 @@ maintainer   Phase, Feature, Design, sometimes Tasks · releases the Feature · 
 PM           Project manager: a script, no model. Readiness, first `Stage`, status comments,
              limit counters, closing containers except a Phase, phase lists; starts the Planner
 Planner      agent: plans a Feature into Tasks, splits a Task, triages a Bug
-Tester, Coder, Writer, Controller    work one leaf Task (05-Process §1.1)
+Tester, Coder, Writer, Controller    work one leaf Task (06-Pipeline §1.1)
 ```
 
 **Feature.** The body is the contract; only the maintainer edits it.
@@ -108,7 +137,7 @@ A Feature without these headings is `needs-human`.
 
 A Feature that already has Tasks is planned. The Planner does not run on it and adds no Task; the Project manager starts the Tasks that are ready. The maintainer may write some or all Tasks himself; then his plan stands.
 
-**Splitting.** The hierarchy grows only when the Tester reports a step too big (05-Process §1.2). The Planner turns that Task into a parent with child Tasks (`Released for agents`, same milestone), within two levels.
+**Splitting.** The hierarchy grows only when the Tester reports a step too big (06-Pipeline §1.2). The Planner turns that Task into a parent with child Tasks (`Released for agents`, same milestone), within two levels.
 
 A Task body, written by the Planner or the maintainer:
 
@@ -121,7 +150,7 @@ Acceptance:
 - the sample of 06 §2 round-trips through `Schema.parse`
 ```
 
-The Definition of done ([`05-Process`](05-Process.md) §1.3) applies to every Task; Acceptance lists only what is specific to this one.
+The Definition of done ([`06-Pipeline`](06-Pipeline.md) §1.3) applies to every Task; Acceptance lists only what is specific to this one.
 
 **Bug.** `Released` makes the Project manager start the Planner. It creates Tasks, the first one the regression test. If the design must change, it creates a Design sub-issue for the maintainer and waits. A bug without a reproduction is `needs-human`.
 
@@ -137,7 +166,7 @@ closed completed                      merged
 closed not planned                    dropped; blocked Tasks get needs-human
 ```
 
-The stages and limits are in 05-Process §1.1 and §4; the stage is the issue field `Stage`. One status comment on the Task, kept by the Project manager, holds the stage and the counters. Where the work stands is read from issues, not from a file (§9).
+The stages and limits are in 06-Pipeline §1.1 and §4; the stage is the issue field `Stage`. One status comment on the Task, kept by the Project manager, holds the stage and the counters. Where the work stands is read from issues, not from a file (§9).
 
 ## 8. Reports
 
@@ -148,7 +177,7 @@ Agents keep no journal in git. Each stage ends with one comment on the Task, at 
 Did: … · Decided: … · Open: … · Next: freeze
 ```
 
-Escalations use the form of 05-Process §4.
+Escalations use the form of 06-Pipeline §4.
 
 ## 9. Numbers, milestones, where things are
 
@@ -162,7 +191,7 @@ Escalations use the form of 05-Process §4.
 |---|---|
 | Where are we? | the milestone's open Features and Tasks |
 | What did a change do? | the Task its PR closed, and the report comments on it |
-| How is work planned and run? | this document, [`05-Process`](05-Process.md) |
+| How is work planned and run? | this document, [`06-Pipeline`](06-Pipeline.md) |
 
 ```bash
 gh issue list -S 'milestone:"M4 Core Implementation" type:Feature is:open'   # what is left

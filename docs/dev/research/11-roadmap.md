@@ -1,7 +1,7 @@
 # Roadmap — from research to code
 
 > **Superseded as a working document.** The executable plan now lives in
-> GitHub issues ([`basics/06-Planning`](/docs/dev/design/basics/06-Planning.md) §10) — milestones, Features and their Tasks
+> GitHub issues ([`basics/05-Planning`](/docs/dev/design/basics/05-Planning.md) §9) — milestones, Features and their Tasks
 > with acceptance criteria. **That is authoritative; this is not.**
 >
 > This file is retained as the **sequencing rationale**: why the phases are ordered the way they

@@ -1,6 +1,6 @@
 # Agent journal
 
-**Closed.** No new files: trails go to issue comments and commit messages (basics/06-Planning §8). The files here stay as they were.
+**Closed.** No new files: trails go to issue comments and commit messages (basics/05-Planning §8). The files here stay as they were.
 
 Working notes of agents: what a session decided with the human, and why, so the next agent can pick up. Not documentation — design docs hold the current state; this holds the trail.
 
