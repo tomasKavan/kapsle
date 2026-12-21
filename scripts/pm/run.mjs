@@ -2,18 +2,40 @@
 //
 //   node scripts/pm/run.mjs run               read the issues, decide, act
 //   node scripts/pm/run.mjs restart <issue>   `needs-human` was removed: start the stage again
+//   node scripts/pm/run.mjs role <stage>      print the role of a stage
+//   node scripts/pm/run.mjs gate <issue>      exit 1 unless a stage job may work on the Task
+//   node scripts/pm/run.mjs set-stage <issue> <stage>   set the `Stage` field (the stage jobs' last act)
 //
 // Environment: GITHUB_REPOSITORY, GH_TOKEN (the token of `kapsle-agent`),
 // PM_DRY_RUN=true to print the actions without doing them.
 
-import { plan, restart } from './core.mjs';
+import { ROLE_OF, STAGES, plan, restart, whyNotStage } from './core.mjs';
 import { execute, loadSnapshot, makeApi } from './github.mjs';
 
 async function main() {
-  const [mode, arg] = process.argv.slice(2);
+  const [mode, arg, arg2] = process.argv.slice(2);
+  if (mode === 'role') {
+    if (!ROLE_OF[arg]) process.exit(2);
+    console.log(ROLE_OF[arg]);
+    return;
+  }
   const api = makeApi({ repo: process.env.GITHUB_REPOSITORY, token: process.env.GH_TOKEN });
   const dry = process.env.PM_DRY_RUN === 'true';
   const issues = await loadSnapshot(api);
+
+  if (mode === 'gate') {
+    const why = whyNotStage(Number(arg), issues);
+    if (why) console.error(`::error title=gate::${why}`);
+    process.exit(why ? 1 : 0);
+  }
+  if (mode === 'set-stage') {
+    if (!STAGES.includes(arg2)) {
+      console.error(`stage must be one of ${STAGES.join(', ')}`);
+      process.exit(2);
+    }
+    console.log(await execute(api, { type: 'setStage', issue: Number(arg), stage: arg2 }, issues));
+    return;
+  }
 
   let actions;
   if (mode === 'run') {
@@ -23,7 +45,9 @@ async function main() {
     actions =
       task && task.type === 'Task' && !task.labels.includes('needs-human') ? restart(task) : [];
   } else {
-    console.error('usage: run.mjs run | restart <issue>');
+    console.error(
+      'usage: run.mjs run | restart <n> | role <stage> | gate <n> | set-stage <n> <stage>',
+    );
     process.exit(2);
   }
 

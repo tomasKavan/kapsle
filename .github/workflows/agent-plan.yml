@@ -1,0 +1,42 @@
+# The Planner: plans a Feature into Tasks, splits a Task, triages a Bug (05-Planning.md §6).
+# The Project manager starts it by setting the label `planning`; the Planner removes it.
+name: agent-plan
+
+on:
+  issues:
+    types: [labeled]
+
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    name: plan
+    if: >
+      vars.AGENTS_PAUSED != 'true' &&
+      github.event.label.name == 'planning' &&
+      contains(fromJSON('["tomasKavan","kapsle-agent[bot]","kapsle-controller[bot]"]'), github.actor)
+    # Job level, so a skipped run does not take the group and replace a waiting one.
+    concurrency:
+      group: agent-${{ github.event.issue.number }}
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/create-github-app-token@d72941d797fd3113feb6b93fd0dec494b13a2547 # v1.12.0
+        id: app
+        with:
+          app-id: ${{ vars.AGENT_CLIENT_ID }}
+          private-key: ${{ secrets.AGENT_PRIVATE_KEY }}
+      - uses: ./.github/actions/agent-run
+        with:
+          role: Planner
+          issue: ${{ github.event.issue.number }}
+          token: ${{ steps.app.outputs.token }}
+          app-slug: ${{ steps.app.outputs.app-slug }}
+          oauth-token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          max-turns: '40'

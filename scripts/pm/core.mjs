@@ -3,6 +3,17 @@
 // and doing the actions is the adapter's job, so this file can be tested without a network.
 
 export const STAGES = ['scout', 'interface', 'tests', 'build', 'freeze', 'docs', 'review'];
+
+/** The role that works a stage (06-Pipeline §1.1). `merge` is CI's, not a value. */
+export const ROLE_OF = {
+  scout: 'Tester',
+  interface: 'Coder',
+  tests: 'Tester',
+  build: 'Coder',
+  freeze: 'Coder',
+  docs: 'Writer',
+  review: 'Controller',
+};
 export const LIMITS = { rejections: 2, ciFixPushes: 2, fixesAfterDiagnosis: 6, suiteRuns: 10 };
 
 /**
@@ -211,4 +222,22 @@ export function parseStatus(comment) {
     if (r) suiteRuns = Number(r[1]);
   }
   return { fixes, suiteRuns };
+}
+
+const STOPS = ['needs-human', 'needs-spec', 'needs-split', 'planning'];
+
+/**
+ * May a stage job work on this Task now? 07-CI §4: only an open Task whose chain up to its
+ * Feature is released, and that is not waiting for anyone.
+ * @returns {string|null} why not, or null
+ */
+export function whyNotStage(number, issues) {
+  const ix = index(issues);
+  const t = ix.byNumber.get(number);
+  if (!t) return `#${number} does not exist`;
+  if (t.type !== 'Task') return `#${number} is not a Task`;
+  if (t.state !== 'open') return `#${number} is closed`;
+  if (!released(t, ix.byNumber)) return `#${number} is not released for agents`;
+  const stop = STOPS.find((l) => hasLabel(t, l));
+  return stop ? `#${number} has the label ${stop}` : null;
 }
