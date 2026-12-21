@@ -1,0 +1,74 @@
+# The Controller reviews the PR of a Task whose `Stage` is `review` (06-Pipeline.md §7).
+# Approval plus green CI merge it: this workflow turns on auto-merge after an approval.
+name: agent-review
+
+on:
+  issues:
+    types: [field_added]
+
+permissions:
+  contents: read
+
+jobs:
+  review:
+    name: review
+    if: >
+      vars.AGENTS_PAUSED != 'true' &&
+      github.event.issue_field.name == 'Stage' &&
+      github.event.issue_field_value.option.name == 'review' &&
+      contains(fromJSON('["tomasKavan","kapsle-agent[bot]","kapsle-controller[bot]"]'), github.actor)
+    # Job level, so a skipped run does not take the group and replace a waiting one.
+    concurrency:
+      group: agent-${{ github.event.issue.number }}
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      GITHUB_REPOSITORY: ${{ github.repository }}
+      ISSUE: ${{ github.event.issue.number }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/create-github-app-token@d72941d797fd3113feb6b93fd0dec494b13a2547 # v1.12.0
+        id: agent
+        with:
+          app-id: ${{ vars.AGENT_CLIENT_ID }}
+          private-key: ${{ secrets.AGENT_PRIVATE_KEY }}
+      - uses: actions/create-github-app-token@d72941d797fd3113feb6b93fd0dec494b13a2547 # v1.12.0
+        id: controller
+        with:
+          app-id: ${{ vars.CONTROLLER_CLIENT_ID }}
+          private-key: ${{ secrets.CONTROLLER_PRIVATE_KEY }}
+      - name: The gate, and the PR that closes the Task
+        id: pr
+        env:
+          GH_TOKEN: ${{ steps.agent.outputs.token }}
+        run: |
+          node scripts/pm/run.mjs gate "$ISSUE"
+          number=$(gh pr list --state open --search "Closes #${ISSUE} in:body" --json number --jq '.[0].number // empty')
+          if [ -z "$number" ]; then
+            gh issue edit "$ISSUE" --add-label needs-human
+            gh issue comment "$ISSUE" --body "**Needs human** — step #${ISSUE}, stage review"$'\n'"**Stuck on:** no open PR with \`Closes #${ISSUE}\` in its body"
+            exit 1
+          fi
+          echo "number=$number" >> "$GITHUB_OUTPUT"
+          gh pr ready "$number" || true
+      - uses: ./.github/actions/agent-run
+        with:
+          role: Controller
+          issue: ${{ github.event.issue.number }}
+          stage: review
+          token: ${{ steps.controller.outputs.token }}
+          app-slug: ${{ steps.controller.outputs.app-slug }}
+          oauth-token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          max-turns: '40'
+      - name: Merge once CI is green, when the Controller approved
+        env:
+          GH_TOKEN: ${{ steps.agent.outputs.token }}
+          PR: ${{ steps.pr.outputs.number }}
+        run: |
+          decision=$(gh pr view "$PR" --json reviewDecision --jq .reviewDecision)
+          echo "review decision: $decision"
+          if [ "$decision" = APPROVED ]; then gh pr merge "$PR" --auto --squash; fi

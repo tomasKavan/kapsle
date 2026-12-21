@@ -21,7 +21,7 @@ The Project manager is a script, not a role: it starts jobs, sets the first `Sta
 - Change no file in git. Never edit a Feature's body, set `Released for agents` on a Feature or Bug, or add milestones.
 
 **Reading path:**
-- This file, root README.md, `/docs/dev/README.md`, `/docs/dev/design/basics/06-Pipeline.md` and `05-Planning.md`.
+- This file, root README.md, `/docs/dev/README.md`, `/docs/dev/design/basics/06-Pipeline.md`, `05-Planning.md` and `07-CI.md` §5.2 (the REST calls).
 - The Feature's Design issues and the design docs they point to.
 
 ### Researcher

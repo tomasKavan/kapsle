@@ -10,6 +10,9 @@ import {
   released,
   renderStatus,
   restart,
+  ROLE_OF,
+  STAGES,
+  whyNotStage,
 } from './core.mjs';
 
 const R = 'Released for agents';
@@ -206,4 +209,19 @@ test('the status comment round-trips', () => {
   assert.equal(text, '<!-- pm-status -->\nFixes of [33 §7]: 2 of 3\nFull suite runs: 4 of 10');
   assert.deepEqual(parseStatus(text), s);
   assert.equal(parseStatus('hello'), null);
+});
+
+test('every stage has a role', () => {
+  assert.deepEqual(Object.keys(ROLE_OF), STAGES);
+});
+
+test('a stage job runs only for an open, released Task that waits for nobody', () => {
+  const t = (o, f = {}) => [issue(1, 'Feature', f), issue(2, 'Task', { parent: 1, ...o })];
+  assert.equal(whyNotStage(2, t({})), null);
+  assert.match(whyNotStage(2, t({}, { devProcess: null })), /not released/);
+  assert.match(whyNotStage(2, t({ labels: ['needs-human'] })), /needs-human/);
+  assert.match(whyNotStage(2, t({ labels: ['planning'] })), /planning/);
+  assert.match(whyNotStage(2, t(done)), /closed/);
+  assert.match(whyNotStage(1, t({})), /not a Task/);
+  assert.match(whyNotStage(9, t({})), /does not exist/);
 });

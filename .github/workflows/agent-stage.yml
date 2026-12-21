@@ -1,0 +1,57 @@
+# One stage of one Task, worked by the role of that stage (06-Pipeline.md §1.1).
+# Starts when the issue field `Stage` is set; the role's last act sets the next value.
+# `review` belongs to agent-review.yml.
+name: agent-stage
+
+on:
+  issues:
+    types: [field_added]
+
+permissions:
+  contents: read
+
+jobs:
+  stage:
+    name: stage
+    # 07-CI.md §4: the pause, and only events caused by the maintainer or an App.
+    if: >
+      vars.AGENTS_PAUSED != 'true' &&
+      github.event.issue_field.name == 'Stage' &&
+      github.event.issue_field_value.option.name != 'review' &&
+      contains(fromJSON('["tomasKavan","kapsle-agent[bot]","kapsle-controller[bot]"]'), github.actor)
+    # Job level, so a skipped run does not take the group and replace a waiting one.
+    concurrency:
+      group: agent-${{ github.event.issue.number }}
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          fetch-depth: 0
+      - uses: actions/create-github-app-token@d72941d797fd3113feb6b93fd0dec494b13a2547 # v1.12.0
+        id: app
+        with:
+          app-id: ${{ vars.AGENT_CLIENT_ID }}
+          private-key: ${{ secrets.AGENT_PRIVATE_KEY }}
+      - name: The role of this stage, and the gate
+        id: who
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          STAGE: ${{ github.event.issue_field_value.option.name }}
+          ISSUE: ${{ github.event.issue.number }}
+        run: |
+          echo "role=$(node scripts/pm/run.mjs role "$STAGE")" >> "$GITHUB_OUTPUT"
+          node scripts/pm/run.mjs gate "$ISSUE"
+      - uses: ./.github/actions/agent-run
+        with:
+          role: ${{ steps.who.outputs.role }}
+          issue: ${{ github.event.issue.number }}
+          stage: ${{ github.event.issue_field_value.option.name }}
+          token: ${{ steps.app.outputs.token }}
+          app-slug: ${{ steps.app.outputs.app-slug }}
+          oauth-token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
