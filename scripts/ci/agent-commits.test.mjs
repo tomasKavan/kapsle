@@ -1,0 +1,64 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { checkRolePaths, checkTestsUntouched } from './agent-commits.mjs';
+
+const bot = 'kapsle-agent[bot] <1+kapsle-agent[bot]@users.noreply.github.com>';
+const human = 'Tomas <t@example.com>';
+const c = (sha, role, files, author = bot) => ({ sha: sha.padEnd(40, '0'), author, role, files });
+
+test('role-paths: each role in its own paths passes', () => {
+  assert.deepEqual(
+    checkRolePaths([
+      c('a', 'Coder', ['packages/ui/src/a.ts', 'packages/ui/src/a.test.ts']),
+      c('b', 'Writer', ['docs/user/x.md']),
+      c('c', 'Tester', ['tests/e2e/sim/a.test.ts', 'fixtures/handwritten/x.json']),
+    ]),
+    [],
+  );
+});
+
+test('role-paths: the Coder may not touch docs, the Writer only docs/user', () => {
+  const p = checkRolePaths([
+    c('a', 'Coder', ['docs/dev/x.md']),
+    c('b', 'Writer', ['docs/dev/y.md', 'packages/ui/src/a.ts']),
+  ]);
+  assert.equal(p.length, 3);
+});
+
+test('role-paths: the Tester may not touch source or measured fixtures', () => {
+  const p = checkRolePaths([
+    c('a', 'Tester', [
+      'packages/ui/src/a.ts',
+      'fixtures/generated/t.json',
+      'fixtures/captured/t.json',
+    ]),
+  ]);
+  assert.equal(p.length, 3);
+});
+
+test('role-paths: the Planner and the Controller do not commit; unknown roles fail', () => {
+  assert.equal(checkRolePaths([c('a', 'Controller', ['x'])]).length, 1);
+  assert.equal(checkRolePaths([c('a', 'Planner', ['x'])]).length, 1);
+  assert.equal(checkRolePaths([c('a', 'Wizard', ['x'])]).length, 1);
+});
+
+test('role-paths: an App commit needs the trailer, a human commit does not', () => {
+  assert.equal(checkRolePaths([c('a', null, ['x'])]).length, 1);
+  assert.deepEqual(checkRolePaths([c('a', null, ['docs/x.md'], human)]), []);
+});
+
+test('tests-untouched: Coder and Writer change tests only before the first Tester commit', () => {
+  const before = checkTestsUntouched([
+    c('a', 'Coder', ['packages/ui/src/a.test.ts']),
+    c('b', 'Tester', ['packages/ui/src/a.test.ts']),
+    c('c', 'Coder', ['packages/ui/src/a.ts']),
+  ]);
+  assert.deepEqual(before, []);
+  const after = checkTestsUntouched([
+    c('b', 'Tester', ['packages/ui/src/a.test.ts']),
+    c('c', 'Coder', ['packages/ui/src/a.test.ts', 'fixtures/x.json']),
+    c('d', 'Writer', ['fixtures/y.json']),
+    c('e', 'Tester', ['packages/ui/src/a.test.ts']),
+  ]);
+  assert.equal(after.length, 3);
+});
