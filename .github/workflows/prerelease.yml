@@ -1,0 +1,17 @@
+# Manual prerelease under the `next` dist-tag. docs/dev/design/basics/07-CI.md §1.
+# Skeleton like `release`: publishing lands with the changesets setup.
+name: prerelease
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    name: publish next
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          echo "::warning title=Skeleton::prerelease is not implemented — lands with release"

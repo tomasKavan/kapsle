@@ -15,6 +15,8 @@ export const ROLE_OF = {
   review: 'Controller',
 };
 export const LIMITS = { rejections: 2, ciFixPushes: 2, fixesAfterDiagnosis: 6, suiteRuns: 10 };
+/** A stage that has not moved on after this long is stuck (06-Pipeline §4). */
+export const STAGE_TIMEOUT_HOURS = 4;
 
 /**
  * @typedef {object} Issue
@@ -27,6 +29,9 @@ export const LIMITS = { rejections: 2, ciFixPushes: 2, fixesAfterDiagnosis: 6, s
  * @property {string[]} labels
  * @property {string|null} devProcess      'Manual' | 'Released for agents' | null (= Manual)
  * @property {string|null} stage           one of STAGES, or null (not started)
+ * @property {string|null} [trackedStage]  the stage the status comment says the clock runs for
+ * @property {string|null} [stageSince]    ISO time the tracked stage began
+ * @property {{rejections: number, ciFixPushes: number, fixesOfOneTest: number, suiteRuns: number}} [counters]
  * @property {boolean} [phaseListed]       the adapter found the merged-PR list in a Phase issue
  */
 
@@ -97,7 +102,7 @@ export function ready(t, ix) {
 }
 
 /** @param {Issue[]} issues @returns {Action[]} */
-export function plan(issues) {
+export function plan(issues, now = new Date()) {
   const ix = index(issues);
   const actions = [];
   for (const t of issues) {
@@ -118,6 +123,16 @@ export function plan(issues) {
         (t.type === 'Bug' || designs.length > 0) &&
         !blocked(t, ix.byNumber);
       if (plannable) actions.push({ type: 'startPlanner', issue: t.number });
+    }
+
+    // A Task in a stage: start its clock, and stop it at a limit or a timeout (06-Pipeline §4).
+    if (open && t.type === 'Task' && t.stage !== null && !hasLabel(t, 'needs-human')) {
+      if (t.trackedStage !== t.stage) {
+        actions.push({ type: 'trackStage', issue: t.number, stage: t.stage });
+      } else {
+        const why = (t.counters && limitReached(t.counters)) ?? stuck(t, now);
+        if (why) actions.push({ type: 'needsHuman', issue: t.number, reason: why });
+      }
     }
 
     // The Tester found a step too big: the Planner splits it (06-Pipeline §1.2).
@@ -183,9 +198,18 @@ export function plan(issues) {
 export function restart(task) {
   if (task.stage === null) return [];
   return [
+    { type: 'resetCounters', issue: task.number },
     { type: 'clearStage', issue: task.number },
     { type: 'setStage', issue: task.number, stage: task.stage },
   ];
+}
+
+function stuck(t, now) {
+  if (!t.stageSince) return null;
+  const hours = (now - new Date(t.stageSince)) / 3_600_000;
+  return hours >= STAGE_TIMEOUT_HOURS
+    ? `stage ${t.stage} has made no progress for ${Math.floor(hours)} hours`
+    : null;
 }
 
 /**
@@ -204,24 +228,49 @@ export function limitReached(c) {
 
 const MARK = '<!-- pm-status -->';
 
-/** @param {{fixes: Record<string, number>, suiteRuns: number}} s */
+/**
+ * What the Project manager keeps in the status comment of a Task:
+ * the clock of the stage, the GitHub counters as they were at the last reset, and the
+ * counters GitHub does not record.
+ * @typedef {{stage: string|null, since: string|null, base: {rejections: number, ciFixPushes: number},
+ *   fixes: Record<string, number>, suiteRuns: number}} Status
+ */
+
+/** @returns {Status} */
+export const emptyStatus = () => ({
+  stage: null,
+  since: null,
+  base: { rejections: 0, ciFixPushes: 0 },
+  fixes: {},
+  suiteRuns: 0,
+});
+
+/** @param {Status} s */
 export function renderStatus(s) {
-  const lines = Object.entries(s.fixes).map(([test, n]) => `Fixes of ${test}: ${n} of 3`);
-  return [MARK, ...lines, `Full suite runs: ${s.suiteRuns} of ${LIMITS.suiteRuns}`].join('\n');
+  return [
+    MARK,
+    `Stage: ${s.stage ?? 'none'} since ${s.since ?? 'none'}`,
+    `Baseline: rejections ${s.base.rejections}, CI fix pushes ${s.base.ciFixPushes}`,
+    ...Object.entries(s.fixes).map(([test, n]) => `Fixes of ${test}: ${n} of 3`),
+    `Full suite runs: ${s.suiteRuns} of ${LIMITS.suiteRuns}`,
+  ].join('\n');
 }
 
-/** @returns {{fixes: Record<string, number>, suiteRuns: number}|null} null if not a status comment */
+/** @returns {Status|null} null if not a status comment */
 export function parseStatus(comment) {
   if (!comment.startsWith(MARK)) return null;
-  const fixes = {};
-  let suiteRuns = 0;
+  const s = emptyStatus();
   for (const line of comment.split('\n')) {
+    const st = /^Stage: (\S+) since (\S+)$/.exec(line);
+    if (st) [s.stage, s.since] = [st[1] === 'none' ? null : st[1], st[2] === 'none' ? null : st[2]];
+    const b = /^Baseline: rejections (\d+), CI fix pushes (\d+)$/.exec(line);
+    if (b) s.base = { rejections: Number(b[1]), ciFixPushes: Number(b[2]) };
     const f = /^Fixes of (.+): (\d+) of \d+$/.exec(line);
-    if (f) fixes[f[1]] = Number(f[2]);
+    if (f) s.fixes[f[1]] = Number(f[2]);
     const r = /^Full suite runs: (\d+) of \d+$/.exec(line);
-    if (r) suiteRuns = Number(r[1]);
+    if (r) s.suiteRuns = Number(r[1]);
   }
-  return { fixes, suiteRuns };
+  return s;
 }
 
 const STOPS = ['needs-human', 'needs-spec', 'needs-split', 'planning'];

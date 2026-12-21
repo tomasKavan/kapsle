@@ -77,15 +77,19 @@ An iteration is one fix followed by one run. The Project manager counts the limi
 from GitHub   rejections     the PR's "changes requested" reviews
               CI fix pushes  commits pushed after the first red run
               questions      the Controller's `ask` comments
-status        fixes of one test, full suite runs
+status        fixes of one test, full suite runs, the clock of the stage
 comment
 ```
 
 ```markdown
 <!-- pm-status -->
+Stage: build since 2026-12-21T20:00:00Z
+Baseline: rejections 1, CI fix pushes 0
 Fixes of [33 §7]: 2 of 3
 Full suite runs: 4 of 10
 ```
+
+The Coder reports each fix and each full run with `node scripts/pm/run.mjs count fix <issue> <test>` and `count suite <issue>`. At a limit the command exits with code 3 and the Coder stops. `Baseline` is what GitHub already showed when the stage started, so a restart counts from zero.
 
 ```text
 build   same test red after 3 fixes → the Coder writes a diagnosis:
@@ -101,7 +105,7 @@ CI      2 fix pushes after a red PR → needs-human
 ask     3 questions per PR, in one message, each with a recommended default
 ```
 
-At a limit the step stops and gets `needs-human`; its `Stage` stays and other steps go on. The message always has the same form:
+A stage that runs 4 hours without a new stage, a PR or a report gets `needs-human` too (stuck stage). At a limit the step stops and gets `needs-human`; its `Stage` stays and other steps go on. The message always has the same form:
 
 ```markdown
 **Needs human** — step #42, stage build

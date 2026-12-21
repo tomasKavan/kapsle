@@ -167,7 +167,7 @@ closed completed                      merged
 closed not planned                    dropped; blocked Tasks get needs-human
 ```
 
-The stages and limits are in 06-Pipeline §1.1 and §4; the stage is the issue field `Stage`. One status comment on the Task, kept by the Project manager, holds the counters GitHub does not record. Where the work stands is read from issues, not from a file (§9).
+The stages and limits are in 06-Pipeline §1.1 and §4; the stage is the issue field `Stage`. One status comment on the Task, kept by the Project manager, holds the counters GitHub does not record and the clock of the stage. Where the work stands is read from issues, not from a file (§9).
 
 ## 8. Reports
 
