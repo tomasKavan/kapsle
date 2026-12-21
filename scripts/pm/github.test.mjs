@@ -1,6 +1,14 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { FIELD, execute, loadSnapshot, makeApi, toIssue } from './github.mjs';
+import {
+  FIELD,
+  countFromHistory,
+  execute,
+  loadSnapshot,
+  makeApi,
+  recordCount,
+  toIssue,
+} from './github.mjs';
 
 const field = (name, option) => ({
   issue_field_name: name,
@@ -138,4 +146,90 @@ test('the API client sends the version header and pages through results', async 
   assert.equal((await api.list('/issues?state=all')).length, 101);
   assert.equal(seen[1][0], 'https://api.github.com/repos/o/r/issues?state=all&per_page=100&page=2');
   assert.equal(seen[0][1], '2026-03-10');
+});
+
+test('countFromHistory: rejections, and the commits after the first red run', () => {
+  const commit = (sha, date) => ({ sha, commit: { committer: { date } } });
+  const commits = [
+    commit('a', '2026-12-21T10:00:00Z'),
+    commit('b', '2026-12-21T11:00:00Z'),
+    commit('c', '2026-12-21T12:00:00Z'),
+  ];
+  const runs = [
+    { name: 'pr', head_sha: 'a', conclusion: 'success', created_at: '2026-12-21T10:05:00Z' },
+    { name: 'pr', head_sha: 'b', conclusion: 'failure', created_at: '2026-12-21T11:05:00Z' },
+    { name: 'pr', head_sha: 'c', conclusion: 'failure', created_at: '2026-12-21T12:05:00Z' },
+    { name: 'other', head_sha: 'a', conclusion: 'failure', created_at: '2026-12-21T09:00:00Z' },
+  ];
+  const reviews = [
+    { state: 'CHANGES_REQUESTED' },
+    { state: 'APPROVED' },
+    { state: 'CHANGES_REQUESTED' },
+  ];
+  assert.deepEqual(countFromHistory({ reviews, commits, runs }), { rejections: 2, ciFixPushes: 1 });
+  assert.deepEqual(countFromHistory({ reviews: [], commits, runs: [] }), {
+    rejections: 0,
+    ciFixPushes: 0,
+  });
+  // the red commit is gone after a force-push: count by date
+  const gone = [{ ...runs[1], head_sha: 'zzz' }];
+  assert.equal(countFromHistory({ reviews: [], commits, runs: gone }).ciFixPushes, 1);
+});
+
+function memoryApi(issueRaw) {
+  const comments = [];
+  const calls = [];
+  return {
+    comments,
+    calls,
+    api: {
+      repo: 'o/r',
+      list: async (p) => (p.endsWith('/comments') ? comments : []),
+      get: async () => issueRaw,
+      post: async (p, b) => {
+        calls.push(['POST', p, b]);
+        if (p.endsWith('/comments')) comments.push({ id: comments.length + 1, body: b.body });
+      },
+      patch: async (p, b) => {
+        calls.push(['PATCH', p]);
+        comments[0].body = b.body;
+      },
+    },
+  };
+}
+
+test('count fix: 3 fixes ask for a diagnosis, 6 stop the step', async () => {
+  const { api, comments, calls } = memoryApi({
+    number: 4,
+    state: 'open',
+    labels: [],
+    issue_field_values: [field('Stage', 'build')],
+  });
+  const results = [];
+  for (let i = 0; i < 6; i++) results.push(await recordCount(api, 4, 'fix', '[33 §7]'));
+  assert.equal(results[0].message, 'Fixes of [33 §7]: 1 of 3');
+  assert.match(results[2].message, /write the diagnosis/);
+  assert.equal(results[2].stop, null);
+  assert.match(results[5].message, /STOP/);
+  assert.match(comments[0].body, /Fixes of \[33 §7\]: 6 of 3/);
+  assert.ok(calls.some((c) => c[1] === '/issues/4/labels' && c[2].labels[0] === 'needs-human'));
+});
+
+test('count suite: the 10th run stops the step', async () => {
+  const { api } = memoryApi({ number: 4, state: 'open', labels: [], issue_field_values: [] });
+  let last;
+  for (let i = 0; i < 10; i++) last = await recordCount(api, 4, 'suite');
+  assert.equal(last.stop, '10 full-suite runs');
+});
+
+test('trackStage starts the clock; resetCounters writes the baseline and keeps the stage', async () => {
+  const { api, comments } = memoryApi({});
+  await execute(api, { type: 'trackStage', issue: 4, stage: 'build' }, []);
+  assert.match(comments[0].body, /^<!-- pm-status -->\nStage: build since 20/);
+  await recordCount(api, 4, 'suite');
+  await execute(api, { type: 'resetCounters', issue: 4 }, []);
+  assert.match(
+    comments[0].body,
+    /Stage: build since .*\nBaseline: rejections 0, CI fix pushes 0\nFull suite runs: 0 of 10/,
+  );
 });

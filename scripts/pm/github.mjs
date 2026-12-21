@@ -2,6 +2,8 @@
 // Reading turns the API's issues into the snapshot `core.mjs` wants; acting turns an action of
 // `core.mjs` into REST calls.
 
+import { LIMITS, emptyStatus, parseStatus, renderStatus } from './core.mjs';
+
 export const FIELD = { devProcess: 51731191, stage: 51740383 };
 const VERSION = '2026-03-10';
 const API = 'https://api.github.com';
@@ -63,6 +65,56 @@ export function toIssue(raw, blockedBy = []) {
   };
 }
 
+/** The counters GitHub records (06-Pipeline §4), from a PR's reviews, commits and CI runs. */
+export function countFromHistory({ reviews, commits, runs }) {
+  const rejections = reviews.filter((r) => r.state === 'CHANGES_REQUESTED').length;
+  const red = runs
+    .filter((r) => r.name === 'pr' && r.conclusion === 'failure')
+    .sort((x, y) => x.created_at.localeCompare(y.created_at))[0];
+  let ciFixPushes = 0;
+  if (red) {
+    const at = commits.findIndex((c) => c.sha === red.head_sha);
+    ciFixPushes =
+      at >= 0
+        ? commits.length - 1 - at
+        : commits.filter((c) => c.commit.committer.date > red.created_at).length;
+  }
+  return { rejections, ciFixPushes };
+}
+
+async function historyOf(api, issue, pulls) {
+  const pr = pulls.find((p) => new RegExp(`\\bCloses #${issue}\\b`, 'i').test(p.body ?? ''));
+  if (!pr) return { rejections: 0, ciFixPushes: 0 };
+  const [reviews, commits, runs] = await Promise.all([
+    api.list(`/pulls/${pr.number}/reviews`),
+    api.list(`/pulls/${pr.number}/commits`),
+    api
+      .get(
+        `/actions/runs?event=pull_request&branch=${encodeURIComponent(pr.head.ref)}&per_page=100`,
+      )
+      .then((r) => r.workflow_runs),
+  ]);
+  return countFromHistory({ reviews, commits, runs });
+}
+
+const STATUS_MARK = '<!-- pm-status -->';
+
+/** The status comment of a Task, kept by the Project manager. */
+export async function findStatus(api, issue) {
+  const comment = (await api.list(`/issues/${issue}/comments`)).find((c) =>
+    c.body.startsWith(STATUS_MARK),
+  );
+  return { id: comment?.id ?? null, status: comment ? parseStatus(comment.body) : null };
+}
+
+export async function saveStatus(api, issue, id, status) {
+  const body = renderStatus(status);
+  if (id) await api.patch(`/issues/comments/${id}`, { body });
+  else await api.post(`/issues/${issue}/comments`, { body });
+}
+
+const now = () => new Date().toISOString();
+
 /** Every issue of the repository, pull requests excluded. */
 export async function loadSnapshot(api) {
   const raws = (await api.list('/issues?state=all')).filter((r) => !r.pull_request);
@@ -75,7 +127,28 @@ export async function loadSnapshot(api) {
         : [];
     issues.push(toIssue(raw, blockedBy));
   }
+  await addClocks(api, issues);
   return issues;
+}
+
+/** Open Tasks in a stage get their clock and counters from the status comment and GitHub. */
+async function addClocks(api, issues) {
+  const working = issues.filter((i) => i.type === 'Task' && i.state === 'open' && i.stage);
+  if (working.length === 0) return;
+  const pulls = await api.list('/pulls?state=open');
+  for (const t of working) {
+    const { status } = await findStatus(api, t.number);
+    const st = status ?? emptyStatus();
+    const raw = await historyOf(api, t.number, pulls);
+    t.trackedStage = st.stage;
+    t.stageSince = st.since;
+    t.counters = {
+      rejections: raw.rejections - st.base.rejections,
+      ciFixPushes: raw.ciFixPushes - st.base.ciFixPushes,
+      fixesOfOneTest: Math.max(0, ...Object.values(st.fixes)),
+      suiteRuns: st.suiteRuns,
+    };
+  }
 }
 
 const needsHumanComment = (a, issue) =>
@@ -100,6 +173,22 @@ export async function execute(api, a, issues) {
     case 'clearStage':
       await api.del(`/issues/${n}/issue-field-values/${FIELD.stage}`);
       return `#${n}: Stage cleared`;
+    case 'trackStage': {
+      const { id, status } = await findStatus(api, n);
+      await saveStatus(api, n, id, { ...(status ?? emptyStatus()), stage: a.stage, since: now() });
+      return `#${n}: clock started for ${a.stage}`;
+    }
+    case 'resetCounters': {
+      const { id, status } = await findStatus(api, n);
+      const raw = await historyOf(api, n, await api.list('/pulls?state=open'));
+      await saveStatus(api, n, id, {
+        ...emptyStatus(),
+        stage: status?.stage ?? null,
+        since: now(),
+        base: raw,
+      });
+      return `#${n}: counters reset`;
+    }
     case 'startPlanner':
       await api.post(`/issues/${n}/labels`, { labels: ['planning'] });
       return `#${n}: Planner started (label planning)`;
@@ -152,4 +241,33 @@ async function listPhase(api, phase, issues) {
   );
   await api.post(`/issues/${phase}/comments`, { body });
   return `#${phase}: phase list posted (${lines.length} PRs)`;
+}
+
+/**
+ * The Coder's report of one fix or one full-suite run (06-Pipeline §4). Returns what to tell
+ * the agent; at a limit it also stops the step with `needs-human`.
+ */
+export async function recordCount(api, issue, kind, test) {
+  const { id, status } = await findStatus(api, issue);
+  const st = status ?? emptyStatus();
+  let message;
+  let stop = null;
+  if (kind === 'fix') {
+    st.fixes[test] = (st.fixes[test] ?? 0) + 1;
+    const n = st.fixes[test];
+    message = `Fixes of ${test}: ${n} of 3`;
+    if (n === 3) message += ' — limit reached: write the diagnosis (06-Pipeline §4)';
+    if (n >= LIMITS.fixesAfterDiagnosis) stop = `${test} is still red after ${n} fixes`;
+  } else {
+    st.suiteRuns += 1;
+    message = `Full suite runs: ${st.suiteRuns} of ${LIMITS.suiteRuns}`;
+    if (st.suiteRuns >= LIMITS.suiteRuns) stop = `${st.suiteRuns} full-suite runs`;
+  }
+  await saveStatus(api, issue, id, st);
+  if (stop) {
+    const stage = toIssue(await api.get(`/issues/${issue}`)).stage;
+    await execute(api, { type: 'needsHuman', issue, reason: stop }, [{ number: issue, stage }]);
+    message += ` — STOP: ${stop}; needs-human is set`;
+  }
+  return { message, stop };
 }

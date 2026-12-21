@@ -70,6 +70,7 @@ The Project manager is a script, not a role: it starts jobs, sets the first `Sta
 - Reuse what exists: before writing a structure, component or type, look for one already implemented and use it. Move repeated functionality to a common library.
 - The task is done when objective is achieved, all tests are passing and the API report is final.
 - Never change tests, fixtures or test layouts to make them pass. If you think a test is wrong, leave it and write the diagnosis ([`06-Pipeline`](/docs/dev/design/basics/06-Pipeline.md) §4); the Tester decides.
+- In the build stage report each fix with `node scripts/pm/run.mjs count fix <issue> <test>` and each full suite run with `count suite <issue>`. Exit code 3 means a limit is reached: stop ([`06-Pipeline`](/docs/dev/design/basics/06-Pipeline.md) §4).
 
 **Reading path:**
 - Start with this file and root README.md

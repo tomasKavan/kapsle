@@ -2,8 +2,7 @@
 # docs/dev/design/basics/07-CI.md §1–§2.
 #
 # No `workflow_dispatch` on purpose: a manually dispatchable release is a footgun
-# once this job really publishes. The manual path is the `prerelease` workflow, which
-# M0 T0.5 does not create — see the PR body.
+# once this job really publishes. The manual path is the `prerelease` workflow.
 name: release
 
 on:

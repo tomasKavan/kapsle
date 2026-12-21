@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   effectiveBlockers,
+  emptyStatus,
   index,
   limitReached,
   parseStatus,
@@ -186,8 +187,9 @@ test('a dropped Task puts the Tasks it blocked into needs-human', () => {
   ]);
 });
 
-test('restart runs the same stage again after needs-human is removed', () => {
+test('restart resets the counters and runs the same stage again', () => {
   assert.deepEqual(restart(issue(2, 'Task', { stage: 'build' })), [
+    { type: 'resetCounters', issue: 2 },
     { type: 'clearStage', issue: 2 },
     { type: 'setStage', issue: 2, stage: 'build' },
   ]);
@@ -204,10 +206,26 @@ test('limits of 06-Pipeline §4', () => {
 });
 
 test('the status comment round-trips', () => {
-  const s = { fixes: { '[33 §7]': 2 }, suiteRuns: 4 };
+  const s = {
+    stage: 'build',
+    since: '2026-12-21T20:00:00Z',
+    base: { rejections: 1, ciFixPushes: 0 },
+    fixes: { '[33 §7]': 2 },
+    suiteRuns: 4,
+  };
   const text = renderStatus(s);
-  assert.equal(text, '<!-- pm-status -->\nFixes of [33 §7]: 2 of 3\nFull suite runs: 4 of 10');
+  assert.equal(
+    text,
+    [
+      '<!-- pm-status -->',
+      'Stage: build since 2026-12-21T20:00:00Z',
+      'Baseline: rejections 1, CI fix pushes 0',
+      'Fixes of [33 §7]: 2 of 3',
+      'Full suite runs: 4 of 10',
+    ].join('\n'),
+  );
   assert.deepEqual(parseStatus(text), s);
+  assert.deepEqual(parseStatus(renderStatus(emptyStatus())), emptyStatus());
   assert.equal(parseStatus('hello'), null);
 });
 
@@ -224,4 +242,30 @@ test('a stage job runs only for an open, released Task that waits for nobody', (
   assert.match(whyNotStage(2, t(done)), /closed/);
   assert.match(whyNotStage(1, t({})), /not a Task/);
   assert.match(whyNotStage(9, t({})), /does not exist/);
+});
+
+const NOW = new Date('2026-12-21T20:00:00Z');
+const working = (o) => [
+  issue(1, 'Feature'),
+  issue(2, 'Task', { parent: 1, stage: 'build', trackedStage: 'build', ...o }),
+];
+
+test('a stage gets a clock; limits and the timeout stop it', () => {
+  assert.deepEqual(plan(working({ trackedStage: null }), NOW), [
+    { type: 'trackStage', issue: 2, stage: 'build' },
+  ]);
+  assert.deepEqual(plan(working({ trackedStage: 'tests' }), NOW), [
+    { type: 'trackStage', issue: 2, stage: 'build' },
+  ]);
+  const fresh = { stageSince: '2026-12-21T18:00:00Z' };
+  assert.deepEqual(plan(working(fresh), NOW), []);
+  const counters = { rejections: 2, ciFixPushes: 0, fixesOfOneTest: 0, suiteRuns: 0 };
+  assert.deepEqual(plan(working({ ...fresh, counters }), NOW), [
+    { type: 'needsHuman', issue: 2, reason: '2 rejections of the PR' },
+  ]);
+  const old = { stageSince: '2026-12-21T15:30:00Z' };
+  assert.deepEqual(plan(working(old), NOW), [
+    { type: 'needsHuman', issue: 2, reason: 'stage build has made no progress for 4 hours' },
+  ]);
+  assert.deepEqual(plan(working({ ...old, labels: ['needs-human'] }), NOW), []);
 });
