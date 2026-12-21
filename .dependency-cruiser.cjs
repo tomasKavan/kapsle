@@ -28,8 +28,9 @@ const WORKSPACE_DEPS = {
   'ui-sdk': ['module-sdk', 'client'], // 34-02-03 §6.5
 
   // The core.
-  main: ['module-sdk', 'hw-definitions'],
-  'driver-main': ['module-sdk', 'driver-kit'], // 03 §1: a driver like any other
+  'plugin-stage': ['module-sdk'], // 04 §9.3: builds and stages plugin generations
+  main: ['module-sdk', 'hw-definitions', 'plugin-stage'], // `kapsle plugins sync|rollback`
+  'driver-main': ['module-sdk', 'driver-kit', 'plugin-stage'], // 03 §1: a driver like any other
   'api-bootstrap': ['module-sdk'], // plain HTTP, no ws-kit (03)
 
   // Built-in drivers and apis.

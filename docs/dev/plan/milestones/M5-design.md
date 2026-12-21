@@ -2,7 +2,7 @@
 
 Design the parts M3 left out of the core. Tasks run in the order listed.
 
-**A design task is done when:** the document has no memo banner; it has no **Open:** item, or each one is deferred with a reason and the task that closes it; documents citing it are updated; `STATUS.md` is updated.
+**A design task is done when:** the document has no memo banner; it has no **Open:** item, or each one is deferred with a reason and the task that closes it; documents citing it are updated.
 
 Target numbering is [M3's document map](M3-design.md#document-map).
 

@@ -463,10 +463,12 @@ idp.group('flat-3', { attributes: { 'evok.grants': 'v1:…' }, members: ['anna']
 
 It is behavioural: it holds a directory and a key pair, and a token it signs verifies against its own `keys()`. A test builds the world with the same calls in Tier 1 and over HTTP in Tier 2.
 
-Its contract is open (§16): nothing yet shows that it answers as authentik does.
+**It is thin on purpose.** It promises our `DirectorySnapshot`, not authentik's wire format; keys and tokens are standard (`jose`). What can drift from authentik is the real `IdpClient`'s mapping of authentik's answers to `DirectorySnapshot`, so that is what is checked against captured answers.
+
+**Contract.** `idpClientContract(make)`: a token the fake signs verifies against its own `keys()`; a wrong `apiToken` is `unauthorized`; an inactive user is listed with `active: false`; group parents and membership round-trip; `evok.*` attributes arrive as raw strings; an unreachable IdP is a distinct failure. It runs against `FakeIdp` in Tier 1, and in Tier 2 (`tests/e2e/sim/contract/`) against the real `IdpClient` over a replay server serving answers captured from authentik (`fixtures/captured/idp/`: discovery, JWKS, a page of users, a page of groups). Next to them, a handwritten `DirectorySnapshot` (`fixtures/handwritten/idp/`) is what the client must produce, and what `FakeIdp` built from the same world must equal.
 
 ## 16. Open
 
-- **`FakeIdp` against a real IdP.** Responses captured from authentik (discovery, JWKS, the directory calls) replayed through the real `IdpClient`, and the same calls against `FakeIdp`; how to capture them → M3.15.
+- **Capturing authentik's answers** for `idpClientContract` (M3.15): discovery, JWKS, one page each of users and groups, with a group that has parents and one malformed `evok.*` attribute. Re-captured when authentik is upgraded. A nightly run of the same suite against a seeded authentik waits for the rig.
 - **PIN uniqueness** is the admin's for now; generated PINs and a check that does not leak other users' PINs → M5.1, with the IdP's PIN flow for the 2N.
 - **Hardware and IdP facts**, settled on hardware or by test (M3.15): the Patron's RTC and TPM; `crypto.argon2` in the Node build on Unipi; the §5.3 check on a Cortex-A53; authentik's `amr` after an in-flow step-up and its group API for incremental sync; the PIN format Access Commander reads over LDAP (M5.1); Chrome's Local Network Access for WebSockets.

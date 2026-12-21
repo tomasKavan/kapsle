@@ -8,4 +8,6 @@ How to work with repository and package, coding rules and principles.
 - [`02-Coding.md`](./02-Coding.md) - 
 - [`03-Testing.md`](./03-Testing.md)
 - [`04-Git.md`](./04-Git.md) 
+- [`05-Process.md`](./05-Process.md) - How agents turn a design into merged code: stages of a step, limits, review, CI gates, runner.
+- [`06-Planning.md`](./06-Planning.md) - How work is planned in GitHub issues: types, hierarchy, blocking, the `Dev process` field, branches and closing.
 

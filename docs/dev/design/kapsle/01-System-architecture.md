@@ -88,6 +88,7 @@ kapsle can be extended without changing its own code, at two different levels. B
 | `modbus-kit` | The Modbus transport (11), *and* `hw-modbus-kit` (12) — the binder that turns a `hw-definitions`-resolved definition into bound `driver-kit` devices for `driver-onboard`/`driver-modbus-io`. The two stay in separate source subpaths; the package boundary no longer separates them. |
 | `main` | Orchestration: config, the runner, spawn, supervise, reload. |
 | `driver-main` | The `main` driver: config, instance state, apply, restart, over a control channel to `main` (03). |
+| `plugin-stage` | Builds and stages plugin generations: the `npm` run, its checks, the lock; used by `main` and `driver-main` (04 §9.3). |
 | `api-bootstrap` | Sets up the first WS API, then redirects to it (03). |
 | `driver-kit` | Shared driver machinery: scan scheduling, the endpoint dispatcher (`bind`/`unbind`/`attach`), handshake. |
 | `driver-onboard` | The transport driver for the controller's own onboard I/O. Ships in `@kapsle/unipi`. |

@@ -75,7 +75,8 @@ A fake is *behavioural* (keeps state, answers by rules) or *scripted* (replays w
 | `client` | `FakeKapsleClient` |
 | `ws-kit` | `FakeWireClient` |
 | `main` | `FakeWorkerHandle`, `FakeRunnerFactory` |
-| `driver-main` | `FakeMainControl`, `FakeNpm` |
+| `driver-main` | `FakeMainControl` |
+| `plugin-stage` | `FakeNpm` |
 | `driver-auth` | `FakeIdp` |
 
 Exceptions: a fake of a library outside the workspace belongs to the package that depends on it (`FakeIsm8Server` in `driver-ism8i`). A fake used by one package stays in that package (`FakeOwserver`, `FakeDaliController`, `FakeIsm8Server`).
@@ -83,6 +84,7 @@ Exceptions: a fake of a library outside the workspace belongs to the package tha
 **Rules**
 - A fake follows the interface, not the implementation. When the interface changes, the fake changes.
 - A fake imports only what its owner may import. It imports no `vitest` and does no I/O. A contract suite (1.1.7) is a test and may import `vitest`.
+- An external boundary (socket, process, HTTP, serial line) is reached through one interface, injected by an optional `deps` argument. Production never passes it; the default is the real thing.
 - Only test files import `*/testing`. Shipped code never does, and the subpath is not published.
 - A package may import `P/testing` only if it may import `P`. Test-only edges are listed in `TEST_DEPS` in `.dependency-cruiser.cjs`.
 

@@ -2,39 +2,49 @@
 
 Because this section is used and edited also by Agents, it's written more explanatory with explicit rules.
 
-*What do we do next?* — the one part of `docs/` that changes constantly. Brief, task-shaped, and
-citing the design and the research rather than repeating either.
+*What do we do next?* From M4 on the answer is in **GitHub issues**, not in files. Neither [`research`](/docs/dev/research/README.md) nor [`design`](/docs/dev/README.md) is a plan.
 
-Neither [`research`](/docs//dev/research/README.md) nor [`design`](/docs/dev/README.md) is a plan. 
+## Where things are
+
+| Question | Where |
+|---|---|
+| Where are we? | GitHub: the milestone's open Features and Tasks |
+| Where are we going? | [`roadmap.md`](roadmap.md): the milestone sequence |
+| What did a change do? | the Task its PR closed, and the report comments on it |
+| How is work planned and run? | [`basics/06-Planning`](/docs/dev/design/basics/06-Planning.md), [`basics/05-Process`](/docs/dev/design/basics/05-Process.md) |
+
+```bash
+gh issue list -S 'milestone:M4 type:Feature is:open'     # what is left
+gh issue list -S 'milestone:M4 type:Task label:needs-human'   # what waits for the maintainer
+gh issue view 42 --comments                               # status comment and stage reports of one Task
+```
 
 ## Files
 
-- **`STATUS.md`** - Current state: done, in progress, next, blocked. Present tense only — it records where we are, never how we got here.
 - **`roadmap.md`** - The milestone sequence: `M`, one line of intent each, with its state. Milestones are added only when the work before them is understood.
-- `milestones/M-*.md` - One file per milestone once it is planned — the task list. Absent until then; a milestone in `roadmap.md` with no file is not yet planned.
+- `milestones/M-*.md` - The task list of a milestone planned before M4 (M3, M5). From M4 on a milestone is a GitHub milestone with a general description; its tasks are issues.
+- `STATUS.md` - **Temporary.** Only what is not yet in an issue. Move an item to its issue and delete it here. The file is deleted when M3.21 is done.
 
 ## Rules
 
-### **`STATUS.md` is updated in the same PR as the work.**
-`STATUS.md` is updated in the same PR as the work. Not afterwards, not in a batch. A PR that completes a task and leaves `STATUS.md` stale is incomplete; the checklist item exists for this.
+### **Progress is recorded in the issue, never in a file.**
+A PR closes its Task; the Task's comments say what happened. A PR that finishes work and leaves its issue open is incomplete.
 
 ### **A task is done when its acceptance criteria are demonstrable**
-A task is done when its acceptance criteria are demonstrable, not when the code exists. Demonstrable means a test, a command someone can run, or a captured artefact.
+Not when the code exists. Demonstrable means a test, a command someone can run, or a captured artefact.
 
 ### **Diverent reality from the plan.**
-When reality diverges from the plan, change the plan in the PR that diverges. Silent drift is what makes a plan worthless. A one-line note saying why is enough.
+When reality diverges from the plan, say so on the issue in the PR that diverges. A Feature's body is the maintainer's contract: agents comment, the maintainer edits. A one-line note saying why is enough.
 
 ### **Agents do not invent milestones.** 
-Milestones are `M`, numbered in `roadmap.md`, and only humans adds one. If work doesn't fit the current milestone, open an issue proposing it and continue with what does fit. Mid-task scope creep is expensive to unwind. The roadmap does not run ahead of what is understood: it ends at the last milestone whose shape is actually known, and grows from there.
+Milestones are `M`, numbered in `roadmap.md`, and only humans add one. If work doesn't fit the current milestone, open an issue proposing it and continue with what does fit. Mid-task scope creep is expensive to unwind. The roadmap does not run ahead of what is understood: it ends at the last milestone whose shape is actually known, and grows from there.
 
 ### **Milestone files stay under one page.** 
-If a milestone needs more than 1 page, it is probably two milestones.
+If a milestone file needs more than 1 page, it is probably two milestones.
 
-## Task format
+## Task format in milestone files
 
-Brief. The issue/desing docu holds the detail; this holds the shape.
-
-Tasks are numbered `M<milestone>.<n>` and live in that milestone's file. Eg: (not real task)
+Brief. The design docu holds the detail; this holds the shape. Tasks are numbered `M<milestone>.<n>`. Eg: (not real task)
 
 ```markdown
 ### M9.3 — Generated address tables            `#17` `area/definitions` `risk/high`
@@ -43,4 +53,4 @@ Generate `(model, section, kind, channel) → (register, bitOffset, coil)` for e
 **Refs:** dev/07 §3, research/06 §3, research/10 §4
 ```
 
-A task cites the dev doc it implements. A task with no dev doc to cite is a sign the design is missing, not that the doc is unnecessary.
+A task cites the dev doc it implements. A task with no dev doc to cite is a sign the design is missing, not that the doc is unnecessary. The issue formats of M4 and later are in `basics/06-Planning` §6.

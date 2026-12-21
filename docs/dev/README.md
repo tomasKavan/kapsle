@@ -34,7 +34,7 @@ Official relases are tagged and build from `main` and released by maintainer onl
 
 ### 2.1. Plan and current status
 
-[`plan/`](plan/README.md) describes the current status, what is the roadmap and breakdown structure of milestones. When contributing, please follow instruction in the `plan/` and don't forget to update STATUS during each commit. Because of agentic coding, it's important to break milestones to as little chunks as possible. More in `plan/README.md`.
+[`plan/`](plan/README.md) says where the current status lives (GitHub issues), what the roadmap is and how work is planned. When contributing, follow it. Because of agentic coding, it's important to break milestones into as small chunks as possible.
 
 ## 3. Architecture, coding basics and rules
 

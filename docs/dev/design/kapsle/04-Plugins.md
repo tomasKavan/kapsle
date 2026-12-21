@@ -404,6 +404,15 @@ A built-in package cannot be disabled.
 
 ### 9.3. Installing
 
+The code that builds and stages a generation is the package `plugin-stage`: the lock file, the `npm` run with its flags and deadline, the checks below, `staged.json`, the `next` pointer, and `sync` and `rollback` (§9.5). Three callers use it: the `main` driver (03 §2.5), `kapsle plugins sync` and `kapsle plugins rollback` (both in `main`). The decisions that need the config — `usedBy`, `in-use`, the preview — stay in the `main` driver; promotion of `next` at startup (§9.2) stays in `main`.
+
+```ts
+// plugin-stage
+interface NpmRunner {                                     // the real one spawns `npm`; callers pass it only in tests
+  install(spec: string, dir: string, opts: { deadlineMs: number }): Promise<{ name: string; version: string; integrity: string }>
+}
+```
+
 ```sh
 # run by the main driver in the next generation, as a child process — execFile, never a shell
 npm install --omit=dev --ignore-scripts --no-audit --no-fund --no-update-notifier \
@@ -501,7 +510,7 @@ Tier 1 (unit; `basics/03-Testing.md`) — `module-sdk` and `main`, fixture packa
 - Kit (§5.1a): a factory gets `CoreKit` plus the owner kit of its own kind and nothing of another kind; it is called once per plugin in a process; an async factory is awaited; factories waiting on each other are `load-failed`; a plugin that imports a `@kapsle/*` package at runtime is `load-failed`; `createKit(kind)` gives a plugin's own tests the same kit.
 - `Values.plugin` (§8): a non-nestable kind is rejected when the value type is built; an unknown `use`, and a nested `config` issue at its prefixed path, are issues of the module's body; nested `declaredLinks` join the module's; a nested ref inside a nested config is checked.
 - Generations (§9.2): a generation whose lock differs from its `staged.json` is refused at promotion and `current` stays; `plugins rollback` stages `previous` and fails when there is none; a `name` outside the npm grammar is `bad-source`; `next` becomes `current` at start and `previous` is kept; an install never writes into `current`; rollback stages `previous`; a generation with its own `@kapsle/*` copy is refused; a fixture install script never runs.
-- Provisioned (§9.5), against `FakeNpm` (03 §8.1): a `sync` while the `main` driver stages waits for the lock; `plugins sync` stages a generation with exactly `packages`; a second run prints `unchanged` and stages nothing; a changed spec, a `file:` tarball with a new sha512, and `--update` stage again; a would-be `conflict` exits 1 and stages nothing; `packages` without `locked` is `packages-need-lock`; a `current` that differs from `packages` gives `plugins-drift` and the daemon starts.
+- Provisioned (§9.5), against `FakeNpm` (§11): a `sync` while the `main` driver stages waits for the lock; `plugins sync` stages a generation with exactly `packages`; a second run prints `unchanged` and stages nothing; a changed spec, a `file:` tarball with a new sha512, and `--update` stage again; a would-be `conflict` exits 1 and stages nothing; `packages` without `locked` is `packages-need-lock`; a `current` that differs from `packages` gives `plugins-drift` and the daemon starts.
 
 **Fakes** (`module-sdk/testing`, `basics/03-Testing.md` §1.1.6). `ctx.plugins` for a module under test:
 
@@ -516,6 +525,18 @@ expect(plugins.loads).toEqual([['home-template', 'acme.plug-from-wm']])   // loa
 ```
 
 Behavioural, implements `PluginRegistry` (§6.2): `has` and `list` answer from what was added and load nothing; `resolve` is memoized per `(kind, id)`, a failure too; an unknown id rejects; `loads` lists each real load. `describe` and `locate` answer from the optional third argument of `add` (`{ forms, package, version, root }`).
+
+**`FakeNpm`** (`plugin-stage/testing`) stands in for the `npm` run of §9.3 and the registry behind it, for `plugin-stage` itself and for the `main` driver and the CLI that call it. Scripted.
+
+```ts
+class FakeNpm implements NpmRunner {
+  publish(pkg: { name: string; version: string; files: Record<string, string>; integrity?: string }): void   // the registry knows it
+  fail(kind: 'npm-failed' | 'timeout', times = 1): void                 // the next installs fail so
+  readonly runs: readonly { spec: string; dir: string }[]
+}
+```
+
+An install resolves an exact version or `latest`, writes `dir/node_modules/<name>/` from `files` and answers the package's `integrity`. Anything else is `npm-failed`. Checking `integrity` against the preview is the caller's job (03 §2.5), not the fake's. No contract suite: `NpmRunner` meets the real `npm` in Tier 2, with a `file:` source (§9.5).
 
 **Contract.** `pluginRegistryContract(make)`: the manifest-only reads, memoized `resolve`, memoized failure, unknown id. Runs against `FakePluginRegistry` and against a registry assembled from fixture packages (the cases above). Both Tier 1.
 

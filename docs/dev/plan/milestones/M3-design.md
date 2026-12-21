@@ -2,7 +2,7 @@
 
 Design the core of the system before core implementation ([M4](../roadmap.md)) starts. The rest of the design is [M5](M5-design.md). Tasks run in the order listed.
 
-**A design task is done when:** the document has no memo banner; it has no **Open:** item, or each one is deferred with a reason and the task that closes it; documents citing it are updated; `STATUS.md` is updated.
+**A design task is done when:** the document has no memo banner; it has no **Open:** item, or each one is deferred with a reason and the task that closes it; documents citing it are updated.
 
 ## Document map
 
@@ -132,7 +132,7 @@ Configuration written from the Inspector; a static-only configuration stays poss
 
 ### M3.7b — Plugins: general rules   `area/plugins`
 Every plugin kind in the system in one place — drivers, apis, WS extensions, device types, templates, rule kinds, UI plugins — and the rules they share: manifest, descriptor, config, links, versions. Nested plugin config — a plugin's config inside a module's config (DALI `ctrl`, a WS api's extensions) — and how `validate` and the forms see it. Plugin packages managed from the Inspector: install, update, remove. Then each plugin kind's doc is refined against these rules.
-**Done when:** 04 designed; the docs of each plugin kind agree with it; the nested-config Open in STATUS is closed.
+**Done when:** 04 designed; the docs of each plugin kind agree with it; the nested-config Open is closed.
 **Refs:** 01 §10 · 02 §6 · 03 · 05 §9 · 06 · 09 · 18 · 19 · 29 §2 · 33
 
 ### M3.8 — WS API   `area/api`
@@ -188,7 +188,8 @@ Done. Tier 1 is one module with fakes: no simulator, transport, socket, child pr
 
 ### M3.16.1 — Testing: fakes   `area/testing`
 Design the Tier 1 fakes. A fake lives in the package that owns the interface (`<pkg>/testing`); `@kapsle/testing` is dissolved. Each behavioural fake has a contract suite that runs against the fake and the real implementation: Tier 1 where no transport is needed, Tier 2 over the simulator otherwise. Each owner doc's Tests section gets a Fakes subsection: control surface and contract cases.
-**Done when:** basics/03 §1.1.6–1.1.7 match this; docs 02, 03 (main driver), 04, 05, 07, 09, 10, 11, 13, 16, 18, 24, 30, 33 list their fakes; the coder items are in `STATUS.md`.
+**Done when:** basics/03 §1.1.6–1.1.7 match this; docs 02, 03 (main driver), 04, 05, 07, 09, 10, 11, 13, 16, 18, 24, 30, 33 list their fakes; the coder items are in the M4 plan.
+Done. Seven optional `deps` injection points keep Tier 1 off sockets and processes; `FakeIdp` is thin and checked through the real `IdpClient` against captured authentik answers (30 §15.1); a new package `plugin-stage` holds the plugin staging code that `main` and `driver-main` share.
 **Refs:** basics/03 · basics/01 · 02 · 03 · 04 · 05 · 07 · 09 · 10 · 11 · 13 · 16 · 18 · 24 · 30 · 33 · `.dependency-cruiser.cjs`
 
 ### M3.17 — Testing: Modbus simulator   `area/testing`
@@ -196,7 +197,18 @@ The Modbus simulator: Unipi board and extensions from the register-map corpus, R
 **Done when:** `design/simulator` README, 01 and 05 designed.
 **Refs:** design/simulator · 11 · 12 · 13
 
+### M3.18 — Development process and CI   `area/process`
+How agents turn a design into merged code: stages of a step, limits, the review checklist, human gates, CI gates, the runner in GitHub Actions and the agents' identities (basics/05-Process). 04-Git follows: Tier 3 is not required until a milestone enables it; agents branch, commit and open PRs; the Controller's approval merges, the maintainer only at the gates. `AGENTS.md` gets the Project manager, Controller and Writer roles.
+**Done when:** 05-Process has no Open; 04-Git, `AGENTS.md` and `plan/README.md` agree with it; the workflows and gates M4 step 0 builds are listed; the maintainer's one-time GitHub setup is in 05-Process §10.
+**Refs:** basics/05-Process · basics/04-Git · basics/03 · `AGENTS.md` · `.github/`
+
+### M3.19 — User documentation   `area/docs`
+Structure and rules of `docs/user/`: audiences (installer/administrator, integrator, Inspector user), numbering and layout, how a document reads (short, task first, example first, plain English), the "not implemented yet" banner and when it goes, and that the Writer runs every command it documents.
+**Done when:** `docs/user/README.md` states audiences, layout and rules; `01-Access-and-security.md` follows them; the Writer role points there.
+**Refs:** docs/user · dev README §4 · `AGENTS.md`
+
 ### M3.21 — Development plan   `area/plan`
-Plan M4 — core implementation: which packages, in which order, each with its tests. Each fake ships with its owner package.
-**Done when:** `milestones/M4-*.md` exists; M4 is `planned` in `roadmap.md`.
-**Refs:** this file · `STATUS.md`
+Plan M4 — core implementation — as GitHub issues (basics/06-Planning): milestone `M4` with a general description, one Feature per step (which packages, in which order, each with its tests; each fake ships with its owner package), blocked-by relations, grouped in Phase issues (06 §4). Step 0 is a `Manual` Feature: it scaffolds the missing packages and builds the CI gates and workflows. The first feature step is `Values` and schemas (06), as the pilot. Features follow the body format of 06 §6; the Project manager plans their Tasks (basics/05-Process). M3.17, M3.18 and M3.19 move to Design issues in milestone `M3`; this file then points to them.
+Every Feature has a Design issue; when the design exists, it is closed at once with the link to it (06 §1). Every item of `STATUS.md` becomes part of a Feature body.
+**Done when:** milestone `M4` exists with its Features, Design issues and relations; M4 is `planned` in `roadmap.md`; the three M3 tasks are issues; `STATUS.md` is deleted.
+**Refs:** this file · `STATUS.md` · basics/05-Process · basics/06-Planning

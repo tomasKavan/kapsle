@@ -1,0 +1,150 @@
+# Planning with issues
+
+From M4 on, the plan and its progress live in GitHub issues; git holds design and code. Roles are in [`AGENTS.md`](/AGENTS.md), the pipeline of one step in [`05-Process.md`](05-Process.md), branches and PRs in [`04-Git.md`](04-Git.md).
+
+Nothing here depends on a GitHub Project: the Actions token cannot write to a user-owned Project. State lives in issue types, fields, labels and relationships. A Project board may show them; no agent reads it.
+
+## 1. Issue types
+
+| Type | What | Created by | Branch and PR | Closed when |
+|---|---|---|---|---|
+| Phase | A run of Features that ends in something you can look at (§4) | maintainer | none | all its Features are closed and the maintainer has looked |
+| Feature | A larger set of functionality, one step of the milestone | maintainer | none | all its sub-issues are closed |
+| Design | The design of one Feature, in `docs/dev/design/`. Every Feature has one | maintainer; agents assist | `design/<n>-<slug>`, PR under `docs/dev/design/**` | the design is merged — or at once, when it already exists |
+| Task | A development step. Usually fully agentic | Planner, or the maintainer | leaf: `<type>/<n>-<slug>`, one PR | leaf: PR merged · parent: all children closed |
+| Bug | A malfunction. No milestone | anyone | none | all its Tasks are closed |
+
+A Design issue is never skipped. When the design already exists, the maintainer creates the issue and closes it at once. The closing comment names the result:
+
+```markdown
+Design is in docs/dev/design/kapsle/06-Values.md §2–§6, merged in #118.
+```
+
+## 2. Hierarchy
+
+```text
+Milestone M4                               general description only
+└ Phase    Core
+   └ Feature  Values and schemas
+      ├ Design  Values and schemas           closed, with the link to the result
+      ├ Task    Values: codecs               leaf = one PR
+      └ Task    Schemas                      too big → the Planner splits it
+         ├ Task   Schemas: annotations       leaf
+         └ Task   Schemas: refs              leaf
+
+Bug  Stale frame after reconnect             no milestone
+├ Design  (only if the design changes)
+└ Task    Regression test and fix
+```
+
+- At most two Task levels. Only a **leaf** has a branch and a PR; a parent is a container.
+- The maintainer sets the milestone on Phases, Features and Designs. Whoever creates a Task copies it. A milestone is done when it has no open issue.
+
+## 3. Branches, merging, closing
+
+- Every PR targets `main`: one PR per leaf Task, squash, body ends with `Closes #<task>`.
+- No feature branches, no stacked PRs. A Task that depends on another branches from `main` after the other one merged.
+- **Closed means done.** A leaf is closed by its PR's merge, never earlier. A container is closed by the Project manager when its last child is closed; a Phase only by the maintainer.
+- Close reasons: `completed` is done; `not planned` is dropped. When a blocker is dropped, the Tasks it blocked get `needs-human`.
+- Merged work that turns out wrong is a new Bug, never a reopened issue.
+- A Feature half done on `main` is harmless: nothing is released from `main` without a changeset (04-Git §4.2).
+
+## 4. Blocking and phases
+
+```text
+blocked by   points at a leaf Task or a Design, as narrow as possible
+resolved     when the blocker is closed as completed — that is, merged
+effective    effectiveBlockers(t) = t.blockedBy ∪ effectiveBlockers(t.parent)
+```
+
+- A Task is blocked by every step that delivers a package it imports, and by the open Designs of its Feature.
+- A Feature blocked by a Feature waits for the whole blocker, because it is planned from the finished API reports.
+- Whoever creates an issue sets its relations. GitHub shows the issue as Blocked; `is:blocked` finds them.
+
+A **phase** is a Phase issue: a run of Features that ends in something you can start and look at, for example "the daemon boots and a client reads a value over WS". The Features are its sub-issues; its progress bar is the phase's progress. The next Phase is `blocked by` this one, and through `effectiveBlockers` every Feature below it waits. When the last Feature of a phase closes, the Project manager lists the merged PRs in the Phase issue; the maintainer closes it after looking at the result (05-Process §6).
+
+## 5. Dev process
+
+An issue field on Feature, Task and Bug, with the values `Manual` and `Released for agents`. Empty means `Manual` on a Feature or Bug.
+
+- The maintainer sets `Released for agents` on a Feature or Bug. That is the one gate.
+- On a Task the field is normally empty. `Manual` on a Task or a parent is a brake: agents leave it and everything below it alone.
+
+```text
+released(t) = F(t).field == Released && no issue on the chain t … F(t) is Manual
+              where F(t) is the Feature or Bug above t
+
+ready(t) = t.type == Task && t.open && t.isLeaf && released(t)
+        && t.stageLabel == none && no needs-human | needs-spec
+        && every effectiveBlockers(t) is closed as completed
+```
+
+## 6. Who does what
+
+```text
+maintainer   Phase, Feature, Design, sometimes Tasks · releases the Feature · closes a Phase · reads escalations
+PM           Project manager: a script, no model. Readiness, first stage label, status comments,
+             limit counters, closing containers except a Phase, phase lists; starts the Planner
+Planner      agent: plans a Feature into Tasks, splits a Task, triages a Bug
+Scout, Coder, Writer, Controller    work one leaf Task (05-Process §1.1)
+```
+
+**Feature.** The body is the contract; only the maintainer edits it.
+
+```markdown
+## Goal
+## Design
+docs and sections it implements
+## Packages
+## Acceptance
+- [ ] testable criteria, with the tier
+## Out of scope
+```
+
+A Feature without these headings is `needs-spec`.
+
+**Planning.** The Project manager starts the Planner for a Feature that is released, has a Design issue and every one closed, has no open blocking Feature, and **has no Task yet**. The Planner creates the Tasks with their blocked-by relations and the milestone, and posts the plan as one comment on the Feature: Tasks in order, one line each.
+
+A Feature that already has Tasks is planned. The Planner does not run on it and adds no Task; the Project manager starts the Tasks that are ready. The maintainer may write some or all Tasks himself; then his plan stands.
+
+**Splitting.** The hierarchy grows only when the Scout reports a step too big (05-Process §1.2). The Planner turns that Task into a parent with child Tasks, within two levels.
+
+A Task body, written by the Planner or the maintainer:
+
+```markdown
+Parent: #12 · Design: 06 §2–§4
+Scope: packages/module-sdk
+Tier: 1 · Blocked by: #31
+```
+
+**Bug.** `Released` makes the Project manager start the Planner. It creates Tasks, the first one the regression test (the Scout's stage). If the design must change, it creates a Design sub-issue for the maintainer and waits. A bug without a reproduction is `needs-spec`.
+
+## 7. State of a Task
+
+```text
+open  not released                    the maintainer's backlog
+open  released, blocked               waiting
+open  released, no stage              ready; the Project manager starts it
+open  stage/scout … stage/review      in progress, one stage label at a time
+open  needs-human | needs-spec        stuck, waiting for the maintainer
+closed completed                      merged
+closed not planned                    dropped; blocked Tasks get needs-human
+```
+
+The stage labels and limits are in 05-Process §1.1 and §4. One status comment on the Task, kept by the Project manager, holds the stage and the counters. Where the work stands is read from issues, not from a file: see [`plan/README`](/docs/dev/plan/README.md).
+
+## 8. Reports
+
+Agents keep no journal in git. Each stage ends with one comment on the Task, at most 8 lines, for a human reader; the commit messages say why a change was made.
+
+```markdown
+**[Coder · build]** green after 2 fixes
+Did: … · Decided: … · Open: … · Next: stage/freeze
+```
+
+Escalations use the form of 05-Process §4.
+
+## 9. Checked in M4 step 0
+
+- A GitHub App token sets issue types, fields, relations and sub-issues; the field `Dev process` exists with these values, pinned to Feature, Task and Bug.
+- Whether an edit of the field starts a workflow. If not, the Project manager's polling stays the only trigger.
