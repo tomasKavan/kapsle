@@ -1,7 +1,6 @@
-# Generated and captured fixtures are read-only measurements, not code.
+# Captured fixtures are read-only measurements, not code.
 # A format pass that rewrites them destroys the evidence a failing test is pointing at.
 # See docs/dev/design/basics/03-Testing.md.
-fixtures/generated/
 fixtures/captured/
 
 # Official Unipi register maps: ground truth, imported verbatim.

@@ -12,7 +12,7 @@ const APP_AUTHOR = /kapsle-(agent|controller)/i;
 
 const isTest = (f) => /\.test\.ts$/.test(f);
 const isFixture = (f) => f.startsWith('fixtures/');
-const isMeasured = (f) => f.startsWith('fixtures/generated/') || f.startsWith('fixtures/captured/');
+const isMeasured = (f) => f.startsWith('fixtures/captured/');
 
 /** Paths a role may touch. A role that is not listed may not commit at all. */
 const ROLE_RULES = {

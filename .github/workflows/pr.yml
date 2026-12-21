@@ -73,7 +73,10 @@ jobs:
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
       - uses: ./.github/actions/setup
+      # 07-CI §2: the Tier 1 battery runs under 2 minutes. The limit is on the step, not the job,
+      # so installing dependencies does not count.
       - run: npm test
+        timeout-minutes: 2
 
   # The tests of the tooling itself: CI gates (scripts/ci) and the Project manager (scripts/pm).
   scripts:
@@ -96,15 +99,6 @@ jobs:
       - run: |
           echo "::warning title=Floors off::coverage floors are wired but disabled — vitest.config.ts"
       - run: npm run coverage
-
-  fixture-drift:
-    name: fixture-drift
-    runs-on: ubuntu-latest
-    steps:
-      # Placeholder: the generator that produces fixtures/generated/ lands in M1.
-      # Then this job regenerates and fails on any diff (docs/dev/design/basics/07-CI.md §3).
-      - run: |
-          echo "::warning title=Vacuous check::fixture-drift checks nothing until M1 lands the generator"
 
   # The checks below read the pull request, so they run on `pull_request` only. On `main`
   # (which reuses this file) they are skipped, and a skipped check counts as passing.

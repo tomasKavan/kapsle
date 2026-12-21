@@ -108,7 +108,7 @@ This gate matters more than any other rule here. An underspecified issue handed 
 
 ### 5.5. `risk/high`
 
-A `risk/high` issue must name a Tier 2 (simulator) or generated-table verification in its acceptance criteria, not just unit tests. A hardware (Tier 3) verification is not required until a milestone enables it.
+A `risk/high` issue must name a Tier 2 (simulator) verification in its acceptance criteria, not just unit tests. A hardware (Tier 3) verification is not required until a milestone enables it.
 
 ## 6. Who does what
 

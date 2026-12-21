@@ -22,7 +22,7 @@ feat/42-modbus-rtu-framer
 fix/87-stale-frame-desync
 chore/12-dependency-cruiser-config
 docs/33-compatibility-page
-test/51-generated-address-tables
+test/51-address-tables
 design/18-values-and-schemas
 ```
 
@@ -77,7 +77,7 @@ Only if a `package.json` changed. One line per new dependency:
 ## Checklist
 - [ ] Tests added or updated (docs/dev/design/basics/03-Testing.md)
 - [ ] User docs updated, or nothing user-visible changed
-- [ ] No changes to fixtures/generated/ or fixtures/captured/ (or explained above)
+- [ ] No changes to fixtures/captured/ (or explained above)
 ```
 
 ## 3. Changesets
