@@ -9,5 +9,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh api -X POST -H 'X-GitHub-Api-Version: 2026-03-10' \
-            repos/tomasKavan/kapsle/issues/52/issue-field-values \
+            repos/tomasKavan/kapsle/issues/53/issue-field-values \
             --input - <<< '{"issue_field_values":[{"field_id":51740383,"value":"docs"}]}'
