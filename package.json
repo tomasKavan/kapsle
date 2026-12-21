@@ -2,7 +2,7 @@
   "name": "kapsle",
   "version": "0.0.0",
   "private": true,
-  "description": "Kapsle — a plugin platform that wraps drivers, devices and services behind one common interface for clients.",
+  "description": "Kapsle \u2014 a plugin platform that wraps drivers, devices and services behind one common interface for clients.",
   "type": "module",
   "workspaces": [
     "packages/*"
@@ -19,13 +19,16 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "changeset": "changeset",
-    "test:scripts": "node --test scripts/ci/*.test.mjs"
+    "test:scripts": "node --test scripts/ci/*.test.mjs",
+    "api:update": "node scripts/ci/api-freeze.mjs update",
+    "api:check": "node scripts/ci/api-freeze.mjs check"
   },
   "devDependencies": {
     "@changesets/cli": "~3.2.0",
     "@commitlint/cli": "~21.3.0",
     "@commitlint/config-conventional": "~21.3.0",
     "@eslint/js": "~10.0.1",
+    "@microsoft/api-extractor": "~7.61.2",
     "@types/node": "~24.13.3",
     "@vitest/coverage-v8": "~4.1.10",
     "dependency-cruiser": "^18.9.1",

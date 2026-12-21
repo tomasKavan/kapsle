@@ -191,3 +191,42 @@ jobs:
       - run: >
           node scripts/ci/dependencies.mjs
           ${{ github.event.pull_request.base.sha }} ${{ github.event.pull_request.head.sha }}
+
+  # 06-Pipeline.md §3. The report is made from `dist/`, so the packages are built first.
+  api-freeze:
+    name: api-freeze
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PR_BODY: ${{ github.event.pull_request.body }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          fetch-depth: 0
+      - uses: ./.github/actions/setup
+      - run: npm run build
+      - name: API reports match the code
+        run: npm run api:check
+      - name: A changed entry names a closed Design issue
+        if: github.event_name == 'pull_request'
+        run: >
+          node scripts/ci/api-freeze.mjs rule
+          ${{ github.event.pull_request.base.sha }} ${{ github.event.pull_request.head.sha }}
+
+  # 06-Pipeline.md §2. Without a Task closed by the PR that has a `Design:` line, only the check that
+  # every cited section exists runs.
+  design-refs:
+    name: design-refs
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PR_BODY: ${{ github.event.pull_request.body }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - run: node scripts/ci/design-refs.mjs
