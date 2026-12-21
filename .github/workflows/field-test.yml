@@ -1,8 +1,0 @@
-on:
-  issues:
-    types: [field_added]
-jobs:
-  t:
-    runs-on: ubuntu-latest
-    steps:
-      - run: echo '${{ github.event.issue_field.name }} = ${{ github.event.issue_field_value.option.name }} by ${{ github.actor }}'
