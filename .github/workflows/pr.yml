@@ -1,7 +1,7 @@
-# The tier-0 gate. Defined once here and reused by `main` via `workflow_call`, so
+# The PR gate. Defined once here and reused by `main` via `workflow_call`, so
 # that "local green means CI green" has exactly one definition to match (M0 T0.8).
 #
-# Contents come from docs/rules/git.md §CI workflows and triggers. Four of those
+# Contents come from docs/dev/design/basics/07-CI.md §1–§2. Four of those
 # checks have nothing behind them yet and are registered as placeholders — see the
 # comment on each. They exist now so branch protection is configured once.
 name: pr
@@ -94,7 +94,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       # Placeholder: the generator that produces fixtures/generated/ lands in M1.
-      # Then this job regenerates and fails on any diff (docs/rules/git.md).
+      # Then this job regenerates and fails on any diff (docs/dev/design/basics/07-CI.md §3).
       - run: |
           echo "::warning title=Vacuous check::fixture-drift checks nothing until M1 lands the generator"
 

@@ -1,5 +1,5 @@
-# Everything in `pr`, plus the hardware tier and a from-scratch build of all
-# packages. docs/rules/git.md §CI workflows and triggers.
+# Everything in `pr`, plus a from-scratch build of all packages.
+# docs/dev/design/basics/07-CI.md §1.
 name: main
 
 on:
@@ -15,7 +15,7 @@ concurrency:
 
 jobs:
   checks:
-    # The identical tier-0 gate, not a copy of it.
+    # The identical PR gate, not a copy of it.
     uses: ./.github/workflows/pr.yml
 
   build:
@@ -38,7 +38,3 @@ jobs:
             fi
           done
           exit "$missing"
-
-  hardware:
-    needs: checks
-    uses: ./.github/workflows/hardware.yml

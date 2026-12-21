@@ -23,7 +23,7 @@ npm install
 npm run build     # tsc -b across all packages, in reference order
 npm run lint      # eslint, type-checked config
 npm run layering  # dependency-cruiser: the package DAG. Needs a build first
-npm test          # vitest, tier 0 only
+npm test          # vitest, tiers 1 and 2 only
 ```
 
 Before you start, read [`design/basic`](./design/basics/README.md) and where it's leads you to. Get familiar with the repo structure, package structure and with the build, debug and testing process.

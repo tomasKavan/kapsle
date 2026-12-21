@@ -1,6 +1,5 @@
 # Skeleton. Build, publish to npm, GitHub release from changesets.
-# docs/rules/git.md §CI workflows and triggers. changesets lands in M0 T0.6 and
-# there is nothing publishable before then.
+# docs/dev/design/basics/07-CI.md §1–§2.
 #
 # No `workflow_dispatch` on purpose: a manually dispatchable release is a footgun
 # once this job really publishes. The manual path is the `prerelease` workflow, which

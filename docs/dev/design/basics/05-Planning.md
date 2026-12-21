@@ -95,7 +95,7 @@ Labels carry what types, fields and relations do not.
 | `area/` | a workspace package name (`modbus-kit`, `driver-kit`, `api-ws`, …), `ci`, `docs` |
 | `risk/` | `high` (actuates hardware, or touches addressing or transport), `normal` |
 | `state` | `needs-spec`, `needs-human` |
-| other | `hardware-required` (unused until Tier 3 is enabled), `upstream-regression` |
+| other | `upstream-regression` |
 
 `needs-human` waits for the maintainer ([`06-Pipeline`](06-Pipeline.md) §4), `needs-spec` for its Design issue ([`06-Pipeline`](06-Pipeline.md) §5). Both are independent of `Stage`.
 
