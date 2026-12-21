@@ -10,7 +10,7 @@ Nothing here depends on a GitHub Project: the Actions token cannot write to a us
 |---|---|---|---|---|
 | Phase | A run of Features that ends in something you can look at (§4) | maintainer | none | all its Features are closed and the maintainer has looked |
 | Feature | A larger set of functionality, one step of the milestone | maintainer | none | all its sub-issues are closed |
-| Design | The design of one Feature, in `docs/dev/design/`. Every Feature has one | maintainer; agents assist | `design/<n>-<slug>`, PR under `docs/dev/design/**` | the design is merged — or at once, when it already exists |
+| Design | The design of one Feature, in `docs/dev/design/`. Every Feature has at least one | maintainer; an agent for `needs-spec` (05-Process §5) | `design/<n>-<slug>`, PR under `docs/dev/design/**` | the design is merged — or at once, when it already exists |
 | Task | A development step. Usually fully agentic | Planner, or the maintainer | leaf: `<type>/<n>-<slug>`, one PR | leaf: PR merged · parent: all children closed |
 | Bug | A malfunction. No milestone | anyone | none | all its Tasks are closed |
 
@@ -57,7 +57,7 @@ resolved     when the blocker is closed as completed — that is, merged
 effective    effectiveBlockers(t) = t.blockedBy ∪ effectiveBlockers(t.parent)
 ```
 
-- A Task is blocked by every step that delivers a package it imports, and by the open Designs of its Feature.
+- A Task is blocked by every step that delivers a package it imports, and by the Designs of its Feature that exist when it is planned. A Design raised later (`needs-spec`) blocks only the Task that raised it.
 - A Feature blocked by a Feature waits for the whole blocker, because it is planned from the finished API reports.
 - Whoever creates an issue sets its relations. GitHub shows the issue as Blocked; `is:blocked` finds them.
 
@@ -65,17 +65,18 @@ A **phase** is a Phase issue: a run of Features that ends in something you can s
 
 ## 5. Dev process
 
-An issue field on Feature, Task and Bug, with the values `Manual` and `Released for agents`. Empty means `Manual` on a Feature or Bug.
+An issue field on Feature, Task and Bug, with the values `Manual` and `Released for agents`. Empty means `Manual`. The Project manager and the Planner never touch an issue that is not released.
 
 - The maintainer sets `Released for agents` on a Feature or Bug. That is the one gate.
-- On a Task the field is normally empty. `Manual` on a Task or a parent is a brake: agents leave it and everything below it alone.
+- The Planner creates every Task with `Released for agents`. A Task the maintainer writes himself stays `Manual` until he releases it.
+- Setting a Feature, Bug or parent Task back to `Manual` stops everything below it.
 
 ```text
-released(t) = F(t).field == Released && no issue on the chain t … F(t) is Manual
+released(t) = every issue on the chain t … F(t) is Released
               where F(t) is the Feature or Bug above t
 
 ready(t) = t.type == Task && t.open && t.isLeaf && released(t)
-        && t.stageLabel == none && no needs-human | needs-spec
+        && t.Stage == empty && no needs-human | needs-spec
         && every effectiveBlockers(t) is closed as completed
 ```
 
@@ -83,10 +84,10 @@ ready(t) = t.type == Task && t.open && t.isLeaf && released(t)
 
 ```text
 maintainer   Phase, Feature, Design, sometimes Tasks · releases the Feature · closes a Phase · reads escalations
-PM           Project manager: a script, no model. Readiness, first stage label, status comments,
+PM           Project manager: a script, no model. Readiness, first `Stage`, status comments,
              limit counters, closing containers except a Phase, phase lists; starts the Planner
 Planner      agent: plans a Feature into Tasks, splits a Task, triages a Bug
-Scout, Coder, Writer, Controller    work one leaf Task (05-Process §1.1)
+Tester, Coder, Writer, Controller    work one leaf Task (05-Process §1.1)
 ```
 
 **Feature.** The body is the contract; only the maintainer edits it.
@@ -101,13 +102,13 @@ docs and sections it implements
 ## Out of scope
 ```
 
-A Feature without these headings is `needs-spec`.
+A Feature without these headings is `needs-human`.
 
-**Planning.** The Project manager starts the Planner for a Feature that is released, has a Design issue and every one closed, has no open blocking Feature, and **has no Task yet**. The Planner creates the Tasks with their blocked-by relations and the milestone, and posts the plan as one comment on the Feature: Tasks in order, one line each.
+**Planning.** The Project manager starts the Planner for a Feature that is released, has a Design issue and every one closed, has no open blocking Feature, and **has no Task yet**. The Planner creates the Tasks, each `Released for agents`, with its blocked-by relations and the milestone copied from its parent, and posts the plan as one comment on the Feature: Tasks in order, one line each, and for each criterion of the Feature's Acceptance the Task that covers it.
 
 A Feature that already has Tasks is planned. The Planner does not run on it and adds no Task; the Project manager starts the Tasks that are ready. The maintainer may write some or all Tasks himself; then his plan stands.
 
-**Splitting.** The hierarchy grows only when the Scout reports a step too big (05-Process §1.2). The Planner turns that Task into a parent with child Tasks, within two levels.
+**Splitting.** The hierarchy grows only when the Tester reports a step too big (05-Process §1.2). The Planner turns that Task into a parent with child Tasks (`Released for agents`, same milestone), within two levels.
 
 A Task body, written by the Planner or the maintainer:
 
@@ -115,9 +116,14 @@ A Task body, written by the Planner or the maintainer:
 Parent: #12 · Design: 06 §2–§4
 Scope: packages/module-sdk
 Tier: 1 · Blocked by: #31
+Acceptance:
+- an unknown `$ref` is rejected with `E_REF` — test `[06 §3]`
+- the sample of 06 §2 round-trips through `Schema.parse`
 ```
 
-**Bug.** `Released` makes the Project manager start the Planner. It creates Tasks, the first one the regression test (the Scout's stage). If the design must change, it creates a Design sub-issue for the maintainer and waits. A bug without a reproduction is `needs-spec`.
+The Definition of done ([`05-Process`](05-Process.md) §1.3) applies to every Task; Acceptance lists only what is specific to this one.
+
+**Bug.** `Released` makes the Project manager start the Planner. It creates Tasks, the first one the regression test. If the design must change, it creates a Design sub-issue for the maintainer and waits. A bug without a reproduction is `needs-human`.
 
 ## 7. State of a Task
 
@@ -125,13 +131,13 @@ Tier: 1 · Blocked by: #31
 open  not released                    the maintainer's backlog
 open  released, blocked               waiting
 open  released, no stage              ready; the Project manager starts it
-open  stage/scout … stage/review      in progress, one stage label at a time
+open  Stage = scout … review         in progress, one stage at a time
 open  needs-human | needs-spec        stuck, waiting for the maintainer
 closed completed                      merged
 closed not planned                    dropped; blocked Tasks get needs-human
 ```
 
-The stage labels and limits are in 05-Process §1.1 and §4. One status comment on the Task, kept by the Project manager, holds the stage and the counters. Where the work stands is read from issues, not from a file (§10).
+The stages and limits are in 05-Process §1.1 and §4; the stage is the issue field `Stage`. One status comment on the Task, kept by the Project manager, holds the stage and the counters. Where the work stands is read from issues, not from a file (§9).
 
 ## 8. Reports
 
@@ -139,7 +145,7 @@ Agents keep no journal in git. Each stage ends with one comment on the Task, at 
 
 ```markdown
 **[Coder · build]** green after 2 fixes
-Did: … · Decided: … · Open: … · Next: stage/freeze
+Did: … · Decided: … · Open: … · Next: freeze
 ```
 
 Escalations use the form of 05-Process §4.

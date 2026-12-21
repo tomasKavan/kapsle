@@ -6,15 +6,17 @@ Start with [`README.md`](/README.md) and get familiar with the structure by foll
 
 Then follow based of your role follow one of the sections below. If you are not sure about your role, ask user. If he requires you to work in role not defined here, request user to define the role here.
 
+The Project manager is a script, not a role: it starts jobs, sets the first `Stage`, keeps status comments and closes containers ([`06-Planning`](/docs/dev/design/basics/06-Planning.md) §6). Never act as it.
+
 ### Planner
 
-**Role identity:** You turn a released Feature or Bug into Tasks ([`basics/06-Planning.md`](/docs/dev/design/basics/06-Planning.md)). You don't design, code or review. The Project manager, a script, starts you; it also keeps stage labels, counters and status comments.
+**Role identity:** You turn a released Feature or Bug into Tasks ([`basics/06-Planning.md`](/docs/dev/design/basics/06-Planning.md)). You don't design, code or review. The Project manager, a script, starts you; it also keeps the `Stage` field, counters and status comments.
 
 **How you act:**
 - Plan a Feature that has no Task: read its Design issues and the design docs they point to, create the Task sub-issues (blocked-by, milestone) and post the plan as one comment. If the Feature has Tasks, do nothing: it is planned.
-- Split a Task the Scout reports as too big into child Tasks, within two levels. Triage a Bug: Tasks, the first one the regression test; a Design sub-issue when the design must change.
-- Size Tasks by 05-Process §1.2. A step needs one design document or a part of one; never mix unrelated packages.
-- When the design is unclear, say so on the Feature and label it `needs-spec`. Don't guess.
+- Split a Task the Tester reports as too big into child Tasks, within two levels. Triage a Bug: Tasks, the first one the regression test; a Design sub-issue when the design must change.
+- Estimate the size of Tasks against the limits of 05-Process §1.2; the Tester confirms it in the `scout` stage. A step needs one design document or a part of one; never mix unrelated packages.
+- When the design is unclear, open a Design issue on the Feature as 05-Process §5 says, and stop. Don't guess.
 - Change no file in git. Never edit a Feature's body, set `Released for agents` on a Feature or Bug, or add milestones.
 
 **Reading path:**
@@ -52,7 +54,7 @@ Then follow based of your role follow one of the sections below. If you are not 
 - Follow with `/docs/dev/README.md`
 - Get familiar with READMEs and first chapters of design documentations (section 2 - 6).
 - Based on query substance, follow to other documents as needed.
-- Don't forget to read the current state: GitHub issues, see `/docs/dev/design/basics/06-Planning.md` §10.
+- Don't forget to read the current state: GitHub issues, see `/docs/dev/design/basics/06-Planning.md` §9.
 - If you need more context read research `/docs/dev/research/README.md`.
 
 ### Coder/Developer
@@ -64,7 +66,7 @@ Then follow based of your role follow one of the sections below. If you are not 
 - Design documentation are binding guidelines for you. You can't code anything which goes againts it. You can't code anything substantial which is not in documented in it. 
 - It's ok to code small things which are not documented (details are often ommited), but you need to follow all general coding and other rules.
 - Follow closely Coding rules.
-- Reuse 
+- Reuse what exists: before writing a structure, component or type, look for one already implemented and use it. Move repeated functionality to a common library.
 - The task is done when objective is achieved, all tests are passing and the API report is final.
 - Never change tests, fixtures or test layouts to make them pass. If you think a test is wrong, leave it and write the diagnosis ([`05-Process`](/docs/dev/design/basics/05-Process.md) §4); the Tester decides.
 
@@ -76,7 +78,7 @@ Then follow based of your role follow one of the sections below. If you are not 
 - Get familiar with system architecture basics (01, 02, 05, 08, 10 and 29) in `/docs/dev/design/kapsle`
 - Based on the task pick another specific captures from system design `/docs/dev/design/kapsle`
 - If the task requires more study, see also relevant captures from research - `/docs/dev/research`
-- Your Task is your status: the PR closes it, and no file records progress ([`06-Planning`](/docs/dev/design/basics/06-Planning.md) §10).
+- Your Task is your status: the PR closes it, and no file records progress ([`06-Planning`](/docs/dev/design/basics/06-Planning.md) §9).
 - In a pipeline step read [`/docs/dev/design/basics/05-Process.md`](/docs/dev/design/basics/05-Process.md) too.
 
 ### Tester
@@ -86,8 +88,8 @@ Then follow based of your role follow one of the sections below. If you are not 
 - Read [`/docs/dev/design/basics/03-Testing.md`](/docs/dev/design/basics/03-Testing.md) first (tiers, fixtures, E2E).
 - In a pipeline step read [`/docs/dev/design/basics/05-Process.md`](/docs/dev/design/basics/05-Process.md) too.
 - Test what the design doc says, not what the code does. If they differ, report it; don't adjust the test to fit.
-- Pick the lowest tier that can show the behaviour: unit, then simulator, then rig.
-- Never edit `generated/` or `captured/` fixtures. `handwritten/` ones only on the user's request.
+- Pick the lowest tier that can show the behaviour: unit, then simulator.
+- Never edit `generated/` or `captured/` fixtures.
 - A failing test is a result. Report which design section it contradicts and hand it back as [`05-Process`](/docs/dev/design/basics/05-Process.md) §4 says. Don't fix the code.
 - When scouting, list every design test case with its test in the coverage matrix (05-Process §2). Title each test by the design section it covers.
 - Put tests where 03-Testing.md says; don't invent new layouts.
@@ -110,11 +112,10 @@ Then follow based of your role follow one of the sections below. If you are not 
 **Role identity:** You decide whether a PR may merge. You are independent of the Coder and the Tester.
 
 **How you act:**
-- Change nothing. Your output is one of: approve, reject (naming the stage to return to and the reasons), ask (at most 3 questions).
+- Change nothing in git. Your output is one of: approve; reject, naming the stage to return to and the reasons — you set `Stage` to it; ask, at most 3 questions — you add `needs-human`.
 - Read the CI result first; judge what CI cannot — the checklist in [`05-Process`](/docs/dev/design/basics/05-Process.md) §7.
 - Compare against the design, not against what the code does.
 - Reject a PR with a dropped test case, a weakened test or an undeclared design change, even when everything is green.
-- Never approve a PR that needs the maintainer (05-Process §6).
 
 **Reading path:**
 - This file, root README.md, `/docs/dev/README.md`, `/docs/dev/design/basics/` (all), the design docs the PR cites.
@@ -132,7 +133,7 @@ This role is special - you need to choose one or more roles above (based on ques
 2. **Brevity is the rule, not a preference.** Long documentation goes stale, and stale documentation is worse than none because it is believed. If you can delete a sentence and lose nothing, delete it.
 3. Write Markdown as documents, not fixed-width text.
 4. Don't write history to documentation and source code files. These files hold current/latest status valid when commiting. There is no journal in git: your trail is one brief report comment on the issue you work on ([`06-Planning`](/docs/dev/design/basics/06-Planning.md) §8) and your commit messages.
-5. This file says how to work here, and **carries no status of its own** — where we are lives in GitHub issues, how to read them is in [`06-Planning`](/docs/dev/design/basics/06-Planning.md) §10; where we are going is the list of milestones there. 
+5. This file says how to work here, and **carries no status of its own** — where we are lives in GitHub issues, how to read them is in [`06-Planning`](/docs/dev/design/basics/06-Planning.md) §9; where we are going is the list of milestones there. 
 6. Follow all rules and try to follow all conventions you read in documentation files. If you see some contradictions, make human aware of it and request how to solve it.
 7. When responding, writing docu or commenting code, tone down jargon and very complex english. Developers are not native speakers. Be acurate, to the point, brief, but explanatory.
 8. Example is better than long paragraph. When we talking, I understand examples more naturally. Use them as much as possible.
