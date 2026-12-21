@@ -24,8 +24,7 @@ const BAN_WALL_CLOCK = [
   },
   {
     selector: 'NewExpression[callee.name=Date][arguments.length=0]',
-    message:
-      'new Date() reads the same wall clock as Date.now(). Inject the clock. RC-15.',
+    message: 'new Date() reads the same wall clock as Date.now(). Inject the clock. RC-15.',
   },
 ];
 
@@ -160,6 +159,14 @@ export default tseslint.config(
     files: ['packages/*/src/logging/**/*.ts'],
     rules: {
       'no-restricted-syntax': ['error', ...BAN_PROCESS_ENV, ...BAN_REEXPORT],
+    },
+  },
+
+  // CI and tooling scripts run in Node, outside any package.
+  {
+    files: ['scripts/**/*.mjs', 'commitlint.config.js'],
+    languageOptions: {
+      globals: { process: 'readonly', console: 'readonly', URL: 'readonly' },
     },
   },
 

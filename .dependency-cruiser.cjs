@@ -95,7 +95,13 @@ const UNDECIDED_DEPS = {
  * A driver's own code never imports `home`; only its `home/` subpath does, for the
  * `DeviceType`s its templates build on (19 §3, 21-11, 21-12).
  */
-const HOME_TEMPLATE_DRIVERS = ['driver-almanac', 'driver-ism8i', 'driver-mimb19n', 'driver-rainwater', 'driver-airgenio'];
+const HOME_TEMPLATE_DRIVERS = [
+  'driver-almanac',
+  'driver-ism8i',
+  'driver-mimb19n',
+  'driver-rainwater',
+  'driver-airgenio',
+];
 
 const fs = require('node:fs');
 const path = require('node:path');
@@ -103,7 +109,12 @@ const path = require('node:path');
 const ROOT = path.dirname(require.resolve('./package.json'));
 
 const PACKAGES = Object.keys(WORKSPACE_DEPS);
-const ON_DISK = new Set(fs.readdirSync(path.join(ROOT, 'packages'), { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name));
+const ON_DISK = new Set(
+  fs
+    .readdirSync(path.join(ROOT, 'packages'), { withFileTypes: true })
+    .filter((e) => e.isDirectory())
+    .map((e) => e.name),
+);
 
 /**
  * Matches the source tree of the named packages *and* their node_modules aliases.
@@ -130,7 +141,9 @@ function assertManifestsMatchTable() {
 
   for (const dir of ON_DISK) {
     if (!(dir in WORKSPACE_DEPS)) {
-      problems.push(`packages/${dir} is not in WORKSPACE_DEPS: add it, with its edges, before it gets any code`);
+      problems.push(
+        `packages/${dir} is not in WORKSPACE_DEPS: add it, with its edges, before it gets any code`,
+      );
     }
   }
 
@@ -144,21 +157,31 @@ function assertManifestsMatchTable() {
 
     for (const dep of declared) {
       if (testOnly.includes(dep)) {
-        problems.push(`packages/${pkg}/package.json declares @kapsle/${dep} in dependencies; the DAG allows it for tests only, so devDependencies`);
+        problems.push(
+          `packages/${pkg}/package.json declares @kapsle/${dep} in dependencies; the DAG allows it for tests only, so devDependencies`,
+        );
       } else if (!permitted.has(dep)) {
-        problems.push(`packages/${pkg}/package.json declares @kapsle/${dep}, which the DAG forbids`);
+        problems.push(
+          `packages/${pkg}/package.json declares @kapsle/${dep}, which the DAG forbids`,
+        );
       }
     }
     for (const dep of WORKSPACE_DEPS[pkg].filter((name) => ON_DISK.has(name))) {
       if (!declared.includes(dep)) {
-        problems.push(`packages/${pkg}/package.json does not declare @kapsle/${dep}, which the DAG allows`);
+        problems.push(
+          `packages/${pkg}/package.json does not declare @kapsle/${dep}, which the DAG allows`,
+        );
       }
     }
 
-    const declaredDev = Object.keys(require(`./packages/${pkg}/package.json`).devDependencies ?? {});
+    const declaredDev = Object.keys(
+      require(`./packages/${pkg}/package.json`).devDependencies ?? {},
+    );
     for (const dep of testOnly.filter((name) => ON_DISK.has(name))) {
       if (!declaredDev.includes(`@kapsle/${dep}`)) {
-        problems.push(`packages/${pkg}/package.json does not declare @kapsle/${dep} in devDependencies, which the DAG allows for tests`);
+        problems.push(
+          `packages/${pkg}/package.json does not declare @kapsle/${dep} in devDependencies, which the DAG allows for tests`,
+        );
       }
     }
   }
@@ -174,9 +197,15 @@ function assertManifestsMatchTable() {
 assertManifestsMatchTable();
 
 const layeringRules = PACKAGES.map((pkg) => {
-  const allowed = new Set([pkg, ...WORKSPACE_DEPS[pkg], ...(UNDECIDED_DEPS[pkg] ?? []), ...(TEST_DEPS[pkg] ?? [])]);
+  const allowed = new Set([
+    pkg,
+    ...WORKSPACE_DEPS[pkg],
+    ...(UNDECIDED_DEPS[pkg] ?? []),
+    ...(TEST_DEPS[pkg] ?? []),
+  ]);
   const forbidden = PACKAGES.filter((other) => !allowed.has(other));
-  const permitted = WORKSPACE_DEPS[pkg].length > 0 ? WORKSPACE_DEPS[pkg].join(', ') : 'nothing of ours';
+  const permitted =
+    WORKSPACE_DEPS[pkg].length > 0 ? WORKSPACE_DEPS[pkg].join(', ') : 'nothing of ours';
 
   return {
     name: `layer-${pkg}`,
@@ -186,7 +215,6 @@ const layeringRules = PACKAGES.map((pkg) => {
     to: { path: workspacePath(forbidden) },
   };
 });
-
 
 const testOnlyRules = Object.entries(TEST_DEPS).map(([pkg, deps]) => ({
   name: `test-only-${pkg}`,

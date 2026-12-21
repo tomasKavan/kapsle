@@ -1,9 +1,9 @@
 # The PR gate. Defined once here and reused by `main` via `workflow_call`, so
 # that "local green means CI green" has exactly one definition to match (M0 T0.8).
 #
-# Contents come from docs/dev/design/basics/07-CI.md §1–§2. Four of those
-# checks have nothing behind them yet and are registered as placeholders — see the
-# comment on each. They exist now so branch protection is configured once.
+# Contents come from docs/dev/design/basics/07-CI.md §1–§2. Checks that have
+# nothing behind them yet are registered as placeholders — see the comment on each.
+# They exist now so branch protection is configured once.
 name: pr
 
 on:
@@ -24,10 +24,9 @@ jobs:
     name: format
     runs-on: ubuntu-latest
     steps:
-      # Placeholder: prettier is not a dependency yet — it lands in M0 T0.6, which
-      # replaces this step with `npx prettier --check .`.
-      - run: |
-          echo "::warning title=Vacuous check::format checks nothing until M0 T0.6 installs prettier"
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: ./.github/actions/setup
+      - run: npm run format:check
 
   lint:
     name: lint
@@ -98,11 +97,59 @@ jobs:
       - run: |
           echo "::warning title=Vacuous check::fixture-drift checks nothing until M1 lands the generator"
 
+  # The checks below read the pull request, so they run on `pull_request` only. On `main`
+  # (which reuses this file) they are skipped, and a skipped check counts as passing.
+
   changeset:
     name: changeset
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
+    env:
+      BRANCH: ${{ github.head_ref }}
     steps:
-      # Placeholder: changesets is not a dependency yet — it lands in M0 T0.6, which
-      # replaces this step with the changeset-present check (exempting chore/docs).
-      - run: |
-          echo "::warning title=Vacuous check::changeset presence is not enforced until M0 T0.6"
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          fetch-depth: 0
+      - uses: ./.github/actions/setup
+      # 04-Git.md §3: every PR that changes behaviour has a changeset, except chore and docs.
+      # `changeset status` fails when a package changed and no changeset covers it.
+      - name: Changeset present
+        run: |
+          case "$BRANCH" in
+            chore/*|docs/*) echo "No changeset needed for $BRANCH"; exit 0 ;;
+          esac
+          npx changeset status --since=origin/${{ github.base_ref }}
+
+  commitlint:
+    name: commitlint
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    env:
+      PR_TITLE: ${{ github.event.pull_request.title }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          fetch-depth: 0
+      - uses: ./.github/actions/setup
+      # The squash commit takes the PR title, so the title is linted as well as every commit.
+      - run: echo "$PR_TITLE" | npx commitlint
+      - run: >
+          npx commitlint
+          --from ${{ github.event.pull_request.base.sha }}
+          --to ${{ github.event.pull_request.head.sha }}
+
+  pr-body:
+    name: pr-body
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    env:
+      PR_BODY: ${{ github.event.pull_request.body }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          fetch-depth: 0
+      - name: Check the PR body (04-Git.md §2.2)
+        run: |
+          CHANGED_FILES="$(git diff --name-only ${{ github.event.pull_request.base.sha }} ${{ github.event.pull_request.head.sha }})" \
+            node scripts/ci/pr-body.mjs
+      - run: node --test scripts/ci/*.test.mjs

@@ -10,3 +10,8 @@ docs/modbus-reg-map/
 node_modules/
 dist/
 coverage/
+
+# Prose is owned by the humans who write it; prettier is for code (02-Coding.md).
+*.md
+docs/
+.agent-journal/
