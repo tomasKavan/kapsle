@@ -153,3 +153,41 @@ jobs:
           CHANGED_FILES="$(git diff --name-only ${{ github.event.pull_request.base.sha }} ${{ github.event.pull_request.head.sha }})" \
             node scripts/ci/pr-body.mjs
       - run: node --test scripts/ci/*.test.mjs
+
+  role-paths:
+    name: role-paths
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          fetch-depth: 0
+      - run: >
+          node scripts/ci/agent-commits.mjs role-paths
+          ${{ github.event.pull_request.base.sha }} ${{ github.event.pull_request.head.sha }}
+
+  tests-untouched:
+    name: tests-untouched
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          fetch-depth: 0
+      - run: >
+          node scripts/ci/agent-commits.mjs tests-untouched
+          ${{ github.event.pull_request.base.sha }} ${{ github.event.pull_request.head.sha }}
+
+  dependencies:
+    name: dependencies
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    env:
+      PR_BODY: ${{ github.event.pull_request.body }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          fetch-depth: 0
+      - run: >
+          node scripts/ci/dependencies.mjs
+          ${{ github.event.pull_request.base.sha }} ${{ github.event.pull_request.head.sha }}

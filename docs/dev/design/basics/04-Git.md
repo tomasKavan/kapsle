@@ -71,7 +71,8 @@ Evidence for each acceptance criterion of the Task: test title or command output
 The matrix of [`06-Pipeline`](06-Pipeline.md) §2.
 
 ## Dependencies
-Only if a `package.json` changed. Per new dependency: why, license, last release.
+Only if a `package.json` changed. One line per new dependency:
+- prettier — formats code, so style is never a review topic — MIT — last release 2026-11
 
 ## Checklist
 - [ ] Tests added or updated (docs/dev/design/basics/03-Testing.md)
