@@ -1,0 +1,155 @@
+// The Project manager's contact with GitHub: REST only, with the issue fields of 07-CI.md §5.2.
+// Reading turns the API's issues into the snapshot `core.mjs` wants; acting turns an action of
+// `core.mjs` into REST calls.
+
+export const FIELD = { devProcess: 51731191, stage: 51740383 };
+const VERSION = '2026-03-10';
+const API = 'https://api.github.com';
+
+/** @param {{repo: string, token: string, fetch?: typeof fetch}} o */
+export function makeApi({ repo, token, fetch: f = fetch }) {
+  async function call(method, path, body, root = `/repos/${repo}`) {
+    const res = await f(`${API}${root}${path}`, {
+      method,
+      headers: {
+        authorization: `Bearer ${token}`,
+        accept: 'application/vnd.github+json',
+        'x-github-api-version': VERSION,
+        ...(body ? { 'content-type': 'application/json' } : {}),
+      },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+    if (res.status === 204) return null;
+    if (!res.ok) throw new Error(`${method} ${path}: ${res.status} ${await res.text()}`);
+    return res.json();
+  }
+  async function list(path) {
+    const out = [];
+    for (let page = 1; ; page++) {
+      const sep = path.includes('?') ? '&' : '?';
+      const items = await call('GET', `${path}${sep}per_page=100&page=${page}`);
+      out.push(...items);
+      if (items.length < 100) return out;
+    }
+  }
+  return {
+    repo,
+    get: (p) => call('GET', p),
+    search: (q) => call('GET', `/issues?q=${encodeURIComponent(q)}`, undefined, '/search'),
+    list,
+    post: (p, b) => call('POST', p, b),
+    patch: (p, b) => call('PATCH', p, b),
+    del: (p) => call('DELETE', p),
+  };
+}
+
+const fieldValue = (raw, name) =>
+  raw.issue_field_values?.find((v) => v.issue_field_name === name)?.single_select_option?.name ??
+  null;
+
+/** One REST issue → the snapshot's Issue. `blockedBy` comes from a separate call. */
+export function toIssue(raw, blockedBy = []) {
+  const parent = /\/issues\/(\d+)$/.exec(raw.parent_issue_url ?? '')?.[1];
+  return {
+    number: raw.number,
+    type: raw.type?.name ?? null,
+    state: raw.state,
+    stateReason: raw.state_reason ?? null,
+    parent: parent ? Number(parent) : null,
+    blockedBy,
+    labels: raw.labels.map((l) => (typeof l === 'string' ? l : l.name)),
+    devProcess: fieldValue(raw, 'Dev process'),
+    stage: fieldValue(raw, 'Stage'),
+  };
+}
+
+/** Every issue of the repository, pull requests excluded. */
+export async function loadSnapshot(api) {
+  const raws = (await api.list('/issues?state=all')).filter((r) => !r.pull_request);
+  const issues = [];
+  for (const raw of raws) {
+    const blockedBy =
+      // `blocked_by` counts open blockers only; a blocker closed as not planned still blocks.
+      (raw.issue_dependencies_summary?.total_blocked_by ?? 0) > 0
+        ? (await api.list(`/issues/${raw.number}/dependencies/blocked_by`)).map((b) => b.number)
+        : [];
+    issues.push(toIssue(raw, blockedBy));
+  }
+  return issues;
+}
+
+const needsHumanComment = (a, issue) =>
+  [
+    `**Needs human** — step #${a.issue}, stage ${issue?.stage ?? 'none'}`,
+    `**Stuck on:** ${a.reason}`,
+  ].join('\n');
+
+/**
+ * Do one action. `startPlanner` is the label `planning`: the workflow `agent-plan` starts on it.
+ * @returns {string} what was done, for the log
+ */
+export async function execute(api, a, issues) {
+  const n = a.issue;
+  const issue = issues.find((i) => i.number === n);
+  switch (a.type) {
+    case 'setStage':
+      await api.post(`/issues/${n}/issue-field-values`, {
+        issue_field_values: [{ field_id: FIELD.stage, value: a.stage }],
+      });
+      return `#${n}: Stage = ${a.stage}`;
+    case 'clearStage':
+      await api.del(`/issues/${n}/issue-field-values/${FIELD.stage}`);
+      return `#${n}: Stage cleared`;
+    case 'startPlanner':
+      await api.post(`/issues/${n}/labels`, { labels: ['planning'] });
+      return `#${n}: Planner started (label planning)`;
+    case 'addLabel':
+      await api.post(`/issues/${n}/labels`, { labels: [a.label] });
+      return `#${n}: +${a.label}`;
+    case 'removeLabel':
+      await api.del(`/issues/${n}/labels/${encodeURIComponent(a.label)}`);
+      return `#${n}: -${a.label}`;
+    case 'closeCompleted':
+      await api.patch(`/issues/${n}`, { state: 'closed', state_reason: 'completed' });
+      return `#${n}: closed as completed`;
+    case 'needsHuman':
+      await api.post(`/issues/${n}/labels`, { labels: ['needs-human'] });
+      await api.post(`/issues/${n}/comments`, { body: needsHumanComment(a, issue) });
+      return `#${n}: needs-human (${a.reason})`;
+    case 'listPhase':
+      return listPhase(api, n, issues);
+    default:
+      throw new Error(`unknown action ${JSON.stringify(a)}`);
+  }
+}
+
+const PHASE_MARK = '<!-- pm-phase -->';
+
+/** Comment the merged PRs of a finished Phase, once. The maintainer closes the Phase. */
+async function listPhase(api, phase, issues) {
+  const comments = await api.list(`/issues/${phase}/comments`);
+  if (comments.some((c) => c.body.startsWith(PHASE_MARK))) return `#${phase}: list already posted`;
+  const below = new Set([phase]);
+  for (let grew = true; grew;) {
+    grew = false;
+    for (const i of issues) {
+      if (i.parent !== null && below.has(i.parent) && !below.has(i.number)) {
+        below.add(i.number);
+        grew = true;
+      }
+    }
+  }
+  const tasks = issues.filter(
+    (i) => i.type === 'Task' && below.has(i.number) && i.state === 'closed',
+  );
+  const lines = [];
+  for (const t of tasks) {
+    const found = await api.search(`repo:${api.repo} is:pr is:merged "#${t.number}" in:body`);
+    for (const pr of found.items) lines.push(`- #${pr.number} ${pr.title} (Task #${t.number})`);
+  }
+  const body = [PHASE_MARK, 'All Features of this Phase are closed. Merged PRs:', ...lines].join(
+    '\n',
+  );
+  await api.post(`/issues/${phase}/comments`, { body });
+  return `#${phase}: phase list posted (${lines.length} PRs)`;
+}
