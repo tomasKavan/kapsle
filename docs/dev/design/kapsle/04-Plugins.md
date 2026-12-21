@@ -546,5 +546,5 @@ An install resolves an exact version or `latest`, writes `dir/node_modules/<name
 
 ## 12. Open
 
-- **Generation size and install cost on the PLC** — disk per generation, `npm` memory and time, flash writes — are measured with the hardware baseline (M5.10). The unit's `MemoryMax` and `MemoryHigh` (basics/01 §3.5) wait for the same numbers.
+- **Generation size and install cost on the PLC** — disk per generation, `npm` memory and time, flash writes — are measured with the hardware baseline (#45). The unit's `MemoryMax` and `MemoryHigh` (basics/01 §3.5) wait for the same numbers.
 - **Counting usage outside config** — which devices or rules use a plugin — is not designed. Deferred: the Inspector only warns, by `keptOutside` (34-04-05 §4.2).

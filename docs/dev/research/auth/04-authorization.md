@@ -1,6 +1,6 @@
 # 04 — Authorization
 
-**Research, not design.** Authorization models (RBAC, parametric roles, ReBAC, ABAC), in-process engines for Node 24, fast per-message checks, where roles live, an action vocabulary taken from Matter, home-automation permission models, and what a role scope could point to in kapsle. Feeds 30 (M3.6).
+**Research, not design.** Authorization models (RBAC, parametric roles, ReBAC, ABAC), in-process engines for Node 24, fast per-message checks, where roles live, an action vocabulary taken from Matter, home-automation permission models, and what a role scope could point to in kapsle. Feeds 30 (#23).
 
 ## 1. Models
 

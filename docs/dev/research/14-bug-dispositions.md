@@ -37,12 +37,11 @@ here. Genuine discovery survives only on buses that have it, as a declared drive
 
 ## Rules
 
-1. **A PR that closes a finding fills in its `Closed by` cell in the same PR.** Same rule as
-   `STATUS.md`; same reason.
+1. **A PR that closes a finding fills in its `Closed by` cell in the same PR.**
 2. **`construction` is a claim about the design, and reviewers check it.** "The types prevent it" is
    only true if a reviewer can see how. If it needs a test to be sure, it is `test`.
-3. **`unverifiable` needs the gap named** in the row, and the gap must match a line in `STATUS.md` —
-   either its blocked table (waiting on hardware we will have) or its known-permanent-gaps section
+3. **`unverifiable` needs the gap named** in the row, and the gap must be named in an open
+   issue (waiting on hardware we will have) or in the test design as a known permanent gap
    (hardware that does not exist). "The rig is not built yet" is neither; that is a schedule, and the
    row stays plain `test`.
 4. Intended dispositions below are **predictions, not commitments**. If implementation shows a

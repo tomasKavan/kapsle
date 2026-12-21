@@ -30,7 +30,7 @@ This file holds what every part of the Inspector shares. The UI itself — layou
 | J7 | Developer | Debug a driver: introspection → Console: SUBSCRIBE, CALL with args, see the messages |
 | J8 | Power user | Change a driver's setting; own preferences in the user menu |
 
-**Not in v1:** home devices (Home UI, M5.4; an Inspector view may reuse it later) · remote PLCs from one Inspector (needs 30's multi-node model) · a PLC shell (M5 or later) · inspecting `kv` (not relayed, 29 §6) · drivers not built on driver-kit (the WS API ignores them, 33 §5).
+**Not in v1:** home devices (Home UI, #39; an Inspector view may reuse it later) · remote PLCs from one Inspector (needs 30's multi-node model) · a PLC shell (M5 or later) · inspecting `kv` (not relayed, 29 §6) · drivers not built on driver-kit (the WS API ignores them, 33 §5).
 
 ## 2. The `inspector` extension
 

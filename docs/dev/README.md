@@ -34,7 +34,7 @@ Official relases are tagged and build from `main` and released by maintainer onl
 
 ### 2.1. Plan and current status
 
-[`plan/`](plan/README.md) says where the current status lives (GitHub issues), what the roadmap is and how work is planned. When contributing, follow it. Because of agentic coding, it's important to break milestones into as small chunks as possible.
+Where the current status lives (GitHub issues), what the milestones are and how work is planned: [`design/basics/06-Planning`](design/basics/06-Planning.md) §10. Because of agentic coding, it's important to break milestones into as small chunks as possible.
 
 ## 3. Architecture, coding basics and rules
 
@@ -50,7 +50,7 @@ Testing is important part of the process and extensively described in [`design/b
 
 ### 4.1. Documentation layout
 
-1. **[`plan/`](plan/README.md)** — status of work. Roadmap, milestones.
+1. **GitHub issues** — status of work: milestones, Features, Design issues, Tasks. Not a folder; see [`design/basics/06-Planning`](./design/basics/06-Planning.md).
 2. **[`design/basic`](./design/basics/README.md)** — How to work with repository and package, coding rules and principles.
 3. **[`design/kapsle`](./design/kapsle/README.md)** — The actual architecture and design of the app/daemon.
 4. **[`design/simulator`](./design/simulator/README.md)** — Helper to simulate Unipi hardware for testing purposes. TCP and RTU modbus mocks.

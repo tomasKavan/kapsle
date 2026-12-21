@@ -513,4 +513,4 @@ The hello timer, `stallMs` and the extension hooks run on `ctx.clock`, so a test
 
 ## 14. Open
 
-- **TLS certificates** other than files — Let's Encrypt by DNS-01, and IP + self-signed by the node key (30 §12) → M5.11.
+- **TLS certificates** other than files — Let's Encrypt by DNS-01, and IP + self-signed by the node key (30 §12) → #46.

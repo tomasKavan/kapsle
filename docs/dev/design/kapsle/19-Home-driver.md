@@ -447,7 +447,7 @@ This driver runs one Matter controller, on its own fabric, built on matter.js. I
 
 ## 7. Remote PLCs
 
-> Not in the first coding batch (M4): designed here, built in M5.13.
+> Not in the first coding batch (M4): designed here, built in #48.
 
 A **remote** is another kapsle with a home driver. This driver imports that driver's `exposed` devices (§2.1), so one PLC can use another's devices in its own rules, Home UI and Matter bridge.
 
@@ -597,7 +597,7 @@ Every method is reachable through the WS API (33) and its Inspector UI. The Home
 
 **Access marks** (09 §3.2). The list methods and `hierarchyRev` keep the default `view`. The zone methods and the remote methods (`addRemote`, `removeRemote`, `attachRemote`, `detachRemote`) are marked `call: 'administer'` — a zone is an access boundary (30). Every other method is marked `call: 'manage'`. A call is checked against this driver's `manage` address itself — a `site`, `node:` or `device:` grant reaches it — so management is per home driver: a flat gets its own manager by having its own home driver, the others importing its devices (§7; 30).
 
-The Home API itself is designed in M5.4 (35).
+The Home API itself is designed in #39 (35).
 
 ## 9. Grouping hierarchy — zone, room, group
 

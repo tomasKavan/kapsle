@@ -1,7 +1,7 @@
 # 37 — Matter bridge API
 
 > **Memo, not content.** What belongs in this file, and what it gets written from. Written during
-> [M3](../../plan/roadmap.md); do not implement against a memo.
+> M3 (Feature #9); do not implement against a memo.
 
 **Job:** expose home devices (19) as bridged Matter devices, so any Matter controller (Apple
 Home, Google Home, …) can control them.
@@ -64,13 +64,13 @@ A device with `battery` bound (19 §2.1) also carries Power Source with the batt
 | `OccupancySensor` | Occupancy Sensor `0x0107` | OccupancySensing |
 | `LightSensor` | Light Sensor `0x0106` | IlluminanceMeasurement |
 | `Thermostat` | Thermostat `0x0301` | Thermostat, ThermostatUserInterfaceConfiguration (21-10 §4) |
-| `RoomAirConditioner` | Room Air Conditioner `0x0072` — tested with controllers in M5.6 (21-10 §6) | OnOff, Thermostat, FanControl, ThermostatUserInterfaceConfiguration (21-10 §4) |
+| `RoomAirConditioner` | Room Air Conditioner `0x0072` — tested with controllers in #41 (21-10 §6) | OnOff, Thermostat, FanControl, ThermostatUserInterfaceConfiguration (21-10 §4) |
 | `TimerRelay` | — | ignored |
 | `RainwaterTank` | — | ignored (21-11 §4) |
 | `Fan` | Fan `0x002B` | OnOff, FanControl (21-12 §4) |
-| `VentilationUnit` | Fan `0x002B` — Air Purifier `0x002D` tested in M5.6 (21-12 §6) | OnOff, FanControl (21-12 §4) |
+| `VentilationUnit` | Fan `0x002B` — Air Purifier `0x002D` tested in #41 (21-12 §6) | OnOff, FanControl (21-12 §4) |
 | `Calendar`, `Clock`, `Sun`, `WindSensor`, `Weather` | — | ignored (21-13 §4) |
-| `RainSensor` | Rain Sensor `0x0044` — tested with controllers in M5.6 (21-13 §4) | BooleanState |
+| `RainSensor` | Rain Sensor `0x0044` — tested with controllers in #41 (21-13 §4) | BooleanState |
 
 **Composed bridged devices.** One bridge, always: one Matter node with an Aggregator, and one bridged
 device per exposed home device — or per product, when several home devices are one. A product is

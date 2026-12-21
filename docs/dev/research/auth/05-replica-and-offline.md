@@ -1,6 +1,6 @@
 # 05 — Replica and offline
 
-**Research, not design.** How a node replica gets data from the site IdP, how other systems authenticate when the central authority is down, what a replica can hold for each factor, and revocation while offline. Feeds 30 (M3.6).
+**Research, not design.** How a node replica gets data from the site IdP, how other systems authenticate when the central authority is down, what a replica can hold for each factor, and revocation while offline. Feeds 30 (#23).
 
 Checked 2026-10-30. Versions in use: authentik docs 2026.8 (API client 2026.8.5), Keycloak 26.8.x, WebAuthn Level 3 (W3C Recommendation 2026-08-25).
 

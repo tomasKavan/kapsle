@@ -8,7 +8,7 @@ Input from Tomas (2026-10-25):
 - UAP relays K01 (end position open) and K02 (end position closed) go to two `unipi.di`.
 - Three `unipi.ro` give open, close and stop — each a short closing of a potential-free contact (NO pulse), stop included.
 - K03 could go to a third DI.
-- Later: security like `DoorLock` (30, M3.6).
+- Later: security like `DoorLock` (30, #23).
 - Gate idea: a virtual Door Lock next to the door. Open only while it is unlocked; close always; it relocks after a set time.
 
 Spec data from connectedhomeip `data_model/1.5/` and `1.7/` (S1); spec prose from matter.js's generated cluster docs, which cite Matter 1.6.1 (S2).
@@ -250,7 +250,7 @@ Open grants access; close removes it but can hurt someone [I].
 | Where | What |
 |---|---|
 | 19 §2.2 | no `GarageDoor`; `WindowCovering`, `DoorLock` (`state` locked/unlocked/jammed/unknown) |
-| 21 memo | no `GarageDoor`; `DoorLock`: "PIN and assurance level → 30 (M3.6)" |
+| 21 memo | no `GarageDoor`; `DoorLock`: "PIN and assurance level → 30 (#23)" |
 | research/matter/04 §3 | garage door, door and window are all one Contact Sensor |
 | 37 | `WindowCovering` → Window Covering, `DoorLock` → Door Lock |
 

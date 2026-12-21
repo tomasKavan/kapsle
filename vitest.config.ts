@@ -14,7 +14,7 @@ const ENFORCE_COVERAGE_FLOORS: boolean = false;
 
 const COVERAGE_FLOORS = {
   // hw-definitions address computation: cannot be validated against hardware for
-  // the cases that matter most (docs/plan/STATUS.md, known permanent gaps).
+  // the cases that matter most (known permanent gaps).
   '**/packages/hw-definitions/src/**': { branches: 100 },
   // modbus framing, correlation, timing.
   '**/packages/modbus-kit/src/**': { branches: 95 },

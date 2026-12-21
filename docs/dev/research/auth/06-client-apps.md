@@ -1,8 +1,8 @@
 # 06 — Client apps
 
-**Research, not design.** How browser, shell (mobile/desktop) and wall-panel clients sign in, hold sessions and prove biometry to a node; passkeys and TLS on a LAN; many sites and nodes; enrolment. Feeds 30 (M3.6).
+**Research, not design.** How browser, shell (mobile/desktop) and wall-panel clients sign in, hold sessions and prove biometry to a node; passkeys and TLS on a LAN; many sites and nodes; enrolment. Feeds 30 (#23).
 
-Framework choice is M5.2. Here only auth capabilities matter.
+Framework choice is #37. Here only auth capabilities matter.
 
 ## 1. OAuth for native and browser apps
 

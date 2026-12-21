@@ -1,6 +1,6 @@
 # 20 — UI library for the Inspector SPA
 
-**Research, not design.** Facts behind the UI library of `@kapsle/ui` (16, M3.9). Proposals in §5 are not binding.
+**Research, not design.** Facts behind the UI library of `@kapsle/ui` (16, #27). Proposals in §5 are not binding.
 
 Input from Tomas (2026-11-24):
 
@@ -50,7 +50,7 @@ PrimeVue 4.x: security fixes only, no end date stated [V S3]. OpenVue — MIT fo
 | Charts | Chart in PRO Suite [V S8] | none — own (ECharts, uPlot…) |
 | v4 → v5 | no breaking public API; root font 14 → 16 px with compat presets [V S8] | — |
 
-## 5. Open for M3.9 (proposals)
+## 5. Open for #27 (proposals)
 
 - **Tailwind and plugin panels.** Tailwind builds CSS from scanned sources; an `inspector-panel` built in its own package is not scanned by the host build [I]. Options: a panel ships its own CSS; panels use only Nuxt UI components and props; the host scans installed panels.
 - **Offline icons.** Nuxt UI icons go through Iconify; in plain Vue they may be fetched from the Iconify API at runtime unless the icon sets are installed locally [GAP]. The offline rule needs them bundled.

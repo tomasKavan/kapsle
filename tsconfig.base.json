@@ -1,6 +1,6 @@
 {
   // Shared strict base. Every package extends this and overrides nothing here.
-  // M0/T0.2 — docs/plan/milestones/M0-scaffolding.md, docs/rules/code.md.
+  // Rules: docs/dev/design/basics/02-Coding.md.
   "compilerOptions": {
     "target": "ES2023",
     "lib": ["ES2023"],
@@ -9,8 +9,8 @@
     "moduleDetection": "force",
     "types": ["node"],
 
-    // The flags T0.2 names. Each one closes a failure mode from the upstream bug
-    // corpus; see docs/rules/code.md for which.
+    // Each flag closes a failure mode from the upstream bug corpus; see
+    // docs/dev/design/basics/02-Coding.md for which.
     "strict": true,
     "noUncheckedIndexedAccess": true,
     "exactOptionalPropertyTypes": true,

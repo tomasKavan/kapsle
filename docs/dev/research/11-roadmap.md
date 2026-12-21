@@ -1,12 +1,12 @@
 # Roadmap — from research to code
 
 > **Superseded as a working document.** The executable plan now lives in
-> [`docs/plan/`](/docs/dev/plan/README.md) — `STATUS.md` for current state, `roadmap.md` for milestones,
-> `milestones/M*.md` for tasks with acceptance criteria. **That is authoritative; this is not.**
+> GitHub issues ([`basics/06-Planning`](/docs/dev/design/basics/06-Planning.md) §10) — milestones, Features and their Tasks
+> with acceptance criteria. **That is authoritative; this is not.**
 >
 > This file is retained as the **sequencing rationale**: why the phases are ordered the way they
 > are, and what agent-driven development demands that a human team wouldn't. Read it once to
-> understand the shape; work from `docs/plan/`.
+> understand the shape; work from the issues.
 
 Research is done. This is the ordered path to implementation, arranged around one constraint:
 **the work will be done by coding agents.** That changes the sequencing more than it changes the

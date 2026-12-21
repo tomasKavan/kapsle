@@ -455,7 +455,7 @@ function remoteDevice<F extends Record<string, EndpointType | OptionalEndpointTy
 
 ### 3.12. Reaching another PLC: `RemoteLink`
 
-> Not in the first coding batch (M4): designed here, built in M5.13.
+> Not in the first coding batch (M4): designed here, built in #48.
 
 §3.11's handles reach a driver in the same daemon. A `RemoteLink` gives the same handles for an endpoint on another kapsle, over that PLC's WS API (33) — a relay output on the house PLC that the garden PLC's rainwater driver switches (27 §5.3).
 
@@ -764,6 +764,6 @@ class FakeRemoteLink implements RemoteLink {
 }
 ```
 
-Behavioural, following the table of §3.12. Not mirrored: the version check and the real `matchesDeviceType` of each handle, which `rejectHandle` stands in for. Not in the first coding batch, like the real link (M5.13).
+Behavioural, following the table of §3.12. Not mirrored: the version check and the real `matchesDeviceType` of each handle, which `rejectHandle` stands in for. Not in the first coding batch, like the real link (#48).
 
 **Contract.** `remoteLinkContract(make)`: the rows of the §3.12 table: link down, a write in flight, coming back up, a failed handle, the deadline sent as a duration. It runs against `FakeRemoteLink` (Tier 1) and against the real `remoteLink` over `api-ws` serving a `FixtureDriver` (Tier 2).

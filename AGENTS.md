@@ -18,7 +18,7 @@ Then follow based of your role follow one of the sections below. If you are not 
 - Change no file in git. Never edit a Feature's body, set `Released for agents` on a Feature or Bug, or add milestones.
 
 **Reading path:**
-- This file, root README.md, `/docs/dev/README.md`, `/docs/dev/plan/README.md`, `/docs/dev/design/basics/05-Process.md` and `06-Planning.md`.
+- This file, root README.md, `/docs/dev/README.md`, `/docs/dev/design/basics/05-Process.md` and `06-Planning.md`.
 - The Feature's Design issues and the design docs they point to.
 
 ### Researcher
@@ -52,7 +52,7 @@ Then follow based of your role follow one of the sections below. If you are not 
 - Follow with `/docs/dev/README.md`
 - Get familiar with READMEs and first chapters of design documentations (section 2 - 6).
 - Based on query substance, follow to other documents as needed.
-- Don't forget to read the current state: `/docs/dev/plan/README.md` says where.
+- Don't forget to read the current state: GitHub issues, see `/docs/dev/design/basics/06-Planning.md` §10.
 - If you need more context read research `/docs/dev/research/README.md`.
 
 ### Coder/Developer
@@ -76,7 +76,7 @@ Then follow based of your role follow one of the sections below. If you are not 
 - Get familiar with system architecture basics (01, 02, 05, 08, 10 and 29) in `/docs/dev/design/kapsle`
 - Based on the task pick another specific captures from system design `/docs/dev/design/kapsle`
 - If the task requires more study, see also relevant captures from research - `/docs/dev/research`
-- Your Task is your status: the PR closes it, and no file records progress (`/docs/dev/plan/README.md`).
+- Your Task is your status: the PR closes it, and no file records progress ([`06-Planning`](/docs/dev/design/basics/06-Planning.md) §10).
 - In a pipeline step read [`/docs/dev/design/basics/05-Process.md`](/docs/dev/design/basics/05-Process.md) too.
 
 ### Tester
@@ -132,7 +132,7 @@ This role is special - you need to choose one or more roles above (based on ques
 2. **Brevity is the rule, not a preference.** Long documentation goes stale, and stale documentation is worse than none because it is believed. If you can delete a sentence and lose nothing, delete it.
 3. Write Markdown as documents, not fixed-width text.
 4. Don't write history to documentation and source code files. These files hold current/latest status valid when commiting. There is no journal in git: your trail is one brief report comment on the issue you work on ([`06-Planning`](/docs/dev/design/basics/06-Planning.md) §8) and your commit messages.
-5. This file says how to work here, and **carries no status of its own** — where we are lives in GitHub issues, how to read them is in [`docs/dev/plan/README.md`](/docs/dev/plan/README.md); where we are going in [`docs/dev/plan/roadmap.md`](/docs/dev/plan/roadmap.md). 
+5. This file says how to work here, and **carries no status of its own** — where we are lives in GitHub issues, how to read them is in [`06-Planning`](/docs/dev/design/basics/06-Planning.md) §10; where we are going is the list of milestones there. 
 6. Follow all rules and try to follow all conventions you read in documentation files. If you see some contradictions, make human aware of it and request how to solve it.
 7. When responding, writing docu or commenting code, tone down jargon and very complex english. Developers are not native speakers. Be acurate, to the point, brief, but explanatory.
 8. Example is better than long paragraph. When we talking, I understand examples more naturally. Use them as much as possible.

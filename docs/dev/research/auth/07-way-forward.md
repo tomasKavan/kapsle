@@ -1,6 +1,6 @@
 # 07 — Way forward
 
-**Research, not design.** Notes 01–06 read against Tomas's input (README §1) and today's design (README §3): a proposed shape, how it fits the design, what Tomas must decide, and what comes next. **Everything here is a proposal — not binding.** Feeds 30 (M3.6).
+**Research, not design.** Notes 01–06 read against Tomas's input (README §1) and today's design (README §3): a proposed shape, how it fits the design, what Tomas must decide, and what comes next. **Everything here is a proposal — not binding.** Feeds 30 (#23).
 
 Design documents are written `design 06 §5a`; bare numbers (`02 §4`, `05 P3`) are the notes in this folder.
 
@@ -138,8 +138,8 @@ type Scope   = 'site' | `node:${string}` | `zone:${string}` | `device:${string}/
 |---|---|---|
 | design 13 §5 | api overwrites `actor` with its caller; `proof` per method; a rule passes no `actor` | add peer delegation (§2.7); rules and `proof` (D10) |
 | design 09 §3.1 | `proof?: true` | stays a boolean — the kinds asked are 30's policy; optional `privilege` per method (D15) |
-| design 13 §2 | `onConnection`, `onRequest` | as §2.2; the WS API needs a wire error with a challenge (M3.8) |
-| WS API, Home API (M3.8, M5.4) | auth deferred | hello `auth`, in-band `auth`, `proofNeeded`, close codes |
+| design 13 §2 | `onConnection`, `onRequest` | as §2.2; the WS API needs a wire error with a challenge (#26) |
+| WS API, Home API (#26, #39) | auth deferred | hello `auth`, in-band `auth`, `proofNeeded`, close codes |
 | new | — | `driver-auth` (driver), `api-auth` (HTTP api); both go into design 01 §11 and basics/01 |
 | `driver-auth` exposure | — | management tails (`administer`) may be relayed by the WS API; session and proof tails never (D17) |
 | design 06 §5a | sensitive keys, 0600 | PIN verifiers, node key, service-account token are sensitive; storage D18 |
@@ -149,7 +149,7 @@ type Scope   = 'site' | `node:${string}` | `zone:${string}` | `device:${string}/
 | design 21-07 §6 | proof only for access kinds of one `Closure` type | D19 |
 | design 37 | own auth; DoorLock and access closures not exposed | unchanged (D23) |
 | design 01 §2 | an api is a stateless translator | holds: state is in `driver-auth`; `api-auth` translates HTTP |
-| M3.6 task | authentik upstream; "local DB as a new driver kind" | matches `driver-auth`; the two situations to be added to the task text |
+| #23 task | authentik upstream; "local DB as a new driver kind" | matches `driver-auth`; the two situations to be added to the task text |
 
 ## 4. Decisions for Tomas
 
@@ -183,12 +183,12 @@ type Scope   = 'site' | `node:${string}` | `zone:${string}` | `device:${string}/
 | D19 | Proof for access closures | separate DeviceType `AccessClosure` · per-device proof flag · proof by zone/category in auth policy | separate DeviceType |
 | D20 | Library | own token service on `jose` + `openid-client` · `oidc-provider` | own; `oidc-provider` only if third-party OIDC clients come |
 | D21 | Sync interval and hints | N minutes; back-channel logout; webhook | N = 5 min; webhook as a hint |
-| D22 | Shell redirect (M5.2) | claimed https on a vendor domain (registered in each authentik) · custom scheme | claimed https, custom scheme as fallback |
-| D23 | Matter (M5.6) | `DoorLock` and access closures on Matter; one bridge vs one per flat; per-fabric ACL targets per flat (04 P8) | out of M3.6; with research/matter/08 P11–P16 |
+| D22 | Shell redirect (#37) | claimed https on a vendor domain (registered in each authentik) · custom scheme | claimed https, custom scheme as fallback |
+| D23 | Matter (#41) | `DoorLock` and access closures on Matter; one bridge vs one per flat; per-fabric ACL targets per flat (04 P8) | out of #23; with research/matter/08 P11–P16 |
 
 ## 5. Next steps
 
 1. Tomas answers D1–D14.
-2. Designer: 30 — scope · components · directory and roles · sessions and tokens · levels and proof · WS extensions · `api-auth` · replica and offline · PLC to PLC · client contract (feeds M5.2) · storage and secrets · testing.
-3. Same change set: design 13 §5 (delegation, rules), 09 §3.1 (`privilege`, not relayable), 21-09 §1.2 and 21-07 §6 Opens, 19 §7 / 09 §3.12 / 07 §4.1 credentials, 19 §9 zones, the M3.6 task text, `STATUS.md`.
+2. Designer: 30 — scope · components · directory and roles · sessions and tokens · levels and proof · WS extensions · `api-auth` · replica and offline · PLC to PLC · client contract (feeds #37) · storage and secrets · testing.
+3. Same change set: design 13 §5 (delegation, rules), 09 §3.1 (`privilege`, not relayable), 21-09 §1.2 and 21-07 §6 Opens, 19 §7 / 09 §3.12 / 07 §4.1 credentials, 19 §9 zones, the issue text of #23.
 4. GAPs to settle on hardware or by test: Patron RTC and TPM; `crypto.argon2` in the Node build on Unipi; the §2.4 table on a Cortex-A53; authentik `amr` after an in-flow step-up; authentik group API for incremental sync; the PIN attribute Access Commander reads over LDAP; Chrome LNA for WebSockets.

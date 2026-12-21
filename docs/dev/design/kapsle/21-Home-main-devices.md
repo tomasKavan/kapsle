@@ -39,10 +39,10 @@ Templates for these types shipped in other drivers' docs: `temperature-from-mimb
 
 | Where | What | Closed by |
 |---|---|---|
-| 21-04 §4 | Matter-writable attributes (`HoldTime`, a light's `behavior`, `DefaultOpenDuration`) through the device | M5.6 |
-| 21-09 §3.2 | 2N roles and user map | M5.1 |
-| 21-10 §6 | preset setpoints editable by users; Matter writes; `0x0072` with controllers | M5.4, M5.5, M5.6 |
-| 21-12 §6 | Fan vs Air Purifier for `VentilationUnit` | M5.6 |
+| 21-04 §4 | Matter-writable attributes (`HoldTime`, a light's `behavior`, `DefaultOpenDuration`) through the device | #41 |
+| 21-09 §3.2 | 2N roles and user map | #36 |
+| 21-10 §6 | preset setpoints editable by users; Matter writes; `0x0072` with controllers | #39, #40, #41 |
+| 21-12 §6 | Fan vs Air Purifier for `VentilationUnit` | #41 |
 | 21-13 §6 | built-in time rule kinds; a hardware `WindSensor` template | when first needed |
 
 ## 1. Common conventions

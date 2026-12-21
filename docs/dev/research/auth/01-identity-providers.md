@@ -1,6 +1,6 @@
 # 01 — Identity providers
 
-**Research, not design.** External IdPs as the site IdP (authentik focus; Keycloak, Kanidm, Zitadel, Authelia, Pocket ID, Rauthy briefly) and Node libraries for kapsle's own local IdP and replica. Feeds 30 (M3.6).
+**Research, not design.** External IdPs as the site IdP (authentik focus; Keycloak, Kanidm, Zitadel, Authelia, Pocket ID, Rauthy briefly) and Node libraries for kapsle's own local IdP and replica. Feeds 30 (#23).
 
 Versions checked 2026-10-30: authentik 2026.8.5, Keycloak 26.8.1, Kanidm 1.11.2, Zitadel 4.20.0, Authelia 4.39.28, Pocket ID 2.19.1, Rauthy 0.37.2, oidc-provider 9.13.3, Node 24.22.x. Paths in tags such as `providers/scim` are files under the docs or source tree named in the source entry.
 

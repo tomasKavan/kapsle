@@ -1,6 +1,6 @@
 # Auth research
 
-**Research, not design.** Facts for 30 — auth and ACL (M3.6). Evidence tags as in [`../README.md`](../README.md): [V], [V-src], [I], [GAP]. Numbers called *measured* or *local test* come from a test run for the note and named in its sources; they are not published figures.
+**Research, not design.** Facts for 30 — auth and ACL (#23). Evidence tags as in [`../README.md`](../README.md): [V], [V-src], [I], [GAP]. Numbers called *measured* or *local test* come from a test run for the note and named in its sources; they are not published figures.
 
 Compiled 2026-10-30.
 
@@ -39,12 +39,12 @@ In these notes, design documents are written `design 06 §5a` wherever a bare nu
 | 13 §5 | The gate: every message to a driver has passed an api's auth and ACL. `actor` `{ realm, id?, name? }` is always overwritten by the api; `proof` on a method makes the api get proof first |
 | 13 §2 | WS extensions: `onConnection` (auth, language), `onRequest` (ACL, localization) |
 | 09 §3.1, 06 §2–§4 | `proof?: true` in `MethodType`; the `actor` annotation and `Values.actor()` |
-| M3.8 (WS API) | hello carries `kapsleVersion` and `lang`; ACL subjects, resources, actions; PLC-to-PLC auth belongs to this api |
-| M5.4 (Home API), M3.9 (Inspector) | auth and ACL as WS extensions; write and test actions gated |
+| #26 (WS API) | hello carries `kapsleVersion` and `lang`; ACL subjects, resources, actions; PLC-to-PLC auth belongs to this api |
+| #39 (Home API), #27 (Inspector) | auth and ACL as WS extensions; write and test actions gated |
 | design 06 §5a | sensitive keys in a second 0600 file; no encryption at rest |
-| design 19 §7, 09 §3.12, 07 §4.1 | PLC-to-PLC credentials deferred to M3.6 |
+| design 19 §7, 09 §3.12, 07 §4.1 | PLC-to-PLC credentials deferred to #23 |
 | 19 §9 | hierarchy level → room → group — a role-scope candidate |
-| 21-09 §1.2 | `DoorLock.unlock` is `proof`; what proof asks → M3.6 |
+| 21-09 §1.2 | `DoorLock.unlock` is `proof`; what proof asks → #23 |
 | 21-07 §6 | `open` of a `garageDoor`, `gate` or `door` needs the same proof; `Closure` is one DeviceType for every kind |
 | 37, research/matter/08 P15 | Matter bridge: own auth (fabrics); one bridge vs one per flat |
-| M5.1 (23) | 2N users and PINs come from the IdP through Access Commander |
+| #36 (23) | 2N users and PINs come from the IdP through Access Commander |

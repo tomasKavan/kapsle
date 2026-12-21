@@ -1,7 +1,6 @@
 # Skeleton. Tier 1 on the rig, preceded by `rig loopback verify` so that a hardware
 # failure says immediately whether the rig or the code is wrong.
-# Blocked on the rig: the second Patron M527 test host is approved but not ordered
-# (docs/plan/STATUS.md §Blocked).
+# Blocked on the rig: the second Patron M527 test host is approved but not ordered.
 name: hardware
 
 on:

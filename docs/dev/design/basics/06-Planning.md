@@ -131,7 +131,7 @@ closed completed                      merged
 closed not planned                    dropped; blocked Tasks get needs-human
 ```
 
-The stage labels and limits are in 05-Process §1.1 and §4. One status comment on the Task, kept by the Project manager, holds the stage and the counters. Where the work stands is read from issues, not from a file: see [`plan/README`](/docs/dev/plan/README.md).
+The stage labels and limits are in 05-Process §1.1 and §4. One status comment on the Task, kept by the Project manager, holds the stage and the counters. Where the work stands is read from issues, not from a file (§10).
 
 ## 8. Reports
 
@@ -144,7 +144,27 @@ Did: … · Decided: … · Open: … · Next: stage/freeze
 
 Escalations use the form of 05-Process §4.
 
-## 9. Checked in M4 step 0
+## 9. Numbers, milestones, where things are
 
-- A GitHub App token sets issue types, fields, relations and sub-issues; the field `Dev process` exists with these values, pinned to Feature, Task and Bug.
-- Whether an edit of the field starts a workflow. If not, the Project manager's polling stays the only trigger.
+**Numbers.** An issue number is the only id of a unit of work; docs cite `#42`. The ids of the former plan (`M3.15`…) live only as a footnote, `Old plan id`, in the issues converted from it.
+
+**Milestones** are GitHub milestones with a general description. A milestone is added only when the work before it is understood, and only by the maintainer. Agents who find work that fits no milestone open an issue proposing it and go on.
+
+**Where things are:**
+
+| Question | Where |
+|---|---|
+| Where are we? | the milestone's open Features and Tasks |
+| What did a change do? | the Task its PR closed, and the report comments on it |
+| How is work planned and run? | this document, [`05-Process`](05-Process.md) |
+
+```bash
+gh issue list -S 'milestone:"M4 Core Implementation" type:Feature is:open'   # what is left
+gh issue list -S 'label:needs-human is:open'                                # what waits for the maintainer
+gh issue view 42 --comments                                                 # status comment and reports of a Task
+```
+
+**Rules.**
+- Progress is recorded in the issue, never in a file. A PR that finishes work and leaves its issue open is incomplete.
+- A Task is done when its acceptance criteria are demonstrable — a test, a command someone can run, or a captured artefact — not when the code exists.
+- When reality diverges from the plan, say so on the issue in the PR that diverges. A Feature's body is the maintainer's contract: agents comment, the maintainer edits.

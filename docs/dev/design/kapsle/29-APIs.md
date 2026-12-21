@@ -162,7 +162,7 @@ ctx.messaging.onLink((driver, up) => …)
 
 **Clients' own data.** A client served by its own WS extension keeps it in the api's `kv` namespace through that extension (`ctx.kv`, `$ext.<id>.…` — 33 §7); the Inspector does (34 §5).
 
-**Open:** storage for other WS clients' own data — scripts, the shell app → M5.4.
+**Open:** storage for other WS clients' own data — scripts, the shell app → #39.
 
 ## 7. Driver loss and return
 

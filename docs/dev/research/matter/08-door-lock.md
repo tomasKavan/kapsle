@@ -1,6 +1,6 @@
 # 08 — Door lock
 
-**Research, not design.** What Matter defines for a door lock, what controllers do with it, how relay-driven locks (electric strike, motor lock) behave, and how a 2N Access Unit 2.0 / IP Verso 2.0 is controlled and observed over its HTTP API — including its user directory, for the deferred user management. Feeds 21's `DoorLock` section and 30 (M3.6).
+**Research, not design.** What Matter defines for a door lock, what controllers do with it, how relay-driven locks (electric strike, motor lock) behave, and how a 2N Access Unit 2.0 / IP Verso 2.0 is controlled and observed over its HTTP API — including its user directory, for the deferred user management. Feeds 21's `DoorLock` section and 30 (#23).
 
 Input from Tomas (2026-10-25):
 
@@ -8,7 +8,7 @@ Input from Tomas (2026-10-25):
 - User management is deferred, but how kapsle will cooperate with the 2N access API on users must be known now.
 - Tomas's locks behave the same in both relay variants: a pulse releases the lock for a time set in the lock; the handle then opens it; closing the door locks it. Two states — `locked` / `unlocked` — are enough.
 - Every door has a door contact on a DI.
-- Identity and access (for 30, M3.6):
+- Identity and access (for 30, #23):
   - one central identity provider; users get roles; a role grants access to devices, usually by the home hierarchy — role "tenant flat 1" controls every device in flat 1's rooms;
   - no user is created or edited from any Matter fabric;
   - the Home UI may ask for biometrics or a PIN before a lock operates; the PIN lives in the identity provider;
@@ -327,9 +327,9 @@ authentik's LDAP provider exposes users with `memberOf`, and "Any custom attribu
 | Where | What |
 |---|---|
 | 19 §2.2 | `DoorLock`: `state` `locked`/`unlocked`/`jammed`/`unknown`, `lock`, `unlock` — no unlatch, no door state |
-| 21 memo | `DoorLock`: "PIN and assurance level → 30 (M3.6)" |
+| 21 memo | `DoorLock`: "PIN and assurance level → 30 (#23)" |
 | 37 | `DoorLock` → Door Lock `0x000A` |
-| M3.6 (30) | assurance levels, "PIN for a lock"; users, roles, devices; local DB driver |
+| #23 (30) | assurance levels, "PIN for a lock"; users, roles, devices; local DB driver |
 | research/02 §4.8 | master watchdog: on expiry the section reboots into its saved default configuration |
 | research/matter/07 §5.2 | open needs more than close; Door Lock's `RequirePINforRemoteOperation` noted for 30 |
 

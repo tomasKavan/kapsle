@@ -1,7 +1,7 @@
 # 35 — Home API
 
 > **Memo, not content.** What belongs in this file, and what it gets written from. Written during
-> [M3](../../plan/roadmap.md); do not implement against a memo.
+> M3 (Feature #9); do not implement against a memo.
 
 **Job:** the Home UI's and the shell app's api — home devices only, on `ws-kit` (29 §1).
 

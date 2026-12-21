@@ -1,6 +1,6 @@
 # 12 — Fan, air purifier and heat recovery units
 
-**Research, not design.** What Matter defines for Fan, Air Purifier and Extractor Hood, Fan Control and filter monitoring; how controllers show them; how other systems model a heat recovery unit; how well Matter's Fan fits one. Feeds 21's `Fan` (M3.3: "fit for heat recovery units"). The 2VV unit and its Modbus interface are in [`../16-airgenio.md`](../16-airgenio.md).
+**Research, not design.** What Matter defines for Fan, Air Purifier and Extractor Hood, Fan Control and filter monitoring; how controllers show them; how other systems model a heat recovery unit; how well Matter's Fan fits one. Feeds 21's `Fan` (#13: "fit for heat recovery units"). The 2VV unit and its Modbus interface are in [`../16-airgenio.md`](../16-airgenio.md).
 
 Input from Tomas (2026-10-28): each flat has a 2VV Venus heat recovery unit with AirGENIO control on RS-485 to the flat's PLC; a dedicated driver is likely.
 
@@ -157,7 +157,7 @@ Today 21-02 lists "a fan" as an `OnOffPlugInUnit` use [V 21-02 §1] — Apple sh
 
 | Where | What |
 |---|---|
-| M3.3, 21 index | "`Fan` — fit for heat recovery units"; `Pump` deferred, a relay pump is an `OnOffPlugInUnit` |
+| #13, 21 index | "`Fan` — fit for heat recovery units"; `Pump` deferred, a relay pump is an `OnOffPlugInUnit` |
 | 21-02 §1 | `OnOffPlugInUnit` "for a switched load that isn't a light — a socket, a fan, a heater, a small pump" |
 | 21-05 §1 | `TimerRelay`: "a fan that runs on" |
 | 21-10 | `RoomAirConditioner.fanMode` auto/low/medium/high (Fan Control on the RAC); `boost: { active, until? }` with `boostMin` |

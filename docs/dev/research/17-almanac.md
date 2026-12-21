@@ -1,6 +1,6 @@
 # 17 — Almanac: what it could provide, and for whom
 
-**Research, not design.** Facts and candidates for the almanac driver (22, M3.4): what data exists, which designed device or driver would use it and why, where it comes from, how it behaves offline. Proposals in §7 are not binding.
+**Research, not design.** Facts and candidates for the almanac driver (22, #21): what data exists, which designed device or driver would use it and why, where it comes from, how it behaves offline. Proposals in §7 are not binding.
 
 Input from Tomas (2026-10-28):
 
@@ -31,14 +31,14 @@ Places in the design that already wait for the almanac, and candidates found her
 
 | Consumer | Needs | For | Status |
 |---|---|---|---|
-| `WindowCovering` (21-06 §3.4) | gust m/s + the time it applies to | built-in wind protection | Open → M3.4 |
+| `WindowCovering` (21-06 §3.4) | gust m/s + the time it applies to | built-in wind protection | Open → #21 |
 | `WindowCovering` rules (21-06 says sun/rain/frost are rules) | sun azimuth/elevation, sun on a facade, light % | sun shading, glare, heat gain | candidate |
 | `Closure` roof/facade windows (21-07) | rain now / soon, gust, storm warning | close before rain or storm | candidate |
-| `driver-rainwater` (27 §11) | rain amount expected in the next hours | early transfer to make room | Open → M3.4 |
+| `driver-rainwater` (27 §11) | rain amount expected in the next hours | early transfer to make room | Open → #21 |
 | `IrrigationSystem` (21-08 §1.2: "a rule or the almanac calls `run`") | rain past 24 h and forecast, ET₀, soil moisture, frost | rain skip, seasonal adjust, no watering in frost | candidate |
 | `Thermostat` / `RoomAirConditioner` (21-10) | outdoor temperature (3 h and 24 h averages), later forecast | source order, cooling/AC-heating lockouts | `outdoor` role exists; source = local first (Input) |
 | `Thermostat` presets (21-10: "a rule or the almanac sets `preset`") | workday / weekend / public holiday, school holiday | comfort vs eco by calendar | candidate |
-| Central heating (26, M3.3e) | outdoor actual (ISM8i first), forecast min/max | summer mode, pre-heat before a cold night | candidate |
+| Central heating (26, #19) | outdoor actual (ISM8i first), forecast min/max | summer mode, pre-heat before a cold night | candidate |
 | Heat recovery unit (research/16 §4.5) | outdoor temperature + humidity at night, air quality | night ventilation, close intake on smog/pollen | candidate |
 | Lights, rules (20), `TimerRelay` (21-05: "time of day and schedules — the almanac driver") | sunrise, sunset, civil dusk/dawn, light % | lights on at dusk, not at a fixed time | candidate |
 | `LightSensor` (21-04) fallback | estimated outdoor light | rules where no lux sensor is fitted | candidate |

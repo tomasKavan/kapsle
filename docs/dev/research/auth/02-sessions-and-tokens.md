@@ -1,6 +1,6 @@
 # 02 — Sessions and tokens
 
-**Research, not design.** Token formats, refresh, revocation, proof-of-possession, node-limited tokens, auth over WebSocket, PLC-to-PLC credentials and clocks. Feeds 30 (M3.6).
+**Research, not design.** Token formats, refresh, revocation, proof-of-possession, node-limited tokens, auth over WebSocket, PLC-to-PLC credentials and clocks. Feeds 30 (#23).
 
 ## 1. Token formats
 
@@ -214,7 +214,7 @@ Requirement: PLC-to-PLC links keep working with the IdP down.
 - **P5 — Refresh tokens.** Opaque, rotated with reuse detection (RFC 9700); DPoP-bound where the client has a key store (shell app).
 - **P6 — PLC-to-PLC by mTLS with a site CA** (or pinned certs), enrolled with a pairing code + admin approval; no IdP in the runtime path; peer roles from the replica.
 - **P7 — Trusted time.** Treat the clock as trusted only after NTP or peer sync; until then refuse new offline sessions and expiry-sensitive proofs; send server time in `auth_ok`.
-- **P8 — Biscuit later, not now.** Useful for delegation (guest, installer) but cannot do offline refresh; JWT + `jose` covers M3.6.
+- **P8 — Biscuit later, not now.** Useful for delegation (guest, installer) but cannot do offline refresh; JWT + `jose` covers #23.
 - **P9 — Revocation feed.** Short TTL as base; back-channel logout from authentik where it can reach the node; SSF poll as an option (Enterprise); full resync on reconnect (→ 05).
 
 ## 10. Sources
