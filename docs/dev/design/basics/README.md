@@ -12,3 +12,4 @@ How to work with repository and package, coding rules and principles.
 - [`06-Pipeline.md`](./06-Pipeline.md) - How agents turn a design into merged code: stages of a step, limits, review.
 - [`07-CI.md`](./07-CI.md) - Workflows, gates, the agent runner, repository setup.
 
+
