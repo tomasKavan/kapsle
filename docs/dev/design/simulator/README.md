@@ -19,7 +19,6 @@ files have not made yet.
 - **Instrument independence:** it shares **no code** with the subject, including its own framer
   (RT-15). The rule is binding; what this file owes is the reason written down where someone about to
   "fix the duplication" will find it, plus the differential-agreement test RT-15 leaves owed.
-- **Generation from the corpus,** and drift detection when the corpus changes.
 - **How tests drive it,** and — stated plainly — **what it cannot prove.** That list is 20's
   justification.
 

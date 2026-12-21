@@ -18,4 +18,4 @@
 
 - [ ] Tests added or updated (docs/dev/design/basics/03-Testing.md)
 - [ ] User docs updated, or nothing user-visible changed
-- [ ] No changes to fixtures/generated/ or fixtures/captured/ (or explained above)
+- [ ] No changes to fixtures/captured/ (or explained above)

@@ -71,7 +71,6 @@ export default tseslint.config(
       '**/dist/**',
       '**/coverage/**',
       // Fixtures and the official register maps are measurements and ground truth, not code.
-      'fixtures/generated/**',
       'fixtures/captured/**',
       'docs/modbus-reg-map/**',
     ],

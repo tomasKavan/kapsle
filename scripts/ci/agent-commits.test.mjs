@@ -27,13 +27,9 @@ test('role-paths: the Coder may not touch docs, the Writer only docs/user', () =
 
 test('role-paths: the Tester may not touch source or measured fixtures', () => {
   const p = checkRolePaths([
-    c('a', 'Tester', [
-      'packages/ui/src/a.ts',
-      'fixtures/generated/t.json',
-      'fixtures/captured/t.json',
-    ]),
+    c('a', 'Tester', ['packages/ui/src/a.ts', 'fixtures/captured/t.json']),
   ]);
-  assert.equal(p.length, 3);
+  assert.equal(p.length, 2);
 });
 
 test('role-paths: the Planner and the Controller do not commit; unknown roles fail', () => {

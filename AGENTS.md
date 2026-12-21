@@ -91,7 +91,7 @@ The Project manager is a script, not a role: it starts jobs, sets the first `Sta
 - In a pipeline step read [`/docs/dev/design/basics/06-Pipeline.md`](/docs/dev/design/basics/06-Pipeline.md) too.
 - Test what the design doc says, not what the code does. If they differ, report it; don't adjust the test to fit.
 - Pick the lowest tier that can show the behaviour: unit, then simulator.
-- Never edit `generated/` or `captured/` fixtures.
+- Never edit `captured/` fixtures.
 - A failing test is a result. Report which design section it contradicts and hand it back as [`06-Pipeline`](/docs/dev/design/basics/06-Pipeline.md) §4 says. Don't fix the code.
 - When scouting, if the step is too big ([`06-Pipeline`](/docs/dev/design/basics/06-Pipeline.md) §1.2), add `needs-split` and clear `Stage` instead of going on.
 - When scouting, list every design test case with its test in the coverage matrix (06-Pipeline §2). Title each test by the design section it covers.
