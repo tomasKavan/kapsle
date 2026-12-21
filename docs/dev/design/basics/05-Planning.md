@@ -142,12 +142,12 @@ A Feature that already has Tasks is planned. The Planner does not run on it and 
 A Task body, written by the Planner or the maintainer:
 
 ```markdown
-Parent: #12 · Design: 06 §2–§4
+Parent: #12 · Design: 06-values §2–§4
 Scope: packages/module-sdk
 Tier: 1 · Blocked by: #31
 Acceptance:
-- an unknown `$ref` is rejected with `E_REF` — test `[06 §3]`
-- the sample of 06 §2 round-trips through `Schema.parse`
+- an unknown `$ref` is rejected with `E_REF` — test `[06-values §3]`
+- the sample of 06-values §2 round-trips through `Schema.parse`
 ```
 
 The Definition of done ([`06-Pipeline`](06-Pipeline.md) §1.3) applies to every Task; Acceptance lists only what is specific to this one.
@@ -166,7 +166,7 @@ closed completed                      merged
 closed not planned                    dropped; blocked Tasks get needs-human
 ```
 
-The stages and limits are in 06-Pipeline §1.1 and §4; the stage is the issue field `Stage`. One status comment on the Task, kept by the Project manager, holds the stage and the counters. Where the work stands is read from issues, not from a file (§9).
+The stages and limits are in 06-Pipeline §1.1 and §4; the stage is the issue field `Stage`. One status comment on the Task, kept by the Project manager, holds the counters GitHub does not record. Where the work stands is read from issues, not from a file (§9).
 
 ## 8. Reports
 

@@ -6,7 +6,7 @@ The maintainer takes part only where §6 says so.
 
 ## 1. A step
 
-A **step** is a leaf Task ([`05-Planning`](05-Planning.md)): one issue, one branch, one PR. It implements one design document, a few that make no sense apart, or a part of one. A step is ready when 06 §5 says so; its blockers include every step that delivers a package it imports, with a frozen API (§3). Steps that do not block each other may run in parallel.
+A **step** is a leaf Task ([`05-Planning`](05-Planning.md)): one issue, one branch, one PR. It implements one design document, a few that make no sense apart, or a part of one. A step is ready when [`05-Planning`](05-Planning.md) §5.1 says so; its blockers include every step that delivers a package it imports, with a frozen API (§3). Steps that do not block each other may run in parallel.
 
 ### 1.1. Stages
 
@@ -22,7 +22,7 @@ review      Controller  approve | reject → stage | ask (§7)
 merge       CI          squash-merge once approved and all checks green
 ```
 
-The current stage is the issue field `Stage` ([`05-Planning`](05-Planning.md) §7). Each stage job's last act sets the next value; `freeze` sets `review` directly when nothing user-visible changed. `merge` is no value: `Stage` stays `review` until the PR merges and the Task closes.
+The current stage is the issue field `Stage` ([`05-Planning`](05-Planning.md) §5.2). Each stage job's last act sets the next value; `freeze` sets `review` directly when nothing user-visible changed. `merge` is no value: `Stage` stays `review` until the PR merges and the Task closes.
 
 The Tester writes tests from the design and the stubs, never from an implementation: tests written from code mirror the code.
 
@@ -30,14 +30,14 @@ Docs ship in the PR of the code they describe.
 
 ### 1.2. Size
 
-Split a step when its matrix has more than about 60 rows, or when its PR would pass about 1500 changed lines outside tests (04-Git §2.1). The Tester reports it in the `scout` stage; the Planner makes the step a parent Task with child Tasks (06 §6).
+Split a step when its matrix has more than about 60 rows, or when its PR would pass about 1500 changed lines outside tests (04-Git §2.1). The Tester reports it in the `scout` stage; the Planner makes the step a parent Task with child Tasks ([`05-Planning`](05-Planning.md) §6).
 
 ### 1.3. Definition of done
 
 Besides its own Acceptance ([`05-Planning`](05-Planning.md) §6), every step needs:
 
 ```text
-all gates of [`07-CI`](07-CI.md) §2 green
+all gates green ([`07-CI`](07-CI.md) §2)
 every matrix row has a green test
 API report final
 changeset, when behaviour changed
@@ -71,7 +71,21 @@ The `interface` stage writes it, `freeze` finalizes it. After merge a PR may add
 
 ## 4. Limits
 
-An iteration is one fix followed by one run. Limits are counted in a status comment on the Task, which the Project manager keeps.
+An iteration is one fix followed by one run. The Project manager counts the limits. What GitHub records, it reads from there; the rest it keeps in one status comment on the Task.
+
+```text
+from GitHub   rejections     the PR's "changes requested" reviews
+              CI fix pushes  commits pushed after the first red run
+              questions      the Controller's `ask` comments
+status        fixes of one test, full suite runs
+comment
+```
+
+```markdown
+<!-- pm-status -->
+Fixes of [33 §7]: 2 of 3
+Full suite runs: 4 of 10
+```
 
 ```text
 build   same test red after 3 fixes → the Coder writes a diagnosis:
@@ -116,7 +130,7 @@ The Controller's approval and green CI merge a PR. The maintainer is needed only
 
 - a step has `needs-human` (§4),
 - a Design issue is open: `needs-spec` (§5) or the design of a Feature,
-- a phase ends: its Phase issue (06 §4) lists the merged PRs, and the maintainer closes it.
+- a phase ends: its Phase issue ([`05-Planning`](05-Planning.md) §4) lists the merged PRs, and the maintainer closes it.
 
 PRs of the maintainer (Design issues, Manual Tasks) are not reviewed by an agent; he merges them himself.
 

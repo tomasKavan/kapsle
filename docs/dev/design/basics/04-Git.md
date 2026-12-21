@@ -11,7 +11,7 @@ Planning and issues are in [`05-Planning`](05-Planning.md), the agent pipeline i
 
 ### 1.1. Protected branch
 
-`main` is the only protected branch. Pull request required, **one approval** (the Controller agent; the maintainer merges his own PRs), no direct pushes, no force-push, all required checks green, linear history, **squash merge only**,branches deleted on merge.
+`main` is the only protected branch. Pull request required, **one approval** (the Controller agent; the maintainer merges his own PRs), no direct pushes, no force-push, all required checks green, linear history, **squash merge only**, branches deleted on merge.
 
 ### 1.2. Work branches
 
