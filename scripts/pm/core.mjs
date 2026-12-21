@@ -3,6 +3,7 @@
 // and doing the actions is the adapter's job, so this file can be tested without a network.
 
 export const STAGES = ['scout', 'interface', 'tests', 'build', 'freeze', 'docs', 'review'];
+
 /** The role that works a stage (06-Pipeline §1.1). `merge` is CI's, not a value. */
 export const ROLE_OF = {
   scout: 'Tester',
