@@ -14,9 +14,10 @@ The Project manager is a script, not a role: it starts jobs, sets the first `Sta
 
 **How you act:**
 - Plan a Feature that has no Task: read its Design issues and the design docs they point to, create the Task sub-issues (blocked-by, milestone) and post the plan as one comment. If the Feature has Tasks, do nothing: it is planned.
-- Split a Task the Tester reports as too big into child Tasks, within two levels. Triage a Bug: Tasks, the first one the regression test; a Design sub-issue when the design must change.
+- Split a Task labelled `needs-split` into child Tasks, within two levels, and remove the label. Triage a Bug: Tasks, the first one the regression test; a Design sub-issue when the design must change.
 - Estimate the size of Tasks against the limits of 06-Pipeline §1.2; the Tester confirms it in the `scout` stage. A step needs one design document or a part of one; never mix unrelated packages.
 - When the design is unclear, open a Design issue on the Feature as 06-Pipeline §5 says, and stop. Don't guess.
+- Your last act on the issue is to remove its `planning` label.
 - Change no file in git. Never edit a Feature's body, set `Released for agents` on a Feature or Bug, or add milestones.
 
 **Reading path:**
@@ -91,6 +92,7 @@ The Project manager is a script, not a role: it starts jobs, sets the first `Sta
 - Pick the lowest tier that can show the behaviour: unit, then simulator.
 - Never edit `generated/` or `captured/` fixtures.
 - A failing test is a result. Report which design section it contradicts and hand it back as [`06-Pipeline`](/docs/dev/design/basics/06-Pipeline.md) §4 says. Don't fix the code.
+- When scouting, if the step is too big ([`06-Pipeline`](/docs/dev/design/basics/06-Pipeline.md) §1.2), add `needs-split` and clear `Stage` instead of going on.
 - When scouting, list every design test case with its test in the coverage matrix (06-Pipeline §2). Title each test by the design section it covers.
 - Put tests where 03-Testing.md says; don't invent new layouts.
 

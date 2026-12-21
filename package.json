@@ -19,7 +19,7 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "changeset": "changeset",
-    "test:scripts": "node --test scripts/ci/*.test.mjs",
+    "test:scripts": "node --test scripts/ci/*.test.mjs scripts/pm/*.test.mjs",
     "api:update": "node scripts/ci/api-freeze.mjs update",
     "api:check": "node scripts/ci/api-freeze.mjs check"
   },

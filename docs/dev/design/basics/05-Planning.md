@@ -94,10 +94,11 @@ Labels carry what types, fields and relations do not.
 |---|---|
 | `area/` | a workspace package name (`modbus-kit`, `driver-kit`, `api-ws`, …), `ci`, `docs` |
 | `risk/` | `high` (actuates hardware, or touches addressing or transport), `normal` |
-| `state` | `needs-spec`, `needs-human` |
+| `state` | `needs-spec`, `needs-human`, `needs-split` |
+| `planning` | set by the Project manager when it starts the Planner on the issue; the Planner removes it as its last act |
 | other | `upstream-regression` |
 
-`needs-human` waits for the maintainer ([`06-Pipeline`](06-Pipeline.md) §4), `needs-spec` for its Design issue ([`06-Pipeline`](06-Pipeline.md) §5). Both are independent of `Stage`.
+`needs-human` waits for the maintainer ([`06-Pipeline`](06-Pipeline.md) §4), `needs-spec` for its Design issue ([`06-Pipeline`](06-Pipeline.md) §5), `needs-split` for the Planner (§6). They are independent of `Stage`.
 
 ### 5.4. Releasing a Feature or Bug
 
@@ -133,11 +134,11 @@ docs and sections it implements
 
 A Feature without these headings is `needs-human`.
 
-**Planning.** The Project manager starts the Planner for a Feature that is released, has a Design issue and every one closed, has no open blocking Feature, and **has no Task yet**. The Planner creates the Tasks, each `Released for agents`, with its blocked-by relations and the milestone copied from its parent, and posts the plan as one comment on the Feature: Tasks in order, one line each, and for each criterion of the Feature's Acceptance the Task that covers it.
+**Planning.** The Project manager starts the Planner for a Feature that is released, has a Design issue and every one closed, has no open blocking Feature, and **has no Task yet**. It sets `planning` on the issue first, so the Planner is not started twice. The Planner creates the Tasks, each `Released for agents`, with its blocked-by relations and the milestone copied from its parent, and posts the plan as one comment on the Feature: Tasks in order, one line each, and for each criterion of the Feature's Acceptance the Task that covers it.
 
 A Feature that already has Tasks is planned. The Planner does not run on it and adds no Task; the Project manager starts the Tasks that are ready. The maintainer may write some or all Tasks himself; then his plan stands.
 
-**Splitting.** The hierarchy grows only when the Tester reports a step too big (06-Pipeline §1.2). The Planner turns that Task into a parent with child Tasks (`Released for agents`, same milestone), within two levels.
+**Splitting.** The hierarchy grows only when the Tester reports a step too big with `needs-split` (06-Pipeline §1.2). The Project manager starts the Planner, which turns that Task into a parent with child Tasks (`Released for agents`, same milestone), within two levels, and removes `needs-split`.
 
 A Task body, written by the Planner or the maintainer:
 

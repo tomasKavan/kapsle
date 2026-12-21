@@ -1,0 +1,214 @@
+// The Project manager's decisions (docs/dev/design/basics/05-Planning.md §4–§7,
+// 06-Pipeline.md §4–§5). Pure: a snapshot of issues in, a list of actions out. Reading GitHub
+// and doing the actions is the adapter's job, so this file can be tested without a network.
+
+export const STAGES = ['scout', 'interface', 'tests', 'build', 'freeze', 'docs', 'review'];
+export const LIMITS = { rejections: 2, ciFixPushes: 2, fixesAfterDiagnosis: 6, suiteRuns: 10 };
+
+/**
+ * @typedef {object} Issue
+ * @property {number} number
+ * @property {'Phase'|'Feature'|'Design'|'Task'|'Bug'} type
+ * @property {'open'|'closed'} state
+ * @property {'completed'|'not_planned'|null} stateReason
+ * @property {number|null} parent          the parent issue (sub-issue relation)
+ * @property {number[]} blockedBy          issues this one is blocked by
+ * @property {string[]} labels
+ * @property {string|null} devProcess      'Manual' | 'Released for agents' | null (= Manual)
+ * @property {string|null} stage           one of STAGES, or null (not started)
+ * @property {boolean} [phaseListed]       the adapter found the merged-PR list in a Phase issue
+ */
+
+/** @typedef {{type: 'setStage', issue: number, stage: string}
+ *   | {type: 'clearStage', issue: number}
+ *   | {type: 'startPlanner', issue: number}  // the adapter adds the label `planning`, then starts it
+ *   | {type: 'addLabel' | 'removeLabel', issue: number, label: string}
+ *   | {type: 'closeCompleted', issue: number}
+ *   | {type: 'listPhase', issue: number}
+ *   | {type: 'needsHuman', issue: number, reason: string}} Action */
+
+const hasLabel = (i, label) => i.labels.includes(label);
+const isReleased = (i) => i.devProcess === 'Released for agents';
+const resolved = (i) => i?.state === 'closed' && i.stateReason === 'completed';
+
+/** @param {Issue[]} issues */
+export function index(issues) {
+  const byNumber = new Map(issues.map((i) => [i.number, i]));
+  const children = new Map();
+  for (const i of issues) {
+    if (i.parent !== null) children.set(i.parent, [...(children.get(i.parent) ?? []), i]);
+  }
+  return { byNumber, children };
+}
+
+/** t, its parent, … up to and including the Feature or Bug above it. null if there is none. */
+function chain(t, byNumber) {
+  const out = [];
+  for (let i = t, guard = 0; i && guard < 20; i = byNumber.get(i.parent), guard++) {
+    out.push(i);
+    if (i.type === 'Feature' || i.type === 'Bug') return out;
+  }
+  return null;
+}
+
+/** released(t): every issue on the chain t … F(t) is `Released for agents`. */
+export function released(t, byNumber) {
+  const c = chain(t, byNumber);
+  return c !== null && c.every(isReleased);
+}
+
+/** effectiveBlockers(t) = t.blockedBy ∪ effectiveBlockers(t.parent) */
+export function effectiveBlockers(t, byNumber) {
+  const out = new Set();
+  for (let i = t, guard = 0; i && guard < 20; i = byNumber.get(i.parent), guard++) {
+    for (const n of i.blockedBy) out.add(n);
+  }
+  return [...out];
+}
+
+/** A blocker that is missing from the snapshot is treated as open: wait rather than guess. */
+const blocked = (t, byNumber) =>
+  effectiveBlockers(t, byNumber).some((n) => !resolved(byNumber.get(n)));
+
+export function ready(t, ix) {
+  return (
+    t.type === 'Task' &&
+    t.state === 'open' &&
+    !(ix.children.get(t.number) ?? []).some((c) => c.type === 'Task') &&
+    released(t, ix.byNumber) &&
+    t.stage === null &&
+    !hasLabel(t, 'needs-human') &&
+    !hasLabel(t, 'needs-spec') &&
+    !hasLabel(t, 'needs-split') &&
+    !hasLabel(t, 'planning') &&
+    !blocked(t, ix.byNumber)
+  );
+}
+
+/** @param {Issue[]} issues @returns {Action[]} */
+export function plan(issues) {
+  const ix = index(issues);
+  const actions = [];
+  for (const t of issues) {
+    const kids = ix.children.get(t.number) ?? [];
+    const open = t.state === 'open';
+
+    if (ready(t, ix)) actions.push({ type: 'setStage', issue: t.number, stage: 'scout' });
+
+    // A Feature or Bug without Tasks is planned once its Designs are closed (05-Planning §6).
+    if (open && (t.type === 'Feature' || t.type === 'Bug')) {
+      const designs = kids.filter((k) => k.type === 'Design');
+      const plannable =
+        released(t, ix.byNumber) &&
+        !hasLabel(t, 'needs-human') &&
+        !hasLabel(t, 'planning') &&
+        !kids.some((k) => k.type === 'Task') &&
+        designs.every(resolved) &&
+        (t.type === 'Bug' || designs.length > 0) &&
+        !blocked(t, ix.byNumber);
+      if (plannable) actions.push({ type: 'startPlanner', issue: t.number });
+    }
+
+    // The Tester found a step too big: the Planner splits it (06-Pipeline §1.2).
+    if (
+      open &&
+      t.type === 'Task' &&
+      hasLabel(t, 'needs-split') &&
+      !hasLabel(t, 'planning') &&
+      !hasLabel(t, 'needs-human') &&
+      released(t, ix.byNumber)
+    ) {
+      actions.push({ type: 'startPlanner', issue: t.number });
+    }
+
+    // needs-spec ends when every Design issue blocking the Task is closed (06-Pipeline §5).
+    if (open && hasLabel(t, 'needs-spec')) {
+      const designs = t.blockedBy
+        .map((n) => ix.byNumber.get(n))
+        .filter((b) => b?.type === 'Design');
+      if (designs.length > 0 && designs.every(resolved)) {
+        actions.push({ type: 'removeLabel', issue: t.number, label: 'needs-spec' });
+      }
+    }
+
+    // A container closes when it has Tasks and all its children are closed; a Feature with only
+    // closed Designs is not planned yet. A Phase is closed by the maintainer.
+    const container = t.type === 'Feature' || t.type === 'Bug' || t.type === 'Task';
+    if (
+      open &&
+      container &&
+      kids.some((k) => k.type === 'Task') &&
+      kids.every((k) => k.state === 'closed')
+    ) {
+      if (released(t, ix.byNumber)) actions.push({ type: 'closeCompleted', issue: t.number });
+    }
+
+    if (open && t.type === 'Phase' && !t.phaseListed) {
+      const features = kids.filter((k) => k.type === 'Feature');
+      if (features.length > 0 && features.every((f) => f.state === 'closed')) {
+        actions.push({ type: 'listPhase', issue: t.number });
+      }
+    }
+
+    // A dropped Task leaves the Tasks it blocked stuck (05-Planning §7).
+    if (t.type === 'Task' && t.state === 'closed' && t.stateReason === 'not_planned') {
+      for (const other of issues) {
+        if (other.state !== 'open' || other.type !== 'Task' || hasLabel(other, 'needs-human'))
+          continue;
+        if (effectiveBlockers(other, ix.byNumber).includes(t.number)) {
+          actions.push({
+            type: 'needsHuman',
+            issue: other.number,
+            reason: `blocked by #${t.number}, which was closed as not planned`,
+          });
+        }
+      }
+    }
+  }
+  return actions;
+}
+
+/** The maintainer removed `needs-human`: start the same stage again (06-Pipeline §4). */
+export function restart(task) {
+  if (task.stage === null) return [];
+  return [
+    { type: 'clearStage', issue: task.number },
+    { type: 'setStage', issue: task.number, stage: task.stage },
+  ];
+}
+
+/**
+ * @param {{rejections: number, ciFixPushes: number, fixesOfOneTest: number, suiteRuns: number}} c
+ * @returns {string|null} why the step must stop with `needs-human`
+ */
+export function limitReached(c) {
+  if (c.rejections >= LIMITS.rejections) return `${c.rejections} rejections of the PR`;
+  if (c.ciFixPushes >= LIMITS.ciFixPushes) return `${c.ciFixPushes} fix pushes after a red CI run`;
+  if (c.fixesOfOneTest >= LIMITS.fixesAfterDiagnosis) {
+    return `the same test is still red after ${c.fixesOfOneTest} fixes`;
+  }
+  if (c.suiteRuns >= LIMITS.suiteRuns) return `${c.suiteRuns} full-suite runs`;
+  return null;
+}
+
+const MARK = '<!-- pm-status -->';
+
+/** @param {{fixes: Record<string, number>, suiteRuns: number}} s */
+export function renderStatus(s) {
+  const lines = Object.entries(s.fixes).map(([test, n]) => `Fixes of ${test}: ${n} of 3`);
+  return [MARK, ...lines, `Full suite runs: ${s.suiteRuns} of ${LIMITS.suiteRuns}`].join('\n');
+}
+
+/** @returns {{fixes: Record<string, number>, suiteRuns: number}|null} null if not a status comment */
+export function parseStatus(comment) {
+  if (!comment.startsWith(MARK)) return null;
+  const fixes = {};
+  let suiteRuns = 0;
+  for (const line of comment.split('\n')) {
+    const f = /^Fixes of (.+): (\d+) of \d+$/.exec(line);
+    if (f) fixes[f[1]] = Number(f[2]);
+    const r = /^Full suite runs: (\d+) of \d+$/.exec(line);
+    if (r) suiteRuns = Number(r[1]);
+  }
+  return { fixes, suiteRuns };
+}
