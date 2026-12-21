@@ -65,7 +65,7 @@ CI checks that every Testing section of the step's docs is cited by a test and t
 
 ## 3. Frozen interface
 
-Every package has a committed API report, `packages/<pkg>/api/<pkg>.api.md`, generated from its public declarations. CI regenerates it and fails on a difference. The tool is chosen in M4 step 0.
+Every package has a committed API report, `packages/<pkg>/api/<pkg>.api.md`, generated from its public declarations. CI regenerates it with `@microsoft/api-extractor` and fails on a difference. `npm run api:update` writes the reports, `npm run api:check` is the CI check.
 
 The `interface` stage writes it, `freeze` finalizes it. After merge a PR may add entries. Changing or removing one needs a closed Design issue that says so, named in the PR body as `API-Change: #<issue>`; `api-freeze` checks that the issue exists, is a Design issue and is closed. Without one the Coder raises `needs-spec` (§5).
 
