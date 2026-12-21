@@ -1,0 +1,13 @@
+on: workflow_dispatch
+permissions:
+  issues: write
+jobs:
+  t:
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api -X POST -H 'X-GitHub-Api-Version: 2026-03-10' \
+            repos/tomasKavan/kapsle/issues/52/issue-field-values \
+            --input - <<< '{"issue_field_values":[{"field_id":51740383,"value":"docs"}]}'
