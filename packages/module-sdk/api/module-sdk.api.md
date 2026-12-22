@@ -33,7 +33,19 @@ export interface Actor {
     readonly via?: string;
 }
 
+// @public
+export type Address = Brand<string, 'Address'>;
+
+// @public
+export function address(driverId: DriverId, tail: Tail): Address;
+
 export { Annotations }
+
+// @public
+export type ApiId = Brand<string, 'ApiId'>;
+
+// @public
+export function apiId(value: string): ApiId;
 
 export { ArraySchema }
 
@@ -46,6 +58,11 @@ export type Brand<T, B extends string> = T & {
 export interface CalendarClock {
     // (undocumented)
     now(): Date;
+}
+
+// @public
+export interface CallHandle extends PromiseLike<Response_2> {
+    getProgress(): Promise<Response_2>;
 }
 
 export { checkValue }
@@ -66,13 +83,96 @@ export interface Codec<T> {
 }
 
 // @public
+export function covers(pattern: Tail, tail: Tail): boolean;
+
+// @public
 export type Deadline = Brand<Millis, 'Deadline'>;
 
 // @public
 export function deadlineFrom(clock: Clock, budgetMs: Millis): Deadline;
 
 // @public
+export type DriverId = Brand<string, 'DriverId'>;
+
+// @public
+export function driverId(value: string): DriverId;
+
+// @public
+export type Envelope = Request_2 | Response_2 | Event_2;
+
+// @public
+export type ErrorKind = 'unknown-address' | 'unsupported-method' | 'bad-payload' | 'not-subscribed' | 'not-ready' | 'unreachable' | 'timeout' | 'deadline-exceeded' | 'link-down' | 'internal-error' | 'domain-error';
+
+// @public
+interface Event_2 {
+    readonly address: Address;
+    // (undocumented)
+    readonly from: DriverId;
+    // (undocumented)
+    readonly seq: Seq;
+    // (undocumented)
+    readonly v: 1;
+    readonly value: Value;
+}
+export { Event_2 as Event }
+
+// @public
+export function extendTail(base: Tail, ...segments: string[]): Tail;
+
+// @public
+export type Generation = {
+    readonly epoch: string;
+    readonly n: number;
+};
+
+// @public
 export type Infer<C> = C extends ValueType<infer T> ? T : never;
+
+// @public
+export interface InstanceContext {
+    readonly calendar: CalendarClock;
+    // (undocumented)
+    readonly clock: Clock;
+    // (undocumented)
+    readonly log: Logger;
+    // (undocumented)
+    readonly messaging: MessagingHandle;
+    // (undocumented)
+    readonly plugins: PluginRegistry;
+    reportFatal(detail: string): void;
+}
+
+// @public
+export type InstanceKind = 'driver' | 'api';
+
+// @public
+export type IntrospectAnswer = IntrospectionBase | IntrospectionChangeBase;
+
+// @public
+export interface IntrospectionBase {
+    // (undocumented)
+    readonly driverId: DriverId;
+    readonly driverTypeName: string;
+    // (undocumented)
+    readonly form: 'full';
+    // (undocumented)
+    readonly generation: Generation;
+    // (undocumented)
+    readonly type: string;
+}
+
+// @public
+export interface IntrospectionChangeBase {
+    // (undocumented)
+    readonly driverId: DriverId;
+    // (undocumented)
+    readonly form: 'change';
+    readonly from: Generation;
+    // (undocumented)
+    readonly to: Generation;
+    // (undocumented)
+    readonly type: string;
+}
 
 export { Issue }
 
@@ -107,16 +207,93 @@ export interface Logger {
 }
 
 // @public
+export type MessageId = Brand<string, 'MessageId'>;
+
+// @public
+export function messageId(value: string): MessageId;
+
+// @public
+export interface MessagingHandle {
+    // (undocumented)
+    call(address: Address, payload?: Value, deadline?: Deadline): CallHandle;
+    emit(tail: string, value: Value): void;
+    // (undocumented)
+    get(address: Address, deadline?: Deadline, options?: Request_2['options']): Promise<Response_2>;
+    introspect(driverId: DriverId, since?: Generation): Promise<Response_2>;
+    links(): readonly {
+        readonly driver: DriverId;
+        readonly up: boolean;
+    }[];
+    listSubscriptions(): readonly Address[];
+    onLink(onChange: (driver: DriverId, up: boolean) => void): () => void;
+    onRequest(handler: (req: Request_2) => Promise<Response_2>): void;
+    onSubscribe(expand: (pattern: Tail) => readonly Tail[]): void;
+    reportProgress(callId: MessageId, progress: number, description?: string): void;
+    // (undocumented)
+    set(address: Address, payload: Value, deadline?: Deadline, options?: Request_2['options']): Promise<Response_2>;
+    subscribe(address: Address, onEvent: (event: Event_2) => void): void;
+    // (undocumented)
+    unsubscribe(address: Address): void;
+}
+
+// @public
+export type Method = 'GET' | 'SET' | 'CALL' | 'SUBSCRIBE' | 'UNSUBSCRIBE';
+
+// @public
 export type Millis = Brand<number, 'Millis'>;
 
 // @public
 export function millis(value: number): Millis;
 
 // @public
+export interface Origin {
+    readonly client?: string;
+    readonly instanceId: DriverId | ApiId;
+    readonly instanceType: InstanceKind;
+}
+
+// @public
 export type OverrunPolicy = 'skip' | 'coalesce';
 
 // @public
 export const packageName: string;
+
+// @public
+export function parseAddress(address: Address): {
+    driverId: DriverId;
+    tail: Tail;
+};
+
+// @public
+export interface PluginDescription {
+    readonly forms: Readonly<Record<string, ValueSchema>>;
+    // (undocumented)
+    readonly meta: PluginMeta;
+}
+
+// @public
+export interface PluginMeta {
+    readonly description?: LocalizedText;
+    // (undocumented)
+    readonly docsUrl?: string;
+    readonly helpMd?: LocalizedText;
+    // (undocumented)
+    readonly label: LocalizedText;
+}
+
+// @public
+export interface PluginRegistry {
+    // (undocumented)
+    describe(kind: string, id: string): Promise<PluginDescription>;
+    has(kind: string, id: string): boolean;
+    list(kind: string): readonly string[];
+    locate(kind: string, id: string): {
+        package: string;
+        version: string;
+        root: string;
+    };
+    resolve<T>(kind: string, id: string): Promise<T>;
+}
 
 export { PrimitiveFormat }
 
@@ -133,12 +310,74 @@ export interface RepeatingTask {
 }
 
 // @public
+interface Request_2 {
+    // (undocumented)
+    readonly address: Address;
+    readonly deadline: Deadline;
+    // (undocumented)
+    readonly id: MessageId;
+    // (undocumented)
+    readonly method: Method;
+    readonly options?: Readonly<Record<string, Value>>;
+    // (undocumented)
+    readonly origin: Origin;
+    // (undocumented)
+    readonly payload?: Value;
+    // (undocumented)
+    readonly v: 1;
+}
+export { Request_2 as Request }
+
+// @public
+export const reservedTails: {
+    readonly introspect: Tail;
+    readonly subscriptions: Tail;
+    readonly health: Tail;
+    readonly refs: Tail;
+    getCallProgress(callId: MessageId): Tail;
+};
+
+// @public
 export function resolveText(text: LocalizedText, langs: readonly LanguageTag[]): string;
+
+// @public
+type Response_2 = {
+    readonly v: 1;
+    readonly id: MessageId;
+    readonly re: MessageId;
+    readonly ok: true;
+    readonly body: Value;
+} | {
+    readonly v: 1;
+    readonly id: MessageId;
+    readonly re: MessageId;
+    readonly ok: false;
+    readonly error: ResponseError;
+};
+export { Response_2 as Response }
+
+// @public
+export type ResponseError = {
+    readonly kind: 'domain-error';
+    readonly domainErrorKind: string;
+    readonly detail: string;
+    readonly info?: unknown;
+} | {
+    readonly kind: Exclude<ErrorKind, 'domain-error'>;
+    readonly detail: string;
+    readonly info?: unknown;
+};
 
 // @public
 export function scheduleRepeating(clock: Clock, intervalMs: Millis, overrunPolicy: OverrunPolicy, task: (deadline: Deadline) => Promise<void>): RepeatingTask;
 
 export { Semantics }
+
+// @public
+export type Seq = Brand<number, 'Seq'>;
+
+// @public
+export function seq(value: number): Seq;
 
 // @public
 export function signalFor(clock: Clock, deadline: Deadline): AbortSignal;
@@ -152,6 +391,12 @@ export class SystemClock implements Clock {
     // (undocumented)
     sleep(ms: Millis, signal?: AbortSignal): Promise<void>;
 }
+
+// @public
+export type Tail = Brand<string, 'Tail'>;
+
+// @public
+export function tail(...segments: string[]): Tail;
 
 // @public
 export type UnionOf<Tag extends string, V extends Record<string, ValueType<unknown>>> = {

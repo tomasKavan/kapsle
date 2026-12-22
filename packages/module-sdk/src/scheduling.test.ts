@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import type { Clock } from './clock.js';
 import type { Deadline } from './deadline.js';
 import { millis } from './millis.js';
 import { scheduleRepeating, type OverrunPolicy } from './scheduling.js';
@@ -91,6 +92,35 @@ describe('[07 §8] scheduleRepeating', () => {
 
     expect(runs).toBe(0);
     expect(clock.pending).toBe(0);
+  });
+
+  it('[07 §8] stop() after a tick has woken, before it is handled, starts no run', async () => {
+    let now = millis(0);
+    let sleeps = 0;
+    let wake = (): void => undefined;
+    // Only a clock woken by hand can put stop() between the wake-up and its handling.
+    const clock: Clock = {
+      now: () => now,
+      sleep: () => {
+        sleeps += 1;
+        return new Promise<void>((resolve) => {
+          wake = resolve;
+        });
+      },
+    };
+    let runs = 0;
+    const task = scheduleRepeating(clock, millis(1000), 'skip', () => {
+      runs += 1;
+      return Promise.resolve();
+    });
+
+    now = millis(1000);
+    wake();
+    task.stop();
+    await Promise.resolve();
+
+    expect(runs).toBe(0);
+    expect(sleeps).toBe(1);
   });
 
   it('[07 §8] an interval of 0 is rejected', () => {

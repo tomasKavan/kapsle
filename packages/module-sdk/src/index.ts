@@ -28,6 +28,34 @@ export {
   type VoidSchema,
 } from '@kapsle/client';
 export type { Actor } from './actor.js';
+export { address, extendTail, parseAddress, tail, type Address, type Tail } from './address.js';
+export { apiId, type ApiId } from './api-id.js';
+export { covers } from './covers.js';
+export { driverId, type DriverId } from './driver-id.js';
+export type {
+  Envelope,
+  Event,
+  InstanceKind,
+  Method,
+  Origin,
+  Request,
+  Response,
+  ResponseError,
+} from './envelope.js';
+export type { ErrorKind } from './error-kind.js';
+export type { InstanceContext } from './instance-context.js';
+export type {
+  Generation,
+  IntrospectAnswer,
+  IntrospectionBase,
+  IntrospectionChangeBase,
+} from './introspection.js';
+export { messageId, type MessageId } from './message-id.js';
+export type { CallHandle, MessagingHandle } from './messaging-handle.js';
+export type { PluginMeta } from './plugin-meta.js';
+export type { PluginDescription, PluginRegistry } from './plugin-registry.js';
+export { reservedTails } from './reserved-tails.js';
+export { seq, type Seq } from './seq.js';
 export type { Brand } from './brand.js';
 export type { CalendarClock } from './calendar-clock.js';
 export type { Clock } from './clock.js';
