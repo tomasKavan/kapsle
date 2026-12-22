@@ -110,6 +110,8 @@ This gate matters more than any other rule here. An underspecified issue handed 
 
 A `risk/high` issue must name a Tier 2 (simulator) verification in its acceptance criteria, not just unit tests. A hardware (Tier 3) verification is not required until a milestone enables it.
 
+Exception: `driver-onewire` and `driver-dali` need Tier 1 only until their simulators exist (#42).
+
 ## 6. Who does what
 
 ```text
