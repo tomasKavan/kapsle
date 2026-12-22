@@ -230,8 +230,8 @@ const MARK = '<!-- pm-status -->';
 
 /**
  * What the Project manager keeps in the status comment of a Task:
- * the clock of the stage, the GitHub counters as they were at the last reset, and the
- * counters GitHub does not record.
+ * the clock of the stage, the baselines of the GitHub counters (CI fix pushes at the start
+ * of the stage, rejections at the last reset), and the counters GitHub does not record.
  * @typedef {{stage: string|null, since: string|null, base: {rejections: number, ciFixPushes: number},
  *   fixes: Record<string, number>, suiteRuns: number}} Status
  */

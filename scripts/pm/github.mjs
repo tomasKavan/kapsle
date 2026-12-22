@@ -175,7 +175,11 @@ export async function execute(api, a, issues) {
       return `#${n}: Stage cleared`;
     case 'trackStage': {
       const { id, status } = await findStatus(api, n);
-      await saveStatus(api, n, id, { ...(status ?? emptyStatus()), stage: a.stage, since: now() });
+      const st = status ?? emptyStatus();
+      const { ciFixPushes } = await historyOf(api, n, await api.list('/pulls?state=open'));
+      // Fix pushes are counted per stage; rejections are per PR (06-Pipeline §4).
+      const base = { ...st.base, ciFixPushes };
+      await saveStatus(api, n, id, { ...st, stage: a.stage, since: now(), base });
       return `#${n}: clock started for ${a.stage}`;
     }
     case 'resetCounters': {

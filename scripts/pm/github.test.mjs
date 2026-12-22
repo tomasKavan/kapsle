@@ -233,3 +233,28 @@ test('trackStage starts the clock; resetCounters writes the baseline and keeps t
     /Stage: build since .*\nBaseline: rejections 0, CI fix pushes 0\nFull suite runs: 0 of 10/,
   );
 });
+
+test('trackStage takes the CI fix pushes as baseline and keeps the one of rejections', async () => {
+  const { api, comments } = memoryApi({});
+  const commit = (sha, date) => ({ sha, commit: { committer: { date } } });
+  // #102: the red run of `interface`, then the commits of `tests` and `build`
+  const history = {
+    '/pulls?state=open': [{ number: 9, body: 'Closes #4', head: { ref: 'feat/4-x' } }],
+    '/pulls/9/reviews': [{ state: 'CHANGES_REQUESTED' }],
+    '/pulls/9/commits': [
+      commit('a', '2026-12-22T13:00:00Z'),
+      commit('b', '2026-12-22T13:04:00Z'),
+      commit('c', '2026-12-22T13:09:00Z'),
+    ],
+  };
+  const list = api.list;
+  api.list = async (p) => history[p] ?? list(p);
+  api.get = async () => ({
+    workflow_runs: [
+      { name: 'pr', head_sha: 'a', conclusion: 'failure', created_at: '2026-12-22T13:01:00Z' },
+    ],
+  });
+
+  await execute(api, { type: 'trackStage', issue: 4, stage: 'freeze' }, []);
+  assert.match(comments[0].body, /\nBaseline: rejections 0, CI fix pushes 2\n/);
+});
