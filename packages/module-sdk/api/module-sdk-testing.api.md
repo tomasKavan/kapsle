@@ -4,6 +4,9 @@
 
 ```ts
 
+import type { LocalizedText } from '@kapsle/client';
+import type { ValueSchema } from '@kapsle/client';
+
 // @public
 export class FakeCalendarClock implements CalendarClock {
     constructor(start: Date | string, follows?: FakeClock);
@@ -44,6 +47,39 @@ export class FakeLogger implements Logger {
     trace(msg: string, fields?: Record<string, unknown>): void;
     // (undocumented)
     warn(msg: string, fields?: Record<string, unknown>): void;
+}
+
+// @public
+export interface FakePluginInfo {
+    // (undocumented)
+    readonly forms: Readonly<Record<string, ValueSchema>>;
+    // (undocumented)
+    readonly package: string;
+    // (undocumented)
+    readonly root: string;
+    // (undocumented)
+    readonly version: string;
+}
+
+// @public
+export class FakePluginRegistry implements PluginRegistry {
+    add(kind: string, id: string, plugin: object, info?: FakePluginInfo): this;
+    addFailing(kind: string, id: string, error: Error): this;
+    // (undocumented)
+    describe(kind: string, id: string): Promise<PluginDescription>;
+    // (undocumented)
+    has(kind: string, id: string): boolean;
+    // (undocumented)
+    list(kind: string): readonly string[];
+    get loads(): readonly (readonly [kind: string, id: string])[];
+    // (undocumented)
+    locate(kind: string, id: string): {
+        package: string;
+        version: string;
+        root: string;
+    };
+    // (undocumented)
+    resolve<T>(kind: string, id: string): Promise<T>;
 }
 
 // (No @packageDocumentation comment for this package)
