@@ -30,5 +30,8 @@
   },
   "engines": {
     "node": ">=24.0.0"
+  },
+  "kapsle": {
+    "manifest": 2
   }
 }

@@ -36,6 +36,42 @@
     },
     {
       "path": "packages/rig"
+    },
+    {
+      "path": "packages/line-kit"
+    },
+    {
+      "path": "packages/ws-kit"
+    },
+    {
+      "path": "packages/ui-sdk"
+    },
+    {
+      "path": "packages/plugin-stage"
+    },
+    {
+      "path": "packages/driver-main"
+    },
+    {
+      "path": "packages/api-bootstrap"
+    },
+    {
+      "path": "packages/driver-kv-store"
+    },
+    {
+      "path": "packages/driver-system"
+    },
+    {
+      "path": "packages/driver-onewire"
+    },
+    {
+      "path": "packages/driver-dali"
+    },
+    {
+      "path": "packages/driver-auth"
+    },
+    {
+      "path": "packages/unipi"
     }
   ]
 }
