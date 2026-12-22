@@ -83,6 +83,25 @@ export interface Codec<T> {
 }
 
 // @public
+export interface Configurable<C> {
+    // (undocumented)
+    readonly config: ValueType<C>;
+    declaredLinks?(config: C): {
+        readonly drivers: readonly DriverId[];
+    };
+    // (undocumented)
+    readonly meta: PluginMeta;
+    rules?(config: C): readonly Issue[];
+}
+
+// @public
+export interface CoreKit {
+    readonly plugins: PluginRegistry;
+    // (undocumented)
+    readonly Values: ValuesApi;
+}
+
+// @public
 export function covers(pattern: Tail, tail: Tail): boolean;
 
 // @public
@@ -174,6 +193,9 @@ export interface IntrospectionChangeBase {
     readonly type: string;
 }
 
+// @public
+export function isModuleDescriptor(x: unknown): x is ModuleDescriptor<unknown>;
+
 export { Issue }
 
 export { IssueCode }
@@ -246,6 +268,24 @@ export type Millis = Brand<number, 'Millis'>;
 export function millis(value: number): Millis;
 
 // @public
+export interface ModuleDescriptor<Config> extends Configurable<Config> {
+    // (undocumented)
+    createInstance(ctx: InstanceContext): ModuleInstance<Config>;
+    isConfigEqual(prev: Config, next: Config): boolean;
+}
+
+// @public
+export interface ModuleInstance<Config> {
+    configure(config: Config): Promise<void>;
+    drain(): Promise<void>;
+    prepareReload?(nextConfig: Config): Promise<void>;
+    reload?(config: Config): Promise<void>;
+    // (undocumented)
+    start(): Promise<void>;
+    stop(): Promise<void>;
+}
+
+// @public
 export interface Origin {
     readonly client?: string;
     readonly instanceId: DriverId | ApiId;
@@ -263,6 +303,9 @@ export function parseAddress(address: Address): {
     driverId: DriverId;
     tail: Tail;
 };
+
+// @public
+export type Plugin<T, K extends object = object> = (kit: CoreKit & K) => T | Promise<T>;
 
 // @public
 export interface PluginDescription {
@@ -439,6 +482,9 @@ export const Values: {
     array<T>(items: ValueType<T>, s?: Semantics): ValueType<readonly T[]>;
     union<Tag extends string, V extends Record<string, ValueType<unknown>>>(tag: Tag, variants: V): ValueType<UnionOf<Tag, V>>;
 };
+
+// @public
+export type ValuesApi = typeof Values;
 
 export { ValueSchema }
 
