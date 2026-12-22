@@ -11,6 +11,10 @@ const PACKAGES_DIR = fileURLToPath(new URL('./packages/', import.meta.url));
 const SOURCE_ALIAS = [
   { find: /^@kapsle\/([^/]+)$/, replacement: `${PACKAGES_DIR}$1/src/index.ts` },
   { find: /^@kapsle\/([^/]+)\/testing$/, replacement: `${PACKAGES_DIR}$1/src/testing/index.ts` },
+  {
+    find: /^@kapsle\/([^/]+)\/testing\/contract$/,
+    replacement: `${PACKAGES_DIR}$1/src/testing/contract/index.ts`,
+  },
 ];
 
 /**

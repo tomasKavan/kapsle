@@ -1,16 +1,17 @@
 // Gate `api-freeze` (docs/dev/design/basics/06-Pipeline.md §3, 07-CI.md §2).
 //
-//   node scripts/ci/api-freeze.mjs update             regenerate packages/<pkg>/api/<pkg>.api.md
+//   node scripts/ci/api-freeze.mjs update             regenerate packages/<pkg>/api/<pkg>.api.md,
+//                                                     and <pkg>-<subpath>.api.md per other export
 //   node scripts/ci/api-freeze.mjs check              fail when a committed report differs
 //   node scripts/ci/api-freeze.mjs rule <base> <head> fail when a PR changes or removes a report
 //                                                     entry without a closed Design issue named
 //                                                     in PR_BODY as `API-Change: #<issue>`
 //
 // `update` and `check` need the packages built (`npm run build`): the report is made from
-// `dist/index.d.ts`.
+// the declarations in `dist/`.
 
 import { execFileSync } from 'node:child_process';
-import { readdirSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 
 const ROOT = path.resolve(import.meta.dirname, '../..');
@@ -41,30 +42,48 @@ function packages() {
     .map((e) => e.name);
 }
 
+/**
+ * One report per entry point of a package's `exports`.
+ *
+ * @returns {{report: string, types: string}[]} `.` → `<name>`, `./testing` → `<name>-testing`
+ */
+export function entryPoints(name, exports) {
+  if (!exports) return [{ report: name, types: './dist/index.d.ts' }];
+  return Object.entries(exports).map(([subpath, target]) => ({
+    report: [name, ...subpath.split('/').slice(1)].join('-'),
+    types: target.types,
+  }));
+}
+
 async function runExtractor(update) {
   const { Extractor, ExtractorConfig } = await import('@microsoft/api-extractor');
   const failed = [];
   for (const name of packages()) {
     const projectFolder = path.join(ROOT, 'packages', name);
-    const config = ExtractorConfig.prepare({
-      configObject: {
-        projectFolder,
-        mainEntryPointFilePath: '<projectFolder>/dist/index.d.ts',
-        compiler: { tsconfigFilePath: '<projectFolder>/tsconfig.json' },
-        apiReport: {
-          enabled: true,
-          reportFolder: '<projectFolder>/api/',
-          reportTempFolder: '<projectFolder>/api/temp/',
+    const packageJsonFullPath = path.join(projectFolder, 'package.json');
+    const { exports } = JSON.parse(readFileSync(packageJsonFullPath, 'utf8'));
+    for (const { report, types } of entryPoints(name, exports)) {
+      const config = ExtractorConfig.prepare({
+        configObject: {
+          projectFolder,
+          mainEntryPointFilePath: path.join(projectFolder, types),
+          compiler: { tsconfigFilePath: '<projectFolder>/tsconfig.json' },
+          apiReport: {
+            enabled: true,
+            reportFileName: report,
+            reportFolder: '<projectFolder>/api/',
+            reportTempFolder: '<projectFolder>/api/temp/',
+          },
+          docModel: { enabled: false },
+          dtsRollup: { enabled: false },
+          tsdocMetadata: { enabled: false },
         },
-        docModel: { enabled: false },
-        dtsRollup: { enabled: false },
-        tsdocMetadata: { enabled: false },
-      },
-      configObjectFullPath: path.join(projectFolder, 'api-extractor.json'),
-      packageJsonFullPath: path.join(projectFolder, 'package.json'),
-    });
-    const result = Extractor.invoke(config, { localBuild: update, showVerboseMessages: false });
-    if (!result.succeeded) failed.push(name);
+        configObjectFullPath: path.join(projectFolder, 'api-extractor.json'),
+        packageJsonFullPath,
+      });
+      const result = Extractor.invoke(config, { localBuild: update, showVerboseMessages: false });
+      if (!result.succeeded) failed.push(report);
+    }
   }
   return failed;
 }

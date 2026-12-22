@@ -37,7 +37,24 @@ export { Annotations }
 
 export { ArraySchema }
 
+// @public
+export type Brand<T, B extends string> = T & {
+    readonly __brand: Readonly<Record<B, true>>;
+};
+
+// @public
+export interface CalendarClock {
+    // (undocumented)
+    now(): Date;
+}
+
 export { checkValue }
+
+// @public
+export interface Clock {
+    now(): Millis;
+    sleep(ms: Millis, signal?: AbortSignal): Promise<void>;
+}
 
 // @public
 export interface Codec<T> {
@@ -47,6 +64,12 @@ export interface Codec<T> {
     encode(value: T): Value;
     validate(wire: Value): boolean;
 }
+
+// @public
+export type Deadline = Brand<Millis, 'Deadline'>;
+
+// @public
+export function deadlineFrom(clock: Clock, budgetMs: Millis): Deadline;
 
 // @public
 export type Infer<C> = C extends ValueType<infer T> ? T : never;
@@ -61,7 +84,36 @@ export { IssueMessageRequest }
 
 export { LanguageTag }
 
+// @public
+export type Level = 'trace' | 'debug' | 'info' | 'warn' | 'error' | 'fatal';
+
 export { LocalizedText }
+
+// @public
+export interface Logger {
+    child(fields: Record<string, unknown>): Logger;
+    // (undocumented)
+    debug(msg: string, fields?: Record<string, unknown>): void;
+    // (undocumented)
+    error(msg: string, err?: unknown, fields?: Record<string, unknown>): void;
+    // (undocumented)
+    fatal(msg: string, err?: unknown, fields?: Record<string, unknown>): void;
+    // (undocumented)
+    info(msg: string, fields?: Record<string, unknown>): void;
+    // (undocumented)
+    trace(msg: string, fields?: Record<string, unknown>): void;
+    // (undocumented)
+    warn(msg: string, fields?: Record<string, unknown>): void;
+}
+
+// @public
+export type Millis = Brand<number, 'Millis'>;
+
+// @public
+export function millis(value: number): Millis;
+
+// @public
+export type OverrunPolicy = 'skip' | 'coalesce';
 
 // @public
 export const packageName: string;
@@ -73,11 +125,33 @@ export { PrimitiveSchema }
 export { RecordSchema }
 
 // @public
+export function remaining(clock: Clock, deadline: Deadline): Millis;
+
+// @public
+export interface RepeatingTask {
+    stop(): void;
+}
+
+// @public
 export function resolveText(text: LocalizedText, langs: readonly LanguageTag[]): string;
+
+// @public
+export function scheduleRepeating(clock: Clock, intervalMs: Millis, overrunPolicy: OverrunPolicy, task: (deadline: Deadline) => Promise<void>): RepeatingTask;
 
 export { Semantics }
 
+// @public
+export function signalFor(clock: Clock, deadline: Deadline): AbortSignal;
+
 export { StructSchema }
+
+// @public
+export class SystemClock implements Clock {
+    // (undocumented)
+    now(): Millis;
+    // (undocumented)
+    sleep(ms: Millis, signal?: AbortSignal): Promise<void>;
+}
 
 // @public
 export type UnionOf<Tag extends string, V extends Record<string, ValueType<unknown>>> = {

@@ -259,9 +259,12 @@ module.exports = {
     {
       name: 'fakes-no-vitest',
       comment:
-        'A fake imports no vitest (basics/03 §1.1.6), so it runs under any runner. Contract suites (src/testing/contract) are tests and may.',
+        'A fake imports no vitest (basics/03 §1.1.6), so it runs under any runner. Tests and contract suites (src/testing/contract) may.',
       severity: 'error',
-      from: { path: '^packages/[^/]+/src/testing/', pathNot: '/src/testing/contract([/.]|$)' },
+      from: {
+        path: '^packages/[^/]+/src/testing/',
+        pathNot: ['/src/testing/contract([/.]|$)', '[.]test(-d)?[.]ts$'],
+      },
       to: { path: '(^|/)node_modules/(vitest|@vitest)(/|$)' },
     },
 

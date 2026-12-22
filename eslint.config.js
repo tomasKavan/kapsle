@@ -133,9 +133,14 @@ export default tseslint.config(
     languageOptions: { parserOptions: { projectService: false } },
   },
 
-  // A package entrypoint is the one legitimate barrel.
+  // A package entrypoint is the one legitimate barrel. The `testing` subpaths are entrypoints too
+  // (basics/03 §1.1.6, §1.1.7).
   {
-    files: ['packages/*/src/index.ts'],
+    files: [
+      'packages/*/src/index.ts',
+      'packages/*/src/testing/index.ts',
+      'packages/*/src/testing/contract/index.ts',
+    ],
     rules: {
       'no-restricted-syntax': ['error', ...BAN_WALL_CLOCK, ...BAN_PROCESS_ENV],
     },
