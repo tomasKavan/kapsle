@@ -1,0 +1,15 @@
+{
+  // For vitest `typecheck` only. CI tests without a build, so `@kapsle/client` resolves to the
+  // source, not to `dist/` — the same as the alias in vitest.config.ts.
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "composite": false,
+    "incremental": false,
+    "tsBuildInfoFile": null,
+    "rootDir": "..",
+    "paths": { "@kapsle/client": ["../client/src/index.ts"] }
+  },
+  "include": ["src/**/*.ts"],
+  "references": []
+}

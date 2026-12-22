@@ -58,3 +58,10 @@ test('tests-untouched: Coder and Writer change tests only before the first Teste
   ]);
   assert.equal(after.length, 3);
 });
+
+test('a type test is a test: the Tester writes it, the Coder then leaves it alone', () => {
+  const tester = c('a', 'Tester', ['packages/ui/src/a.test-d.ts']);
+  assert.deepEqual(checkRolePaths([tester]), []);
+  const coder = c('b', 'Coder', ['packages/ui/src/a.test-d.ts']);
+  assert.equal(checkTestsUntouched([tester, coder]).length, 1);
+});
