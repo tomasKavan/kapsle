@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  checkValue,
   Values,
   type PrimitiveFormat,
   type Semantics,
@@ -96,38 +95,6 @@ describe('Values: forms', () => {
 });
 
 describe('Values: validate', () => {
-  const output = () =>
-    Values.union('mode', {
-      voltage: Values.struct({ volts: Values.float32({ max: 10 }) }),
-      off: Values.struct({}),
-    });
-
-  it.each<[string, () => ValueType<unknown>, Value, boolean]>([
-    ['a valid value', () => Values.struct({ a: Values.bool() }), { a: true }, true],
-    ['required', () => Values.struct({ a: Values.bool() }), {}, false],
-    ['type', () => Values.bool(), 'true', false],
-    ['union-tag', output, { mode: 'current' }, false],
-    ['unknown-field', () => Values.struct({}), { extra: 1 }, true],
-    ['min', () => Values.uint8({ min: 1 }), 0, true],
-    ['max', () => Values.uint8({ max: 1 }), 2, true],
-    ['max-length', () => Values.string({ maxLength: 1 }), 'ab', true],
-    ['pattern', () => Values.string({ pattern: 'a+' }), 'b', true],
-    ['enum', () => Values.string({ enumValues: ['a'] }), 'b', true],
-    ['below the format range', () => Values.uint16(), -1, false],
-    ['above the format range', () => Values.uint16(), 70_000, false],
-    [
-      'a secret ref',
-      () => Values.struct({ p: Values.string({ sensitive: true }) }),
-      { p: { $secret: 'k7' } },
-      true,
-    ],
-  ])('[06 §6] agrees with checkValue: %s', (_name, make, wire, valid) => {
-    const { codec, schema } = make();
-
-    expect(codec.validate(wire)).toBe(valid);
-    expect(checkValue(schema, wire).length === 0).toBe(valid);
-  });
-
   it('[06 §2] is advisory: limits and unknown fields pass', () => {
     const type = Values.struct({ port: Values.uint16({ max: 10 }) });
 
@@ -357,6 +324,22 @@ describe('Values: actor', () => {
     expect(() => Values.struct({ by: Values.actor() })).not.toThrow();
 
     expect(() => Values.struct({ by: build() })).toThrow();
+  });
+});
+
+describe('Values: plugin', () => {
+  const plugin = { kind: 'dali-controller' };
+
+  it.each<[string, () => ValueType<unknown>]>([
+    ['bool', () => Values.bool({ plugin })],
+    ['string', () => Values.string({ plugin })],
+    ['struct', () => Values.struct({ use: Values.string(), config: Values.json() }, { plugin })],
+    ['array', () => Values.array(Values.string(), { plugin })],
+    ['record', () => Values.record(Values.string(), { plugin })],
+  ])('[06 §4] `plugin` set through %s is rejected at build', (_name, build) => {
+    expect(() => Values.struct({ a: Values.string() })).not.toThrow();
+
+    expect(() => Values.struct({ a: build() })).toThrow();
   });
 });
 

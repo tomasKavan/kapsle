@@ -11,6 +11,8 @@ import {
   type StructSchema,
   type Value,
   type ValueSchema,
+  Values,
+  type ValueType,
 } from './index.js';
 
 type Limits = 'advisory' | 'binding';
@@ -267,51 +269,67 @@ describe('checkValue: advisory', () => {
   });
 });
 
+const passing: [string, ValueSchema, Value][] = [
+  ['a number equal to min and max', prim('uint8', { min: 5, max: 5 }), 5],
+  ['a string of exactly maxLength', prim('string', { maxLength: 3 }), 'abc'],
+  ['a whole match of the pattern', prim('string', { pattern: 'a|b+' }), 'bbb'],
+  ['a listed enum value', prim('uint32', { enumValues: [9600] }), 9600],
+  ['a full record', rates, { fast: 1, medium: 2 }],
+  ['a union value, its tag not an unknown field', output, { mode: 'voltage10', volts: 10 }],
+  ['any unit, which is never enforced', prim('uint8', { unit: '%' }), 200],
+];
+
 describe('checkValue: what passes', () => {
-  it.each<[string, ValueSchema, Value]>([
-    ['a number equal to min and max', prim('uint8', { min: 5, max: 5 }), 5],
-    ['a string of exactly maxLength', prim('string', { maxLength: 3 }), 'abc'],
-    ['a whole match of the pattern', prim('string', { pattern: 'a|b+' }), 'bbb'],
-    ['a listed enum value', prim('uint32', { enumValues: [9600] }), 9600],
-    ['a full record', rates, { fast: 1, medium: 2 }],
-    ['a union value, its tag not an unknown field', output, { mode: 'voltage10', volts: 10 }],
-    ['any unit, which is never enforced', prim('uint8', { unit: '%' }), 200],
-  ])('[06 §6] %s, with binding limits', (_name, schema, wire) => {
+  it.each(passing)('[06 §6] %s, with binding limits', (_name, schema, wire) => {
     expect(found(schema, wire)).toEqual([]);
   });
 });
 
+const badKey = { rates: { 'No 1': 1 } };
+const longKey = { toolongkey: 1 };
+const tooMany = { rates: { a: 1, b: 2, c: 3 } };
+const badKeys = { 'No 1': 1, toolongkey: 2, c: 3 };
+
 describe('checkValue: record', () => {
   it('[06 §6] a key outside keys.pattern is `pattern` at that key’s path', () => {
-    expect(found(struct({ rates }), { rates: { 'No 1': 1 } })).toEqual([
-      at('pattern', 'rates', 'No 1'),
-    ]);
+    expect(found(struct({ rates }), badKey)).toEqual([at('pattern', 'rates', 'No 1')]);
   });
 
   it('[06 §3] a key over keys.maxLength is `max-length` at that key’s path', () => {
-    expect(found(rates, { toolongkey: 1 })).toEqual([at('max-length', 'toolongkey')]);
+    expect(found(rates, longKey)).toEqual([at('max-length', 'toolongkey')]);
   });
 
   it('[06 §6] maxLength counts entries', () => {
-    expect(found(struct({ rates }), { rates: { a: 1, b: 2, c: 3 } })).toEqual([
-      at('max-length', 'rates'),
-    ]);
+    expect(found(struct({ rates }), tooMany)).toEqual([at('max-length', 'rates')]);
   });
 
   it('[06 §6] key limits and the entry count are skipped when advisory', () => {
-    expect(found(rates, { 'No 1': 1, toolongkey: 2, c: 3 }, 'advisory')).toEqual([]);
+    expect(found(rates, badKeys, 'advisory')).toEqual([]);
   });
 });
 
+const several = struct({
+  name: prim('string', { maxLength: 1, pattern: '[a-z]+' }),
+  port: prim('uint16'),
+  list: { type: 'array', items: prim('bool') },
+});
+const severalWire = { name: '12', list: [1, true, 'x'], extra: 0 };
+
+const config = struct({
+  transport: struct({ host: prim('string'), port: prim('uint16') }),
+  devices: {
+    type: 'array',
+    items: struct({ unit: prim('uint8', { min: 1 }), definition: prim('string') }),
+  },
+});
+const body = {
+  transport: { host: '127.0.0.1', port: 70_000, timeout: 50 },
+  devices: [{ unit: 0, definition: 'modbus/unipi/brain-s107' }],
+};
+
 describe('checkValue: every issue', () => {
   it('[06 §6] is reported at once', () => {
-    const schema = struct({
-      name: prim('string', { maxLength: 1, pattern: '[a-z]+' }),
-      port: prim('uint16'),
-      list: { type: 'array', items: prim('bool') },
-    });
-
-    expect(found(schema, { name: '12', list: [1, true, 'x'], extra: 0 })).toEqual(
+    expect(found(several, severalWire)).toEqual(
       sorted([
         at('max-length', 'name'),
         at('pattern', 'name'),
@@ -324,19 +342,7 @@ describe('checkValue: every issue', () => {
   });
 
   it('[06 §5] the YAML example gives exactly its three issues, with their messages', () => {
-    const schema = struct({
-      transport: struct({ host: prim('string'), port: prim('uint16') }),
-      devices: {
-        type: 'array',
-        items: struct({ unit: prim('uint8', { min: 1 }), definition: prim('string') }),
-      },
-    });
-    const body = {
-      transport: { host: '127.0.0.1', port: 70_000, timeout: 50 },
-      devices: [{ unit: 0, definition: 'modbus/unipi/brain-s107' }],
-    };
-
-    const issues = checkValue(schema, body, { limits: 'binding' }).map((issue) => ({
+    const issues = checkValue(config, body, { limits: 'binding' }).map((issue) => ({
       path: issue.path,
       code: issue.code,
       message: english(issue.message),
@@ -365,126 +371,138 @@ describe('checkValue: every issue', () => {
   );
 });
 
-describe('checkValue: secret ref', () => {
-  const password = prim('string', {
-    sensitive: true,
-    maxLength: 1,
-    pattern: 'x',
-    enumValues: ['x'],
-  });
-  const schema = struct({ password, key: prim('bytes', { sensitive: true, maxLength: 1 }) });
-  const ref = { $secret: 'k7f3q2mxa9' };
+const password = prim('string', {
+  sensitive: true,
+  maxLength: 1,
+  pattern: 'x',
+  enumValues: ['x'],
+});
+const secrets = struct({ password, key: prim('bytes', { sensitive: true, maxLength: 1 }) });
+const ref = { $secret: 'k7f3q2mxa9' };
+const refs = { password: ref, key: ref };
+const clear = { password: 'x', key: 'AQI=' };
+const label = struct({ label: prim('string') });
+const badRef = { password: { $secret: 1 }, key: ref };
 
+describe('checkValue: secret ref', () => {
   it.each<Limits>(['advisory', 'binding'])(
     '[06 §5] passes in a sensitive member with no limits applied (%s)',
     (limits) => {
-      expect(found(schema, { password: ref, key: ref }, limits)).toEqual([]);
+      expect(found(secrets, refs, limits)).toEqual([]);
     },
   );
 
   it('[06 §5] a value given in place of a ref is still checked', () => {
-    expect(found(schema, { password: 'x', key: 'AQI=' })).toEqual([at('max-length', 'key')]);
+    expect(found(secrets, clear)).toEqual([at('max-length', 'key')]);
   });
 
   it('[06 §5] is `type` in a member that is not sensitive', () => {
-    expect(found(struct({ label: prim('string') }), { label: ref })).toEqual([at('type', 'label')]);
+    expect(found(label, { label: ref })).toEqual([at('type', 'label')]);
   });
 
   it('[06 §5] is `type` when `$secret` is not a string', () => {
-    expect(found(schema, { password: { $secret: 1 }, key: ref })).toEqual([at('type', 'password')]);
+    expect(found(secrets, badRef)).toEqual([at('type', 'password')]);
   });
 });
 
-describe('checkValue: omitted members', () => {
-  const schema = struct({
-    plain: prim('bool'),
-    preset: prim('bool', { default: false }),
-    note: prim('string', { optional: true }),
-  });
+const omitted = struct({
+  plain: prim('bool'),
+  preset: prim('bool', { default: false }),
+  note: prim('string', { optional: true }),
+});
+const sentWrong = { plain: true, preset: 1, note: 2 };
 
+describe('checkValue: omitted members', () => {
   it('[06 §4] a member with `default` or `optional` may be omitted, a plain one not', () => {
-    expect(found(schema, {})).toEqual([at('required', 'plain')]);
+    expect(found(omitted, {})).toEqual([at('required', 'plain')]);
   });
 
   it('[06 §4] a member with `default` or `optional` is checked when sent', () => {
-    expect(found(schema, { plain: true, preset: 1, note: 2 })).toEqual(
-      sorted([at('type', 'preset'), at('type', 'note')]),
-    );
+    expect(found(omitted, sentWrong)).toEqual(sorted([at('type', 'preset'), at('type', 'note')]));
   });
 });
 
+const accepted: [PrimitiveFormat, Value[]][] = [
+  ['bool', [true, false]],
+  ['string', ['', 'a']],
+  ['bytes', ['', 'AQL/', 'AQI=', 'AQ==']],
+  ['tlv8', ['', 'AQL/', 'AQ==']],
+  ['int8', [-128, 127]],
+  ['int16', [-32_768, 32_767]],
+  ['int32', [-2_147_483_648, 2_147_483_647]],
+  ['int64', ['0', '-9223372036854775808', '9223372036854775807']],
+  ['uint8', [0, 255]],
+  ['uint16', [0, 65_535]],
+  ['uint32', [0, 4_294_967_295]],
+  ['uint64', ['0', '18446744073709551615']],
+  ['float32', [0, -1.5, 3e38]],
+  ['float64', [0, -1.5, 1e300]],
+  ['timestamp', [0, 4_294_967_295]],
+  ['json', [null, 1, 'a', [true], { a: { b: [] } }]],
+  ['text', ['Label', { en: 'Label', cs: 'Popis' }]],
+  ['schema', [{ type: 'void' }, { type: 'primitive', format: 'bool' }]],
+];
+
+const rejected: [PrimitiveFormat, Value[]][] = [
+  ['bool', [0, 'true', null]],
+  ['string', [1, null, ['a']]],
+  ['bytes', [[1, 2, 255], 'AQI', 'AQL_', 'not base64!']],
+  ['tlv8', [1, 'AQI']],
+  ['int8', ['1', 1.5]],
+  ['int16', ['1', 1.5]],
+  ['int32', ['1', 1.5]],
+  ['int64', [1, '', ' 1', '1.5', '0x10', '1e3', 'abc']],
+  ['uint8', ['1', 1.5]],
+  ['uint16', ['1', 1.5]],
+  ['uint32', ['1', 1.5]],
+  ['uint64', [1, '', '0x10', 'abc']],
+  ['float32', ['1.5', null]],
+  ['float64', ['1.5', null]],
+  ['timestamp', ['2026-12-22T00:00:00Z', 1.5]],
+  ['text', [1, null, { cs: 'Popis' }, { en: 1 }]],
+  ['schema', [1, 'bool', {}, { type: 'nope' }]],
+];
+
+const outOfRange: [PrimitiveFormat, IssueCode, Value][] = [
+  ['int8', 'min', -129],
+  ['int8', 'max', 128],
+  ['int16', 'min', -32_769],
+  ['int16', 'max', 32_768],
+  ['int32', 'min', -2_147_483_649],
+  ['int32', 'max', 2_147_483_648],
+  ['int64', 'min', '-9223372036854775809'],
+  ['int64', 'max', '9223372036854775808'],
+  ['uint8', 'min', -1],
+  ['uint8', 'max', 256],
+  ['uint16', 'max', 65_536],
+  ['uint32', 'min', -1],
+  ['uint32', 'max', 4_294_967_296],
+  ['uint64', 'min', '-1'],
+  ['uint64', 'max', '18446744073709551616'],
+  ['float32', 'min', -1e39],
+  ['float32', 'max', 1e39],
+  ['timestamp', 'min', -1],
+  ['timestamp', 'max', 4_294_967_296],
+];
+
 describe('checkValue: primitive formats', () => {
-  it.each<[PrimitiveFormat, Value[]]>([
-    ['bool', [true, false]],
-    ['string', ['', 'a']],
-    ['bytes', ['', 'AQL/', 'AQI=', 'AQ==']],
-    ['tlv8', ['', 'AQL/', 'AQ==']],
-    ['int8', [-128, 127]],
-    ['int16', [-32_768, 32_767]],
-    ['int32', [-2_147_483_648, 2_147_483_647]],
-    ['int64', ['0', '-9223372036854775808', '9223372036854775807']],
-    ['uint8', [0, 255]],
-    ['uint16', [0, 65_535]],
-    ['uint32', [0, 4_294_967_295]],
-    ['uint64', ['0', '18446744073709551615']],
-    ['float32', [0, -1.5, 3e38]],
-    ['float64', [0, -1.5, 1e300]],
-    ['timestamp', [0, 4_294_967_295]],
-    ['json', [null, 1, 'a', [true], { a: { b: [] } }]],
-    ['text', ['Label', { en: 'Label', cs: 'Popis' }]],
-    ['schema', [{ type: 'void' }, { type: 'primitive', format: 'bool' }]],
-  ])('[06 §2] %s accepts its wire form', (format, wires) => {
+  it.each(accepted)('[06 §2] %s accepts its wire form', (format, wires) => {
     for (const wire of wires) expect(found(prim(format), wire), JSON.stringify(wire)).toEqual([]);
   });
 
-  it.each<[PrimitiveFormat, Value[]]>([
-    ['bool', [0, 'true', null]],
-    ['string', [1, null, ['a']]],
-    ['bytes', [[1, 2, 255], 'AQI', 'AQL_', 'not base64!']],
-    ['tlv8', [1, 'AQI']],
-    ['int8', ['1', 1.5]],
-    ['int16', ['1', 1.5]],
-    ['int32', ['1', 1.5]],
-    ['int64', [1, '', ' 1', '1.5', '0x10', '1e3', 'abc']],
-    ['uint8', ['1', 1.5]],
-    ['uint16', ['1', 1.5]],
-    ['uint32', ['1', 1.5]],
-    ['uint64', [1, '', '0x10', 'abc']],
-    ['float32', ['1.5', null]],
-    ['float64', ['1.5', null]],
-    ['timestamp', ['2026-12-22T00:00:00Z', 1.5]],
-    ['text', [1, null, { cs: 'Popis' }, { en: 1 }]],
-    ['schema', [1, 'bool', {}, { type: 'nope' }]],
-  ])('[06 §2] %s rejects other forms as `type`', (format, wires) => {
+  it.each(rejected)('[06 §2] %s rejects other forms as `type`', (format, wires) => {
     for (const wire of wires) {
       expect(found(prim(format), wire), JSON.stringify(wire)).toEqual([at('type')]);
     }
   });
 
-  it.each<[PrimitiveFormat, IssueCode, Value]>([
-    ['int8', 'min', -129],
-    ['int8', 'max', 128],
-    ['int16', 'min', -32_769],
-    ['int16', 'max', 32_768],
-    ['int32', 'min', -2_147_483_649],
-    ['int32', 'max', 2_147_483_648],
-    ['int64', 'min', '-9223372036854775809'],
-    ['int64', 'max', '9223372036854775808'],
-    ['uint8', 'min', -1],
-    ['uint8', 'max', 256],
-    ['uint16', 'max', 65_536],
-    ['uint32', 'min', -1],
-    ['uint32', 'max', 4_294_967_296],
-    ['uint64', 'min', '-1'],
-    ['uint64', 'max', '18446744073709551616'],
-    ['float32', 'min', -1e39],
-    ['float32', 'max', 1e39],
-    ['timestamp', 'min', -1],
-    ['timestamp', 'max', 4_294_967_296],
-  ])('[06 §2] %s is `%s` outside its range in both modes: %s', (format, code, wire) => {
-    expect(found(prim(format), wire, 'advisory')).toEqual([at(code)]);
-    expect(found(prim(format), wire, 'binding')).toEqual([at(code)]);
-  });
+  it.each(outOfRange)(
+    '[06 §2] %s is `%s` outside its range in both modes: %s',
+    (format, code, wire) => {
+      expect(found(prim(format), wire, 'advisory')).toEqual([at(code)]);
+      expect(found(prim(format), wire, 'binding')).toEqual([at(code)]);
+    },
+  );
 
   it.each<PrimitiveFormat>(['bytes', 'tlv8'])(
     '[06 §2] %s maxLength counts decoded bytes',
@@ -495,4 +513,83 @@ describe('checkValue: primitive formats', () => {
       expect(found(schema, 'AQL/AQ==')).toEqual([at('max-length')]);
     },
   );
+});
+
+/** The same value type, composed from `Values`. */
+const build = (schema: ValueSchema): ValueType<unknown> => {
+  const all = (schemas: Readonly<Record<string, ValueSchema>>) =>
+    Object.fromEntries(Object.entries(schemas).map(([name, each]) => [name, build(each)]));
+
+  // The factories set `type` themselves, so passing it along changes nothing.
+  switch (schema.type) {
+    case 'primitive': {
+      const { format, ...semantics } = schema;
+      return Values[format](semantics);
+    }
+    case 'array': {
+      const { items, ...semantics } = schema;
+      return Values.array(build(items), semantics);
+    }
+    case 'record': {
+      const { values, ...semantics } = schema;
+      return Values.record(build(values), semantics);
+    }
+    case 'struct': {
+      const { fields, ...annotations } = schema;
+      return Values.struct(all(fields), annotations);
+    }
+    case 'union':
+      return Values.union(schema.tag, all(schema.variants));
+    case 'void':
+      return Values.void;
+  }
+};
+
+/** Every fixture and case of this file. */
+const everyCase: [string, ValueSchema, Value][] = [
+  ...Object.entries({ ...shapeFixtures, ...limitFixtures }).flatMap(([code, fixtures]) =>
+    fixtures.map(({ name, schema, wire }): [string, ValueSchema, Value] => [
+      `${code}, ${name}`,
+      schema,
+      wire,
+    ]),
+  ),
+  ...passing,
+  ...[...accepted, ...rejected].flatMap(([format, wires]) =>
+    wires.map((wire): [string, ValueSchema, Value] => [
+      `${format} ${JSON.stringify(wire)}`,
+      prim(format),
+      wire,
+    ]),
+  ),
+  ...outOfRange.map(([format, code, wire]): [string, ValueSchema, Value] => [
+    `${format} ${code}`,
+    prim(format),
+    wire,
+  ]),
+  ['bytes of maxLength', prim('bytes', { maxLength: 3 }), 'AQL/'],
+  ['bytes over maxLength', prim('bytes', { maxLength: 3 }), 'AQL/AQ=='],
+  ['tlv8 of maxLength', prim('tlv8', { maxLength: 3 }), 'AQL/'],
+  ['tlv8 over maxLength', prim('tlv8', { maxLength: 3 }), 'AQL/AQ=='],
+  ['record key pattern', struct({ rates }), badKey],
+  ['record key maxLength', rates, longKey],
+  ['record maxLength', struct({ rates }), tooMany],
+  ['record key limits', rates, badKeys],
+  ['several issues', several, severalWire],
+  ['the YAML example', config, body],
+  ['secret refs', secrets, refs],
+  ['values in place of refs', secrets, clear],
+  ['a ref in a member that is not sensitive', label, { label: ref }],
+  ['a ref whose `$secret` is not a string', secrets, badRef],
+  ['omitted members', omitted, {}],
+  ['default and optional members of a wrong type', omitted, sentWrong],
+];
+
+describe('Codec.validate', () => {
+  it.each(everyCase)('[06 §6] agrees with checkValue: %s', (_name, schema, wire) => {
+    const type = build(schema);
+
+    expect(type.schema).toEqual(schema);
+    expect(type.codec.validate(wire)).toBe(checkValue(schema, wire).length === 0);
+  });
 });
