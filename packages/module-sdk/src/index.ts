@@ -31,7 +31,18 @@ export type { Actor } from './actor.js';
 export { address, extendTail, parseAddress, tail, type Address, type Tail } from './address.js';
 export { apiId, type ApiId } from './api-id.js';
 export { covers } from './covers.js';
+export { device, optional, type DeviceType, type OptionalEndpointType } from './device.js';
 export { driverId, type DriverId } from './driver-id.js';
+export {
+  channel,
+  method,
+  reading,
+  type ChannelType,
+  type EndpointType,
+  type MethodType,
+  type Privilege,
+  type ReadingType,
+} from './endpoint-types.js';
 export type {
   Envelope,
   Event,
