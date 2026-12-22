@@ -1,6 +1,8 @@
 # The Controller reviews the PR of a Task whose `Stage` is `review` (06-Pipeline.md §7).
 # Approval plus green CI merge it: this workflow turns on auto-merge after an approval.
 name: agent-review
+# Read by the observer page (scripts/observe).
+run-name: 'review #${{ github.event.issue.number }} ${{ github.event.issue.title }}'
 
 on:
   issues:
