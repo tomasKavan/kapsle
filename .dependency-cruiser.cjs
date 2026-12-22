@@ -306,7 +306,7 @@ module.exports = {
       comment:
         'Shipped code importing a devDependency works on our machine and fails on the box, where devDependencies are not installed. The `testing` subpath is not shipped (basics/03 §1.1.6), so it may.',
       severity: 'error',
-      from: { path: '^packages/[^/]+/src/', pathNot: ['\\.test\\.ts$', '/src/testing/'] },
+      from: { path: '^packages/[^/]+/src/', pathNot: ['\\.test(-d)?\\.ts$', '/src/testing/'] },
       to: { dependencyTypes: ['npm-dev'] },
     },
   ],

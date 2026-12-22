@@ -56,7 +56,7 @@ export default defineConfig({
       provider: 'v8',
       reporter: ['text', 'lcov'],
       include: ['packages/*/src/**/*.ts'],
-      exclude: ['**/*.test.ts'],
+      exclude: ['**/*.test.ts', '**/*.test-d.ts'],
       thresholds: Object.fromEntries(ENFORCED_FLOORS.map((glob) => [glob, COVERAGE_FLOORS[glob]])),
     },
   },

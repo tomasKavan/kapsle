@@ -10,7 +10,8 @@ import { execFileSync } from 'node:child_process';
 
 const APP_AUTHOR = /kapsle-(agent|controller)/i;
 
-const isTest = (f) => /\.test\.ts$/.test(f);
+/** Unit tests and type tests (03-Testing.md §1.1.8). */
+const isTest = (f) => /\.test(-d)?\.ts$/.test(f);
 const isFixture = (f) => f.startsWith('fixtures/');
 const isMeasured = (f) => f.startsWith('fixtures/captured/');
 
