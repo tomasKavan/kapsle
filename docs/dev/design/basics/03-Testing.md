@@ -223,6 +223,9 @@ tests/e2e/
     global-setup.ts // setup for vitests
   sim/
     sim01-di-edge-to-ws.test.ts
+  ui/
+    ui01-switch-relay.test.ts
+    plugins/        // fixture plugins the SPA cases load
   rig/
     rig01-di-edge-to-ws.test.ts
 
@@ -278,6 +281,40 @@ e2e(config, (test) => {
   })
 })
 ```
+
+### 2.3. Browser tests
+
+The browser cases of the design docs (rendering, routing, DOM behaviour) are Tier 2. They live in `tests/e2e/ui/`, use the harness of §2.1 and run by `npm run test:ui` (`vitest --project e2e-ui`). The runner is Vitest with the `playwright` library; `@playwright/test` is not used. They do not run on the rig.
+
+A node is a real daemon over the simulator, with a temp directory and a free port. It serves the built SPA, so build first.
+
+| Profile | Engine | Viewport |
+|---|---|---|
+| `desktop` | Chromium | 1280 × 800 |
+| `iphone` | WebKit, Playwright's iPhone device | 390 × 844, touch |
+
+Every case runs in both. A case that one of them cannot run says why in a comment.
+
+```ts
+// Sketch
+e2e(config, (test) => {
+  test('a relay is switched from the generic view', async () => {
+    const node = await platform.startNode(config)
+    const page = await platform.openPage(node, profile)
+
+    await page.goto('/ui/apps/drivers/ext1/')
+    await page.getByRole('switch', { name: 'Relay 1' }).click()
+    await page.getByRole('button', { name: 'Confirm' }).click()
+
+    await expect.poll(() => node.sim.relay(1)).toBe(true)
+  })
+})
+```
+
+- Find elements by role and label, not by CSS class.
+- No fixed sleeps, no retries, no screenshot comparisons.
+- A request to anywhere but the node fails the case (the SPA loads nothing from the internet). The harness checks this.
+- A failed case leaves a trace and a screenshot.
 
 ## 3. Fixtures
 
