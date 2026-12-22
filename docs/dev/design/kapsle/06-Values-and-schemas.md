@@ -54,7 +54,7 @@ interface Semantics extends Annotations {
   readonly min?: number;
   readonly max?: number;
   readonly step?: number;
-  readonly maxLength?: number;                       // string/bytes length, array length, or record entries
+  readonly maxLength?: number;                       // string length, decoded bytes, array length, or record entries
   readonly enumValues?: readonly (string | number)[];
   readonly pattern?: string;                         // ECMAScript regex source, matched against the whole string
   readonly scaler?: number;                          // engineering value = raw wire number * scaler; omitted ⇒ 1
@@ -72,7 +72,7 @@ interface UnionSchema     extends Annotations { readonly type: 'union'; readonly
 interface VoidSchema                        { readonly type: 'void'; }   // a method's result only — §4
 ```
 
-`Semantics` tells a generic consumer how to render a control correctly (09 §3.5's `AO`/`DO`). Whether a limit is also enforced depends on where the value is used (§5.1). `int64`/`uint64` decode to `bigint`, never `number`: `Value` (05 §2) has no `bigint` arm, so their wire form is a decimal string, the same JSON-safe shape as everything else on this boundary — `BigInt(str)` is the whole decode, no big-number library needed. `timestamp` costs nothing new either: it reuses `readAt`'s own existing epoch-seconds convention, just typed as `Date` instead of a raw number callers had to interpret themselves.
+`Semantics` tells a generic consumer how to render a control correctly (09 §3.5's `AO`/`DO`). Whether a limit is also enforced depends on where the value is used (§5.1). `int64`/`uint64` decode to `bigint`, never `number`: `Value` (05 §2) has no `bigint` arm, so their wire form is a decimal string, the same JSON-safe shape as everything else on this boundary — `BigInt(str)` is the whole decode, no big-number library needed. `bytes` and `tlv8` decode to `Uint8Array`; their wire form is a standard base64 string with padding (RFC 4648 §4) — `[1, 2, 255]` is `"AQL/"` — and `maxLength` counts the decoded bytes. `timestamp` costs nothing new either: it reuses `readAt`'s own existing epoch-seconds convention, just typed as `Date` instead of a raw number callers had to interpret themselves.
 
 ## 3. `Values` — the one factory
 
@@ -100,7 +100,7 @@ const Values: {
   readonly void: ValueType<void>;   // a `method` with nothing meaningful to return on success — schema { type: 'void' }
   readonly text: (s?: Semantics) => ValueType<LocalizedText>;
   readonly schema: (s?: Semantics) => ValueType<ValueSchema>;
-  readonly actor: () => ValueType<Actor | undefined>;   // optional struct { realm, id?, name? }, annotated actor — 29 §5
+  readonly actor: () => ValueType<Actor | undefined>;   // optional struct { realm, id?, name?, level?, via? }, annotated actor — 29 §5
   plugin(kind: string, a?: Annotations): ValueType<PluginRef>;   // struct { use, config = {} }, annotated plugin — 04 §8
   optional<T>(c: ValueType<T>): ValueType<T | undefined>;   // sets the member's `optional` — §4
   struct<F extends Record<string, ValueType<unknown>>>(fields: F, a?: Annotations): ValueType<{ readonly [K in keyof F]: Infer<F[K]> }>;
