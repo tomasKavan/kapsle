@@ -1,6 +1,20 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { checkApiChangeIssue, parseApiChange, removedApiLines } from './api-freeze.mjs';
+import {
+  checkApiChangeIssue,
+  entryPoints,
+  parseApiChange,
+  removedApiLines,
+} from './api-freeze.mjs';
+
+test('every exported subpath gets a report of its own', () => {
+  const types = (p) => ({ types: p, default: p });
+  const exports = { '.': types('./a.d.ts'), './testing/contract': types('./b.d.ts') };
+  assert.deepEqual(entryPoints('sdk', exports), [
+    { report: 'sdk', types: './a.d.ts' },
+    { report: 'sdk-testing-contract', types: './b.d.ts' },
+  ]);
+});
 
 test('only removed lines count, additions do not', () => {
   const add = '--- a/x.api.md\n+++ b/x.api.md\n@@ -3,0 +4 @@\n+export function f(): void;\n';
