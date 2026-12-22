@@ -230,9 +230,9 @@ const MARK = '<!-- pm-status -->';
 
 /**
  * What the Project manager keeps in the status comment of a Task:
- * the clock of the stage, the baselines of the GitHub counters (CI fix pushes at the start
- * of the stage, rejections at the last reset), and the counters GitHub does not record.
- * @typedef {{stage: string|null, since: string|null, base: {rejections: number, ciFixPushes: number},
+ * the clock of the stage, the rejections as they were at the last reset, and the counters
+ * GitHub does not record.
+ * @typedef {{stage: string|null, since: string|null, base: {rejections: number},
  *   fixes: Record<string, number>, suiteRuns: number}} Status
  */
 
@@ -240,7 +240,7 @@ const MARK = '<!-- pm-status -->';
 export const emptyStatus = () => ({
   stage: null,
   since: null,
-  base: { rejections: 0, ciFixPushes: 0 },
+  base: { rejections: 0 },
   fixes: {},
   suiteRuns: 0,
 });
@@ -250,7 +250,7 @@ export function renderStatus(s) {
   return [
     MARK,
     `Stage: ${s.stage ?? 'none'} since ${s.since ?? 'none'}`,
-    `Baseline: rejections ${s.base.rejections}, CI fix pushes ${s.base.ciFixPushes}`,
+    `Baseline: rejections ${s.base.rejections}`,
     ...Object.entries(s.fixes).map(([test, n]) => `Fixes of ${test}: ${n} of 3`),
     `Full suite runs: ${s.suiteRuns} of ${LIMITS.suiteRuns}`,
   ].join('\n');
@@ -263,8 +263,8 @@ export function parseStatus(comment) {
   for (const line of comment.split('\n')) {
     const st = /^Stage: (\S+) since (\S+)$/.exec(line);
     if (st) [s.stage, s.since] = [st[1] === 'none' ? null : st[1], st[2] === 'none' ? null : st[2]];
-    const b = /^Baseline: rejections (\d+), CI fix pushes (\d+)$/.exec(line);
-    if (b) s.base = { rejections: Number(b[1]), ciFixPushes: Number(b[2]) };
+    const b = /^Baseline: rejections (\d+)/.exec(line);
+    if (b) s.base = { rejections: Number(b[1]) };
     const f = /^Fixes of (.+): (\d+) of \d+$/.exec(line);
     if (f) s.fixes[f[1]] = Number(f[2]);
     const r = /^Full suite runs: (\d+) of \d+$/.exec(line);
