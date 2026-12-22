@@ -71,10 +71,18 @@ interface ModbusTransport {
   writeMultipleCoils(req: ModbusRequestBase & { values: boolean[] }): Promise<CallOutcome<void, ModbusExceptionKind>>;     // FC15
   writeMultipleRegisters(req: ModbusRequestBase & { values: number[] }): Promise<CallOutcome<void, ModbusExceptionKind>>;  // FC16
 
+  updateRegister(req: ModbusRequestBase & { mask: number; value: number }): Promise<CallOutcome<number, ModbusExceptionKind>>;   // FC3 + FC6, one hold of the line lock
+
   health(unitId?: number): ModbusHealth;   // whole line if omitted, one slave's breaker state if given
 }
 
 function createModbusTransport(config: ModbusTransportConfig, ctx: InstanceContext, deps?: { line?: LineTransport }): ModbusTransport;
+```
+
+`updateRegister` changes the bits of `mask` and keeps the others: `next = (current & ~mask) | (value & mask)`. It returns the written value. It is a write (§2). No other call of kapsle gets between its read and its write; a change the firmware makes itself in between is lost.
+
+```ts
+await t.updateRegister({ unitId: 1, address: 0, mask: 0b01, value: 0b01 })   // watchdog enable: set bit 0 only
 ```
 
 `deps.line` replaces the `LineTransport` that `config` would build (13 §2). It is the seam of the engine's Tier 1 tests (§9.1) and has no other caller; `modbus-relay` and `modbus-remote` ignore it.
@@ -96,7 +104,7 @@ Every register is a `number` — a 16-bit unsigned value, exactly what Modbus it
 
 `createModbusTransport` takes the owning instance's whole `ctx` (05 §10), not just `{clock, log}` — `kind: 'modbus-relay'` needs `ctx.messaging` to forward calls; `reportFatal` still has no legitimate use here. `clock` stays load-bearing for both direct kinds: every default timeout and t3.5's own pacing read it; `lastSuccessAt` reads `ctx.calendar`, and it has to be the same clock the rest of the owning instance uses, so a `FakeClock` swap in a test reaches this file too (07 §4).
 
-For `kind: 'modbus-relay'`, the `ModbusTransport` returned is a facade, not a wire: every method forwards as a `CALL` to `driverId`'s own `MODBUS_RAW` device (§6) at its static `raw` tail, trivial precisely because that device's bound methods already share the exact same `CallOutcome` shape these methods return — no translation layer, every method a 1:1 forward. `health()` relays the same way, through `MODBUS_RAW`'s ninth field (§6), the one method on that device that isn't a function code, added for exactly this case, since a relay has no local breaker state of its own to read. `open()`/`close()` on this facade only flip a local ready flag; the wire's actual lifecycle belongs to the Raw Relay Driver instance `driverId` names, shared across however many facades point at it, and is never itself opened or closed by any one of them. A `driverId` that doesn't resolve to a Raw Relay Driver instance is fatal at `configure()`, same tier as any other unresolvable reference.
+For `kind: 'modbus-relay'`, the `ModbusTransport` returned is a facade, not a wire: every method forwards as a `CALL` to `driverId`'s own `MODBUS_RAW` device (§6) at its static `raw` tail, trivial precisely because that device's bound methods already share the exact same `CallOutcome` shape these methods return — no translation layer, every method a 1:1 forward. `health()` relays the same way, through `MODBUS_RAW`'s `health` field (§6), added for exactly this case, since a relay has no local breaker state of its own to read. `open()`/`close()` on this facade only flip a local ready flag; the wire's actual lifecycle belongs to the Raw Relay Driver instance `driverId` names, shared across however many facades point at it, and is never itself opened or closed by any one of them. A `driverId` that doesn't resolve to a Raw Relay Driver instance is fatal at `configure()`, same tier as any other unresolvable reference.
 
 `writeSingleCoil`/`writeSingleRegister` return the value the slave actually echoed — FC5/FC6's own response carries it. `writeMultipleCoils`/`writeMultipleRegisters` return nothing on success — FC15/FC16's response is only an address-and-count echo of what the caller already sent, so there's genuinely nothing new to hand back; `CallOutcome<void, ...>` says that honestly rather than repeating the caller's own input.
 
@@ -136,7 +144,7 @@ Unlike `modbus-relay`, a `driverId` that doesn't resolve is not fatal at `config
 
 What this adds to the line: PLC1 still serializes every transaction behind its own per-line mutex and t3.5 pacing, so arbitration doesn't change. Every transaction costs one more network round trip — PLC2's scan rates must budget for it.
 
-The link authenticates with PLC2's node key (30 §11.2). The four write methods are `mutates` (§6), so PLC1's api ACL decides who may write: PLC2 needs `operate` on them in PLC1's directory.
+The link authenticates with PLC2's node key (30 §11.2). The write methods are `mutates` (§6), so PLC1's api ACL decides who may write: PLC2 needs `operate` on them in PLC1's directory.
 
 
 ## 5. Domain errors: Modbus exceptions
@@ -170,6 +178,7 @@ interface ModbusWriteSingleCoilArgs { unitId: number; address: number; value: bo
 interface ModbusWriteSingleRegisterArgs { unitId: number; address: number; value: number }
 interface ModbusWriteMultipleCoilsArgs { unitId: number; address: number; values: boolean[] }
 interface ModbusWriteMultipleRegistersArgs { unitId: number; address: number; values: number[] }
+interface ModbusUpdateRegisterArgs { unitId: number; address: number; mask: number; value: number }
 // no `deadline` field on any of these — already on the envelope (05 §2), read via `req.deadline`
 
 const ModbusReadArgsCodec              = Values.struct({ unitId: Values.uint16(), address: Values.uint16(), count: Values.uint16() });
@@ -177,6 +186,7 @@ const ModbusSingleCoilArgsCodec        = Values.struct({ unitId: Values.uint16()
 const ModbusSingleRegisterArgsCodec    = Values.struct({ unitId: Values.uint16(), address: Values.uint16(), value: Values.uint16() });
 const ModbusMultipleCoilsArgsCodec     = Values.struct({ unitId: Values.uint16(), address: Values.uint16(), values: Values.array(Values.bool()) });
 const ModbusMultipleRegistersArgsCodec = Values.struct({ unitId: Values.uint16(), address: Values.uint16(), values: Values.array(Values.uint16()) });
+const ModbusUpdateRegisterArgsCodec    = Values.struct({ unitId: Values.uint16(), address: Values.uint16(), mask: Values.uint16(), value: Values.uint16() });
 
 export const READ_COILS             = method('none', Values.array(Values.bool()), ModbusReadArgsCodec, { errorKinds: MODBUS_EXCEPTION_KINDS });
 export const READ_DISCRETE_INPUTS   = method('none', Values.array(Values.bool()), ModbusReadArgsCodec, { errorKinds: MODBUS_EXCEPTION_KINDS });
@@ -187,25 +197,29 @@ export const WRITE_SINGLE_COIL        = method('mutates', Values.bool(), ModbusS
 export const WRITE_SINGLE_REGISTER    = method('mutates', Values.uint16(), ModbusSingleRegisterArgsCodec, { errorKinds: MODBUS_EXCEPTION_KINDS });
 export const WRITE_MULTIPLE_COILS     = method('mutates', Values.void, ModbusMultipleCoilsArgsCodec, { errorKinds: MODBUS_EXCEPTION_KINDS });
 export const WRITE_MULTIPLE_REGISTERS = method('mutates', Values.void, ModbusMultipleRegistersArgsCodec, { errorKinds: MODBUS_EXCEPTION_KINDS });
+export const UPDATE_REGISTER          = method('mutates', Values.uint16(), ModbusUpdateRegisterArgsCodec, { errorKinds: MODBUS_EXCEPTION_KINDS });
 
 const ModbusHealthArgsCodec = Values.optional(Values.struct({ unitId: Values.uint16() }));   // omitted ⇒ whole-line health, same as ModbusTransport.health() itself
 const ModbusHealthCodec = Values.struct({ state: Values.string(), consecutiveFailures: Values.uint32(), lastSuccessAt: Values.optional(Values.timestamp()) })   // state: one of ModbusHealth.state; absent lastSuccessAt = null;
 export const HEALTH = method('none', ModbusHealthCodec, ModbusHealthArgsCodec);   // not a function code — see below
 
-// One Device, nine sibling fields, no '@' — there's no single "primary" operation to root the tail on,
+// One Device, ten sibling fields, no '@' — there's no single "primary" operation to root the tail on,
 // and binding is mandatory through a Device regardless (09 §3.4), even for a bundle with no root field.
 export const MODBUS_RAW = device('modbus-kit.raw', {
   readCoils: READ_COILS, readDiscreteInputs: READ_DISCRETE_INPUTS,
   readHoldingRegisters: READ_HOLDING_REGISTERS, readInputRegisters: READ_INPUT_REGISTERS,
   writeSingleCoil: WRITE_SINGLE_COIL, writeSingleRegister: WRITE_SINGLE_REGISTER,
   writeMultipleCoils: WRITE_MULTIPLE_COILS, writeMultipleRegisters: WRITE_MULTIPLE_REGISTERS,
+  updateRegister: UPDATE_REGISTER,
   health: HEALTH,
 });
 ```
 
-Eight methods, one per function code, deliberately not collapsed into a query/command pair discriminated by an `op` field. Four are forced apart — coils, discrete inputs, holding and input registers are different address spaces with different access rights on the slave, not a style choice. The other four could have collapsed (`writeSingleCoil` into `writeMultipleCoils` with `count: 1`, and the register equivalent), but a raw driver's whole purpose is letting the caller pick the exact wire operation rather than have the transport guess — concretely relevant here, since it's still unverified whether Unipi's own atomic write semantics (`research/05` §7.4) are tied to the multi-register function code specifically, even for what looks like a single value.
+Eight of the methods are one per function code, deliberately not collapsed into a query/command pair discriminated by an `op` field. Four are forced apart — coils, discrete inputs, holding and input registers are different address spaces with different access rights on the slave, not a style choice. The other four could have collapsed (`writeSingleCoil` into `writeMultipleCoils` with `count: 1`, and the register equivalent), but a raw driver's whole purpose is letting the caller pick the exact wire operation rather than have the transport guess — concretely relevant here, since it's still unverified whether Unipi's own atomic write semantics (`research/05` §7.4) are tied to the multi-register function code specifically, even for what looks like a single value.
 
-`health` is the ninth field and not a function code at all — it's the one way a `kind: 'modbus-relay'` facade (§4) learns the owning line's breaker state without a local `ModbusTransport` object of its own to call `health()` on directly. `onCall` for it is a pure forward to `t.health(a?.unitId)`, always `{ok: true, ...}`, since a local, synchronous state read never fails the way a wire call can.
+`updateRegister` is here so that a relayed or remote line can use it: the lock it needs is at the owner of the wire.
+
+`health` is not a function code at all — it's the one way a `kind: 'modbus-relay'` facade (§4) learns the owning line's breaker state without a local `ModbusTransport` object of its own to call `health()` on directly. `onCall` for it is a pure forward to `t.health(a?.unitId)`, always `{ok: true, ...}`, since a local, synchronous state read never fails the way a wire call can.
 
 ```ts
 interface ModbusDriverConfig {
@@ -233,6 +247,7 @@ class ModbusDriver implements ModuleInstance<ModbusDriverConfig> {
       writeSingleRegister:    { onCall: (a, req) => t.writeSingleRegister({ ...a, deadline: req.deadline }) },
       writeMultipleCoils:     { onCall: (a, req) => t.writeMultipleCoils({ ...a, deadline: req.deadline }) },
       writeMultipleRegisters: { onCall: (a, req) => t.writeMultipleRegisters({ ...a, deadline: req.deadline }) },
+      updateRegister:         { onCall: (a, req) => t.updateRegister({ ...a, deadline: req.deadline }) },
       health:                 { onCall: (a) => ({ ok: true, result: t.health(a?.unitId) }) },
     });
     this.kit.attach();
@@ -277,7 +292,7 @@ On PLC1, nothing extra is needed: a Raw Relay Driver is reachable from another P
 
 ## 7. Embedding the engine
 
-A driver that owns or relays a Modbus transport never subclasses anything from this file — it embeds the engine. It calls `createModbusTransport` once, from its own `configure()`, holds the result, calls the typed methods directly to implement whatever endpoints its own hardware definition calls for, and calls `close()` from its own `stop()`. Direct, relay or remote is entirely `transport.kind`'s own answer (§4); the embedding driver's code is identical either way, and it never touches `ModbusDriver` or the nine endpoint constants above (§6) — those are bound only by the Raw Relay Driver itself. Its own callers never see a raw Modbus address at all, only whatever typed endpoints it chose to expose.
+A driver that owns or relays a Modbus transport never subclasses anything from this file — it embeds the engine. It calls `createModbusTransport` once, from its own `configure()`, holds the result, calls the typed methods directly to implement whatever endpoints its own hardware definition calls for, and calls `close()` from its own `stop()`. Direct, relay or remote is entirely `transport.kind`'s own answer (§4); the embedding driver's code is identical either way, and it never touches `ModbusDriver` or the endpoint constants above (§6) — those are bound only by the Raw Relay Driver itself. Its own callers never see a raw Modbus address at all, only whatever typed endpoints it chose to expose.
 
 A line that several driver instances need is never shared by one of them exposing its own `MODBUS_RAW` on the side — only the Raw Relay Driver ever binds that device (§6), so neither `14` nor `15` can be a relay target themselves. It's owned by a dedicated Raw Relay Driver instance from the start, and every consumer reaches it the same way: `transport: { kind: 'modbus-relay', driverId: ... }` on the same PLC, `kind: 'modbus-remote'` (§4.1) from another one.
 
@@ -295,7 +310,8 @@ Tier 1, `packages/modbus-kit`, against a `FakeLineTransport` scripted with frame
 - t3.5 pacing: consecutive RTU transactions are never closer together than the baud-derived minimum gap.
 - The per-line mutex: two overlapping calls against the same transport are never in flight on the wire at once, regardless of call order.
 - Deadline behaviour: a call whose deadline elapses resolves `{ok:false, kind:'timeout', ...}`, never hangs, never leaves a promise unsettled.
-- Retry: an idempotent read is retried per the wrapper's own backoff; none of the four write methods is ever retried automatically, even on a transport-level failure.
+- Retry: an idempotent read is retried per the wrapper's own backoff; no write, `updateRegister` included, is ever retried automatically, even on a transport-level failure.
+- `updateRegister` keeps the bits outside `mask`, and no other call of the line runs between its read and its write.
 - The TCP transaction-id cap: outstanding requests never exceed the table's own slot count.
 - Exception mapping: each of the standard exception codes surfaces as its matching `ModbusExceptionKind`, and an unrecognised code surfaces as `unknown-exception` with `info.code` carrying the raw value, never `internal-error`.
 - Per-unit breaker isolation: one unit answering nothing must not affect calls addressed to a different unit on the same line.
@@ -319,7 +335,7 @@ In `modbus-kit/testing` (`basics/03-Testing.md` §1.1.6): one fake for the engin
 class FakeModbusTransport implements ModbusTransport {
   constructor(opts: { clock: Clock; calendar?: CalendarClock; maxFailures?: number; probeMs?: number })
   unit(id: number, memory?: Partial<Memory>): FakeUnit   // creates the unit, or returns it
-  readonly calls: readonly ModbusCall[]                  // every request in order: { method, unitId, address, count | value | values, at }
+  readonly calls: readonly ModbusCall[]                  // every request in order: { method, unitId, address, count | value | values, mask?, at }
   readonly maxInFlight: number                           // most requests pending at once
 }
 
@@ -343,6 +359,7 @@ expect(t.calls).toHaveLength(3)
 
 Behavioural. It follows §4:
 - An address the unit was not given answers `illegal-data-address`. The four spaces are separate, and a write is visible to the next read.
+- `updateRegister` is one call: it changes the bits of `mask` in the unit's memory.
 - `writeSingleCoil` and `writeSingleRegister` echo the value; the multiple writes return nothing. Limits are checked before the wire, answered as §4 says.
 - A unit that fails `maxFailures` times in a row (default 2) answers `unreachable` at once, without touching its memory, until `probeMs` (default 5000) has passed on the clock. Then one call goes through, and a success brings the unit back. Other units are unaffected, and `health()` follows.
 - `fail` answers the next `times` calls (default 1): a Modbus exception kind as `domain-error`, or `timeout` or `unreachable`. `address` limits it to calls that touch that address.
@@ -352,4 +369,4 @@ Not mirrored, because the engine's own tests cover them: framing, t3.5 pacing, t
 
 **`FakeLineTransport`** (13 §7.1) is the line under the engine in the engine's own tests: `createModbusTransport(config, ctx, { line })`.
 
-**Contract.** `modbusTransportContract(make)`: reading back a write, the four separate spaces, an address the unit lacks, the echoed values, the limits, each exception kind, a silent unit settling with `timeout` and never hanging, and the breaker (`unreachable` at once after `maxFailures`, other units untouched, recovery after `probeMs`). It runs against `FakeModbusTransport` (Tier 1) and against the real engine over a simulated unit (Tier 2, `tests/e2e/sim/contract/`, `basics/03-Testing.md` §1.2.7), with `timeoutMs`, `maxFailures` and `probeMs` set small.
+**Contract.** `modbusTransportContract(make)`: reading back a write, `updateRegister` keeping the other bits, the four separate spaces, an address the unit lacks, the echoed values, the limits, each exception kind, a silent unit settling with `timeout` and never hanging, and the breaker (`unreachable` at once after `maxFailures`, other units untouched, recovery after `probeMs`). It runs against `FakeModbusTransport` (Tier 1) and against the real engine over a simulated unit (Tier 2, `tests/e2e/sim/contract/`, `basics/03-Testing.md` §1.2.7), with `timeoutMs`, `maxFailures` and `probeMs` set small.

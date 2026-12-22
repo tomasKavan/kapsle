@@ -92,7 +92,7 @@ kapsle can be extended without changing its own code, at two different levels. B
 | `api-bootstrap` | Sets up the first WS API, then redirects to it (03). |
 | `driver-kit` | Shared driver machinery: scan scheduling, the endpoint dispatcher (`bind`/`unbind`/`attach`), handshake. |
 | `driver-onboard` | The transport driver for the controller's own onboard I/O. Ships in `@kapsle/unipi`. |
-| `unipi` | Unipi hardware definitions (`hw-definition` plugins) and `autogen`, published with `driver-onboard` as `@kapsle/unipi` (basics/01 §3.3.2). |
+| `unipi` | Unipi hardware definitions (`hw-definition` plugins), their Modbus handshake and binder, and `autogen`, published with `driver-onboard` as `@kapsle/unipi` (basics/01 §3.3.2). |
 | `driver-modbus-io` | The transport driver for one RS-485/TCP (modbus) extension line. |
 | `line-kit` | The serial/TCP byte transport shared by `modbus-kit` and `driver-dali` (13). |
 | `driver-kv-store` | The `kv` store (10). |
