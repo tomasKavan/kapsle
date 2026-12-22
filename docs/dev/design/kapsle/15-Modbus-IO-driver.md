@@ -78,7 +78,7 @@ Built-in `RateTable` defaults here are `{ fast: 200, slow: 5000 }` — two tiers
 
 ## 6. Model identification and handshake
 
-Unchanged in mechanism from `14 §5`, applied per unit on a shared bus instead of per PLC section: `resolveDefinition()` and `bindDefinition()` at `configure()`, then `handshake()` until it succeeds, then `markReady()` (12 §10, §13), once per configured unit. What's new to this driver, not to the mechanism, is `12 §10`'s own pluggability: a unit's `definition` names its own `handshake` — `'unipi.handshake'` by default, the firmware, identity and census check every shipped Unipi definition already implies, or `none` for a bring-your-own device with no known identity block (§8). Nothing here re-derives that dispatch; this section only narrates it from a line's own vantage point.
+Unchanged in mechanism from `14 §5`, applied per unit on a shared bus instead of per PLC section: `resolveDefinition()` and `bindDefinition()` at `configure()`, then `handshake()` until it succeeds, then `markReady()` (12 §10, §13), once per configured unit. What's new to this driver, not to the mechanism, is `12 §10`'s own pluggability: a unit's `definition` names its own `handshake` — `unipi.handshake`, the firmware, identity and census check of Unipi's boards, or `none` for a device with no identity block: the IAQ sensor, or a bring-your-own device (§8). Nothing here re-derives that dispatch; this section only narrates it from a line's own vantage point.
 
 ## 7. Extensions versus accessories
 
