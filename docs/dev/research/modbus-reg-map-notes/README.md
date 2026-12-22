@@ -13,4 +13,5 @@ A note here is only worth writing when the source is not self-evident. Most mode
 | Note | Says |
 |---|---|
 | [`accessory-iaq.md`](accessory-iaq.md) | The IAQ tables were read visually from a rendered PDF; which columns are inferred, and why the CSV schema deviates |
+| [`extension-xg18.md`](extension-xg18.md) | The xG18 CSVs were transcribed from the PDF; signedness, bit fields, and a byte-order contradiction on register 1001 |
 | [`extension-emo-r8.md`](extension-emo-r8.md) | The EMO-R8 source documents no register map at all — the jumper→unit-id table is the only usable content, and no CSV was invented |

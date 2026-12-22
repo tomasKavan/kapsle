@@ -1,0 +1,5 @@
+Via Unit 0,Via Unit 1,R/W,Content,Category
+1000,1000,RW,MWD reset indication,Advanced
+1001,1001,,Reserved - Do Not Use,Reserved
+1002,1002,RW,Reset group MCU,Advanced
+1003,1003,RW,Save current configuration and use on startup,Advanced
