@@ -134,7 +134,7 @@ code, .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monosp
 .nav-item:hover { background: var(--ui-bg-elevated); color: var(--ui-text); }
 .nav-item .count { margin-left: auto; }
 /* active item: <body data-active="drivers"> + <a data-nav="drivers"> */
-[data-active="overview"] [data-nav="overview"], [data-active="drivers"] [data-nav="drivers"], [data-active="config"] [data-nav="config"], [data-active="plugins"] [data-nav="plugins"], [data-active="logs"] [data-nav="logs"], [data-active="console"] [data-nav="console"], [data-active="me"] [data-nav="me"], [data-active="app-roof"] [data-nav="app-roof"], [data-active="user"] [data-nav="me"] {
+[data-active="overview"] [data-nav="overview"], [data-active="drivers"] [data-nav="drivers"], [data-active="config"] [data-nav="config"], [data-active="plugins"] [data-nav="plugins"], [data-active="logs"] [data-nav="logs"], [data-active="console"] [data-nav="console"], [data-active="access"] [data-nav="access"], [data-active="me"] [data-nav="me"], [data-active="app-roof"] [data-nav="app-roof"], [data-active="user"] [data-nav="me"] {
   background: var(--ui-bg-elevated); color: var(--ui-text); font-weight: 500;
 }
 .sidebar-foot { margin-top: auto; display: grid; gap: 2px; }
@@ -166,7 +166,7 @@ code, .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monosp
     background: var(--ui-bg); border-top: 1px solid var(--ui-border);
   }
   .bottom-nav a { display: grid; place-items: center; align-content: center; gap: 2px; font-size: 11px; color: var(--ui-text-muted); }
-  [data-active="overview"] .bottom-nav [data-nav="overview"], [data-active="drivers"] .bottom-nav [data-nav="drivers"], [data-active="config"] .bottom-nav [data-nav="config"], [data-active="logs"] .bottom-nav [data-nav="logs"], [data-active="plugins"] .bottom-nav [data-nav="more"], [data-active="console"] .bottom-nav [data-nav="more"], [data-active="me"] .bottom-nav [data-nav="more"], [data-active="more"] .bottom-nav [data-nav="more"], [data-active="app-roof"] .bottom-nav [data-nav="apps"] { color: var(--ui-primary); background: none; }
+  [data-active="overview"] .bottom-nav [data-nav="overview"], [data-active="drivers"] .bottom-nav [data-nav="drivers"], [data-active="config"] .bottom-nav [data-nav="config"], [data-active="logs"] .bottom-nav [data-nav="logs"], [data-active="plugins"] .bottom-nav [data-nav="more"], [data-active="console"] .bottom-nav [data-nav="more"], [data-active="access"] .bottom-nav [data-nav="more"], [data-active="me"] .bottom-nav [data-nav="more"], [data-active="more"] .bottom-nav [data-nav="more"], [data-active="app-roof"] .bottom-nav [data-nav="apps"] { color: var(--ui-primary); background: none; }
 }
 
 /* theme toggle — checkbox hack, no JS */

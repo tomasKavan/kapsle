@@ -1,0 +1,18 @@
+<!--@ shell-start {"title":"Access · roles","active":"access"} -->
+<!--@ header {"title":"Access","actions":"<a class=\"btn sm outline\" href=\"#\"><i class=\"ico i-plus\"></i>Add role</a>"} -->
+<main class="content">
+<!-- 34-04-07 §4. Grants of parent roles add up. -->
+<div class="tabs"><a href="34-04-07-Access.html">Users</a><a class="on" href="34-04-07-Access-roles.html">Roles</a><a href="#">Clients</a><a href="#">Sessions</a></div>
+<div class="card"><div class="card-b flush">
+<table class="tbl cards compact">
+  <thead><tr><th>Role</th><th>Parents</th><th>Grants</th><th class="num">Members</th></tr></thead>
+  <tbody>
+    <tr><td><a href="#"><b>admin</b></a></td><td data-label="Parents" class="m-hide small muted">—</td><td data-label="Grants" class="m-sub">administer · site</td><td data-label="Members" class="m-side num">1</td></tr>
+    <tr><td><a href="#"><b>resident</b></a></td><td data-label="Parents" class="m-hide small muted">—</td><td data-label="Grants" class="m-sub">operate · zone:common</td><td data-label="Members" class="m-side num">0</td></tr>
+    <tr><td><a href="#"><b>tenant:flat1</b></a></td><td data-label="Parents" class="m-hide small muted">resident</td><td data-label="Grants" class="m-sub">manage · zone:flat1</td><td data-label="Members" class="m-side num">1</td></tr>
+    <tr><td><a href="#"><b>tenant:flat3</b></a></td><td data-label="Parents" class="m-hide small muted">resident</td><td data-label="Grants" class="m-sub">manage · zone:flat3</td><td data-label="Members" class="m-side num">1</td></tr>
+    <tr><td><a href="#"><b>guest</b></a></td><td data-label="Parents" class="m-hide small muted">—</td><td data-label="Grants" class="m-sub">operate · device:plc-hall/door.1</td><td data-label="Members" class="m-side num">1</td></tr>
+  </tbody>
+</table></div></div>
+</main>
+<!--@ shell-end -->

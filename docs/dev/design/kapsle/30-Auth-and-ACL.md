@@ -42,6 +42,11 @@ It assumes 29 §5 (the gate, `actor`), 09 §3.2 (access marks), 19 §9 (zones) a
 
 ```ts
 // @kapsle/driver-auth — kinds auth.*; `inClients: 'forbidden'` = never relayed to clients (09 §3.2)
+const UserId   = Values.string({ pattern: '^[a-z0-9._-]{1,32}$' });
+const GroupId  = Values.string({ pattern: '^[a-z0-9:._-]{1,64}$' });
+const Password = Values.string({ pattern: '^.{10,128}$', sensitive: true });
+const CHANGE   = { access: { call: 'administer', proof: true } };   // changes of who may do what
+
 const AuthDriver = device('auth.Driver', {
   // the extensions' own — inClients: 'forbidden'
   openSession:  method('mutates', Session, OpenArgs, { access: { inClients: 'forbidden' } }),     // §7
@@ -49,6 +54,9 @@ const AuthDriver = device('auth.Driver', {
   check:        method('none', SessionState, Values.struct({ sid: Values.string() }), { access: { inClients: 'forbidden' } }),
   challenge:    method('mutates', Challenge, ChallengeArgs, { access: { inClients: 'forbidden' } }),   // §8.2
   verifyProof:  method('mutates', ProofResult, ProofArgs, { access: { inClients: 'forbidden' } }),
+  setOwnPassword: method('mutates', Values.void, OwnPasswordArgs, { access: { inClients: 'forbidden' } }),   // §3.5
+  addKey:       method('mutates', KeyInfo, KeyArgs, { access: { inClients: 'forbidden' } }),     // passkey or phone key
+  removeKey:    method('mutates', Values.void, KeyRef, { access: { inClients: 'forbidden' } }),
   grantsOf:     method('none', GrantList, Values.struct({ principal: Values.string() }), { access: { inClients: 'forbidden' } }),
   changes:      reading(DirectoryRev, { subscribe: true, access: { inClients: 'forbidden' } }),   // grants, sessions, disabled flags
   // management — relayed by the WS API to the Inspector
@@ -57,15 +65,45 @@ const AuthDriver = device('auth.Driver', {
   sync:         reading(SyncState, { subscribe: true, access: { read: 'administer' } }),       // last run, IdP reachable
   sessions:     reading(SessionList, { subscribe: true, access: { read: 'administer' } }),
   revoke:       method('mutates', Values.void, Values.struct({ sid: Values.string() }), { access: { call: 'administer' } }),
-  disable:      method('mutates', Values.void, Values.struct({ principal: Values.string(), disabled: Values.bool() }), { access: { call: 'administer' } }),
-  enrolClient:  method('mutates', Enrolment, ClientArgs, { access: { call: 'administer' } }),   // §10
-  pairPeer:     method('mutates', Values.void, PeerArgs, { access: { call: 'administer' } }),   // §11, local mode only
-  setPin:       method('mutates', Values.void, PinArgs, { access: { call: 'administer' } }),    // local mode only
   syncNow:      method('mutates', Values.void, undefined, { access: { call: 'administer' } }),
+  // changes of who may do what
+  disable:      method('mutates', Values.void, Values.struct({ principal: Values.string(), disabled: Values.bool() }), CHANGE),
+  putUser:      method('mutates', Values.void, Values.struct({ id: UserId, name: Values.string(), groups: Values.array(GroupId) }), CHANGE),   // local
+  removeUser:   method('mutates', Values.void, Values.struct({ id: UserId }), CHANGE),                                                        // local
+  setPassword:  method('mutates', Values.void, Values.struct({ user: UserId, password: Password }), CHANGE),                                  // local
+  setPin:       method('mutates', Values.void, PinArgs, CHANGE),                                                                              // local
+  putGroup:     method('mutates', Values.void, Values.struct({ id: GroupId, parents: Values.array(GroupId), grants: Values.array(GrantV) }), CHANGE),   // local
+  removeGroup:  method('mutates', Values.void, Values.struct({ id: GroupId }), CHANGE),                                                       // local
+  enrolClient:  method('mutates', Enrolment, ClientArgs, CHANGE),   // §10
+  removeClient: method('mutates', Values.void, Values.struct({ id: Values.string() }), CHANGE),                                               // local
+  pairPeer:     method('mutates', Values.void, PeerArgs, CHANGE),   // §11, local
 });
 ```
 
-In `site` mode, `setPin` and `pairPeer` answer `domain-error` `site-managed`: the site IdP is the only source (§4).
+`put*` creates or replaces the whole record. A password is never logged and never read back.
+
+| `domain-error` | When |
+|---|---|
+| `site-managed` | a method marked `local` in `site` mode: the site IdP is the only source (§4) |
+| `last-admin` | the change would leave no active user with a password and `administer` on `site` or this node |
+| `in-use` | `removeGroup` of a group that has members or child groups |
+| `cycle` | `putGroup` would make a group its own parent |
+| `unknown-principal`, `unknown-group` | |
+
+A new local directory holds one group, `admin`: `administer` on `site`.
+
+```ts
+// what the screens show (34-04-07)
+interface DirectoryView {
+  readonly users:   readonly { id: string; name: string; groups: readonly string[]; disabled: boolean;
+                               hasPassword: boolean; hasPin: boolean; passkeys: number }[];
+  readonly groups:  readonly { id: string; parents: readonly string[]; grants: readonly Grant[] }[];
+  readonly nodes:   readonly { id: string }[];
+  readonly clients: readonly { id: string; groups: readonly string[]; disabled: boolean; enrolled: boolean }[];
+}
+type SessionList = readonly { sid: string; principal: string; kind: 'browser' | 'shell' | 'local';
+                              created: Date; lastSeen: Date; ip?: string; agent?: string }[];
+```
 
 ### 3.2. Config
 
@@ -87,14 +125,41 @@ const AuthConfig = Values.struct({
 
 | Extension | Hooks (33) | Does |
 |---|---|---|
-| `auth` | `onConnection`, `httpRoutes`, `onClose` | the hello and in-band renewal (§9.1); `/auth/*` on the api's own listener, so cookie, `Origin` and the OIDC redirect share `publicUrl` (§12); leaves `session.state.auth` = principal, grants, level, sid |
+| `auth` | `onConnection`, `httpRoutes`, `onClose`, `apiAddresses`, `onApiRequest` | the hello and in-band renewal (§9.1); `/auth/*` on the api's own listener, so cookie, `Origin` and the OIDC redirect share `publicUrl` (§12); leaves `session.state.auth` = principal, grants, level, sid; serves the user's own account (§3.5) |
 | `acl` | `beforeRequest`, `afterIntrospect`, `onPush` | the check (§5.3) and proof (§8.2); fills `actor` (29 §5) |
 
 The Home API fixes both (35); the WS API lists them in config (33). Both take `{ idp: <driver-auth id> }` and declare it as a private link.
 
 ### 3.4. Setting it up
 
-The first WS API (made by `/setup`, 03 §6.2) has no auth: **everything is open until auth is set up**, and the Inspector shows a banner saying so. The auth package ships one Inspector app that sets up everything auth needs in one place — the `driver-auth` instance (the first admin is entered here), the `auth` and `acl` extensions on the ws api, and the Inspector's auth extension. The app refuses to configure anything while the browser is on plain `http` (the page's `location.protocol`, or a request without TLS that no `trustedProxies` entry vouches for), except `http://localhost`. TLS itself — certificate files in `listen.tls` (33 §10), or a terminator in front — is the admin's.
+The first WS API (made by `/setup`, 03 §6.2) has no auth: **everything is open until auth is set up**, and the Inspector shows a banner saying so. Without `acl` no access mark and no `proof` is enforced.
+
+The auth package ships one Inspector app, **Access** (34-04-07), that sets up and then manages auth. Setup is three writes, in this order:
+
+```
+1  main:apply        drivers.auth = { type: 'auth', nodeId }; the ws api relays it (added to its `drivers` if not '*')
+2  auth:putUser      { id, name, groups: ['admin'] }
+   auth:setPassword  { user: id, password }
+3  main:apply        apis.ws.extensions = [auth, acl, …, inspector]     → the login page (§7.3)
+```
+
+Step 3 runs only after step 2 succeeded. The app refuses to configure anything while the browser is on plain `http` (the page's `location.protocol`, or a request without TLS that no `trustedProxies` entry vouches for), except `http://localhost`. TLS itself — certificate files in `listen.tls` (33 §10), or a terminator in front — is the admin's.
+
+### 3.5. Own account
+
+A signed-in user manages their own account on the `auth` extension's addresses. They are `self` (33 §7): no grant is needed, and each serves only the session's own user — a `node:` or `client:` principal is refused.
+
+| Address | Methods | |
+|---|---|---|
+| `$ext.auth.me` | GET, SUBSCRIBE | `{ user, name, roles, level, mode, hasPin, keys: KeyInfo[] }` |
+| `$ext.auth.password` | CALL `{ old, new }` | `local` mode; ends the user's other sessions |
+| `$ext.auth.passkey-options` | CALL | WebAuthn creation options |
+| `$ext.auth.passkey-add` | CALL `{ label, credential }` | only within 5 min of a login, else `login-again` |
+| `$ext.auth.passkey-remove` | CALL `{ keyId }` | |
+| `$ext.auth.sessions` | GET, SUBSCRIBE | the user's own sessions |
+| `$ext.auth.revoke` | CALL `{ sid }` | one of them; this one = log out |
+
+A PIN is set by an admin only (§4.2).
 
 ## 4. Directory
 
@@ -178,7 +243,7 @@ allowed = privilege(session, address) >= markOrDefault(element)        // 09 §3
 
 | Hook | Checks |
 |---|---|
-| `beforeRequest` | every GET, SET, SUBSCRIBE, CALL; refused ⇒ `{ kind: 'auth', code: 'forbidden' }` (a refusal, 33 §3), the driver never sees it. ws-kit's api addresses (`$links`, `$upload` — 33 §4) need only an open session; an extension's (`$ext.<id>.…`, 33 §7) need the privilege its declaration names for the method, from a `site` or `node:<this node>` grant |
+| `beforeRequest` | every GET, SET, SUBSCRIBE, CALL; refused ⇒ `{ kind: 'auth', code: 'forbidden' }` (a refusal, 33 §3), the driver never sees it. ws-kit's api addresses (`$links`, `$upload` — 33 §4) and an extension's `self` addresses need only an open session; its other addresses (`$ext.<id>.…`, 33 §7) need the privilege the declaration names for the method, from a `site` or `node:<this node>` grant |
 | `afterIntrospect` | drops devices below `view`, and fields below their `read` |
 | `onPush` | drops values and introspection changes for what the session may no longer see |
 
@@ -247,7 +312,21 @@ Each node's `/auth/callback` is in the kapsle app's redirect list. Proof in a br
 
 ### 7.3. Local IdP
 
-The node's own login page (`/auth/login`): password or a passkey; the shell logs in with the same `POST /auth/site` replaced by `POST /auth/password`. Everything after the login is §6.
+The `auth` extension serves its own login page — not part of the Inspector, so the Home UI uses the same one. A browser logs in with a password or a passkey; the shell replaces `POST /auth/site` with `POST /auth/password`. Everything after the login is §6.
+
+```
+GET  /auth/login?next=<path>     the page; `site` mode: §7.2 instead
+POST /auth/password              { user, password, next }   form → cookie, 303 to next
+POST /auth/passkey/options       → WebAuthn request options
+POST /auth/passkey               { assertion, next }        → cookie
+POST /auth/logout                ends the session, clears the cookie
+```
+
+- **The page** is static HTML with one script (for the passkey), works as a plain form without it, and loads nothing from elsewhere (CSP `default-src 'self'`). A failed login returns to it with one message, the same for an unknown user and a wrong password.
+- **`next`** is a path on this node (one leading `/`); anything else becomes `/`.
+- **Every `POST`** with an `Origin` header must match `publicUrl`.
+- **No password over plain `http`** (§3.4's test), except `http://localhost`: the page says to use `https`.
+- **Failures** are counted and delayed like PINs (§8.2).
 
 ### 7.4. One-time local session
 
@@ -283,7 +362,7 @@ The frames are 33 §3's: the client sends the same request again with a `proof` 
 
 ```jsonc
 → { "id": "7", "address": "home:device.local.12.unlock", "method": "CALL" }
-← { "re": "7", "ok": false, "error": { "kind": "auth", "code": "proofNeeded", "kinds": ["uv", "pin"], "nonce": "n-3f…", "exp": 1793376060 } }
+← { "re": "7", "ok": false, "error": { "kind": "auth", "code": "proofNeeded", "kinds": ["uv", "pin", "password"], "nonce": "n-3f…", "exp": 1793376060 } }
 → { "id": "8", "address": "home:device.local.12.unlock", "method": "CALL", "proof": { "nonce": "n-3f…", "kind": "uv", "keyId": "k-iphone-b", "sig": "…" } }
 ← { "re": "8", "ok": true, "body": null }
 ```
@@ -292,11 +371,12 @@ The frames are 33 §3's: the client sends the same request again with a `proof` 
 |---|---|---|
 | `uv` | B signs `{ nonce, exp, node, sid, address, method, argsHash }` after biometry; a passkey assertion over the same in a browser | always |
 | `pin` | the PIN, over the session's TLS; checked against the synced hashes | always |
+| `password` | the password of the session's own user, over the session's TLS | `local` mode, a `user:` session |
 | `ack` | a confirmation only | when the session proved `uv` within the last 5 minutes |
 
 - **The nonce** is single use, ~60 s, bound to the call's address, method and arguments; a proof never serves another call.
 - **The PIN identifies the user** and makes that one call run as them: their grants are checked, `actor` is them at `l1`; the session itself does not change. That is how a kiosk (§10) and a guest open a door.
-- **PIN failures** are counted per source and across the site, with growing delays; the count is written before each check.
+- **PIN and password failures** are counted per source and across the site, with growing delays; the count is written before each check.
 
 ### 8.3. Rules
 
@@ -330,6 +410,8 @@ Close codes 4401, 4403, 4408 and 4410 are 33 §2's list.
 §5.3 and §8.2. It also fills every `actor` member (29 §5) from `session.state.auth`, or from the PIN's user for that call, or — from a delegating peer — keeps the one it was sent (§11.4).
 
 ## 10. Enrolled clients
+
+> The device side — the page a tablet opens to enrol — is designed in #169.
 
 A kiosk-like device — a wall panel, a kitchen tablet — is a principal of its own, `client:<id>`, never an anonymous session.
 
@@ -395,10 +477,10 @@ A call relayed for a user — Petr unlocks a `DoorLock` imported from `garden`: 
 
 | What | Where |
 |---|---|
-| directory copy, sessions (hashed refresh tokens), registered keys, PIN hashes, failure counters, issues | `driver-auth`'s SQLite file, 0600 |
+| directory copy, sessions (hashed refresh tokens), registered keys, PIN and password hashes, failure counters, issues | `driver-auth`'s SQLite file, 0600 |
 | node key, `apiToken` | secrets (03 §4, 10 §7) |
 | tokens | `jose` (EdDSA JWT); the IdP side with `openid-client` (OIDC discovery, code flow, JWKS); `oidc-provider` only if third-party OIDC clients ever come |
-| PIN hashes on a local IdP | Argon2id (`crypto.argon2`; scrypt where missing) |
+| PIN and password hashes on a local IdP | Argon2id (`crypto.argon2`; scrypt where missing) |
 
 **Lost admin access:** `kapsle auth reset-admin` on the machine sets a new password for the admin in `driver-auth`'s SQLite file (the file's 0600 mode is the proof of access to the machine). The config holds only the file's path and, in `site` mode, the sync `apiToken` — never users or hashes, and KV is not used for them.
 
@@ -422,6 +504,9 @@ Tier 1 (basics/03), with a `FakeClock`, a `FakeIdp` (§15.1), fixture grants and
 - **Check:** a tenant of flat 3 lists only flat 3 and common devices; SET on another flat is `forbidden`; moving a device out of the zone (`hierarchyRev`) ends its subscription; `device:` and `node:` grants for another node grant nothing here.
 - **Sync:** a malformed grant is skipped with an issue and the group's other grants apply; an unknown `v` skips the attribute; the disabled flag wins over a sync.
 - **Proof:** a nonce used twice, for another address or other arguments, or after `exp` is refused; `ack` passes only within 5 min of `uv`; a PIN call runs as the PIN's user with their grants; failures add delay.
+- **Password proof:** passes for the session's own user; wrong password adds delay; refused for a `client:` session and in `site` mode.
+- **Management:** `last-admin`, `in-use`, `cycle`; every `local` method is `site-managed` in `site` mode.
+- **Own account:** a user with only `zone:` grants reads `$ext.auth.me`; no address reaches another user's data; `passkey-add` 6 min after the login is `login-again`.
 - **In clients:** `inClients: 'forbidden'` fields of `driver-auth` never appear in a client's introspection and answer `forbidden`, even with `auth` in `drivers:`.
 - **Enrolment:** a code works once and for 10 min; a client's key from another node is refused.
 
@@ -431,6 +516,8 @@ Against a fixture IdP — a `FakeIdp` served over HTTP: OIDC discovery, JWKS, to
 
 - **Hello:** nothing before `auth_ok`; 4408 after 10 s; a wrong `Origin` is refused at the upgrade; renewal keeps the socket; 4410 at `exp` + 30 s; revoke closes with 4403 at once.
 - **Site login:** a bound ID token without K's DPoP proof, with another node's `htu`, or for an inactive user is refused; with it, a session opens without any call to the fixture IdP.
+- **Login page:** a password login sets the cookie and redirects to `next`; a foreign `next` goes to `/`; a foreign `Origin` and plain `http` are refused.
+- **Setup:** §3.4's three writes against a ws api with no auth end at the login page.
 - **Browser:** the callback sets the cookie with HttpOnly, Secure, SameSite=Strict; the node keeps no IdP token.
 - **Offline:** with the fixture IdP stopped, sessions refresh; §7.4 by PIN works on a fresh node; by K + B only where registered.
 - **Peers:** the hello fails with a wrong key or a replayed nonce; a peer without `delegate` gets `actor` overwritten and `proof` refused; with it, `via` is set.

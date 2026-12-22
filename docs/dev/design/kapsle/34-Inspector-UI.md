@@ -29,6 +29,7 @@ This file holds what every part of the Inspector shares. The UI itself — layou
 | J6 | Maintainer | Update a plugin, see the driver fail, roll the packages back |
 | J7 | Developer | Debug a driver: introspection → Console: SUBSCRIBE, CALL with args, see the messages |
 | J8 | Power user | Change a driver's setting; own preferences in the user menu |
+| J9 | Installer | Set up logins: Access → first admin → log in → add users and roles |
 
 **Not in v1:** home devices (Home UI, #39; an Inspector view may reuse it later) · remote PLCs from one Inspector (needs 30's multi-node model) · a PLC shell (M5 or later) · inspecting `kv` (not relayed, 29 §6) · drivers not built on driver-kit (the WS API ignores them, 33 §5).
 
@@ -64,7 +65,7 @@ apis:
 GET /ui/                 SPA, then GET /ui/plugins.json
 WS  /ws                  same origin as the page — 33 §2
 → hello { v: 1, client: 'inspector/<version>', …keys from inspector-extensions, e.g. lang }
-   auth: a cookie → auth_ok at once; none → 4401 → the auth inspector-extension sends the browser to /auth/login (30 §7.2)
+   auth: a cookie → auth_ok at once; none → 4401 → the auth inspector-extension sends the browser to /auth/login (30 §7.2, §7.3)
 ← hello { apiId, kapsleVersion, build, session, limits }   // `build`: id of the running plugin set
 → SUBSCRIBE $links, then <driver>:$introspect of each linked driver (05 §5)
 ```
@@ -75,7 +76,7 @@ WS  /ws                  same origin as the page — 33 §2
 - **Connection lost:** a "disconnected" banner, every control disabled, reconnect with backoff 1, 2, 5, 10, 30 s, then resubscribe. A config apply that touches the SPA's own api follows 03 §7.
 - **After a restart the page reloads itself** when `build` in the new hello differs from the one it was loaded with, so it never runs old plugin files (34-02-03 §7).
 - **No optimistic state.** The UI shows only values the server sent. A control that sends a write shows it as pending; a failed `SET` shows its error kind (`unreachable`, `forbidden`, `timeout`…); an unknown outcome shows "not confirmed" and reads the value once (05 §8).
-- **Session renewal** belongs to the auth inspector-extension (30 §9.1): the lifetime comes from the auth config, the extension renews silently at half of it. When renewal fails the browser goes to the login **page** `/auth/login` (30 §7.2) — not an overlay — and an unsaved config draft is kept for after the login. The close codes are 33 §2's one list.
+- **Session renewal** belongs to the auth inspector-extension (30 §9.1): the lifetime comes from the auth config, the extension renews silently at half of it. When renewal fails the browser goes to the login **page** `/auth/login` (30 §7.2, §7.3) — not an overlay — and an unsaved config draft is kept for after the login. The close codes are 33 §2's one list.
 
 ## 4. Modules
 
@@ -86,7 +87,7 @@ Everything the Inspector shows is a module of one of four plugin kinds, owned by
 | Kind | Built-in | Chosen by | Shown |
 |---|---|---|---|
 | `inspector-driver` | `generic` | the driver's `driverTypeName` | in the Drivers app, for that driver |
-| `inspector-app` | Overview, Drivers, Logs, Config, Plugins, Console | the user | in the main menu |
+| `inspector-app` | Overview, Drivers, Logs, Config, Plugins, Console; Access (ships with `driver-auth`) | the user | in the main menu |
 | `inspector-config` | `generic` — a form from the schema (06 §4) | module type, app id or ws-extension id | in Config, for that entry |
 | `inspector-extension` | — | a ws-extension id in the api's list | no screen of its own: hooks and slots (§4.4) |
 
@@ -112,6 +113,7 @@ An app's descriptor carries its menu entry, its `instances` and, unless `fixed`,
 | Config | fixed — hosts the `inspector-config`s | J1, J5 |
 | Plugins | fixed | J2, J6 |
 | Console | fixed — raw GET, SET, CALL, SUBSCRIBE on any address the session sees | J7 |
+| Access | fixed — auth setup, users, roles, clients, sessions; ships with `driver-auth` | J9 |
 
 App instances (`single`, `multi`) live in shared data (§5) and are edited in Config's Apps tab (34-04-04 §9).
 
@@ -131,7 +133,7 @@ A plugin of each `inspector-*` kind has two parts (34-02-03 §2):
 
 ### 4.4. Extensions
 
-The browser half of a ws-extension; auth and l10n are the v1 ones. It may add keys to the hello (l10n's `lang`), react to its ws-extension's control messages and close codes (auth: 4401 → `/auth/login`), answer a `proof` before a call (auth: passkey or PIN, 30 §8.2), draw the user item (auth) and add items to the settings menu (l10n: language) — 34-02-03 §4.
+The browser half of a ws-extension; auth and l10n are the v1 ones. It may add keys to the hello (l10n's `lang`), react to its ws-extension's control messages and close codes (auth: 4401 → `/auth/login`), answer a `proof` before a call (auth: passkey, PIN or password, 30 §8.2), draw the user item (auth) and add items to the settings menu (l10n: language) — 34-02-03 §4.
 
 The user item and its menu are wholly the auth extension's; the gear beside it opens the settings menu — theme and about built in, then the extensions' items (34-02-01 §9). With neither extension there is no login and no language choice.
 
@@ -141,7 +143,7 @@ The Inspector's own data — not config, not readings — through the `inspector
 
 | Address | Methods | Access | Stored as (in `api.<apiId>`) |
 |---|---|---|---|
-| `$ext.inspector.user.<key>` | GET, SET, SUBSCRIBE | `view` | `ext.inspector.user.<realm>:<id>.<key>` |
+| `$ext.inspector.user.<key>` | GET, SET, SUBSCRIBE | `self` (33 §7) | `ext.inspector.user.<realm>:<id>.<key>` |
 | `$ext.inspector.shared.<key>` | GET, SET, SUBSCRIBE | read `view`, write `administer` | `ext.inspector.shared.<key>` |
 
 ```jsonc
@@ -160,6 +162,7 @@ The Inspector's own data — not config, not readings — through the `inspector
 - **Every write is explicit** — a button, a switch, Enter. Never on blur, hover or scroll.
 - **A method with `effect: 'mutates'` confirms**, showing the address and the arguments. A `proof` call goes through the auth extension's `proof` (§4.4); the prompt for it is a host component the Inspector draws itself, never one a plugin supplies.
 - **What is sent is what is shown:** the confirm shows the value in the unit of the schema, and the echo (09 §3.1) replaces the shown value.
+- **A `sensitive` argument** (06 §4) is shown as "••••" — in the confirm, the transcript, Recent and exports — and never stored.
 
 ## 7. The folder `34-Inspector-UI/`
 
@@ -185,6 +188,7 @@ Each design is a pair: a Markdown file that binds, and an HTML wireframe that il
 | [34-04-04 Config](34-Inspector-UI/34-04-Inspector-apps/34-04-04-Config.md) | driver and api entries, the draft, validate and apply, history and rollback, app instances | [entries](34-Inspector-UI/34-04-Inspector-apps/34-04-04-Config.html), [apply](34-Inspector-UI/34-04-Inspector-apps/34-04-04-Config-apply.html), [driver](34-Inspector-UI/34-04-Inspector-apps/34-04-04-Config-entry.html), [api](34-Inspector-UI/34-04-Inspector-apps/34-04-04-Config-entry-api.html), [apps](34-Inspector-UI/34-04-Inspector-apps/34-04-04-Config-apps.html), [history](34-Inspector-UI/34-04-Inspector-apps/34-04-04-Config-history.html) |
 | [34-04-05 Plugins](34-Inspector-UI/34-04-Inspector-apps/34-04-05-Plugins.md) | plugin packages: list, a package, install and update, restart, roll back, locked mode | [packages](34-Inspector-UI/34-04-Inspector-apps/34-04-05-Plugins.html), [package](34-Inspector-UI/34-04-Inspector-apps/34-04-05-Plugins-package.html), [install](34-Inspector-UI/34-04-Inspector-apps/34-04-05-Plugins-install.html), [restart](34-Inspector-UI/34-04-Inspector-apps/34-04-05-Plugins-restart.html) |
 | [34-04-06 Console](34-Inspector-UI/34-04-Inspector-apps/34-04-06-Console.md) | raw GET, SET, CALL and SUBSCRIBE: composer, transcript, subscriptions, recent | [Console](34-Inspector-UI/34-04-Inspector-apps/34-04-06-Console.html), [confirm](34-Inspector-UI/34-04-Inspector-apps/34-04-06-Console-confirm.html) |
+| [34-04-07 Access](34-Inspector-UI/34-04-Inspector-apps/34-04-07-Access.md) | auth setup, users, roles, clients, sessions, the login page | [users](34-Inspector-UI/34-04-Inspector-apps/34-04-07-Access.html), [roles](34-Inspector-UI/34-04-Inspector-apps/34-04-07-Access-roles.html), [setup](34-Inspector-UI/34-04-Inspector-apps/34-04-07-Access-setup.html), [login](34-Inspector-UI/34-04-Inspector-apps/34-04-07-Access-login.html) |
 
 ## 8. Open
 
