@@ -73,7 +73,7 @@ Scope stays bus-level only — host, port, power control — never a device list
 
 ## 4. The chip catalog
 
-A 1-Wire chip definition is the same envelope research/13 §2 already defines for Modbus, with `transport: onewire` and `identifies.familyCode` — the fixed one-byte code every ROM address starts with — in place of `boardCodes`. `features:` is the same flat list a Modbus definition already has: each entry becomes its own independently-addressed device, never a single struct with many fields.
+A 1-Wire chip definition is the same header as a Modbus definition ([38 §3.1](38-Hardware-definitions.md#31-header)), with `transport: onewire` and `identifies.familyCode` — the fixed one-byte code every ROM address starts with — in place of `boardCodes`. `features:` is the same flat list a Modbus definition already has: each entry becomes its own independently-addressed device, never a single struct with many fields.
 
 ```yaml
 # packages/hw-definitions/definitions/onewire/dallas/ds18b20.yaml

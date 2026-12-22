@@ -238,7 +238,7 @@ export default plugFromWm;
 | `ws-extension` | `ws-kit` | yes | `ws` | `WsExtensionDescriptor` | 33 |
 | `modbus-binder` | `modbus-kit` | — | — | `ModbusKindBinder` | 12 §8 |
 | `modbus-handshake` | `modbus-kit` | — | — | `ModbusHandshake` | 12 §10 |
-| `hw-definition` | `hw-definitions` | — | — | `{ meta, file }` — a hardware definition file, read and parsed by the owner | 12 §3, 15 §8, 16 §4 |
+| `hw-definition` | `hw-definitions` | — | — | `{ meta, file }` — a hardware definition file, read and parsed by the owner | 38, 15 §8, 16 §4 |
 | `dali-controller` | `driver-dali` | yes | — | `DaliControllerFactory` | 18 §3 |
 | `home-template` | `driver-home` | — | `home` | `AssemblyTemplate` | 19 §3 |
 | `home-bundle` | `driver-home` | — | `home` | `TemplateBundle` | 19 §4 |
