@@ -70,7 +70,7 @@ export function channel<T, TSet = T>(codec: ValueType<T>, opts?: {
     subscribe?: boolean;
     set?: ValueType<TSet>;
     access?: ChannelType<T, TSet>['access'];
-}): ChannelType<T, TSet>;
+}): NoInfer<ChannelType<T, TSet>>;
 
 // @public
 export interface ChannelType<T, TSet = T, E extends string = never> {
@@ -306,7 +306,7 @@ export type Method = 'GET' | 'SET' | 'CALL' | 'SUBSCRIBE' | 'UNSUBSCRIBE';
 export function method<R, A = void, E extends string = never>(effect: 'none' | 'mutates', result: ValueType<R>, args?: ValueType<A>, opts?: {
     errorKinds?: readonly E[];
     access?: MethodType<R, A, E>['access'];
-}): MethodType<R, A, E>;
+}): NoInfer<MethodType<R, A, E>>;
 
 // @public
 export interface MethodType<R, A = void, E extends string = never> {

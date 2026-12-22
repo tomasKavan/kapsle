@@ -69,15 +69,28 @@ export function reading<T>(
   codec: ValueType<T>,
   opts?: { subscribe?: boolean; access?: ReadingType<T>['access'] },
 ): ReadingType<T> {
-  throw new Error('NotImplemented', { cause: [codec, opts] });
+  return {
+    shape: 'reading',
+    subscribe: opts?.subscribe ?? false,
+    codec: codec.codec,
+    schema: codec.schema,
+    ...(opts?.access === undefined ? {} : { access: opts.access }),
+  };
 }
 
 /** A `channel` of `codec`; `set` is SET's own value type, if it differs (09 §3.3). */
 export function channel<T, TSet = T>(
   codec: ValueType<T>,
   opts?: { subscribe?: boolean; set?: ValueType<TSet>; access?: ChannelType<T, TSet>['access'] },
-): ChannelType<T, TSet> {
-  throw new Error('NotImplemented', { cause: [codec, opts] });
+): NoInfer<ChannelType<T, TSet>> {
+  return {
+    shape: 'channel',
+    subscribe: opts?.subscribe ?? false,
+    codec: codec.codec,
+    schema: codec.schema,
+    ...(opts?.set === undefined ? {} : { setCodec: opts.set.codec, setSchema: opts.set.schema }),
+    ...(opts?.access === undefined ? {} : { access: opts.access }),
+  };
 }
 
 /** A `method` answering `result`; without `args` it takes no payload (09 §3.3). */
@@ -86,6 +99,14 @@ export function method<R, A = void, E extends string = never>(
   result: ValueType<R>,
   args?: ValueType<A>,
   opts?: { errorKinds?: readonly E[]; access?: MethodType<R, A, E>['access'] },
-): MethodType<R, A, E> {
-  throw new Error('NotImplemented', { cause: [effect, result, args, opts] });
+): NoInfer<MethodType<R, A, E>> {
+  return {
+    shape: 'method',
+    effect,
+    resultCodec: result.codec,
+    resultSchema: result.schema,
+    ...(args === undefined ? {} : { argsCodec: args.codec, argsSchema: args.schema }),
+    ...(opts?.errorKinds === undefined ? {} : { errorKinds: opts.errorKinds }),
+    ...(opts?.access === undefined ? {} : { access: opts.access }),
+  };
 }
