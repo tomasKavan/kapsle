@@ -371,4 +371,93 @@ describe('Values: void', () => {
 
     expect(build).toThrow();
   });
+
+  it('[06 §4] `optional(Values.void)` is rejected at build', () => {
+    expect(() => Values.optional(Values.bool())).not.toThrow();
+
+    expect(() => Values.optional(Values.void)).toThrow();
+  });
+});
+
+describe('Values: `sensitive` outside a struct member', () => {
+  const secret = () => Values.string({ sensitive: true });
+
+  it.each<[string, () => unknown]>([
+    ['an array item', () => Values.array(secret())],
+    ['a record value', () => Values.record(secret())],
+    ['a union variant', () => Values.union('t', { a: secret() })],
+  ])('[06 §4] `sensitive` as %s is rejected at build', (_name, build) => {
+    expect(() => Values.struct({ a: secret() })).not.toThrow();
+
+    expect(build).toThrow();
+  });
+});
+
+/** `encode` as an untyped caller reaches it, so a wrong value needs no cast. */
+const encoding =
+  (type: ValueType<unknown>, value: unknown): (() => Value) =>
+  () =>
+    type.codec.encode(value);
+
+describe('Values: rejected input', () => {
+  it.each<[string, () => ValueType<unknown>, Value]>([
+    ['bool', () => Values.bool(), 'true'],
+    ['int64', () => Values.int64(), 5],
+    ['bytes', () => Values.bytes(), 5],
+    ['timestamp', () => Values.timestamp(), '60'],
+    ['a struct without a plain member', () => Values.struct({ a: Values.bool() }), {}],
+    ['array', () => Values.array(Values.bool()), {}],
+    ['union', () => Values.union('t', { a: Values.struct({}) }), { t: 'b' }],
+  ])('[06 §2] decode of a rejected value throws: %s', (_name, make, wire) => {
+    const { codec } = make();
+
+    expect(codec.validate(wire)).toBe(false);
+    expect(() => codec.decode(wire)).toThrow();
+  });
+
+  it.each<[string, () => ValueType<unknown>, unknown]>([
+    ['int64 from a number', () => Values.int64(), 5],
+    ['uint64 from a string', () => Values.uint64(), '5'],
+    ['bytes from a string', () => Values.bytes(), 'AQ=='],
+    ['tlv8 from an array', () => Values.tlv8(), [1, 2]],
+    ['timestamp from a number', () => Values.timestamp(), 60],
+    ['struct from null', () => Values.struct({}), null],
+    ['struct from an array', () => Values.struct({}), []],
+    ['struct from a string', () => Values.struct({}), 'a'],
+    ['array from an object', () => Values.array(Values.bool()), {}],
+  ])('[06 §2] encode of a wrong type throws: %s', (_name, make, value) => {
+    expect(encoding(make(), value)).toThrow();
+  });
+
+  it.each<[string, unknown]>([
+    ['an unknown', { t: 'b' }],
+    ['a non-string', { t: 1 }],
+    ['a missing', {}],
+  ])('[06 §2] encode of a union with %s tag throws', (_name, value) => {
+    const type = Values.union('t', { a: Values.struct({}) });
+
+    expect(encoding(type, { t: 'a' })).not.toThrow();
+    expect(encoding(type, value)).toThrow();
+  });
+
+  it('[06 §2] struct encode: a class instance throws, `Object.create(null)` passes', () => {
+    class Point {
+      readonly x = 1;
+    }
+    const type = Values.struct({ x: Values.uint8() });
+    const bare: unknown = Object.setPrototypeOf({ x: 1 }, null);
+
+    expect(encoding(type, new Point())).toThrow();
+    expect(encoding(type, bare)()).toEqual({ x: 1 });
+  });
+});
+
+describe('Values: a union variant with the tag field', () => {
+  it('[06 §2] a variant that declares the tag field itself keeps it, both ways', () => {
+    const type = Values.union('mode', {
+      count: Values.struct({ mode: Values.string(), n: Values.int64() }),
+    });
+
+    roundTrips(type, { mode: 'count', n: '5' }, { mode: 'count', n: 5n });
+  });
 });
