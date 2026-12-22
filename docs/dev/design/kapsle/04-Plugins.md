@@ -182,13 +182,23 @@ type DriverPlugin<C> = Plugin<ModuleDescriptor<C>, DriverPluginKit>;
   - `api` and `ws-extension`: the `ws` namespace of ws-kit (33).
   - the home kinds: `home` (19 §3).
 - **A namespace is a library's API**, documented where the library is. Its types come as every other type does, by `import type`.
+- **The host passes in the `driver` and `api` namespaces.** Their owner, `module-sdk`, imports no library, so `main` gives every registry it builds a `HostKits` object (§6.2). `kapsle` exports it as `hostKits`. Every other owner builds its own kit (`KindDefinition.kit`, §5.1).
+
+  ```ts
+  // @kapsle/module-sdk
+  interface HostKits {
+    readonly driver: object;   // { driverKit, modbus, line }
+    readonly api: object;      // { ws }
+  }
+  ```
+
 - **The registry calls the factory**: once per plugin, in each process that uses it (§6.2). Nothing else does — a second call makes a second object, and two `DeviceType`s of one kind are fatal (09 §3.6). Code that needs another plugin's object asks the registry: `plugins.resolve('device', kind)`.
 - **A factory may be async**, for that very call. Factories waiting on each other fail (§6.2).
 - **A kind may add sugar** over the registry: `home.deviceType(kind)` is `plugins.resolve('device', kind)` (19 §3).
 - **Types of another plugin package** come from that package, by `import type`, and the package is in `requires` (§3).
 - **Built-in packages** are the host itself: they import their sibling libraries directly. They still reach another plugin's object only through the registry.
 - **Browser modules** are another case: the host reaches them through the import map and `host` (34-02-03 §6). This section is about code the daemon loads.
-- **Tests:** `createKit(kind)` of `module-sdk` builds the same kit for a plugin's own tests.
+- **Tests:** `createKit(kind, hostKits)` of `module-sdk` builds the same kit for a plugin's own tests. `hostKits` is needed for `driver` and `api` only.
 
 One device and the template that uses it:
 
@@ -288,7 +298,7 @@ Every process gets the whole manifest at spawn (02 §8): any instance may meet a
 ### 6.2. `PluginRegistry`
 
 ```ts
-// @kapsle/module-sdk — one per process, built from the manifest at spawn; ctx.plugins (05 §10)
+// @kapsle/module-sdk — one per process, built at spawn from the manifest and HostKits (§5.1a); ctx.plugins (05 §10)
 interface PluginRegistry {
   has(kind: string, id: string): boolean;                       // the manifest only — nothing loaded
   list(kind: string): readonly string[];                        // ids, the manifest only
@@ -507,7 +517,7 @@ Tier 1 (unit; `basics/03-Testing.md`) — `module-sdk` and `main`, fixture packa
 - `requires` and cascade: an unmet range is `incompatible`; a disabled owner turns its kind's plugins `unknown-kind` and its dependants `incompatible`.
 - Laziness: assembly imports nothing (a fixture's load counter stays 0); `resolve` twice loads once; a failed `resolve` is not retried.
 - `resolve` order: a plugin without `meta.label` is rejected; an export whose own id differs from the manifest's is rejected; a file an export names outside its package (absolute, `..`) is rejected by the guard; `locate` gives the package's root without importing.
-- Kit (§5.1a): a factory gets `CoreKit` plus the owner kit of its own kind and nothing of another kind; it is called once per plugin in a process; an async factory is awaited; factories waiting on each other are `load-failed`; a plugin that imports a `@kapsle/*` package at runtime is `load-failed`; `createKit(kind)` gives a plugin's own tests the same kit.
+- Kit (§5.1a): a factory gets `CoreKit` plus the owner kit of its own kind and nothing of another kind; it is called once per plugin in a process; an async factory is awaited; factories waiting on each other are `load-failed`; a plugin that imports a `@kapsle/*` package at runtime is `load-failed`; `createKit(kind, hostKits)` gives a plugin's own tests the same kit.
 - `Values.plugin` (§8): a non-nestable kind is rejected when the value type is built; an unknown `use`, and a nested `config` issue at its prefixed path, are issues of the module's body; nested `declaredLinks` join the module's; a nested ref inside a nested config is checked.
 - Generations (§9.2): a generation whose lock differs from its `staged.json` is refused at promotion and `current` stays; `plugins rollback` stages `previous` and fails when there is none; a `name` outside the npm grammar is `bad-source`; `next` becomes `current` at start and `previous` is kept; an install never writes into `current`; rollback stages `previous`; a generation with its own `@kapsle/*` copy is refused; a fixture install script never runs.
 - Provisioned (§9.5), against `FakeNpm` (§11): a `sync` while the `main` driver stages waits for the lock; `plugins sync` stages a generation with exactly `packages`; a second run prints `unchanged` and stages nothing; a changed spec, a `file:` tarball with a new sha512, and `--update` stage again; a would-be `conflict` exits 1 and stages nothing; `packages` without `locked` is `packages-need-lock`; a `current` that differs from `packages` gives `plugins-drift` and the daemon starts.
