@@ -1,0 +1,37 @@
+Via Unit 0,Via Unit 1,Register Count,R/W,Data Type,Content,Start Bit Nr.,Category
+0,0,1,RW,MixedBits,Group MasterWatchDog (MWD) Status,,Advanced
+1,1,1,R,Word,Temperature CH1,,Basic
+2,2,1,R,Word,Temperature CH2,,Basic
+3,3,1,R,Word,Temperature CH3,,Basic
+4,4,1,R,Word,Temperature CH4,,Basic
+5,5,1,R,Word,Temperature CH5,,Basic
+6,6,1,R,Word,Temperature CH6,,Basic
+7,7,1,R,Word,Temperature CH7,,Basic
+8,8,1,R,Word,Temperature CH8,,Basic
+9,9,1,RW,MixedBits,Temperature validity CH1,0,Advanced
+9,9,1,RW,MixedBits,Temperature validity CH2,1,Advanced
+9,9,1,RW,MixedBits,Temperature validity CH3,2,Advanced
+9,9,1,RW,MixedBits,Temperature validity CH4,3,Advanced
+9,9,1,RW,MixedBits,Temperature validity CH5,4,Advanced
+9,9,1,RW,MixedBits,Temperature validity CH6,5,Advanced
+9,9,1,RW,MixedBits,Temperature validity CH7,6,Advanced
+9,9,1,RW,MixedBits,Temperature validity CH8,7,Advanced
+1000,1000,1,R,Word,Firmware Version,,Expert
+1001,1001,1,R,MixedBits,Number of I/Os,,Advanced
+1002,1002,1,R,MixedBits,Number of peripherals,,Advanced
+1003,1003,1,R,Word,Firmware ID,,Expert
+1004,1004,1,R,Word,Hardware ID,,Expert
+1005,1005,2,R,DWord,PCB Serial Number,,Expert
+1007,1007,1,,MixedBits,Reserved - Do Not Use,,Expert
+1008,1008,1,RW,Word,MasterWatchDog (MWD) Timeout (ms),,Advanced
+1009,1009,1,R,Word,VRef of MCU,,Expert
+1010,1010,1,RW,Word,Measuring interval CH1 (seconds),,Basic
+1011,1011,1,RW,Word,Measuring interval CH2 (seconds),,Basic
+1012,1012,1,RW,Word,Measuring interval CH3 (seconds),,Basic
+1013,1013,1,RW,Word,Measuring interval CH4 (seconds),,Basic
+1014,1014,1,RW,Word,Measuring interval CH5 (seconds),,Basic
+1015,1015,1,RW,Word,Measuring interval CH6 (seconds),,Basic
+1016,1016,1,RW,Word,Measuring interval CH7 (seconds),,Basic
+1017,1017,1,RW,Word,Measuring interval CH8 (seconds),,Basic
+1018,1018,1,RW,MixedBits,RS485 Configuration - see Description sheet,,Basic
+1019,1019,1,RW,Word,Modbus Address Configuration (1-254),,Basic
