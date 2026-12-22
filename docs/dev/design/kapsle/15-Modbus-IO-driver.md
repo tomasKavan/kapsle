@@ -48,12 +48,12 @@ Units are declared, never discovered. There is no bus-scan mode, deliberately: a
 
 ## 4. Tails and the unit's type
 
-Every tail a unit binds starts with its `unit` number, so two units on one line never collide — two IAQ sensors both have a `unipi.temp.01`. The grammar is 12 §4's:
+Every tail a unit binds starts with its `unit` number, so two units on one line never collide — two IAQ sensors both have a `sensor.temp.01`. The grammar is 12 §4's:
 
 ```
-EXT:1.unipi.di.01     EXT:1.unipi.ro.01    …   # unit 1, an xS11
-EXT:7.unipi.temp.01   EXT:7.unipi.co2.01   …   # unit 7, an IAQ
-EXT:7.typeInfo                                  # unit 7's type info
+EXT:1.unipi.di.01      EXT:1.unipi.ro.01     …   # unit 1, an xS11
+EXT:7.sensor.temp.01   EXT:7.sensor.co2.01   …   # unit 7, an IAQ
+EXT:7.typeInfo                                   # unit 7's type info
 ```
 
 Each configured unit also has one `modbus-kit.typeInfo` device at `<unit>.typeInfo` (12 §11.4): which definition the config names for it. It is bound at `configure()` from config alone, so it answers while the unit is down or before its handshake (§9) — a consumer can tell what a unit is without it answering. It is never stale.
@@ -62,7 +62,7 @@ Each configured unit also has one `modbus-kit.typeInfo` device at `<unit>.typeIn
 GET EXT:7.typeInfo → { "definition": "modbus/unipi/iaq-thc", "vendor": "unipi", "device": "iaq-thc", "name": "Unipi IAQ RW-THC" }
 ```
 
-A consumer finds a unit's devices by the prefix and their kind — under `EXT:7.`, of kind `unipi.co2` — never by parsing the tail. A home template bundle does exactly that (19 §4).
+A consumer finds a unit's devices by the prefix and their kind — under `EXT:7.`, of kind `sensor.co2` — never by parsing the tail. A home template bundle does exactly that (19 §4).
 
 Each unit is a level-1 group (12 §4, 09 §3.8) labelled `Unit <unit> · <definition name>` — "Unit 7 · Unipi IAQ RW-THC"; its definition's groups sit inside it.
 
@@ -82,9 +82,9 @@ Unchanged in mechanism from `14 §5`, applied per unit on a shared bus instead o
 
 ## 7. Extensions versus accessories
 
-One driver, one config shape, one handshake/bind path for both — the model never forks in code. The only real difference is which built-in kind a definition declares: an extension's channels bind through `12 §11.1`/`§11.2`'s per-channel and section-wide kinds (`unipi.di`, `unipi.do`, `unipi.sectionWatchdog`, …), an accessory's through `§11.3`'s single-`@` sensor kinds (`unipi.temp`, `unipi.humidity`, …) — and an accessory never binds `unipi.sectionWatchdog` at all, since nothing in the corpus gives one a master watchdog.
+One driver, one config shape, one handshake/bind path for both — the model never forks in code. The only real difference is which built-in kind a definition declares: an extension's channels bind through `12 §11.1`/`§11.2`'s per-channel and section-wide kinds (`unipi.di`, `unipi.do`, `unipi.sectionWatchdog`, …), an accessory's through `§11.3`'s single-`@` sensor kinds (`sensor.temp`, `sensor.humidity`, …) — and an accessory never binds `unipi.sectionWatchdog` at all, since nothing in the corpus gives one a master watchdog.
 
-`xG18` is the case worth naming rather than leaving implicit: physically it's an extension — its own RS-485 unit id, its register map filed alongside the other extensions (`docs/modbus-reg-map/extensions/`) — but it binds purely accessory-shaped kinds, eight `unipi.temp` instances and nothing else (`12 §11.3`). Nothing about this driver treats it specially; it's an ordinary configured unit whose definition happens to declare sensor kinds instead of I/O kinds. `EMO-R8`'s eight relays are the opposite gap: a real extension, still blocked on binding anything at all, because no register map exists yet anywhere (`12 §11.3`, §11) — not a limitation of this driver, a gap in the corpus.
+`xG18` is the case worth naming rather than leaving implicit: physically it's an extension — its own RS-485 unit id, its register map filed alongside the other extensions (`docs/modbus-reg-map/extensions/`) — but it binds purely accessory-shaped kinds, eight `sensor.temp` instances and nothing else (`12 §11.3`). Nothing about this driver treats it specially; it's an ordinary configured unit whose definition happens to declare sensor kinds instead of I/O kinds. `EMO-R8`'s eight relays are the opposite gap: a real extension, still blocked on binding anything at all, because no register map exists yet anywhere (`12 §11.3`, §11) — not a limitation of this driver, a gap in the corpus.
 
 ## 8. Bring-your-own definition
 

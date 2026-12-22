@@ -88,7 +88,7 @@ A block is one read the scan loop repeats (12 §9).
 
 | Key | Required | Meaning |
 |---|---|---|
-| `kind` | yes | a `device` plugin, `<vendor>.<name>` |
+| `kind` | yes | a `device` plugin, `<namespace>.<name>` |
 | `count` | yes | channels, at least 1 |
 | `group` | no | an id from `groups` |
 | `label` or `labels` | no | 12 §4 |
