@@ -158,6 +158,16 @@ function scheduleRepeating(
 
 Ticks are scheduled against the *target* time — `start + n * intervalMs` — never against "whenever the last one finished," which is the drift correction §5.1 asks for. `overrunPolicy` is a choice the caller states explicitly every time, never a hidden default: `'skip'` fits a read-only scan where a stale reading next cycle is harmless; `'coalesce'` fits work that must eventually happen exactly once per real change, not once per missed tick. Which one a given scan loop should use is 08's/10's call to make, not this file's — this file only guarantees the primitive exists and that both choices are honest about what they do.
 
+The `deadline` of a run is the first tick after the run starts:
+
+```ts
+// intervalMs 1000, started at 0
+// run of the tick at 1000      → deadline 2000
+// 'coalesce' run at 3500       → deadline 4000
+```
+
+The scheduler does not catch a rejected `task`: it is a bug (`basics/02-Coding.md` §2.1). An unhandled rejection ends the process and systemd restarts it. A task handles its own expected failures.
+
 ## 6. Deadlines and cancellation
 
 ### 6.1. A deadline is a value, not a duration
@@ -204,7 +214,7 @@ Which language to ask for is the UI's choice. A module never picks one: `Localiz
 
 Tier 1 (unit; `basics/03-Testing.md`), against a `FakeClock`:
 
-- `scheduleRepeating`: ticks fall at `start + n * intervalMs` however long each run takes (no drift); an overrunning run with `'skip'` loses that tick, with `'coalesce'` it is followed by exactly one run; `stop()` leaves nothing pending.
+- `scheduleRepeating`: ticks fall at `start + n * intervalMs` however long each run takes (no drift); an overrunning run with `'skip'` loses that tick, with `'coalesce'` it is followed by exactly one run; the run's `deadline` is the first tick after its start; `stop()` leaves nothing pending.
 - `signalFor` aborts when the deadline is reached and not before; a deadline already past aborts at once.
 - `remaining` is clamped at 0; a `Deadline` crosses to a clock with another origin as a duration and is rebuilt there (§6.3).
 - A `CalendarClock` step moves `calendar.now()` and changes no age computed from `clock`.
