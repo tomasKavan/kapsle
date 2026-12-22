@@ -370,7 +370,7 @@ Anything else is 404.
 
 - **Two claims on one path** — ws-kit's or another extension's — fail the api's `start`.
 - **`trustedProxies`** (IPs or CIDRs): only a request from one of them has its `X-Forwarded-For`, `-Proto` and `-Host` believed. `session.upgrade.ip` is the client after them.
-- **mDNS** (`mdns`, on by default): advertises `_evok._tcp` with TXT `apiId`, `v`, `path=/ws`, plus every extension's `mdnsTxt()`. An HTTP GET whose `Host` is a `.local` name gets 308 to the same path on `publicUrl` (30 §12); an upgrade is not redirected.
+- **mDNS** (`mdns`, on by default): advertises `_kapsle._tcp` with TXT `apiId`, `v`, `path=/ws`, plus every extension's `mdnsTxt()`. An HTTP GET whose `Host` is a `.local` name gets 308 to the same path on `publicUrl` (30 §12); an upgrade is not redirected.
 
 ## 9. Uploads
 
@@ -378,7 +378,7 @@ Bytes larger than a message — a `.tgz` for `installPackage` (03 §2.5, 04 §12
 
 ```
 → $upload CALL { maxBytes: 4813000, sha512?: "…" }   → { ref: "u-81", exp: 1793376600 }
-POST /upload   X-Evok-Upload: u-81   (raw body)      → 200 { size: 4812931, sha512: "…" }
+POST /upload   X-Kapsle-Upload: u-81   (raw body)      → 200 { size: 4812931, sha512: "…" }
 → main:inspectPackage { source: { tarball: { "$upload": "u-81" } } }   → report, the user confirms its integrity
 → main:installPackage { source: { tarball: { "$upload": "u-81" } } }   → the same bytes
 ```

@@ -215,7 +215,7 @@ interface ModbusDriverConfig {
 class ModbusDriver implements ModuleInstance<ModbusDriverConfig> {
   private transport?: ModbusTransport;
 
-  constructor(private ctx: InstanceContext, private kit: DriverKit, private modbus: ModbusLib) {}   // from the factory's kit — below
+  constructor(private ctx: InstanceContext, private kit: DriverKit, private modbus: ModbusLib) {}   // imported — below
 
   async configure(config: ModbusDriverConfig): Promise<void> {
     this.transport = this.modbus.createModbusTransport(config.transport, this.ctx);
@@ -242,7 +242,11 @@ class ModbusDriver implements ModuleInstance<ModbusDriverConfig> {
   async stop(): Promise<void> { await this.transport?.close(); }
 }
 
-const modbusDriver: DriverPlugin<ModbusDriverConfig> = ({ Values, driverKit, modbus }) => ({
+// built-in: imports its libraries (04 §5.1a); createModbusTransport and createHwModbusKit are its own package's
+import * as driverKit from '@kapsle/driver-kit';
+const modbus: ModbusLib = { createModbusTransport, createHwModbusKit };
+
+const modbusDriver: Plugin<ModuleDescriptor<ModbusDriverConfig>> = ({ Values }) => ({
   meta: { label: { en: 'Modbus' } },
   config: Values.struct({ /* transport: §3 */ }),
   isConfigEqual: (a, b) => deepEqual(a.transport, b.transport),

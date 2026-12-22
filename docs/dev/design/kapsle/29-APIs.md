@@ -243,13 +243,13 @@ export default {
       async start() {
         const broker = mqtt.connect(cfg.broker.url)
         const follow = (d: DriverId) =>
-          offs.push(followIntrospection(sourceOf(ctx, d), a => project(d, a)))   // tail ↔ evok/<driver>/<tail>
+          offs.push(followIntrospection(sourceOf(ctx, d), a => project(d, a)))   // tail ↔ kapsle/<driver>/<tail>
         ctx.messaging.links().forEach(l => follow(l.driver))
         offs.push(ctx.messaging.onLink((d, up) => {
-          broker.publish(`evok/${d}/$up`, String(up), { retain: true })
+          broker.publish(`kapsle/${d}/$up`, String(up), { retain: true })
           if (up) refresh(d)                                                     // GET every subscribed address — §7
         }))
-        broker.on('message', (topic, msg) => write(topic, msg))                  // evok/<driver>/<tail>/set → SET, CALL
+        broker.on('message', (topic, msg) => write(topic, msg))                  // kapsle/<driver>/<tail>/set → SET, CALL
       },
       async drain() { offs.forEach(off => off()) },
       async stop()  { /* close the broker connection */ },
