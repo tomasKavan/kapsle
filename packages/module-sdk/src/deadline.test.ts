@@ -41,6 +41,12 @@ describe('[07 §8] deadlines', () => {
     expect(remaining(clock, deadline)).toBe(0);
   });
 
+  it('[02 §1.1] deadlineFrom rejects a result out of range', () => {
+    const clock = new FakeClock(millis(Number.MAX_VALUE));
+
+    expect(() => deadlineFrom(clock, millis(Number.MAX_VALUE))).toThrow(RangeError);
+  });
+
   it('[07 §8] a deadline crosses to a clock with another origin as a duration', async () => {
     const sender = new FakeClock(millis(10_000));
     const receiver = new FakeClock(millis(500));

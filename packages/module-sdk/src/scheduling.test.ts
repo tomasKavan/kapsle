@@ -57,6 +57,50 @@ describe('[07 §8] scheduleRepeating', () => {
     task.stop();
   });
 
+  it('[07 §8] ticks stay at start + n * intervalMs with a fractional interval', async () => {
+    const clock = new FakeClock();
+    const starts: number[] = [];
+    const task = scheduleRepeating(clock, millis(100.1), 'skip', () => {
+      starts.push(clock.now());
+      return Promise.resolve();
+    });
+
+    await clock.advance(millis(1002));
+
+    expect(starts).toHaveLength(10);
+    starts.forEach((start, i) => {
+      expect(start).toBeCloseTo((i + 1) * 100.1, 6);
+    });
+    task.stop();
+  });
+
+  it('[07 §8] stop() at the instant a tick is due starts no run', async () => {
+    const clock = new FakeClock();
+    let runs = 0;
+    // Made before the schedule, so it wakes first among the sleeps due at 1000.
+    const stopped = clock.sleep(millis(1000)).then(() => {
+      task.stop();
+    });
+    const task = scheduleRepeating(clock, millis(1000), 'skip', () => {
+      runs += 1;
+      return Promise.resolve();
+    });
+
+    await clock.advance(millis(1000));
+    await stopped;
+
+    expect(runs).toBe(0);
+    expect(clock.pending).toBe(0);
+  });
+
+  it('[07 §8] an interval of 0 is rejected', () => {
+    const clock = new FakeClock();
+    const start = () => scheduleRepeating(clock, millis(0), 'skip', () => Promise.resolve());
+
+    expect(start).toThrow(RangeError);
+    expect(clock.pending).toBe(0);
+  });
+
   it("[07 §8] an overrunning run with 'skip' loses that tick", async () => {
     // The first run lasts from 1000 to 2500.
     const { clock, task, starts } = schedule('skip', [1500]);
