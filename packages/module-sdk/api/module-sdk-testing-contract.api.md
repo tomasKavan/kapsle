@@ -4,6 +4,9 @@
 
 ```ts
 
+import type { LocalizedText } from '@kapsle/client';
+import type { ValueSchema } from '@kapsle/client';
+
 // @public
 export function clockContract(make: () => ClockHarness): void;
 
@@ -12,6 +15,27 @@ export interface ClockHarness {
     // (undocumented)
     readonly clock: Clock;
     readonly elapse: (ms: Millis) => Promise<void>;
+}
+
+// @public
+export function pluginRegistryContract(make: () => PluginRegistryHarness | Promise<PluginRegistryHarness>): void;
+
+// @public
+export interface PluginRegistryHarness {
+    readonly failing: {
+        readonly kind: string;
+        readonly id: string;
+    };
+    readonly loads: () => number;
+    readonly plugin: {
+        readonly kind: string;
+        readonly id: string;
+        readonly package: string;
+        readonly version: string;
+        readonly root: string;
+    };
+    // (undocumented)
+    readonly registry: PluginRegistry;
 }
 
 // (No @packageDocumentation comment for this package)
