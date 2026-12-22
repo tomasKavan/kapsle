@@ -1,8 +1,11 @@
 import type { Brand } from './brand.js';
-import { notImplemented } from './not-implemented.js';
 
 /** The id of one request or response. */
 export type MessageId = Brand<string, 'MessageId'>;
+
+function isMessageId(value: string): value is MessageId {
+  return value.length > 0;
+}
 
 /**
  * The only way to make a `MessageId`.
@@ -10,5 +13,6 @@ export type MessageId = Brand<string, 'MessageId'>;
  * @throws RangeError when `value` is empty
  */
 export function messageId(value: string): MessageId {
-  return notImplemented(value);
+  if (!isMessageId(value)) throw new RangeError('a message id must not be empty');
+  return value;
 }
