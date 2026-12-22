@@ -73,7 +73,16 @@ One shape for every method, not a discriminated union per method — a deliberat
 
 `Request.options` is as open as `payload`: a bag of layer-defined keys, meaningless at this layer and never interpreted by the dispatcher itself. Whether a given method accepts any `options` at all, and what a key means, is declared above `module-sdk` — 09 §3.7 defines the first and so far only concrete use, `returnFields` on `GET`/`SET`.
 
-A batched, cross-driver read — an api asking for several qualified addresses in one logical call — is `module-sdk`'s fan-in helper, not a fourth envelope kind: it groups addresses by `DriverId`, sends one `Request` per driver over that driver's own link with its own slice of the caller's deadline, and merges partial `Response`s back keyed by the original address. A driver down does not fail the addresses that answered.
+A batched, cross-driver read — an api asking for several qualified addresses in one logical call — is `module-sdk`'s fan-in helper, not a fourth envelope kind. It sends one `get` per address, in parallel, all with the caller's deadline, and returns the `Response`s keyed by address. A driver that is down fails only its own addresses. An address listed twice is asked once.
+
+```ts
+// @kapsle/module-sdk
+function getMany(messaging: MessagingHandle, addresses: readonly Address[], deadline?: Deadline): Promise<ReadonlyMap<Address, Response>>;
+
+await getMany(ctx.messaging, ['onboard:0.di1', 'dali:1.level']);
+// 'onboard:0.di1' → { ok: true,  body: false }
+// 'dali:1.level'  → { ok: false, error: { kind: 'link-down' } }
+```
 
 ## 3. Addressing
 
@@ -421,7 +430,7 @@ Tier 1 (unit; `basics/03-Testing.md`), split by where the code actually lives.
 
 - Every `Envelope` variant round-trips through JSON unchanged (property test) — the discipline the old standalone `messaging` package's README asked for, now this package's own.
 - Address parsing: `driverId:tail` split — the one context-free string operation this package owns. Wildcard matching is endpoint-table-based resolution, covered by 09's own testing (09 §8) instead.
-- The fan-in helper: partial results merge correctly, keyed by address, when one driver's per-link deadline expires and another's doesn't.
+- The fan-in helper: partial results merge correctly, keyed by address, when one driver doesn't answer by the deadline and another does; an address listed twice is asked once.
 
 **`main`** — the dispatcher, extending 02 §10's runner/reload fixtures rather than duplicating them:
 
@@ -456,7 +465,7 @@ interface FakeContext extends InstanceContext {
   readonly plugins: FakePluginRegistry            // 04 §11
   readonly fatal: readonly string[]               // every `reportFatal(detail)`
 }
-function fakeContext(opts?: { start?: Date | string }): FakeContext
+function fakeContext(opts?: { start?: Date | string; plugins?: FakePluginRegistry }): FakeContext   // no `plugins` ⇒ empty
 
 class FakeMessaging implements MessagingHandle {
   // the drivers this module calls
