@@ -4,8 +4,66 @@
 
 ```ts
 
+import { Annotations } from '@kapsle/client';
+import { ArraySchema } from '@kapsle/client';
+import { checkValue } from '@kapsle/client';
+import { Issue } from '@kapsle/client';
+import { IssueCode } from '@kapsle/client';
+import { issueMessage } from '@kapsle/client';
+import { IssueMessageRequest } from '@kapsle/client';
+import { LanguageTag } from '@kapsle/client';
+import { LocalizedText } from '@kapsle/client';
+import { PrimitiveFormat } from '@kapsle/client';
+import { PrimitiveSchema } from '@kapsle/client';
+import { RecordSchema } from '@kapsle/client';
+import { Semantics } from '@kapsle/client';
+import { StructSchema } from '@kapsle/client';
+import { UnionSchema } from '@kapsle/client';
+import { Value } from '@kapsle/client';
+import { ValueSchema } from '@kapsle/client';
+import { VoidSchema } from '@kapsle/client';
+
+export { Annotations }
+
+export { ArraySchema }
+
+export { checkValue }
+
+export { Issue }
+
+export { IssueCode }
+
+export { issueMessage }
+
+export { IssueMessageRequest }
+
+export { LanguageTag }
+
+export { LocalizedText }
+
 // @public
 export const packageName: string;
+
+export { PrimitiveFormat }
+
+export { PrimitiveSchema }
+
+export { RecordSchema }
+
+// @public
+export function resolveText(text: LocalizedText, langs: readonly LanguageTag[]): string;
+
+export { Semantics }
+
+export { StructSchema }
+
+export { UnionSchema }
+
+export { Value }
+
+export { ValueSchema }
+
+export { VoidSchema }
 
 // (No @packageDocumentation comment for this package)
 

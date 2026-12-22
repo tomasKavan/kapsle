@@ -3,7 +3,9 @@
   "compilerOptions": {
     "rootDir": "src",
     "outDir": "dist",
-    "tsBuildInfoFile": ".tsbuildinfo"
+    "tsBuildInfoFile": ".tsbuildinfo",
+    // Runs in browsers (06 §1): a use of a Node API must not typecheck.
+    "types": []
   },
   "include": ["src/**/*.ts"],
   "references": []
