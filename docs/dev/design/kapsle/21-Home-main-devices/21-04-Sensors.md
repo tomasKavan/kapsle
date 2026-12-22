@@ -89,14 +89,14 @@ export const AirQualitySensor = device('home.AirQualitySensor', {
 |---|---|---|
 | `ContactSensor` | `contact-from-di` (§3.2) | `input`: `unipi.di`, 1 |
 | `OccupancySensor` | `occupancy-from-di` (§3.3) | `input`: `unipi.di`, 1 |
-| `LightSensor` | `light-from-sensor` (§3.4) | `input`: `unipi.lux`, 1 |
+| `LightSensor` | `light-from-sensor` (§3.4) | `input`: `sensor.lux`, 1 |
 | `LightSensor` | `light-from-ai` (§3.5) | `input`: `unipi.ai`, 1 |
-| `TemperatureSensor` | `temperature-from-sensor` (§3.6) | `probes`: `unipi.temp`, 1–8 |
+| `TemperatureSensor` | `temperature-from-sensor` (§3.6) | `probes`: `sensor.temp`, 1–8 |
 | `TemperatureSensor` | `temperature-from-ai` (§3.7) | `input`: `unipi.ai`, 1 |
-| `HumiditySensor` | `humidity-from-sensor`, `humidity-from-ai` (§3.8) | `input`: `unipi.humidity` / `unipi.ai`, 1 |
-| `AirQualitySensor` | `air-quality-from-iaq` (§3.9) | `co2`: `unipi.co2`, 0–1 · `voc`: `unipi.vocIndex`, 0–1 · `vocAccuracy`: `unipi.vocAccuracy`, 0–1 |
+| `HumiditySensor` | `humidity-from-sensor`, `humidity-from-ai` (§3.8) | `input`: `sensor.humidity` / `unipi.ai`, 1 |
+| `AirQualitySensor` | `air-quality-from-iaq` (§3.9) | `co2`: `sensor.co2`, 0–1 · `voc`: `sensor.vocIndex`, 0–1 · `vocAccuracy`: `sensor.vocAccuracy`, 0–1 |
 
-`unipi.temp` and `unipi.humidity` are one kind each, whatever reaches them — 1-Wire (16), xG18 or an IAQ (15) — so one template serves all.
+`sensor.temp` and `sensor.humidity` are one kind each, whatever reaches them — 1-Wire (16), xG18 or an IAQ (15) — so one template serves all.
 
 Bundle: `iaq-unipi` (§3.10) creates the four devices of a Unipi IAQ sensor at once.
 
@@ -215,10 +215,10 @@ A Unipi IAQ sensor (RW-TH, RLW-TH, RW-THC, RLW-THC) on an extension line, as fou
 
 | Member | Template | Sources |
 |---|---|---|
-| `temperature` | `temperature-from-sensor` | `probes`: the `unipi.temp` |
-| `humidity` | `humidity-from-sensor` | `input`: the `unipi.humidity` |
-| `light` | `light-from-sensor` | `input`: the `unipi.lux` |
-| `airQuality` | `air-quality-from-iaq` | `co2`: the `unipi.co2` — absent on a TH unit · `voc`: the `unipi.vocIndex` · `vocAccuracy`: the `unipi.vocAccuracy` |
+| `temperature` | `temperature-from-sensor` | `probes`: the `sensor.temp` |
+| `humidity` | `humidity-from-sensor` | `input`: the `sensor.humidity` |
+| `light` | `light-from-sensor` | `input`: the `sensor.lux` |
+| `airQuality` | `air-quality-from-iaq` | `co2`: the `sensor.co2` — absent on a TH unit · `voc`: the `sensor.vocIndex` · `vocAccuracy`: the `sensor.vocAccuracy` |
 
 ```json
 CALL home:manage.createBundle { "bundleKind": "iaq-unipi", "name": "Living room", "anchor": "EXT:7.typeInfo" }

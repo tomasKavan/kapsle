@@ -291,10 +291,10 @@ A **template bundle** creates several devices in one step, from one source the u
 
 ```
 anchor  EXT:7.typeInfo    modbus-kit.typeInfo { definition: 'modbus/unipi/iaq-thc' }  (15 §4)
-  → temperature   temperature-from-sensor   { probes: ['EXT:7.unipi.temp.01'] }
-  → humidity      humidity-from-sensor      { input:  ['EXT:7.unipi.humidity.01'] }
-  → light         light-from-sensor         { input:  ['EXT:7.unipi.lux.01'] }
-  → airQuality    air-quality-from-iaq      { co2: ['EXT:7.unipi.co2.01'], voc: ['EXT:7.unipi.vocIndex.01'], vocAccuracy: ['EXT:7.unipi.vocAccuracy.01'] }
+  → temperature   temperature-from-sensor   { probes: ['EXT:7.sensor.temp.01'] }
+  → humidity      humidity-from-sensor      { input:  ['EXT:7.sensor.humidity.01'] }
+  → light         light-from-sensor         { input:  ['EXT:7.sensor.lux.01'] }
+  → airQuality    air-quality-from-iaq      { co2: ['EXT:7.sensor.co2.01'], voc: ['EXT:7.sensor.vocIndex.01'], vocAccuracy: ['EXT:7.sensor.vocAccuracy.01'] }
 ```
 
 ```ts
