@@ -101,6 +101,10 @@ The builders below — with `device` and `optional` (§3.4) — are the `device`
 function reading<T>(codec: ValueType<T>, opts?: { subscribe?: boolean; access?: ReadingType<T>['access'] }): ReadingType<T>;
 function channel<T, TSet = T>(codec: ValueType<T>, opts?: { subscribe?: boolean; set?: ValueType<TSet>; access?: ChannelType<T, TSet>['access'] }): ChannelType<T, TSet>;
 function method<R, A = void, E extends string = never>(effect: 'none' | 'mutates', result: ValueType<R>, args?: ValueType<A>, opts?: { errorKinds?: readonly E[]; access?: MethodType<R, A, E>['access'] }): MethodType<R, A, E>;
+
+/** A `reading` of a polled source: the fields, and when they were read (12 §5). */
+function polled<F extends Record<string, ValueType<unknown>>>(fields: F, opts?: { subscribe?: boolean }):
+  ReadingType<{ [K in keyof F]: Infer<F[K]> } & { polled: { readAt: Date; stale: boolean } }>;
 ```
 
 `channel(Values.bool())` infers `ChannelType<boolean, boolean>` entirely from its argument, `schema` included; nobody writes `<boolean>` or a schema literal anywhere.
@@ -534,6 +538,23 @@ UI   → CALL ow1:store { romId: '28-ffff' }             → bad-payload "romId:
 ```
 
 A filter that depends on another field of the same form — a DALI gear on the bus picked above it — is not designed: nothing needs it yet.
+
+### 3.14. Generic sensor types
+
+`driver-kit` declares these `device` plugins, so any driver and any definition can use them without a plugin package.
+
+| Kind | Fields |
+|---|---|
+| `sensor.temp` | `@`: `{ value: float32, °C }` · `valid`: optional `{ value: bool }` · `intervalS`: optional channel\<uint16, s\> |
+| `sensor.humidity` · `sensor.dewPoint` · `sensor.absHumidity` · `sensor.co2` · `sensor.vocIndex` · `sensor.vocAccuracy` · `sensor.vocCo2Eq` · `sensor.lux` · `sensor.pressure` · `sensor.voltage` | `@`: `{ value: float32 }` |
+
+Every field but `intervalS` is a `polled` reading with `subscribe`:
+
+```ts
+const SensorHumidity = (({ device, polled, Values }) => device('sensor.humidity', {
+  '@': polled({ value: Values.float32() }, { subscribe: true }),
+})) satisfies DevicePlugin<any>;
+```
 
 ## 4. Introspection payload
 

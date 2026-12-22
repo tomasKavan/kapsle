@@ -94,8 +94,9 @@ An id is unique within its kind. Kinds are separate: a driver `RO` and a device 
   | `system` | `driver-system` | | `rainwater` | `driver-rainwater` |
   | `auth` | `driver-auth` | | `airgenio` | `driver-airgenio` |
   | `home` | `home` | | `dyp`, … | `hw-definitions`, one per vendor of a shipped definition |
+  | `sensor` | `driver-kit` | | | |
 
-  `heating` is the one name that is not the package's. A new built-in adds its row here.
+  `heating` and `sensor` are the names that are not the package's. A new built-in adds its row here.
 - **A plugin package** lists its `namespaces`. Every id it contributes and every kind it defines is in one of them; unprefixed or reserved is refused.
 - **One namespace, one plugin package.** A second package claiming it is refused at install (03 §2.5); found at startup, both are `conflict` (§7).
 
@@ -180,7 +181,7 @@ type ApiPlugin<C>    = Plugin<ModuleDescriptor<C>, ApiPluginKit>;      // ws
 ```
 
 - **The kit** is `CoreKit` plus the **owner kit** of the plugin's own kind (`KindDefinition.kit`, §5.1), and nothing from another kind. §5.2 names each. An owner kit holds what only that kind's plugins need:
-  - `device`: the endpoint builders `device`, `reading`, `channel`, `method`, `optional` (09 §3.3, §3.4).
+  - `device`: the endpoint builders `device`, `reading`, `channel`, `method`, `optional`, `polled` (09 §3.3, §3.4).
   - `driver`: one namespace per library a driver builds on — `driverKit` (09), `modbus` (11, 12), `line` (13).
   - `api` and `ws-extension`: the `ws` namespace of ws-kit (33).
   - the home kinds: `home` (19 §3).
@@ -234,7 +235,7 @@ export default plugFromWm;
 |---|---|---|---|---|---|
 | `driver` | `module-sdk` | top level | `driverKit`, `modbus`, `line` | `ModuleDescriptor` | 02 §6, 08 |
 | `api` | `module-sdk` | top level | `ws` | `ModuleDescriptor` | 02 §6, 29 |
-| `device` | `module-sdk` | — | `device`, `reading`, `channel`, `method`, `optional` | `DeviceType` | 09 §3.4, §3.6 |
+| `device` | `module-sdk` | — | `device`, `reading`, `channel`, `method`, `optional`, `polled` | `DeviceType` | 09 §3.4, §3.6 |
 | `ws-extension` | `ws-kit` | yes | `ws` | `WsExtensionDescriptor` | 33 |
 | `modbus-binder` | `modbus-kit` | — | — | `ModbusKindBinder` | 12 §8 |
 | `modbus-handshake` | `modbus-kit` | — | — | `ModbusHandshake` | 12 §10 |

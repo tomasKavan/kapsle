@@ -4,7 +4,7 @@
 
 The shared binder 14 and 15 both call: turns a resolved definition ([38](38-Hardware-definitions.md)) into bound `driver-kit` devices, over this same package's own `ModbusTransport`, without either onboard or extension driver touching register arithmetic or `bindDevice` directly. It lives inside `packages/modbus-kit` — the `hw-modbus-kit` subpath of the `modbus-kit` package — not a separate npm package; §12 states what that costs and buys.
 
-For the common case — every per-channel Unipi kind (`unipi.di`, `unipi.do`, `unipi.ro`, `unipi.led`, `unipi.ai`, `unipi.ao`) and every plain sensor kind (`unipi.temp`, `unipi.humidity`, …) — this file needs zero kind-specific code: a single schema-walking algorithm (§6) binds any `reading`/`channel`-shaped `DeviceType` from its own `ValueSchema` plus the YAML's own field addresses. The registry (§8) is for what that walk genuinely cannot do, and it's never about building a new `DeviceType` — every `DeviceType` this file ever binds against already exists and is independently resolvable (09 §3.6); a registered binder only ever supplies *how* to talk to one. A `kind` needs one when the walk has nothing to walk: `unipi.sectionWatchdog`'s `saveConfig`/`reset` are `method`-shaped, and a `CALL` isn't a value with an address, so the real `unipi.sectionWatchdog` `DeviceType` needs its own `bind()` (§8).
+For the common case — every per-channel Unipi kind (`unipi.di`, `unipi.do`, `unipi.ro`, `unipi.led`, `unipi.ai`, `unipi.ao`) and every plain sensor kind (`sensor.temp`, `sensor.humidity`, …) — this file needs zero kind-specific code: a single schema-walking algorithm (§6) binds any `reading`/`channel`-shaped `DeviceType` from its own `ValueSchema` plus the YAML's own field addresses. The registry (§8) is for what that walk genuinely cannot do, and it's never about building a new `DeviceType` — every `DeviceType` this file ever binds against already exists and is independently resolvable (09 §3.6); a registered binder only ever supplies *how* to talk to one. A `kind` needs one when the walk has nothing to walk: `unipi.sectionWatchdog`'s `saveConfig`/`reset` are `method`-shaped, and a `CALL` isn't a value with an address, so the real `unipi.sectionWatchdog` `DeviceType` needs its own `bind()` (§8).
 
 ## 2. The kind↔`DeviceType` boundary
 
@@ -47,12 +47,12 @@ Every device a definition binds gets one tail:
 ```
 PLC:2.unipi.ro.01        label "RO2.1"     # Patron M527, section 2
 PLC:2.unipi.pwmOpt.01                      # unit-level kind, still indexed
-EXT:7.unipi.temp.01                        # IAQ, count: 1
+EXT:7.sensor.temp.01                       # IAQ, count: 1
 EXT:7.typeInfo
 ```
 
 - `<unit>` — the unit id `bindDefinition()` is called with (§13): the section on onboard (14), the Modbus address on a Modbus I/O line (15). Two units never collide.
-- `<kind>` — the feature's YAML `kind`, verbatim, dots included. Every kind in a definition contains a dot (`<vendor>.<name>`), checked at load by `hw-definitions`. A segment after `<unit>.` without a dot is reserved for driver-level devices — today only `typeInfo` — so it never clashes with a kind.
+- `<kind>` — the feature's YAML `kind`, verbatim, dots included. Every kind in a definition contains a dot (`<namespace>.<name>`), checked at load by `hw-definitions`. A segment after `<unit>.` without a dot is reserved for driver-level devices — today only `typeInfo` — so it never clashes with a kind.
 - `<nn>` — 1-based, at least two digits. Counted per kind across all features of that kind in one definition, in YAML order. Address strides and `options[].channels` still count within their own feature.
 
   ```yaml
@@ -103,18 +103,11 @@ group '2/ro'   Relay outputs   parent '2'    ← <unit>/<id>, so two units never
 
 ## 5. `polled()` — the reading helper
 
-```ts
-// @kapsle/modbus-kit — hw-modbus-kit
-function polled<F extends Record<string, ValueType<unknown>>>(
-  fields: F, opts?: { subscribe?: boolean }
-): ReadingType<{ [K in keyof F]: Infer<F[K]> } & { polled: { readAt: Date; stale: boolean } }> {
-  return reading(Values.struct({ ...fields, polled: Values.struct({ readAt: Values.timestamp(), stale: Values.bool() }) }), opts);
-}
-```
+`polled()` is a `device` builder of `module-sdk` (09 §3.3), so a device type of any package can use it.
 
 Every register-backed `reading`-shaped kind in the catalogue (§11) is built with this, never a bare `reading()` call — that's what makes §3's `polled` rule a fact about this file rather than a convention someone has to remember per field. `unipi.di`'s `@` field: `polled({ value: Values.bool(), counter: Values.uint32() }, { subscribe: true })`, decoding to `{ value: true, counter: 42, polled: { readAt: ..., stale: false } }`.
 
-A driver not built on this file's scan cache — an event-native one, per 08 §4 — has no reason to use `polled()`; it stays module-sdk's plain `reading()`, and 08 §2's "the driver's own discretion" framing is exactly for that case. Inside `hw-modbus-kit`, there is no discretion: every register-backed reading is scan-cache-backed, so it uses `polled()`. The one reading with no register, `modbus-kit.typeInfo` (§11.4), is a plain `reading()`.
+A driver not built on this file's scan cache — an event-native one, per 08 §4 — has no reason to use `polled()`; its types use a plain `reading()`, and 08 §2's "the driver's own discretion" framing is exactly for that case. Inside `hw-modbus-kit`, there is no discretion: every register-backed reading is scan-cache-backed, so it uses `polled()`. The one reading with no register, `modbus-kit.typeInfo` (§11.4), is a plain `reading()`.
 
 ## 6. Wire value → Device value: four stages
 
@@ -337,7 +330,7 @@ interface ModbusHandshake {        // a modbus-handshake plugin — 04 §5.2
 
 ## 11. The built-in kind catalogue
 
-All `unipi.`-prefixed, except §11.5's third-party kinds. Every `reading`-shaped field below except §11.4's is built with `polled()` (§5) even where the table just says "reading" for brevity — the `polled` member is implied, never re-listed per field. A device with no `@` is a sibling-only bundle (09 §3.4 permits this — 11's own `MODBUS_RAW` is the existing example) — there is no single primary signal to root the tail on.
+All `unipi.`-prefixed, except §11.3's `sensor.*` (09 §3.14) and §11.5's third-party kinds. Every `reading`-shaped field below except §11.4's is built with `polled()` (§5) even where the table just says "reading" for brevity — the `polled` member is implied, never re-listed per field. A device with no `@` is a sibling-only bundle (09 §3.4 permits this — 11's own `MODBUS_RAW` is the existing example) — there is no single primary signal to root the tail on.
 
 ### 11.1 Per-channel I/O
 
@@ -364,8 +357,9 @@ All `unipi.`-prefixed, except §11.5's third-party kinds. Every `reading`-shaped
 
 | Kind | Fields | Used by |
 |---|---|---|
-| `unipi.temp` | `@`: reading\<float32, °C\>, subscribe · `valid`: optional reading\<bool\> · `intervalS`: optional channel\<uint16\> | IAQ (bare) and xG18 (`valid` + `intervalS` bound, 8 instances) — one shared kind; the `int16×0.01` vs `float32` wire difference is a §6 `encoding`/`scale` concern, not a schema concern |
-| `unipi.humidity` / `unipi.dewPoint` / `unipi.absHumidity` / `unipi.co2` / `unipi.vocIndex` / `unipi.vocAccuracy` / `unipi.vocCo2Eq` / `unipi.lux` / `unipi.pressure` / `unipi.uptime` | `@`: reading\<float32\>, subscribe | IAQ only. `co2` bound only on the `THC` variants; every other one, VOC included, on all four (research/matter/04 §8a.2) |
+| `sensor.temp` | 09 §3.14 | IAQ (bare) and xG18 (`valid` + `intervalS` bound, 8 instances) — one shared kind; the `int16×0.01` vs `float32` wire difference is a §6 `encoding`/`scale` concern, not a schema concern |
+| `sensor.humidity` / `sensor.dewPoint` / `sensor.absHumidity` / `sensor.co2` / `sensor.vocIndex` / `sensor.vocAccuracy` / `sensor.vocCo2Eq` / `sensor.lux` / `sensor.pressure` | 09 §3.14 | IAQ only. `co2` bound only on the `THC` variants; every other one, VOC included, on all four (research/matter/04 §8a.2) |
+| `unipi.uptime` | `@`: reading\<float32\>, subscribe | IAQ only |
 | `unipi.ledLevel` | `@`: channel\<uint16, 1–100%\> | IAQ's own status LED — distinct from `unipi.led` because the value type differs (level, not bool) |
 
 IAQ's digital output reuses `unipi.ro` as-is — a plain bool channel, no new kind.
