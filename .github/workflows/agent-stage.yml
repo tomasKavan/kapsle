@@ -2,6 +2,8 @@
 # Starts when the issue field `Stage` is set; the role's last act sets the next value.
 # `review` belongs to agent-review.yml.
 name: agent-stage
+# Read by the observer page (scripts/observe).
+run-name: '${{ github.event.issue_field_value.option.name }} #${{ github.event.issue.number }} ${{ github.event.issue.title }}'
 
 on:
   issues:

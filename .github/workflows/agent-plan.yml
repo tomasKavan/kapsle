@@ -1,6 +1,8 @@
 # The Planner: plans a Feature into Tasks, splits a Task, triages a Bug (05-Planning.md §6).
 # The Project manager starts it by setting the label `planning`; the Planner removes it.
 name: agent-plan
+# Read by the observer page (scripts/observe).
+run-name: 'plan #${{ github.event.issue.number }} ${{ github.event.issue.title }}'
 
 on:
   issues:

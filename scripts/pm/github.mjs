@@ -65,11 +65,18 @@ export function toIssue(raw, blockedBy = []) {
   };
 }
 
-/** The counters GitHub records (06-Pipeline §4), from a PR's reviews, commits and CI runs. */
-export function countFromHistory({ reviews, commits, runs }) {
+/** The stages in which the PR is meant to be green. Before them it is red by design. */
+const CI_COUNTED = ['freeze', 'docs', 'review'];
+
+/**
+ * The counters GitHub records (06-Pipeline §4), from a PR's reviews, commits and CI runs.
+ * CI fix pushes are those of the running stage: `stage` started at `since`.
+ */
+export function countFromHistory({ reviews, commits, runs, stage, since }) {
   const rejections = reviews.filter((r) => r.state === 'CHANGES_REQUESTED').length;
+  const inStage = (r) => CI_COUNTED.includes(stage) && new Date(r.created_at) >= new Date(since);
   const red = runs
-    .filter((r) => r.name === 'pr' && r.conclusion === 'failure')
+    .filter((r) => r.name === 'pr' && r.conclusion === 'failure' && inStage(r))
     .sort((x, y) => x.created_at.localeCompare(y.created_at))[0];
   let ciFixPushes = 0;
   if (red) {
@@ -82,7 +89,7 @@ export function countFromHistory({ reviews, commits, runs }) {
   return { rejections, ciFixPushes };
 }
 
-async function historyOf(api, issue, pulls) {
+async function historyOf(api, issue, pulls, { stage, since }) {
   const pr = pulls.find((p) => new RegExp(`\\bCloses #${issue}\\b`, 'i').test(p.body ?? ''));
   if (!pr) return { rejections: 0, ciFixPushes: 0 };
   const [reviews, commits, runs] = await Promise.all([
@@ -94,7 +101,7 @@ async function historyOf(api, issue, pulls) {
       )
       .then((r) => r.workflow_runs),
   ]);
-  return countFromHistory({ reviews, commits, runs });
+  return countFromHistory({ reviews, commits, runs, stage, since });
 }
 
 const STATUS_MARK = '<!-- pm-status -->';
@@ -139,12 +146,12 @@ async function addClocks(api, issues) {
   for (const t of working) {
     const { status } = await findStatus(api, t.number);
     const st = status ?? emptyStatus();
-    const raw = await historyOf(api, t.number, pulls);
+    const raw = await historyOf(api, t.number, pulls, st);
     t.trackedStage = st.stage;
     t.stageSince = st.since;
     t.counters = {
       rejections: raw.rejections - st.base.rejections,
-      ciFixPushes: raw.ciFixPushes - st.base.ciFixPushes,
+      ciFixPushes: raw.ciFixPushes,
       fixesOfOneTest: Math.max(0, ...Object.values(st.fixes)),
       suiteRuns: st.suiteRuns,
     };
@@ -180,13 +187,9 @@ export async function execute(api, a, issues) {
     }
     case 'resetCounters': {
       const { id, status } = await findStatus(api, n);
-      const raw = await historyOf(api, n, await api.list('/pulls?state=open'));
-      await saveStatus(api, n, id, {
-        ...emptyStatus(),
-        stage: status?.stage ?? null,
-        since: now(),
-        base: raw,
-      });
+      const st = { ...emptyStatus(), stage: status?.stage ?? null, since: now() };
+      const { rejections } = await historyOf(api, n, await api.list('/pulls?state=open'), st);
+      await saveStatus(api, n, id, { ...st, base: { rejections } });
       return `#${n}: counters reset`;
     }
     case 'startPlanner':

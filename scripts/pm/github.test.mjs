@@ -148,7 +148,7 @@ test('the API client sends the version header and pages through results', async 
   assert.equal(seen[0][1], '2026-03-10');
 });
 
-test('countFromHistory: rejections, and the commits after the first red run', () => {
+test('countFromHistory: rejections, and the commits after the first red run of the stage', () => {
   const commit = (sha, date) => ({ sha, commit: { committer: { date } } });
   const commits = [
     commit('a', '2026-12-21T10:00:00Z'),
@@ -166,14 +166,19 @@ test('countFromHistory: rejections, and the commits after the first red run', ()
     { state: 'APPROVED' },
     { state: 'CHANGES_REQUESTED' },
   ];
-  assert.deepEqual(countFromHistory({ reviews, commits, runs }), { rejections: 2, ciFixPushes: 1 });
-  assert.deepEqual(countFromHistory({ reviews: [], commits, runs: [] }), {
-    rejections: 0,
-    ciFixPushes: 0,
-  });
+  const count = (stage, since, r = runs) =>
+    countFromHistory({ reviews: [], commits, runs: r, stage, since }).ciFixPushes;
+
+  const all = { reviews, commits, runs, stage: 'freeze', since: '2026-12-21T11:00:00.500Z' };
+  assert.deepEqual(countFromHistory(all), { rejections: 2, ciFixPushes: 1 });
+  // the red runs of earlier stages do not count: `docs` pushes its normal commit
+  assert.equal(count('docs', '2026-12-21T12:30:00Z'), 0);
+  // until `freeze` the PR is red by design
+  for (const stage of ['interface', 'tests', 'build']) {
+    assert.equal(count(stage, '2026-12-21T10:00:00Z'), 0, stage);
+  }
   // the red commit is gone after a force-push: count by date
-  const gone = [{ ...runs[1], head_sha: 'zzz' }];
-  assert.equal(countFromHistory({ reviews: [], commits, runs: gone }).ciFixPushes, 1);
+  assert.equal(count('review', '2026-12-21T11:00:00Z', [{ ...runs[1], head_sha: 'zzz' }]), 1);
 });
 
 function memoryApi(issueRaw) {
@@ -230,6 +235,6 @@ test('trackStage starts the clock; resetCounters writes the baseline and keeps t
   await execute(api, { type: 'resetCounters', issue: 4 }, []);
   assert.match(
     comments[0].body,
-    /Stage: build since .*\nBaseline: rejections 0, CI fix pushes 0\nFull suite runs: 0 of 10/,
+    /Stage: build since .*\nBaseline: rejections 0\nFull suite runs: 0 of 10/,
   );
 });

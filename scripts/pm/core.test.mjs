@@ -209,7 +209,7 @@ test('the status comment round-trips', () => {
   const s = {
     stage: 'build',
     since: '2026-12-21T20:00:00Z',
-    base: { rejections: 1, ciFixPushes: 0 },
+    base: { rejections: 1 },
     fixes: { '[33 §7]': 2 },
     suiteRuns: 4,
   };
@@ -219,7 +219,7 @@ test('the status comment round-trips', () => {
     [
       '<!-- pm-status -->',
       'Stage: build since 2026-12-21T20:00:00Z',
-      'Baseline: rejections 1, CI fix pushes 0',
+      'Baseline: rejections 1',
       'Fixes of [33 §7]: 2 of 3',
       'Full suite runs: 4 of 10',
     ].join('\n'),
@@ -227,6 +227,9 @@ test('the status comment round-trips', () => {
   assert.deepEqual(parseStatus(text), s);
   assert.deepEqual(parseStatus(renderStatus(emptyStatus())), emptyStatus());
   assert.equal(parseStatus('hello'), null);
+  // a comment written before CI fix pushes left the baseline
+  const old = '<!-- pm-status -->\nBaseline: rejections 1, CI fix pushes 3';
+  assert.deepEqual(parseStatus(old)?.base, { rejections: 1 });
 });
 
 test('every stage has a role', () => {

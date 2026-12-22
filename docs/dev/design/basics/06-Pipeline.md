@@ -75,7 +75,7 @@ An iteration is one fix followed by one run. The Project manager counts the limi
 
 ```text
 from GitHub   rejections     the PR's "changes requested" reviews
-              CI fix pushes  commits pushed after the first red run
+              CI fix pushes  commits pushed after the first red run of the stage, from `freeze` on
               questions      the Controller's `ask` comments
 status        fixes of one test, full suite runs, the clock of the stage
 comment
@@ -84,12 +84,12 @@ comment
 ```markdown
 <!-- pm-status -->
 Stage: build since 2026-12-21T20:00:00Z
-Baseline: rejections 1, CI fix pushes 0
+Baseline: rejections 1
 Fixes of [33 §7]: 2 of 3
 Full suite runs: 4 of 10
 ```
 
-The Coder reports each fix and each full run with `node scripts/pm/run.mjs count fix <issue> <test>` and `count suite <issue>`. At a limit the command exits with code 3 and the Coder stops. `Baseline` is what GitHub already showed when the stage started, so a restart counts from zero.
+The Coder reports each fix and each full run with `node scripts/pm/run.mjs count fix <issue> <test>` and `count suite <issue>`. At a limit the command exits with code 3 and the Coder stops. `Baseline` is the rejections GitHub already showed at the last restart, so a restart counts from zero. Until `freeze` the PR is red by design, so CI fix pushes are not counted.
 
 ```text
 build   same test red after 3 fixes → the Coder writes a diagnosis:
@@ -101,7 +101,7 @@ build   same test red after 3 fixes → the Coder writes a diagnosis:
           red after 3 more fixes → needs-human
         full suite run 10 times without fewer failures → needs-human
 review  2 rejections per PR → needs-human
-CI      2 fix pushes after a red PR → needs-human
+CI      2 fix pushes after a red PR, from `freeze` on → needs-human
 ask     3 questions per PR, in one message, each with a recommended default
 ```
 

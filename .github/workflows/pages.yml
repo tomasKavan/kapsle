@@ -1,0 +1,41 @@
+# Publishes the observer page of the agent pipeline (scripts/observe) to GitHub Pages.
+name: pages
+
+on:
+  push:
+    branches: [main]
+    paths: ['scripts/observe/**', 'scripts/pm/**', '.github/workflows/pages.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: deploy
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      # The page imports the Project manager's rules from ../pm, so both folders keep their place.
+      - name: Assemble the site
+        run: |
+          mkdir -p _site/observe _site/pm
+          cp scripts/observe/{index.html,app.js,model.mjs} _site/observe/
+          cp scripts/pm/{core,github}.mjs _site/pm/
+          echo '<!doctype html><meta http-equiv="refresh" content="0; url=observe/">' > _site/index.html
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: _site
+      - uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+        id: pages
