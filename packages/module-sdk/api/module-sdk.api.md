@@ -23,11 +23,33 @@ import { Value } from '@kapsle/client';
 import { ValueSchema } from '@kapsle/client';
 import { VoidSchema } from '@kapsle/client';
 
+// @public
+export interface Actor {
+    readonly id?: string;
+    readonly level?: 'l1' | 'l2';
+    // (undocumented)
+    readonly name?: string;
+    readonly realm: string;
+    readonly via?: string;
+}
+
 export { Annotations }
 
 export { ArraySchema }
 
 export { checkValue }
+
+// @public
+export interface Codec<T> {
+    // (undocumented)
+    decode(wire: Value): T;
+    // (undocumented)
+    encode(value: T): Value;
+    validate(wire: Value): boolean;
+}
+
+// @public
+export type Infer<C> = C extends ValueType<infer T> ? T : never;
 
 export { Issue }
 
@@ -57,11 +79,57 @@ export { Semantics }
 
 export { StructSchema }
 
+// @public
+export type UnionOf<Tag extends string, V extends Record<string, ValueType<unknown>>> = {
+    [K in keyof V & string]: Readonly<Record<Tag, K>> & Infer<V[K]>;
+}[keyof V & string];
+
 export { UnionSchema }
 
 export { Value }
 
+// @public
+export const Values: {
+    readonly bool: (s?: Semantics) => ValueType<boolean>;
+    readonly string: (s?: Semantics) => ValueType<string>;
+    readonly bytes: (s?: Semantics) => ValueType<Uint8Array>;
+    readonly int8: (s?: Semantics) => ValueType<number>;
+    readonly int16: (s?: Semantics) => ValueType<number>;
+    readonly int32: (s?: Semantics) => ValueType<number>;
+    readonly int64: (s?: Semantics) => ValueType<bigint>;
+    readonly uint8: (s?: Semantics) => ValueType<number>;
+    readonly uint16: (s?: Semantics) => ValueType<number>;
+    readonly uint32: (s?: Semantics) => ValueType<number>;
+    readonly uint64: (s?: Semantics) => ValueType<bigint>;
+    readonly float32: (s?: Semantics) => ValueType<number>;
+    readonly float64: (s?: Semantics) => ValueType<number>;
+    readonly timestamp: (s?: Semantics) => ValueType<Date>;
+    readonly tlv8: (s?: Semantics) => ValueType<Uint8Array>;
+    readonly json: (s?: Semantics) => ValueType<unknown>;
+    readonly void: ValueType<void>;
+    readonly text: (s?: Semantics) => ValueType<LocalizedText>;
+    readonly schema: (s?: Semantics) => ValueType<ValueSchema>;
+    readonly actor: () => ValueType<Actor | undefined>;
+    optional<T>(c: ValueType<T>): ValueType<T | undefined>;
+    struct<F extends Record<string, ValueType<unknown>>>(fields: F, a?: Annotations): ValueType<{
+        readonly [K in keyof F]: Infer<F[K]>;
+    }>;
+    record<V>(values: ValueType<V>, s?: Semantics & {
+        readonly keys?: NonNullable<RecordSchema['keys']>;
+    }): ValueType<Readonly<Record<string, V>>>;
+    array<T>(items: ValueType<T>, s?: Semantics): ValueType<readonly T[]>;
+    union<Tag extends string, V extends Record<string, ValueType<unknown>>>(tag: Tag, variants: V): ValueType<UnionOf<Tag, V>>;
+};
+
 export { ValueSchema }
+
+// @public
+export interface ValueType<T> {
+    // (undocumented)
+    readonly codec: Codec<T>;
+    // (undocumented)
+    readonly schema: ValueSchema;
+}
 
 export { VoidSchema }
 
