@@ -118,7 +118,7 @@ unlock: method('mutates', Values.void, Values.struct({ by: Values.actor() }), { 
 | Annotation | On | The api |
 |---|---|---|
 | `actor` | a struct member of a method's arguments | **always overwrites it** with its own caller: realm, user, level; or removes it. What the client sent there is never relayed — except from a delegating peer, whose `actor` is kept with `via` set (30 §11.4). |
-| `access.proof` | a channel's SET or a method (09 §3.2) | gets the extra proof its auth asks for (30 §8.2: biometry, a PIN, a confirmation) before relaying; an api that cannot obtain proof refuses the call. A delegating peer's call counts as proven (30 §11.4) |
+| `access.proof` | a channel's SET or a method (09 §3.2) | gets the extra proof its auth asks for (30 §8.2: biometry, a PIN, a password, a confirmation) before relaying; an api that cannot obtain proof refuses the call. An api with no auth extension enforces nothing, proof included (30 §3.4). A delegating peer's call counts as proven (30 §11.4) |
 | `access.inClients: 'forbidden'` | any field (09 §3.2) | never relays it and leaves it out of its clients' introspection — binding for every api |
 | `access` privileges | any operation (09 §3.2) | uses them if it wishes, as the type wrote them — below |
 

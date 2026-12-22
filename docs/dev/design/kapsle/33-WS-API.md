@@ -122,9 +122,10 @@ interface WireRequest {
 
 interface WireProof {
   readonly nonce: string;                                         // from the `proofNeeded` error
-  readonly kind: 'uv' | 'pin' | 'ack';
+  readonly kind: 'uv' | 'pin' | 'ack' | 'password';
   readonly keyId?: string; readonly sig?: string;                 // uv
   readonly pin?: string;                                          // pin
+  readonly password?: string;                                     // password
 }
 
 type WireResponse =
@@ -327,6 +328,7 @@ interface ApiAddressDecl {
   readonly pattern: string;                         // '$ext.inspector.user.*' — a trailing '*' matches one or more segments
   readonly methods: readonly ('GET' | 'SET' | 'CALL' | 'SUBSCRIBE')[];
   readonly access?: { readonly read?: Privilege; readonly write?: Privilege; readonly call?: Privilege };   // 09 §3.2; absent ⇒ its defaults
+  readonly self?: true;                             // serves only the caller's own data: any signed-in user, no grant (30 §5.3)
 }
 interface ApiRequestCtx { readonly session: Session; readonly msg: WireRequest; refuse(error: { kind: string; code: string; detail?: string }): never }
 

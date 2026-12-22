@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Access · Kapsle Inspector (wireframe)</title>
+<link rel="stylesheet" href="../34-01-Design-system/wf.css">
+</head>
+
+<body data-active="access">
+<input type="checkbox" id="theme" hidden>
+<div class="app">
+<aside class="sidebar">
+  <div class="brand"><span class="logo"></span><span class="lbl">Kapsle</span> <span class="badge outline neutral">Inspector</span></div>
+  <div class="node-pick" title="plc-hall · Patron M207"><span class="dot success live"></span><span class="lbl"><b>plc-hall</b> <span class="muted">· Patron M207</span></span></div>
+  <a class="nav-item" data-nav="overview" href="../34-04-Inspector-apps/34-04-01-Overview.html" title="Overview"><i class="ico i-overview"></i><span class="lbl">Overview</span></a>
+  <a class="nav-item" data-nav="drivers" href="../34-04-Inspector-apps/34-04-02-Drivers.html" title="Drivers"><i class="ico i-driver"></i><span class="lbl">Drivers</span><span class="count badge error">3</span></a>
+  <div class="nav-group">Apps</div>
+  <a class="nav-item" data-nav="app-roof" href="../34-02-Common-concepts/34-02-01-Layout-a-app.html" title="Roof PV"><i class="ico i-sun"></i><span class="lbl">Roof PV</span><span class="count badge error">1</span></a>
+  <a class="nav-item" data-nav="app-garage" href="#" title="Garage PV"><i class="ico i-sun"></i><span class="lbl">Garage PV</span></a>
+  <a class="nav-item" data-nav="app-heating" href="#" title="Heating"><i class="ico i-zap"></i><span class="lbl">Heating</span></a>
+  <div class="nav-group">Manage</div>
+  <a class="nav-item" data-nav="config" href="../34-04-Inspector-apps/34-04-04-Config.html" title="Config"><i class="ico i-config"></i><span class="lbl">Config</span></a>
+  <a class="nav-item" data-nav="plugins" href="../34-04-Inspector-apps/34-04-05-Plugins.html" title="Plugins"><i class="ico i-package"></i><span class="lbl">Plugins</span><span class="count badge info">2</span></a>
+  <a class="nav-item" data-nav="access" href="../34-04-Inspector-apps/34-04-07-Access.html" title="Access"><i class="ico i-lock"></i><span class="lbl">Access</span></a>
+  <div class="nav-group">Diagnose</div>
+  <a class="nav-item" data-nav="logs" href="../34-04-Inspector-apps/34-04-03-Logs.html" title="Logs"><i class="ico i-logs"></i><span class="lbl">Logs</span></a>
+  <a class="nav-item" data-nav="console" href="../34-04-Inspector-apps/34-04-06-Console.html" title="Console"><i class="ico i-console"></i><span class="lbl">Console</span></a>
+  <div class="sidebar-foot">
+    <div class="foot-row">
+      <a class="nav-item" data-nav="me" href="../34-02-Common-concepts/34-02-01-Layout-e-user.html" title="tomas — the auth extension's menu"><i class="ico i-user"></i><span class="lbl">tomas</span><span class="count badge outline neutral lbl">admin</span></a>
+      <a class="btn ghost icon sm gear" data-nav="gear" href="../34-02-Common-concepts/34-02-01-Layout-d-settings.html" title="Settings"><i class="ico i-gear"></i></a>
+    </div>
+  </div>
+</aside>
+
+<div class="main">
+
+<header class="header">
+  
+  <div class="title"><h1>Access</h1></div>
+  <span class="spacer"></span>
+  <a class="btn sm outline" href="#"><i class="ico i-plus"></i>Add user</a>
+  <a class="btn ghost icon sm bell" href="../34-02-Common-concepts/34-02-01-Layout-a-app.html" title="Notifications"><i class="ico i-bell"></i><span class="n">6</span></a>
+</header>
+<label class="wf-theme theme-toggle" for="theme" title="Wireframe only — flips light/dark. In the UI, theme is in the gear menu."><i class="ico sm i-sun"></i><i class="ico sm i-moon"></i>wireframe theme</label>
+
+<main class="content">
+<!-- 34-04-07 §4. auth:directory. Every change asks for proof. -->
+<div class="tabs"><a class="on" href="34-04-07-Access.html">Users</a><a href="34-04-07-Access-roles.html">Roles</a><a href="#">Clients</a><a href="#">Sessions</a></div>
+<div class="card"><div class="card-b flush">
+<table class="tbl cards compact">
+  <thead><tr><th>User</th><th>Roles</th><th>Sign-in</th><th>Status</th></tr></thead>
+  <tbody>
+    <tr><td><a href="#"><b>Tomáš Kavan</b></a><div class="small muted">tomas</div></td><td data-label="Roles" class="m-sub"><span class="badge outline neutral">admin</span></td><td data-label="Sign-in" class="m-hide small muted">password · 1 passkey</td><td data-label="Status" class="m-side"><span class="badge success"><span class="dot"></span>active</span></td></tr>
+    <tr class="sel"><td><a href="#"><b>Anna</b></a><div class="small muted">anna</div></td><td data-label="Roles" class="m-sub"><span class="badge outline neutral">tenant:flat3</span></td><td data-label="Sign-in" class="m-hide small muted">password · PIN</td><td data-label="Status" class="m-side"><span class="badge success"><span class="dot"></span>active</span></td></tr>
+    <tr><td><a href="#"><b>Petr</b></a><div class="small muted">petr</div></td><td data-label="Roles" class="m-sub"><span class="badge outline neutral">tenant:flat1</span></td><td data-label="Sign-in" class="m-hide small muted">no password</td><td data-label="Status" class="m-side"><span class="badge warning">cannot log in</span></td></tr>
+    <tr><td><a href="#"><b>Cleaner</b></a><div class="small muted">cleaner</div></td><td data-label="Roles" class="m-sub"><span class="badge outline neutral">guest</span></td><td data-label="Sign-in" class="m-hide small muted">PIN</td><td data-label="Status" class="m-side"><span class="badge neutral">disabled</span></td></tr>
+  </tbody>
+</table></div></div>
+</main>
+<div class="scrim"></div>
+<aside class="slideover">
+  <div class="so-h"><a class="btn ghost icon sm only-mobile" href="34-04-07-Access.html"><i class="ico i-back"></i></a>
+    <div class="grow" style="min-width:0"><h2>Anna</h2><div class="small muted">anna</div></div>
+    <a class="btn ghost icon sm only-desktop" href="34-04-07-Access.html"><i class="ico i-close"></i></a></div>
+  <div class="so-b form">
+    <div class="field"><label>Name</label><div class="input"><span class="v">Anna</span></div></div>
+    <div class="field"><label>Roles</label><div class="select"><span class="v">tenant:flat3</span></div></div>
+    <div class="row wrap">
+      <a class="btn sm outline" href="#"><i class="ico i-lock"></i>Set password</a>
+      <a class="btn sm outline" href="#"><i class="ico i-key"></i>Set PIN</a>
+      <a class="btn sm outline" href="#">Disable</a>
+    </div>
+  </div>
+  <div class="so-f"><a class="btn danger outline" href="#">Remove</a><span class="spacer"></span><a class="btn outline" href="34-04-07-Access.html">Cancel</a><a class="btn" href="34-04-07-Access.html">Save</a></div>
+</aside>
+</div>
+</div>
+<nav class="bottom-nav">
+  <a data-nav="overview" href="../34-04-Inspector-apps/34-04-01-Overview.html"><i class="ico lg i-overview"></i>Overview</a>
+  <a data-nav="drivers" href="../34-04-Inspector-apps/34-04-02-Drivers.html"><span class="ico-wrap"><i class="ico lg i-driver"></i><span class="dotn error"></span></span>Drivers</a>
+  <a data-nav="config" href="../34-04-Inspector-apps/34-04-04-Config.html"><i class="ico lg i-config"></i>Config</a>
+  <a data-nav="apps" href="../34-02-Common-concepts/34-02-01-Layout-f-more.html"><span class="ico-wrap"><i class="ico lg i-grid"></i><span class="dotn error"></span></span>Apps</a>
+  <a data-nav="more" href="../34-02-Common-concepts/34-02-01-Layout-f-more.html"><i class="ico lg i-more"></i>More</a>
+</nav>
+</body>
+</html>
+

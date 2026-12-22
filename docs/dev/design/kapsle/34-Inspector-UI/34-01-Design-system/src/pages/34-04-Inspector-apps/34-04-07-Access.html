@@ -1,0 +1,33 @@
+<!--@ shell-start {"title":"Access","active":"access"} -->
+<!--@ header {"title":"Access","actions":"<a class=\"btn sm outline\" href=\"#\"><i class=\"ico i-plus\"></i>Add user</a>"} -->
+<main class="content">
+<!-- 34-04-07 §4. auth:directory. Every change asks for proof. -->
+<div class="tabs"><a class="on" href="34-04-07-Access.html">Users</a><a href="34-04-07-Access-roles.html">Roles</a><a href="#">Clients</a><a href="#">Sessions</a></div>
+<div class="card"><div class="card-b flush">
+<table class="tbl cards compact">
+  <thead><tr><th>User</th><th>Roles</th><th>Sign-in</th><th>Status</th></tr></thead>
+  <tbody>
+    <tr><td><a href="#"><b>Tomáš Kavan</b></a><div class="small muted">tomas</div></td><td data-label="Roles" class="m-sub"><span class="badge outline neutral">admin</span></td><td data-label="Sign-in" class="m-hide small muted">password · 1 passkey</td><td data-label="Status" class="m-side"><span class="badge success"><span class="dot"></span>active</span></td></tr>
+    <tr class="sel"><td><a href="#"><b>Anna</b></a><div class="small muted">anna</div></td><td data-label="Roles" class="m-sub"><span class="badge outline neutral">tenant:flat3</span></td><td data-label="Sign-in" class="m-hide small muted">password · PIN</td><td data-label="Status" class="m-side"><span class="badge success"><span class="dot"></span>active</span></td></tr>
+    <tr><td><a href="#"><b>Petr</b></a><div class="small muted">petr</div></td><td data-label="Roles" class="m-sub"><span class="badge outline neutral">tenant:flat1</span></td><td data-label="Sign-in" class="m-hide small muted">no password</td><td data-label="Status" class="m-side"><span class="badge warning">cannot log in</span></td></tr>
+    <tr><td><a href="#"><b>Cleaner</b></a><div class="small muted">cleaner</div></td><td data-label="Roles" class="m-sub"><span class="badge outline neutral">guest</span></td><td data-label="Sign-in" class="m-hide small muted">PIN</td><td data-label="Status" class="m-side"><span class="badge neutral">disabled</span></td></tr>
+  </tbody>
+</table></div></div>
+</main>
+<div class="scrim"></div>
+<aside class="slideover">
+  <div class="so-h"><a class="btn ghost icon sm only-mobile" href="34-04-07-Access.html"><i class="ico i-back"></i></a>
+    <div class="grow" style="min-width:0"><h2>Anna</h2><div class="small muted">anna</div></div>
+    <a class="btn ghost icon sm only-desktop" href="34-04-07-Access.html"><i class="ico i-close"></i></a></div>
+  <div class="so-b form">
+    <div class="field"><label>Name</label><div class="input"><span class="v">Anna</span></div></div>
+    <div class="field"><label>Roles</label><div class="select"><span class="v">tenant:flat3</span></div></div>
+    <div class="row wrap">
+      <a class="btn sm outline" href="#"><i class="ico i-lock"></i>Set password</a>
+      <a class="btn sm outline" href="#"><i class="ico i-key"></i>Set PIN</a>
+      <a class="btn sm outline" href="#">Disable</a>
+    </div>
+  </div>
+  <div class="so-f"><a class="btn danger outline" href="#">Remove</a><span class="spacer"></span><a class="btn outline" href="34-04-07-Access.html">Cancel</a><a class="btn" href="34-04-07-Access.html">Save</a></div>
+</aside>
+<!--@ shell-end -->
