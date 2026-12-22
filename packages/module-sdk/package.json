@@ -13,7 +13,8 @@
   "types": "./dist/index.d.ts",
   "files": [
     "dist",
-    "!dist/**/*.test.*"
+    "!dist/**/*.test.*",
+    "!dist/**/*.test-d.*"
   ],
   "scripts": {
     "build": "tsc -b",
