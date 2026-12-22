@@ -2,37 +2,19 @@
 
 ## 1. Scope
 
-The shared binder 14 and 15 both call: turns a `hw-definitions`-resolved definition into bound `driver-kit` devices, over this same package's own `ModbusTransport`, without either onboard or extension driver touching register arithmetic or `bindDevice` directly. It lives inside `packages/modbus-kit` — the `hw-modbus-kit` subpath of the `modbus-kit` package — not a separate npm package; §10 states what that costs and buys.
+The shared binder 14 and 15 both call: turns a resolved definition ([38](38-Hardware-definitions.md)) into bound `driver-kit` devices, over this same package's own `ModbusTransport`, without either onboard or extension driver touching register arithmetic or `bindDevice` directly. It lives inside `packages/modbus-kit` — the `hw-modbus-kit` subpath of the `modbus-kit` package — not a separate npm package; §12 states what that costs and buys.
 
 For the common case — every per-channel Unipi kind (`unipi.di`, `unipi.do`, `unipi.ro`, `unipi.led`, `unipi.ai`, `unipi.ao`) and every plain sensor kind (`unipi.temp`, `unipi.humidity`, …) — this file needs zero kind-specific code: a single schema-walking algorithm (§6) binds any `reading`/`channel`-shaped `DeviceType` from its own `ValueSchema` plus the YAML's own field addresses. The registry (§8) is for what that walk genuinely cannot do, and it's never about building a new `DeviceType` — every `DeviceType` this file ever binds against already exists and is independently resolvable (09 §3.6); a registered binder only ever supplies *how* to talk to one. A `kind` needs one when the walk has nothing to walk: `unipi.sectionWatchdog`'s `saveConfig`/`reset` are `method`-shaped, and a `CALL` isn't a value with an address, so the real `unipi.sectionWatchdog` `DeviceType` needs its own `bind()` (§8).
 
 ## 2. The kind↔`DeviceType` boundary
 
-`hw-definitions` (11's sibling package) parses, structurally validates, and resolves addresses; it never resolves a `kind` string against a real `DeviceType` — it has no `ctx`, and no legitimate reason to want one. Everything it hands this file is data: a `ResolvedDefinition` whose `features[].kind` is still just a string.
+`hw-definitions` ([38](38-Hardware-definitions.md)) reads a file, checks it and computes addresses. It never resolves a `kind` string against a real `DeviceType` — it has no `ctx`. The caller hands it the types.
 
-This file is where that string becomes a bound device. `bindDefinition()` (§13) first asks whether a binder exists for `kind` — `ctx.plugins.has('modbus-binder', kind)` (§8, 04 §6.2) — and resolves it through `resolveBinder(kind)` if so. Either way, `kind` itself is resolved to a real `DeviceType` via `resolveDeviceKind` (09 §3.6). With a binder, its `bind()` supplies the handlers; without one, the device is built generically (§7) from whatever `ValueSchema` that `DeviceType` carries. A `kind` this file can't resolve fails exactly where an ordinary driver-authoring mistake already fails (09 §3.6), not somewhere new.
+This file is where a `kind` string becomes a bound device. `resolveDefinition()` (§13) resolves every feature's `kind` to a real `DeviceType` via `resolveDeviceKind` (09 §3.6), and its binder when one exists — `ctx.plugins.has('modbus-binder', kind)` (§8, 04 §6.2). `bindDefinition()` then uses the binder's `bind()` for the handlers; without one, the device is built generically (§7) from whatever `ValueSchema` that `DeviceType` carries. A `kind` this file can't resolve fails exactly where an ordinary driver-authoring mistake already fails (09 §3.6), not somewhere new.
 
 ## 3. The YAML↔schema contract
 
-Four rules this file assumes hold on every `hw-definitions` feature it's handed, none of them new: they're existing 09 mechanics plus this file's own scan cache, reused rather than reinvented on the YAML side of the boundary.
-
-**A feature's field keys mirror the `DeviceType` field's own schema path.** YAML `fields` nest exactly as that field's `schema` does — `pwm: { value }` because `DOValue`'s `pwm` variant is `struct({ value: uint16 })`. A mismatch here — YAML nesting that doesn't line up with the schema — is exactly what `validateAgainstManifest` (`hw-definitions`, checked before this file ever runs) exists to catch.
-
-**A union's discriminant option names its own `variant`.** Never positional, never code-ordered:
-
-```yaml
-mode:
-  holdingReg: { addr: 10, encoding: uint16 }
-  options:
-    - { code: 0, variant: voltage10,  unit: V,  range: [0, 10] }
-    - { code: 1, variant: voltage2_5, unit: V,  range: [0, 2.5] }
-    - { code: 2, variant: current20,  unit: mA, range: [4, 20], channels: [3, 4] }
-```
-`schema.tag` (`'mode'`, known from the field's own `schema`) plus `options[].variant` (known from the YAML) is what lets §6 go `code ↔ variant` for any union, with no per-kind lookup table.
-
-**An address names its own register space explicitly.** `holdingReg` / `inputReg` / `coil` / `discreteInput` — never a generic `reg`/`coil` pair. Modbus has four independent address spaces, and the space alone decides writability: there is no function code that writes an input register or a discrete input. So a `channel`'s value may declare `holdingReg` and/or `coil` only; `inputReg`/`discreteInput` on a writable field is a load-time structural error (`validateAgainstManifest`), not something discovered on the first `SET`. Every Unipi map in the corpus turns out to use only `holdingReg` and `coil` — DI's coil mirror is read-only by the `kind` itself (08 §2), not by wire space — but a third-party, bring-your-own definition (15) is free to use the other two.
-
-When a value declares both `holdingReg` and `coil` (§6 has the worked resolution): `SET` always writes through `coil`, unconditionally — `writeSingleCoil` (FC5) is atomic per bit, where a bit-packed register write is read-modify-write and two concurrent single-channel writes clobber each other, exactly the bug class research/13 documents. `GET` follows whichever block (§7) actually has fresh cached data for that value — in practice almost always the register form, since AI/AO/counter values force a holding-register block to exist anyway and slicing one more bit out of an already-scanned word costs nothing.
+The file format, the keys of a feature and the choice of read and write address are [38 §3–§4](38-Hardware-definitions.md#3-the-file). Two rules belong to this file.
 
 **A struct member named `polled` is never in the YAML.** It's a single reserved field, synthesized as a whole `{readAt: Date, stale: boolean}` unit by the scan cache (§7), for any register-backed `reading`-shaped endpoint bound through this file — every one of them, not a kind-by-kind choice, since every such reading is scan-cache-backed by construction. It is never legal on a `channel`'s `schema` or `setSchema`: `SET` always echoes exactly `TSet` (09 §3.1), and `readAt`/`stale` mean nothing on a value the caller just supplied. A `polled` member on a channel is a `bindDevice()`-time fatal, same tier as a duplicate tail (09 §3.6). §5 has the helper that makes this the default rather than something each kind re-derives by hand.
 
@@ -41,7 +23,7 @@ One consequence worth stating on its own: **there is no `perSection` attribute.*
 ```yaml
 - kind: unipi.do
   count: 4
-  value:  { coil: { addr: 1 }, holdingReg: { addr: 1, encoding: bool, bitOffset: 0 } }
+  value:  { coil: { addr: 0 }, holdingReg: { addr: 1, encoding: bool, bitOffset: 0 } }
   mode:   { holdingReg: { addr: 2, encoding: uint16 }, options: [{ code: 0, variant: bool }, { code: 1, variant: pwm }] }
   pwm:
     value: { holdingReg: { addr: 30, encoding: uint16 } }        # duty only — per-channel, stays on unipi.do
@@ -145,54 +127,53 @@ Modbus wire (number[] | bool[] | bool | number)
   → Device `Codec<T>` (validate() + its own declared Semantics.scaler)   → T
 ```
 
-**Stage 1 → 2, `encoding`.** Owned by `hw-definitions`. Decides how many registers/bits a value spans and how to turn raw wire content into one typed primitive — `uint16`/`int16`/`uint32` (word-swapped, CDAB)/`float32` (word-swapped)/`bool`+`bitOffset`. **`encoding.format` must equal the resolved schema leaf's own `ValueSchema.format`, identically** — not merely "produces a same-shaped JS value." A `uint16` YAML encoding against a schema leaf declared `format: 'timestamp'` is nonsense even though both happen to be numbers; `validateAgainstManifest` rejects it before this file ever runs.
+**Stages 1 → 3, `encoding` and `scale`.** Owned by `hw-definitions`: `decode` and `encode` ([38 §5](38-Hardware-definitions.md#5-loader)), with the encodings, the scale rules and the match against the schema type in 38 §3.4–§3.5.
 
-**Stage 2 → 3, `scale`.** Also `hw-definitions`, applied right after decoding, still before anything reaches a `Codec`. `scale` and the schema's own `Semantics.scaler` (06 §2) are not alternatives — they compose. The YAML author sets `scale` accounting for whatever `scaler` the field's own `schema` already declares, so the total conversion factor is deliberate, not an accidental double-scale. There's no mechanical check for "the right total factor" — only review, same as `provenance` review elsewhere (research/13 §5.1).
+`scale` and the schema's own `Semantics.scaler` (06 §2) are not alternatives — they compose. The YAML author sets `scale` accounting for whatever `scaler` the field's own `schema` already declares, so the total conversion factor is deliberate, not an accidental double-scale. There is no mechanical check for "the right total factor" — only review.
 
 **Stage 3 → 4, the Device `Codec<T>`.** Whatever `hw-definitions` produced is what the registered `Codec<T>` treats as its own wire value — `validate()`, then its own `decode()`, including its own `scaler` if one is declared.
 
 ## 7. The generic bind algorithm
 
-Everything below is Modbus-aware only where it touches `Encoding`/`decodeWord` (`hw-definitions`, §6's stages 1–2) or issues a wire call; the struct/union walk itself operates purely on `ValueSchema` and would be identical for a future transport that isn't Modbus at all.
+The walk follows the resolved tree (38 §5) beside the schema. All address arithmetic is already done.
 
 ```ts
 // @kapsle/modbus-kit — hw-modbus-kit
-function decodeValue(schema: ValueSchema, node: YamlFieldNode, ctx: WireBindCtx): unknown {
-  switch (schema.type) {
-    case 'primitive':
-      return ctx.cache.get(node as ResolvedAddress);          // §6's stages 1–3, then the Codec (stage 4) is applied by the caller
+function decodeValue(schema: ValueSchema, node: ResolvedNode, ctx: WireBindCtx): unknown {
+  switch (node.type) {
+    case 'value':
+      return ctx.cache.get(node.read);                        // §6's stages 1–3, then the Codec (stage 4) is applied by the caller
     case 'struct':
       return Object.fromEntries(Object.entries(schema.fields).map(([k, sub]) =>
         k === 'polled'
-          ? [k, ctx.cache.polledStatus((node.value ?? node).blockId)]   // one call, {readAt, stale} together — §5
-          : [k, decodeValue(sub, node[k], ctx)]));
+          ? [k, ctx.cache.polledStatus(blockOf(node))]        // the block of the struct's first read address — §5
+          : [k, decodeValue(sub, node.members[k], ctx)]));
     case 'union': {
-      const code = ctx.cache.get(node.mode.holdingReg ?? node.mode.coil!);
-      const opt = node.mode.options.find((o: ModeOption) => o.code === code)!;
-      return { [schema.tag]: opt.variant, ...decodeValue(schema.variants[opt.variant], node.variants?.[opt.variant] ?? node, ctx) };
+      const code = ctx.cache.get(node.tag.read);
+      const opt = node.options.find((o) => o.code === code)!;
+      const members = { type: 'struct', members: node.variants[opt.variant] } as const;
+      return { [schema.tag]: opt.variant, ...decodeValue(schema.variants[opt.variant], members, ctx) };
     }
-    case 'array': throw new Error('array-shaped features are not part of the built-in catalog yet');
+    case 'method': throw new Error('a method has no value');  // bound by a binder only (§8)
   }
 }
 
-function encodeValue(schema: ValueSchema, node: YamlFieldNode, value: unknown, ctx: WireBindCtx): Promise<void> {
+function encodeValue(schema: ValueSchema, node: ResolvedNode, value: unknown, ctx: WireBindCtx): Promise<void> {
   // mirrors decodeValue, collecting { address, value } writes bottom-up rather than reading them, then:
-  //  - a bool leaf writes through `coil` when the node has one, `holdingReg` otherwise — never the reverse,
-  //    even when both exist (§3's write-preference rule; FC5's atomicity is why);
-  //  - a struct's leaf writes, if every one is register-backed and contiguous (asserted by hw-definitions'
-  //    own validate() via `stride`, never re-checked here), batch into one writeMultipleRegisters —
-  //    contiguous writes are computed together without either side knowing what they encode;
+  //  - every leaf writes through its `write` address — a coil when the definition has one (38 §4);
+  //    `writeSingleCoil` (FC5) is atomic per bit, a bit-packed register write is read-modify-write;
+  //  - registers of one struct that are next to each other batch into one writeMultipleRegisters;
   //  - writes are ordered value first, then mode: a failure after the first leaves the channel in its old mode with a new value that is not yet used;
   //    on any failed write `onSet` returns the error (`unreachable` / `timeout`) and the cache is not patched;
   //  - addresses and counts are checked against the Modbus limits (unit 0–255, ≤ 125 registers, ≤ 2000 coils per read; ≤ 123 / 1968 per write) before the wire;
-  //  - a mismatched mode write (schema.tag's value naming a variant this feature's options exclude for
-  //    this channel) throws RejectedPayload (09 §3.6) before any write reaches the wire.
+  //  - a mismatched mode write (schema.tag's value naming a variant this channel's options
+  //    exclude) throws RejectedPayload (09 §3.6) before any write reaches the wire.
 }
 ```
 
-`ResolvedAddress` (`hw-definitions`) carries its own `blockId`, resolved once at load time from the declared `blocks:` ranges — that's what makes the `polled` case above a direct lookup rather than something threaded through `ctx`. `blockId` is never a property of `WireBindCtx` itself (§10); it travels on the resolved address.
+`ResolvedAddress` carries its own `blockId`, so the `polled` case is a direct lookup. `blockId` is never a property of `WireBindCtx` itself (§10).
 
-A worked trace against §3's `unipi.do` feature, `onSet({ mode: 'pwm', value: 4000 })`: `decodeValue`/`encodeValue` walk `DOValue`'s `union` arm, resolve `variant: pwm` to `code: 1`, write register 30+`channelIndex` (`pwm.value`, one register) first, then holding register 2 (`mode`). Against `unipi.ao`'s feature from the same board, `onSet({ mode: 'current20', value: 8000 })` on channel 0 (AO1): `decodeValue` finds `opt.channels = [3, 4]`, doesn't include `1` (1-based, matching the YAML), and `encodeValue` throws `RejectedPayload` before either register write.
+A worked trace against §3's `unipi.do` feature, `onSet({ mode: 'pwm', value: 4000 })`: `decodeValue`/`encodeValue` walk `DOValue`'s `union` arm, resolve `variant: pwm` to `code: 1`, write register 30+`channelIndex` (`pwm.value`, one register) first, then holding register 2 (`mode`). Against `unipi.ao`'s feature from the same board, `onSet({ mode: 'current20', value: 8000 })` on AO1: the `current20` option lists `channels: [3, 4]`, so it is not among channel 1's options, and `encodeValue` throws `RejectedPayload` before either register write.
 
 ## 8. The escape hatch — `ModbusKindBinder`
 
@@ -217,8 +198,8 @@ async function forceCoil(ctx: WireBindCtx, address: number): Promise<CallOutcome
 const sectionWatchdogBinder: Plugin<ModbusKindBinder<SectionWatchdogFields>> = () => ({
   kind: 'unipi.sectionWatchdog',
   bind: (ctx, feature, deviceType) => ({
-    saveConfig: { onCall: () => forceCoil(ctx, feature.coils.saveConfig) },
-    reset:      { onCall: () => forceCoil(ctx, feature.coils.reset) },
+    saveConfig: { onCall: () => forceCoil(ctx, feature.channels[0].fields.saveConfig.write.addr) },
+    reset:      { onCall: () => forceCoil(ctx, feature.channels[0].fields.reset.write.addr) },
   }),
 });
 export default sectionWatchdogBinder;
@@ -240,7 +221,7 @@ A binder is a `modbus-binder` plugin (04 §5.2), its id the device kind it binds
 }
 ```
 
-`device` and `modbus-binder` are separate kinds, so the two `acme.wm-relay` entries never collide: one is the type, the other how to talk to it. `bindDefinition()` uses a binder when one exists under the feature's `kind`, the generic walk (§7) otherwise; a binder is resolved once per process and memoized (04 §6.2).
+`device` and `modbus-binder` are separate kinds, so the two `acme.wm-relay` entries never collide: one is the type, the other how to talk to it. `bindDefinition()` uses a binder when one exists under the feature's `kind`, the generic walk (§7) otherwise; `resolveDefinition()` resolves it, once per process (04 §6.2).
 
 `modbus-kit` defines the kind:
 
@@ -334,7 +315,6 @@ interface HandshakeResult {
   ok: boolean;
   reason?: 'unreachable' | 'timeout' | 'hardware-id-mismatch' | 'census-mismatch' | 'firmware-below-floor';
   detail?: string;
-  variant?: string;   // which firmware-variant file was selected (research/13 §2.2) — diagnostic only
 }
 
 type HandshakeFn = (tx: ModbusTransport, unitId: number, def: UnresolvedDefinition) => Promise<HandshakeResult>;
@@ -346,11 +326,11 @@ interface ModbusHandshake {        // a modbus-handshake plugin — 04 §5.2
 }
 ```
 
-`handshake(unitId, def)` (§13) looks up `def.handshake` — a name, defaulting to `'unipi.handshake'` when the YAML key is absent, which is every definition in the shipped catalog today; no existing definition needs editing — and dispatches to the `modbus-handshake` plugin of that name. The caller-facing contract, `handshake(unitId, def): Promise<HandshakeResult>`, doesn't change regardless of which handshake actually runs: `14`/`15` call it once per attempt, per unit. A non-`ok` result is "refusal to run, not a warning" (research/13 §2.1) — never downgraded to a log line — and the unit keeps its devices registered, answering `unreachable`. The owning driver retries every 5 s until the handshake succeeds, then calls `markReady()`; the kit makes one attempt and owns no retry loop. `bindDefinition()` runs before the handshake, so introspection lists the unit's devices at once.
+`handshake(unitId, def)` (§13) looks up `def.handshake` — a name, defaulting to `'unipi.handshake'` when the YAML key is absent, which is every definition in the shipped catalog today; no existing definition needs editing — and dispatches to the `modbus-handshake` plugin of that name. The caller-facing contract, `handshake(unitId, def): Promise<HandshakeResult>`, doesn't change regardless of which handshake actually runs: `14`/`15` call it once per attempt, per unit. A non-`ok` result is "refusal to run, not a warning" — never downgraded to a log line — and the unit keeps its devices registered, answering `unreachable`. The owning driver retries every 5 s until the handshake succeeds, then calls `markReady()`; the kit makes one attempt and owns no retry loop. `bindDefinition()` runs before the handshake, so introspection lists the unit's devices at once.
 
-**`'unipi.handshake'`** is the built-in, a plugin in `modbus-kit`'s own manifest — the algorithm this section always described: runs the identity check (research/13 §2.1 — `hardwareId` where known, `census` otherwise) and firmware-variant selection (§2.2) against a live unit, reading the identification block (holding 1000–1009) directly, through raw transport calls, before anything is bound. Once `bindDefinition()` runs, `unipi.info` (§11) exposes the same registers to ordinary clients through the generic scan-cache path — two different read paths over the same physical registers, never in conflict, since a handshake never runs again after bind.
+**`'unipi.handshake'`** is the built-in, a plugin in `modbus-kit`'s own manifest — the algorithm this section always described: checks firmware against `identifies.minFirmware`, then identity — `hardwareId` where known, `census` otherwise — against a live unit, reading the identification block (holding 1000–1009) directly, through raw transport calls, before the unit's scan loop starts. Once `bindDefinition()` runs, `unipi.info` (§11) exposes the same registers to ordinary clients through the generic scan-cache path — two different read paths over the same physical registers, never in conflict, since a handshake never runs again once it has succeeded.
 
-**`handshake: none`** short-circuits to `{ok: true}` before any wire call at all — no identity check, no firmware-variant selection, neither partially. For a bring-your-own definition with no known identity block (15 §8), this is the honest choice over pretending census-checking degrades gracefully; a definition that wants partial checking names its own handshake plugin instead, which does exactly as much as it chooses to.
+**`handshake: none`** short-circuits to `{ok: true}` before any wire call at all — no firmware check, no identity check, neither partially. For a bring-your-own definition with no known identity block (15 §8), this is the honest choice over pretending census-checking degrades gracefully; a definition that wants partial checking names its own handshake plugin instead, which does exactly as much as it chooses to.
 
 **A third-party handshake** is a `modbus-handshake` plugin in its own package, `id` its name — `acme.wm-handshake`, say — resolved through `resolveHandshake(name)` (§13). Like a binder, it is a factory and needs no kit (04 §5.1a). A name that is no plugin is fatal before any wire traffic, the same tier as an unresolvable `kind` (§2). `modbus-kit` defines the kind; its guard checks `name` equals the id and `run` is a function, and `metaOf` falls back to `{ label: name }` (04 §5.1).
 
@@ -416,7 +396,7 @@ A device that isn't Unipi's, whose definition we ship in `hw-definitions` under 
 
 This file's home is `packages/modbus-kit` — the same package as `ModbusTransport` and `MODBUS_RAW` (11) — not a package of its own. That's a deliberate widening of what was, until this file, a strictly wire-protocol-only boundary: `modbus-kit` now depends on `driver-kit` and `hw-definitions`, where it previously depended on neither, and its own `README.md` is amended accordingly. The split stays visible in the source tree (`packages/modbus-kit/src/hw-modbus-kit/`) even though the DAG can no longer enforce it as a package edge — `packages/modbus-kit`'s own internal organization is what carries the boundary now, not `.dependency-cruiser.cjs`.
 
-`driver-onboard` (14) and `driver-modbus-io` (15) own transport lifecycle (`open`/`close`) and unit/line topology; each calls `handshake()` then `bindDefinition()` once per unit and never calls `bindDevice` or touches a register address directly. Their DAG entry is `['module-sdk', 'driver-kit', 'modbus-kit', 'hw-definitions']`: `driver-kit` for the `DriverKit` they hand to the binder (§13), `hw-definitions` for id/config resolution (naming which definition a `unit:` config key points at), even though every actual binding call goes through `modbus-kit`.
+`driver-onboard` (14) and `driver-modbus-io` (15) own transport lifecycle (`open`/`close`) and unit/line topology; for each unit they call `resolveDefinition()` and `bindDefinition()` at `configure()`, then `handshake()` until it succeeds, then `markReady()`. They never call `bindDevice` or touch a register address directly. Their DAG entry is `['module-sdk', 'driver-kit', 'modbus-kit', 'hw-definitions']`: `driver-kit` for the `DriverKit` they hand to the binder (§13), `hw-definitions` for id/config resolution (naming which definition a `unit:` config key points at), even though every actual binding call goes through `modbus-kit`.
 
 ## 13. The complete interface
 
@@ -439,6 +419,7 @@ interface BoundDefinition {
 }
 
 interface HwModbusKit {
+  resolveDefinition(def: UnresolvedDefinition): Promise<Loaded<ResolvedDefinition>>;   // the types (09 §3.6) and binders of every kind, then 38 §5; before bindDefinition
   resolveBinder(kind: string): Promise<ModbusKindBinder>;                         // §8 — ctx.plugins.resolve('modbus-binder', kind)
   resolveHandshake(name: string): Promise<ModbusHandshake>;                       // §10 — ctx.plugins.resolve('modbus-handshake', name)
   handshake(unitId: number, def: UnresolvedDefinition): Promise<HandshakeResult>;  // §10 — one attempt; the owning driver retries
@@ -462,18 +443,16 @@ Tier 1, against a fixture `ResolvedDefinition` and a `FakeModbusTransport` (11 �
 - Schema-walk roundtrip: a struct with a nested struct field, and a union whose active variant is picked from a live `mode` register, both decode and encode correctly; a union field path that doesn't match the current variant is never fabricated.
 - `polled` synthesis: a `reading`-shaped fixture kind built with `polled()` never sees `polled` as a YAML key; a fixture `channel` (or `setSchema`) declaring a `polled` member is fatal at `bindDevice()` time, before `attach()`.
 - Stale-after-failure: a block's first scan succeeds, then a later scan attempt fails — the next `onGet`'s `polled.stale` is `true`, while `polled.readAt` still reports the last *successful* snapshot's time, never the failed attempt's. This is the case §9's `stale = lastScanAt === null` design would have missed.
-- Register-space validation: a fixture `channel` feature declaring `inputReg` or `discreteInput` is rejected at load time, naming the field.
-- Encoding/schema match: a fixture feature whose `encoding.format` disagrees with its resolved schema leaf's `ValueSchema.format` is rejected at load time.
 - Write-prefers-coil: a fixture value declaring both `holdingReg` and `coil` writes only through the coil on `SET`, asserted against the fixture transport's own call log — the register is never touched.
 - Channel restriction: a mode `onSet` naming a variant excluded by that channel's own `options[].channels` answers `bad-payload` via `RejectedPayload`, never reaches the transport.
-- Handshake dispatch: `handshake: none` never issues a wire call, asserted against the fixture transport's own call log, and skips firmware-variant selection along with identity; a `handshake` name that is no plugin is fatal before any wire traffic; a fixture `modbus-handshake` plugin resolves and runs, and the built-in `unipi.handshake` is resolved the same way.
+- Handshake dispatch: `handshake: none` never issues a wire call, asserted against the fixture transport's own call log, and skips the firmware check along with identity; a `handshake` name that is no plugin is fatal before any wire traffic; a fixture `modbus-handshake` plugin resolves and runs, and the built-in `unipi.handshake` is resolved the same way.
 - Binder resolution: a fixture `modbus-binder` plugin resolves and binds; a kind with no binder plugin takes the generic walk.
 - Contiguous-struct batching: a struct value backed by contiguous registers writes as exactly one `writeMultipleRegisters` call — never split into per-field writes.
 - `unipi.pwmOpt` binds exactly once regardless of how many `unipi.do` channels the fixture definition declares.
-- Handshake refusal: a `census` mismatch, a `hardwareId` mismatch, and a board below every variant's `minFirmware` floor each answer a non-`ok` `HandshakeResult` naming the right `reason`, and `bindDefinition()` is never reached in any of the three.
-- Tails (§4): two features of one kind in one fixture definition number `.01…` on across both, in YAML order; a `count: 1` feature still binds `.01`; a definition `kind` without a dot is rejected at load time.
-- Labels (§4): a `label` template renders `{unit}`/`{n}` per channel into `DeviceRef.label`; `labels` whose length differs from `count`, or `label` and `labels` on one feature, is rejected at load time.
-- Groups (§4): two units binding one definition get groups `1`, `1/ro`, `2`, `2/ro` and never share one; a feature without `group` lands in its unit's group; `typeInfo` is first in its unit; a feature naming an undeclared group is rejected at load time.
+- Handshake refusal: a `census` mismatch, a `hardwareId` mismatch, and a board below `minFirmware` each answer a non-`ok` `HandshakeResult` naming the right `reason`.
+- Tails (§4): two features of one kind in one fixture definition number `.01…` on across both, in YAML order; a `count: 1` feature still binds `.01`.
+- Labels (§4): a `label` template renders `{unit}`/`{n}` per channel into `DeviceRef.label`.
+- Groups (§4): two units binding one definition get groups `1`, `1/ro`, `2`, `2/ro` and never share one; a feature without `group` lands in its unit's group; `typeInfo` is first in its unit.
 - The registry (§8): a fixture `kind` with no binder and no `device` plugin fails at `bindDefinition()`, naming the kind; `unipi.sectionWatchdog`'s binder plugin is used in preference to the generic walk for its `saveConfig`/`reset` fields, which the generic walk never attempts.
 
 ## 15. Open

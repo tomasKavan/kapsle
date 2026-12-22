@@ -4,7 +4,7 @@
 
 Modbus devices over RS-485 or TCP, described by hardware definitions — Unipi extensions and accessories, and any third-party device sharing the same bus — one driver instance per line, never per device. The line, not the unit, is the thing this driver owns: everything else in this file — addressing, the shared-bus budget, failure isolation — follows from that, because a line is a single serialised resource several units contend for, and only the line's own owner can arbitrate it. The transport itself is `11`'s `ModbusTransportConfig`, so `kind: 'modbus-tcp'` is legal here too (01 §11 calls this driver "the transport driver for one RS-485/TCP extension line") — a gateway exposing extensions over TCP, say — but everything below assumes RTU unless said otherwise, since that's every case the corpus actually documents.
 
-This driver owns transport lifecycle (`open`/`close`) and unit/line topology only. Binding — turning a resolved definition into live `driver-kit` devices — is [`hw-modbus-kit`](12-Hw-modbus-kit.md)'s job, exactly as it is for `14`: this is a `driver-kit` driver, exactly like `14`: it creates the `DriverKit`, hands it to `createHwModbusKit` (12 §13), binds every unit with `bindDefinition()`, calls `kit.attach()` once (09 §3.10), and runs the handshake loop per unit (§9). It never touches a register address directly. Its own DAG entry is `['messaging', 'driver-kit', 'modbus', 'hw-definitions']` (12 §12) — `hw-definitions` stays direct only for id/config resolution.
+This driver owns transport lifecycle (`open`/`close`) and unit/line topology only. Binding — turning a resolved definition into live `driver-kit` devices — is [`hw-modbus-kit`](12-Hw-modbus-kit.md)'s job, exactly as it is for `14`: this is a `driver-kit` driver, exactly like `14`: it creates the `DriverKit`, hands it to `createHwModbusKit` (12 §13), binds every unit with `bindDefinition()`, calls `kit.attach()` once (09 §3.10), and runs the handshake loop per unit (§9). It never touches a register address directly. Its own DAG entry is `['module-sdk', 'driver-kit', 'modbus-kit', 'hw-definitions']` (12 §12) — `hw-definitions` stays direct only for id/config resolution.
 
 **Must not depend on:** any api, `main`, another driver.
 
@@ -35,7 +35,7 @@ Rules, checked at config-parse time, needing no handshake — the same class as 
 
 - **`unit` is unique per line.** Two configured units on the same `EXT` instance naming the same `unit` is fatal at config-parse — never a precedence question, never a silent last-write-wins. This is `10 §3`'s duplicate-address lesson (R04-2) applied one level up, before any wire traffic, rather than discovered as a wrong-relay bug on hardware.
 - **`devices: []` is legal.** A line with nothing configured on it yet is a normal, not incomplete, configuration — no different from `14 §7`'s "zero onboard sections is legal."
-- **Every `definition` must resolve**, the same fatal-at-`configure()` check `14 §6` already states for onboard: a `devices:` entry naming an id with no matching file anywhere (shipped or custom, `29 §1`'s two namespaces) rejects `configure()` outright, before any transport opens.
+- **Every `definition` must resolve**, the same fatal-at-`configure()` check `14 §6` already states for onboard: a `devices:` entry whose definition doesn't load or check (38 §6) rejects `configure()` outright, before any transport opens.
 
 ## 3. Addressing
 
@@ -78,7 +78,7 @@ Built-in `RateTable` defaults here are `{ fast: 200, slow: 5000 }` — two tiers
 
 ## 6. Model identification and handshake
 
-Unchanged in mechanism from `14 §5`, applied per unit on a shared bus instead of per PLC section: `handshake()` then `bindDefinition()` (12 §10, §13) once per configured unit, before anything is bound for it. What's new to this driver, not to the mechanism, is `12 §10`'s own pluggability: a unit's `definition` names its own `handshake` — `'unipi.handshake'` by default, the identity/census/firmware-variant check every shipped Unipi definition already implies, or `none` for a bring-your-own device with no known identity block (§8). Nothing here re-derives that dispatch; this section only narrates it from a line's own vantage point.
+Unchanged in mechanism from `14 §5`, applied per unit on a shared bus instead of per PLC section: `resolveDefinition()` and `bindDefinition()` at `configure()`, then `handshake()` until it succeeds, then `markReady()` (12 §10, §13), once per configured unit. What's new to this driver, not to the mechanism, is `12 §10`'s own pluggability: a unit's `definition` names its own `handshake` — `'unipi.handshake'` by default, the firmware, identity and census check every shipped Unipi definition already implies, or `none` for a bring-your-own device with no known identity block (§8). Nothing here re-derives that dispatch; this section only narrates it from a line's own vantage point.
 
 ## 7. Extensions versus accessories
 
@@ -93,7 +93,7 @@ The practical path for a device this driver's own authors never heard of, and it
 - **A file the operator writes**, `custom/modbus/<vendor>/<device>.yaml` under `hw_definitions/` in the config directory (basics/01 §3.2) — `acme`'s `wm-3f` sharing a line with ordinary Unipi units (§2's example).
 - **A `hw-definition` plugin** (04 §5.2) in the vendor's package, id `modbus/<vendor>/<device>`, shipped together with the kinds, binder and handshake below.
 
-A `definition:` id resolves to a file under `hw_definitions/` first, then to a `hw-definition` plugin of that id — ours, Unipi's or a vendor's. They never overlap: our own plugins use reserved namespaces, and a plugin may use only its own (04 §4). Past the definition itself, three things a custom device may need, each already covered by `12`'s own mechanism rather than anything specific to this driver:
+A `custom/…` id is read from the operator's file, any other id from the `hw-definition` plugin of that id — ours, Unipi's or a vendor's (38 §2). Plugins never overlap: our own use reserved namespaces, and a plugin may use only its own (04 §4). Past the definition itself, three things a custom device may need, each already covered by `12`'s own mechanism rather than anything specific to this driver:
 
 - **An unknown `kind`.** Resolved the same way as any other — `resolveDeviceKind` (09 §3.6) — to a real `DeviceType` a third-party package ships, `<vendor>.<name>`-shaped like every kind (12 §4). The type itself must already exist and be resolvable — a binder never fabricates one.
 - **A register layout the generic walk can't express.** A `modbus-binder` plugin (`12 §8`), resolved the first time this line's `configure()` needs it.
@@ -124,7 +124,7 @@ Same two-class split `14 §6` already establishes, restated at the level a share
 
 ## 10. Binding and rates
 
-Delegated entirely to `hw-modbus-kit`, identically to `14 §8`: this driver opens one `ModbusTransport` per instance, calls `bindDefinition(unit, def, rates, unitLabel, onChange)` once per unit, runs the handshake loop (§9), calls `markReady()` on success, and holds whatever `BoundDefinition` comes back until `stop()`. The built-in `RateTable` defaults are §5's `{ fast: 200, slow: 5000 }`; config's `rates:` (§2) overrides only the names it names.
+Delegated entirely to `hw-modbus-kit`, identically to `14 §8`: this driver opens one `ModbusTransport` per instance, calls `resolveDefinition(def)` and `bindDefinition(unit, resolved, rates, unitLabel, onChange)` once per unit, runs the handshake loop (§9), calls `markReady()` on success, and holds whatever `BoundDefinition` comes back until `stop()`. The built-in `RateTable` defaults are §5's `{ fast: 200, slow: 5000 }`; config's `rates:` (§2) overrides only the names it names.
 
 ## 11. Testing
 
@@ -140,4 +140,4 @@ Tier 1 (`design/basics/03-Testing.md`), against a `FakeModbusTransport` — no s
 **Tier 2/3 (E2E)** — cases that join modules or touch a transport:
 
 - Bring-your-own, end to end: a fixture custom unit of its own fixture kind, using a fixture package's `hw-definition`, `modbus-binder` and `modbus-handshake` plugins, handshakes and binds correctly, and a `GET`/`SET` round-trip reaches the binder's own handlers.
-- One full run against two simulated units on one line, of different kinds, end to end: `configure()` → per-unit `handshake()` → `bindDefinition()` → a `GET`/`SET` round-trip against at least one channel on each.
+- One full run against two simulated units on one line, of different kinds, end to end: `configure()` → per-unit `handshake()` → `markReady()` → a `GET`/`SET` round-trip against at least one channel on each.

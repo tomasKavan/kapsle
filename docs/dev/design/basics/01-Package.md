@@ -42,7 +42,7 @@ All workspace packages are in `/packages`. Some are **published** to npm; the ot
 - **[`driver-kit`](/packages/driver-kit)** - shared driver runtime: scan loop, reading state, handshake, introspection. See [09-Driver-kit.md](/docs/dev/design/kapsle/09-Driver-kit.md).
 - **[`line-kit`](/packages/line-kit)** - protocol-agnostic serial/TCP byte transport, shared by `modbus-kit` and `driver-dali`. See [13-Line-kit.md](/docs/dev/design/kapsle/13-Line-kit.md).
 - **[`modbus-kit`](/packages/modbus-kit)** - the Modbus transport layer (framing, correlation, timing, circuit breakers; [11](/docs/dev/design/kapsle/11-Modbus-driver.md)) and the binder that turns a hardware definition into bound devices ([12](/docs/dev/design/kapsle/12-Hw-modbus-kit.md)).
-- **[`hw-definitions`](/packages/hw-definitions)** - the definition format, its loader and load check, and the generic definitions (Dallas 1-Wire chips, say). Unipi's are in `unipi`.
+- **[`hw-definitions`](/packages/hw-definitions)** - the definition format, its loader and load check ([38](/docs/dev/design/kapsle/38-Hardware-definitions.md)), and the generic definitions (Dallas 1-Wire chips, say). Unipi's are in `unipi`.
 - **[`driver-kv-store`](/packages/driver-kv-store)** - the `kv` store ([10](/docs/dev/design/kapsle/10-KV-store-driver.md)).
 - **[`driver-modbus-io`](/packages/driver-modbus-io)** - Modbus I/O devices described by definitions, one instance per RS-485/TCP line. For docu see [15-Modbus-IO-driver.md](/docs/dev/design/kapsle/15-Modbus-IO-driver.md).
 - **[`driver-onewire`](/packages/driver-onewire)** - 1-Wire over `owserver`. See [16-Onewire-driver.md](/docs/dev/design/kapsle/16-Onewire-driver.md).

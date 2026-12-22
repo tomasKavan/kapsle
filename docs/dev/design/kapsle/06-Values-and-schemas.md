@@ -186,6 +186,7 @@ type IssueCode =
 
 - **Data in, issues out.** No plugin code runs, so the same function runs in `main`, in the `main` driver and in a browser — a form is checked on every edit without asking the daemon.
 - **Every issue at once**, never only the first: a form marks every wrong field.
+- **`maxLength` and `pattern` on format `text`** apply to the string of every language. The issue's `path` ends with the language tag: `['name', 'cs']`.
 - **A format's own range is shape.** `70000` for a `uint16` is `max` in both modes — the format cannot hold it.
 - **Unknown struct fields are an issue when binding**: a typo in config (`scna:` for `scan:`) never passes silently. Advisory leaves them alone.
 - **A secret ref passes.** In a `sensitive` member, a ref `{ $secret: string }` (03 §4) is accepted in place of the value, with no limits applied. `main` puts the stored value in place before it checks a body, so the real value is checked there; a ref that does not resolve is `main`'s `sensitive-missing`.
@@ -227,6 +228,7 @@ The chain above covers every constraint that needs only the config — types, ra
 Tier 1 (unit; `basics/03-Testing.md`), `module-sdk` only — no driver, no daemon:
 
 - Forms (§4): a struct member with `default` may be omitted and decodes to it; an `optional` one decodes absent; omitting a plain member fails `validate`; `default` with `optional` is rejected when the value type is built; `Values.void`'s schema reaches the wire as `{ type: 'void' }`.
+- `text` (§5): a `cs` string over `maxLength` is `max-length` at `…/cs`; a plain string is checked at the field's own path.
 - `record` (§3): a key outside `keys.pattern` is `pattern` at that key's path; `maxLength` counts entries.
 - `checkValue` (§5): one fixture per `IssueCode`, asserting `path` and `code`; every issue reported at once; advisory skips `unknown-field` and `min`/`max`/`max-length`/`pattern`/`enum`, but never a format's own range; `Codec.validate` agrees with `checkValue` on every fixture.
 - `sensitive` (§4) on anything but `string` or `bytes` is rejected when the value type is built.

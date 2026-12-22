@@ -97,7 +97,7 @@ What it does, each run:
 
 1. **Reads hardware facts.** Prefers self-read via `/run/unipi-plc/unipi-id/`, falling back to the `unipiid` binary. `/etc/default/unipitcp`'s `LISTEN_PORT`/`LISTEN_IP` are authoritative when present. Shells out to `unipiid card_description.<slot>` per Iris card, since `CARDS` only carries `<code>__<slot>`.
 2. **Resolves the family code and board-code table.** The product-id → board-code table (~40 entries) and the family-code map (`1: UNIPI1, 2: Gate, 3: Neuron, 6: CM40, 7: Patron, 15: Iris`) are owned outright here, replacing what evok's `60-evok-autogen.sh` hardcodes.
-3. **Emits one `devices:` entry per detected section or card**, each `boardCode` matched against a shipped definition's own `identifies.boardCodes` (research/13 §2).
+3. **Emits one `devices:` entry per detected section or card**, each `boardCode` matched against a shipped definition's own `identifies.boardCodes` (38 §3.1).
 4. **Resolves the transport endpoint** the same way evok's script does: `127.0.0.1:502` default, or `127.0.0.1:50200` unit 0 for Unipi 1.1.
 5. **Writes the file atomically** — temp file plus rename, never a partial write visible to a reader.
 
@@ -105,11 +105,11 @@ Traps deliberately not inherited from `60-evok-autogen.sh`: no string-slicing `U
 
 ## 5. Model identification and handshake
 
-Fully specified by [12 §10](12-Hw-modbus-kit.md#10-handshake), §2.1 and §2.2 of research/13; this section only narrates it from this driver's own vantage point, never re-derives it. Every board answers the same identification block at holding 1000–1009. Per configured unit, once per attempt (retries: §6):
+Fully specified by [12 §10](12-Hw-modbus-kit.md#10-handshake); this section only narrates it from this driver's own vantage point, never re-derives it. Every board answers the same identification block at holding 1000–1009. Per configured unit, once per attempt (retries: §6):
 
 - `identifies.hardwareId` (register 1004) is the authoritative check where known.
 - `census` (registers 1001/1002) is the fallback everywhere else — most of the supported set, since Unipi publishes no hardware-ID table. A definition with a null `hardwareId` is normal, not incomplete.
-- Firmware is read first, to select the variant file (closest `minFirmware` floor) that census and identity are then checked against — never the other order.
+- Firmware is read first: a board older than `identifies.minFirmware` fails the handshake.
 
 What §6 covers is what this driver does with a non-`ok` `HandshakeResult` — 12 states the check, not the consequence to a running instance.
 
@@ -117,7 +117,7 @@ What §6 covers is what this driver does with a non-`ok` `HandshakeResult` — 1
 
 Two distinct classes, deliberately not one:
 
-**Startup-fatal: a `definition` id that doesn't resolve to a shipped or custom file.** Since the catalog and `autogen.py` ship in one package, this only happens on a broken install — a manually deleted YAML file, most likely. Resolution is attempted for every configured or autogen-supplied `definition` at `configure()`, before any transport opens; a failure there rejects `configure()` outright; this driver instance never starts — no partial bind, no degraded unit, the same "never run on hardware it doesn't fully describe" stance research/13 §6 already takes for the corpus as a whole. If this is the only driver configured, the practical effect is that `kapsle` does nothing useful, even though `main` itself keeps running per 02's per-instance failure handling — worth stating plainly rather than implying the whole process exits, since nothing else in `main`'s design (02 §7, §7.1) makes that claim.
+**Startup-fatal: a `definition` that doesn't load or check (38 §6).** Since the catalog and `autogen.py` ship in one package, this only happens on a broken install — a manually deleted YAML file, most likely. Resolution is attempted for every configured or autogen-supplied `definition` at `configure()`, before any transport opens; a failure there rejects `configure()` outright; this driver instance never starts — no partial bind, no degraded unit, the same "never run on hardware it doesn't fully describe" stance research/13 §6 already takes for the corpus as a whole. If this is the only driver configured, the practical effect is that `kapsle` does nothing useful, even though `main` itself keeps running per 02's per-instance failure handling — worth stating plainly rather than implying the whole process exits, since nothing else in `main`'s design (02 §7, §7.1) makes that claim.
 
 **Runtime-degraded, never fatal: a handshake that fails against live hardware.** A census/hardwareId mismatch, or the board being genuinely unreachable — either way the unit's device(s) stay registered, introspection lists them, and any `GET`/`SET` against them answers the existing generic `unreachable` kind (05 §8). No bespoke state machine: this is the same vocabulary every other driver already uses for "the wire didn't answer." This driver retries the handshake every 5 s, forever, as one loop per unit; the kit makes a single attempt (12 §10). Once it succeeds, `markReady()` starts the unit's scan loop and the unit answers for real.
 
@@ -131,7 +131,7 @@ Zero onboard sections (the Gate) is legal — `devices: []`.
 
 ## 8. Binding and rates
 
-Delegated entirely to [`hw-modbus-kit`](12-Hw-modbus-kit.md): this driver opens one `ModbusTransport` per instance, calls `bindDefinition(unit, def, rates, unitLabel, onChange)` once per unit (§2), where `onChange` `emit`s the unit's devices, runs the handshake loop (§5, §6) and calls `markReady()` on success, and holds whatever `BoundDefinition` comes back until `stop()`. A section is a level-1 group (12 §4) labelled `Section <unit> · <definition name>` — "Section 2 · Patron M527 board".
+Delegated entirely to [`hw-modbus-kit`](12-Hw-modbus-kit.md): this driver opens one `ModbusTransport` per instance, calls `resolveDefinition(def)` and `bindDefinition(unit, resolved, rates, unitLabel, onChange)` once per unit (§2), where `onChange` `emit`s the unit's devices, runs the handshake loop (§5, §6) and calls `markReady()` on success, and holds whatever `BoundDefinition` comes back until `stop()`. A section is a level-1 group (12 §4) labelled `Section <unit> · <definition name>` — "Section 2 · Patron M527 board".
 
 The unit is the section, so it is the first tail segment — `PLC:1.unipi.di.01`, `PLC:2.unipi.ro.01` (12 §4). Each configured unit also gets `<unit>.typeInfo` (12 §11.4), bound by `bindTypeInfo()` at `configure()` from config alone, so it answers before the unit's handshake succeeds.
 
@@ -156,4 +156,4 @@ Tier 1 (`design/basics/03-Testing.md`), against a `FakeModbusTransport` — no s
 
 **Tier 2/3 (E2E)** — cases that join modules or touch a transport:
 
-- One full run against a simulated board `00` end to end: `configure()` → `handshake()` → `bindDefinition()` → a `GET`/`SET` round-trip against at least one `unipi.di` and one `unipi.do` channel.
+- One full run against a simulated board `00` end to end: `configure()` → `handshake()` → `markReady()` → a `GET`/`SET` round-trip against at least one `unipi.di` and one `unipi.do` channel.
