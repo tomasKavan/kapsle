@@ -29,7 +29,7 @@ const Rates = Values.record(Values.uint32({ unit: 'ms', min: 1 }),
   { label: 'Scan rates', hint: 'rate name → period' });   // overrides this driver's own defaults — §8
 
 const OnboardConfig = Values.union('source', {
-  autogen: Values.struct({ rates: Values.optional(Rates) }, { label: 'This box, from autogen.yaml' }),
+  autogen: Values.struct({ rates: Values.optional(Rates) }, { label: 'This box, from autogen-onboard.yaml' }),
   manual:  Values.struct({ transport: Transport, devices: Devices, rates: Values.optional(Rates) }, { label: 'Manual' }),
 });
 type OnboardConfig = Infer<typeof OnboardConfig>;
@@ -39,7 +39,7 @@ type OnboardConfig = Infer<typeof OnboardConfig>;
 drivers:
   PLC:
     type: onboard
-    source: autogen               # this driver reads /etc/kapsle/autogen.yaml at configure() — §3
+    source: autogen               # this driver reads /etc/kapsle/autogen-onboard.yaml at configure() — §3
 
   PLC2:
     type: onboard
@@ -53,15 +53,15 @@ drivers:
 
 Rules, checked at config-parse time, needing no handshake — the same class as research/13 §Validation. The union states the first two by itself:
 
-- **`source: autogen` has no `transport:` and no `devices:`.** Both come from `/etc/kapsle/autogen.yaml` instead (§3); either one next to `source: autogen` is an `unknown-field` issue (06 §5), not a precedence rule.
+- **`source: autogen` has no `transport:` and no `devices:`.** Both come from `/etc/kapsle/autogen-onboard.yaml` instead (§3); either one next to `source: autogen` is an `unknown-field` issue (06 §5), not a precedence rule.
 - **`source: manual` requires `transport:` and `devices:`.** `devices: []` is legal — a controller with no onboard sections (the Gate) is a normal, not incomplete, configuration; §7 says what that means to a client.
 - **`transport.host` is never assumed to be local.** Manual mode is exactly how an operator points this driver at a `unipitcp` reachable over the network rather than the box's own loopback — deliberate, not an oversight. `source: autogen` always resolves to a local endpoint (§4), because it's describing this box's own hardware; reaching a remote one is what manual mode is for.
 - **`rates` is independent of `source`.** It's operator policy (12 §3's "performance contract"), never a hardware fact, so it stays a plain optional key regardless of which mode supplies the transport and devices. Unspecified names fall back to this driver's own built-in defaults (§8); a name a bound definition's `blocks[].rate` needs, that has neither an override here nor a built-in default, is fatal at `configure()`, naming the missing rate.
 
-## 3. `autogen.yaml`
+## 3. `autogen-onboard.yaml`
 
 ```yaml
-# /etc/kapsle/autogen.yaml — written only by autogen.py (§4), never by hand, never by main or this driver
+# /etc/kapsle/autogen-onboard.yaml — written only by autogen (§4), never by hand, never by main or this driver
 schema: 1
 generatedAt: 2026-09-24T10:03:00Z
 generatedBy: run.d                  # run.d | postinst | daemon-fallback — diagnostic only
@@ -87,21 +87,21 @@ One generator, three callers (research/13 §7) — never three implementations:
 | `postinst` | install and upgrade, via `dpkg-trigger os-configurator-force` — never `os-configurator -f` directly, which may reboot the machine (ADR-0006) |
 | this driver, at `configure()` | file missing, or `fingerprint` stale against currently-readable facts |
 
-All three invoke the same `autogen.py` (§4) as a child process; the third case exists only because `run-parts` fires solely on a detected hardware *change*, so a fresh install with unchanged hardware would otherwise generate nothing, and `postinst` alone cannot always reach the hook directory (§4).
+All three invoke the same `autogen` (§4) as a child process; the third case exists only because `run-parts` fires solely on a detected hardware *change*, so a fresh install with unchanged hardware would otherwise generate nothing, and `postinst` alone cannot always reach the hook directory (§4).
 
-## 4. `autogen.py`
+## 4. `autogen`
 
-Lives in `packages/unipi`, shipped by the `kapsle-unipi` package alongside the YAML catalog it reads from (basics/01 §3.3.2) — one package, so the script and the catalog it maps into can never drift out of sync with each other. Installed to `/opt/unipi/os-configurator/run.d/61-kapsle-autogen.sh` or the Debian-12-observed `/usr/lib/unipi/run.d`, whichever exists; `postinst` skips silently if neither does — the standalone path (§3's third caller) still works.
+A TypeScript program in `packages/unipi`, shipped by the `kapsle-unipi` package alongside the YAML catalog it reads from (basics/01 §3.3.2) — one package, so the program and the catalog it maps into can never drift out of sync with each other. Its `run.d` script, which runs it with Node, is installed to `/opt/unipi/os-configurator/run.d/61-kapsle-autogen.sh` or the Debian-12-observed `/usr/lib/unipi/run.d`, whichever exists; `postinst` skips silently if neither does — the standalone path (§3's third caller) still works.
 
 What it does, each run:
 
 1. **Reads hardware facts.** Prefers self-read via `/run/unipi-plc/unipi-id/`, falling back to the `unipiid` binary. `/etc/default/unipitcp`'s `LISTEN_PORT`/`LISTEN_IP` are authoritative when present. Shells out to `unipiid card_description.<slot>` per Iris card, since `CARDS` only carries `<code>__<slot>`.
-2. **Resolves the family code and board-code table.** The product-id → board-code table (~40 entries) and the family-code map (`1: UNIPI1, 2: Gate, 3: Neuron, 6: CM40, 7: Patron, 15: Iris`) are owned outright here, replacing what evok's `60-evok-autogen.sh` hardcodes.
+2. **Resolves the family code and board-code table.** The product-id → board-code table (~40 entries) and the family-code map (`1: UNIPI1, 2: Gate, 3: Neuron, 6: CM40, 7: Patron, 15: Iris`) are owned outright here, replacing what evok's `60-evok-autogen.sh` hardcodes. They start from evok's tables (research/21).
 3. **Emits one `devices:` entry per detected section or card**, each `boardCode` matched against a shipped definition's own `identifies.boardCodes` (38 §3.1).
 4. **Resolves the transport endpoint** the same way evok's script does: `127.0.0.1:502` default, or `127.0.0.1:50200` unit 0 for Unipi 1.1.
 5. **Writes the file atomically** — temp file plus rename, never a partial write visible to a reader.
 
-Traps deliberately not inherited from `60-evok-autogen.sh`: no string-slicing `UNIPI_PRODUCT_ID` for the family code, no bare `except` that prints "Device not recognized!" and exits 0, no silently dropping an unrecognized card. Any of those situations here is a loud failure instead — non-zero exit, no file written — because a failed `run.d` invocation just leaves the previous `autogen.yaml` in place, which is safe, whereas a silently-wrong one is exactly the wrong-relay failure class research/13 §2.1 exists to catch, just moved one step earlier.
+Traps deliberately not inherited from `60-evok-autogen.sh`: no string-slicing `UNIPI_PRODUCT_ID` for the family code, no bare `except` that prints "Device not recognized!" and exits 0, no silently dropping an unrecognized card. Any of those situations here is a loud failure instead — non-zero exit, no file written — because a failed `run.d` invocation just leaves the previous `autogen-onboard.yaml` in place, which is safe, whereas a silently-wrong one is exactly the wrong-relay failure class research/13 §2.1 exists to catch, just moved one step earlier.
 
 ## 5. Model identification and handshake
 
@@ -117,7 +117,7 @@ What §6 covers is what this driver does with a non-`ok` `HandshakeResult` — 1
 
 Two distinct classes, deliberately not one:
 
-**Startup-fatal: a `definition` that doesn't load or check (38 §6).** Since the catalog and `autogen.py` ship in one package, this only happens on a broken install — a manually deleted YAML file, most likely. Resolution is attempted for every configured or autogen-supplied `definition` at `configure()`, before any transport opens; a failure there rejects `configure()` outright; this driver instance never starts — no partial bind, no degraded unit, the same "never run on hardware it doesn't fully describe" stance research/13 §6 already takes for the corpus as a whole. If this is the only driver configured, the practical effect is that `kapsle` does nothing useful, even though `main` itself keeps running per 02's per-instance failure handling — worth stating plainly rather than implying the whole process exits, since nothing else in `main`'s design (02 §7, §7.1) makes that claim.
+**Startup-fatal: a `definition` that doesn't load or check (38 §6).** Since the catalog and `autogen` ship in one package, this only happens on a broken install — a manually deleted YAML file, most likely. Resolution is attempted for every configured or autogen-supplied `definition` at `configure()`, before any transport opens; a failure there rejects `configure()` outright; this driver instance never starts — no partial bind, no degraded unit, the same "never run on hardware it doesn't fully describe" stance research/13 §6 already takes for the corpus as a whole. If this is the only driver configured, the practical effect is that `kapsle` does nothing useful, even though `main` itself keeps running per 02's per-instance failure handling — worth stating plainly rather than implying the whole process exits, since nothing else in `main`'s design (02 §7, §7.1) makes that claim.
 
 **Runtime-degraded, never fatal: a handshake that fails against live hardware.** A census/hardwareId mismatch, or the board being genuinely unreachable — either way the unit's device(s) stay registered, introspection lists them, and any `GET`/`SET` against them answers the existing generic `unreachable` kind (05 §8). No bespoke state machine: this is the same vocabulary every other driver already uses for "the wire didn't answer." This driver retries the handshake every 5 s, forever, as one loop per unit; the kit makes a single attempt (12 §10). Once it succeeds, `markReady()` starts the unit's scan loop and the unit answers for real.
 
@@ -125,7 +125,7 @@ The dividing line: a definition failing to *resolve* is a configuration problem,
 
 ## 7. Sections and cardinality
 
-**At most one onboard driver instance.** This file states the rule, but does not enforce it in code. `unipitcp` is a fact about the box, not something this driver can see two of; running two onboard instances against it is a configuration mistake, and it's the administrator's responsibility not to make it, the same stance `main` already takes on resource collisions generally (02 §9). One gap worth naming honestly: `main`'s own collision warning compares literal `transport:` keys in config.yaml, so it does not catch two `source: autogen` onboard instances — both would resolve the same host:port only once each reads `autogen.yaml` at `configure()`, after that static check has already run. Not closed by tooling; left as an operational note.
+**At most one onboard driver instance.** This file states the rule, but does not enforce it in code. `unipitcp` is a fact about the box, not something this driver can see two of; running two onboard instances against it is a configuration mistake, and it's the administrator's responsibility not to make it, the same stance `main` already takes on resource collisions generally (02 §9). One gap worth naming honestly: `main`'s own collision warning compares literal `transport:` keys in config.yaml, so it does not catch two `source: autogen` onboard instances — both would resolve the same host:port only once each reads `autogen-onboard.yaml` at `configure()`, after that static check has already run. Not closed by tooling; left as an operational note.
 
 Zero onboard sections (the Gate) is legal — `devices: []`.
 
@@ -148,7 +148,8 @@ One thing genuinely unverified and left that way rather than guessed at: whether
 Tier 1 (`design/basics/03-Testing.md`), against a `FakeModbusTransport` — no simulator, no hardware:
 
 - Config parse: `source: autogen` with `transport` or `devices` is rejected (`unknown-field`); `source: manual` missing either is rejected (`required`); `devices: []` under `source: manual` is accepted.
-- `autogen.yaml` parse: a well-formed fixture loads; a stale `fingerprint` against fixture "current facts" triggers the daemon-fallback invocation of `autogen.py` (§3); a missing file does the same.
+- `autogen-onboard.yaml` parse: a well-formed fixture loads; a stale `fingerprint` against fixture "current facts" triggers the daemon-fallback invocation of `autogen` (§3); a missing file does the same.
+- `autogen` itself (in `@kapsle/unipi`): fixture hardware facts give the expected files; an unknown product id or card exits non-zero and writes nothing.
 - Definition-resolution fatal: a `devices:` entry naming an id with no matching file anywhere (shipped or custom) rejects `configure()`, naming the id — asserted before any `ModbusTransport.open()` call.
 - Reachability, not fatal: a fixture unit whose handshake fails (census mismatch) is still listed in introspection; a `GET` against it answers `unreachable`; a later change in the `FakeModbusTransport` that lets the handshake succeed brings it to a normal bound state without a restart.
 - Rate resolution: a fixture definition naming a `rate` this driver has no built-in default for and no config override for is fatal at `configure()`, naming the rate.

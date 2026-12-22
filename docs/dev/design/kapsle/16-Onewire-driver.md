@@ -56,7 +56,7 @@ Rules, checked at config-parse time, same class as 14 §2's:
 ## 3. `autogen-onewire.yaml`
 
 ```yaml
-# /etc/kapsle/autogen-onewire.yaml — written only by autogen.py, alongside autogen-onboard.yaml
+# /etc/kapsle/autogen-onewire.yaml — written only by autogen (14 §4), alongside autogen-onboard.yaml
 schema: 1
 generatedAt: 2026-09-24T10:03:00Z
 generatedBy: run.d
@@ -67,7 +67,7 @@ transport:
   port: 4304
 ```
 
-Same three callers as 14 §3 (`run.d`, `postinst`, this driver's own `configure()`), same single `autogen.py` (14 §4) — it now writes two files per run instead of one, each fingerprinted separately, because the facts behind them are unrelated: onboard's fingerprint hashes product id and `CARDS`; this one hashes whether `owserver` is installed and whether the controller supports bus power control. One shared fingerprint would go stale for the wrong reason.
+Same three callers as 14 §3 (`run.d`, `postinst`, this driver's own `configure()`), same single `autogen` (14 §4) — it now writes two files per run instead of one, each fingerprinted separately, because the facts behind them are unrelated: onboard's fingerprint hashes product id and `CARDS`; this one hashes whether `owserver` is installed and whether the controller supports bus power control. One shared fingerprint would go stale for the wrong reason.
 
 Scope stays bus-level only — host, port, power control — never a device list, exactly what classic EVOK's own `OWFS` autogen section ever emitted (research/03 §2). Autogen never described a 1-Wire sensor there either; that isn't something this design drops, it's something classic EVOK never had.
 
