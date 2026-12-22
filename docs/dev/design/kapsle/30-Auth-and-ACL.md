@@ -387,7 +387,7 @@ A call relayed for a user — Petr unlocks a `DoorLock` imported from `garden`: 
 - **One canonical name per node** (`byt3.t86.cz`), its `publicUrl` (33) — one origin, so one cookie, one passkey, one redirect URI. At home, split-horizon DNS points it to the LAN address; hairpin NAT is the fallback.
 - **The node holds its own certificate** for that name (not in the first batch: until then the admin brings `listen.tls` files or a terminator) — Let's Encrypt via DNS-01, no open port — so the LAN never depends on a reverse proxy. A reverse proxy for the public side is optional; `X-Forwarded-*` is believed only from `trustedProxies` (33).
 - **`.local`** (mDNS) only for discovery and a redirect to `publicUrl` — never a second login origin.
-- **The shell** finds a node on the LAN by mDNS (`_evok._tcp`, with `nodeId` and the key fingerprint), connects to its LAN address and checks it as the canonical name (SNI) or by the pinned node key; elsewhere it uses `publicUrl`. It offers advertised nodes to add, confirmed by the fingerprint.
+- **The shell** finds a node on the LAN by mDNS (`_kapsle._tcp`, with `nodeId` and the key fingerprint), connects to its LAN address and checks it as the canonical name (SNI) or by the pinned node key; elsewhere it uses `publicUrl`. It offers advertised nodes to add, confirmed by the fingerprint.
 - **IP + self-signed** (signed by the node key) stays possible: secure in the shell by pinning; a plain browser gets a warning and no passkeys.
 - **Passkey RP ID** is the node's host, or the site's parent domain (`t86.cz`) when all nodes share it.
 

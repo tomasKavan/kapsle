@@ -173,7 +173,10 @@ interface CoreKit {
 
 // every owner publishes an alias for its kind, so an author never writes the kit type
 type DevicePlugin<F> = Plugin<DeviceType<F>, DeviceKit>;
-type DriverPlugin<C> = Plugin<ModuleDescriptor<C>, DriverPluginKit>;
+
+// kapsle — the `driver` and `api` kits name library types, which module-sdk cannot import
+type DriverPlugin<C> = Plugin<ModuleDescriptor<C>, DriverPluginKit>;   // driverKit, modbus, line
+type ApiPlugin<C>    = Plugin<ModuleDescriptor<C>, ApiPluginKit>;      // ws
 ```
 
 - **The kit** is `CoreKit` plus the **owner kit** of the plugin's own kind (`KindDefinition.kit`, §5.1), and nothing from another kind. §5.2 names each. An owner kit holds what only that kind's plugins need:
@@ -196,7 +199,7 @@ type DriverPlugin<C> = Plugin<ModuleDescriptor<C>, DriverPluginKit>;
 - **A factory may be async**, for that very call. Factories waiting on each other fail (§6.2).
 - **A kind may add sugar** over the registry: `home.deviceType(kind)` is `plugins.resolve('device', kind)` (19 §3).
 - **Types of another plugin package** come from that package, by `import type`, and the package is in `requires` (§3).
-- **Built-in packages** are the host itself: they import their sibling libraries directly. They still reach another plugin's object only through the registry.
+- **Built-in packages** are the host itself: they import their sibling libraries directly. They cannot import `kapsle`, so a built-in driver or api types its factory as `Plugin<ModuleDescriptor<C>>`. They still reach another plugin's object only through the registry.
 - **Browser modules** are another case: the host reaches them through the import map and `host` (34-02-03 §6). This section is about code the daemon loads.
 - **Tests:** `createKit(kind, hostKits)` of `module-sdk` builds the same kit for a plugin's own tests. `hostKits` is needed for `driver` and `api` only.
 
