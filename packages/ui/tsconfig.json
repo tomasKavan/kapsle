@@ -12,6 +12,12 @@
     },
     {
       "path": "../client"
+    },
+    {
+      "path": "../ws-kit"
+    },
+    {
+      "path": "../ui-sdk"
     }
   ]
 }

@@ -1,0 +1,36 @@
+{
+  "name": "@kapsle/driver-onewire",
+  "version": "0.0.0",
+  "description": "Driver for 1-Wire over `owserver`.",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "files": [
+    "dist",
+    "!dist/**/*.test.*"
+  ],
+  "scripts": {
+    "build": "tsc -b",
+    "clean": "tsc -b --clean"
+  },
+  "dependencies": {
+    "@kapsle/module-sdk": "0.0.0",
+    "@kapsle/driver-kit": "0.0.0",
+    "@kapsle/hw-definitions": "0.0.0"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "kapsle": {
+    "manifest": 2
+  }
+}

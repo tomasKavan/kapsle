@@ -1,0 +1,35 @@
+{
+  "name": "@kapsle/ws-kit",
+  "version": "0.0.0",
+  "description": "Server side of the WS protocol, the base of the WS API and the Home API.",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "files": [
+    "dist",
+    "!dist/**/*.test.*"
+  ],
+  "scripts": {
+    "build": "tsc -b",
+    "clean": "tsc -b --clean"
+  },
+  "dependencies": {
+    "@kapsle/module-sdk": "0.0.0",
+    "@kapsle/driver-kit": "0.0.0"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "kapsle": {
+    "manifest": 2
+  }
+}
