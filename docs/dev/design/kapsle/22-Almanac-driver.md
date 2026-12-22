@@ -42,10 +42,10 @@ interface Location {
 type Linear = { readonly address: Address; readonly in: [number, number]; readonly out: [number, number] };
 
 interface AlmanacLocal {                                       // the master's own sensors — "local first" (§4.5)
-  readonly temperature?: Address | Linear;                     // unipi.temp | unipi.ai
-  readonly humidity?: Address;                                 // unipi.humidity
+  readonly temperature?: Address | Linear;                     // sensor.temp | unipi.ai
+  readonly humidity?: Address;                                 // sensor.humidity
   readonly rain?: Address | { readonly address: Address; readonly invert: true };   // unipi.di — true = raining
-  readonly ghi?: Linear | { readonly address: Address; readonly luxPerWm2: number }; // pyranometer on unipi.ai, or unipi.lux
+  readonly ghi?: Linear | { readonly address: Address; readonly luxPerWm2: number }; // pyranometer on unipi.ai, or sensor.lux
   readonly lostAfterS?: number;                                // default 600
 }
 
@@ -80,8 +80,8 @@ drivers:
     air:      { provider: open-meteo-air }
     warnings: { provider: chmi-cap, cisorp: 6203 }
     local:
-      temperature: OW:28-0000081e1f2b.unipi.temp
-      humidity:    OW:26-00000210c4d1.unipi.humidity
+      temperature: OW:28-0000081e1f2b.sensor.temp
+      humidity:    OW:26-00000210c4d1.sensor.humidity
 
 # flat PLC
 drivers:

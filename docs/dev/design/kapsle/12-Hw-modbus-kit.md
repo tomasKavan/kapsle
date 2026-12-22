@@ -4,7 +4,7 @@
 
 The shared binder 14 and 15 both call: turns a resolved definition ([38](38-Hardware-definitions.md)) into bound `driver-kit` devices, over this same package's own `ModbusTransport`, without either onboard or extension driver touching register arithmetic or `bindDevice` directly. It lives inside `packages/modbus-kit` — the `hw-modbus-kit` subpath of the `modbus-kit` package — not a separate npm package; §12 states what that costs and buys.
 
-For the common case — every per-channel Unipi kind (`unipi.di`, `unipi.do`, `unipi.ro`, `unipi.led`, `unipi.ai`, `unipi.ao`) and every plain sensor kind (`unipi.temp`, `unipi.humidity`, …) — this file needs zero kind-specific code: a single schema-walking algorithm (§6) binds any `reading`/`channel`-shaped `DeviceType` from its own `ValueSchema` plus the YAML's own field addresses. The registry (§8) is for what that walk genuinely cannot do, and it's never about building a new `DeviceType` — every `DeviceType` this file ever binds against already exists and is independently resolvable (09 §3.6); a registered binder only ever supplies *how* to talk to one. A `kind` needs one when the walk has nothing to walk: `unipi.sectionWatchdog`'s `saveConfig`/`reset` are `method`-shaped, and a `CALL` isn't a value with an address, so the real `unipi.sectionWatchdog` `DeviceType` needs its own `bind()` (§8).
+For the common case — every per-channel Unipi kind (`unipi.di`, `unipi.do`, `unipi.ro`, `unipi.led`, `unipi.ai`, `unipi.ao`) and every plain sensor kind (`sensor.temp`, `sensor.humidity`, …) — this file needs zero kind-specific code: a single schema-walking algorithm (§6) binds any `reading`/`channel`-shaped `DeviceType` from its own `ValueSchema` plus the YAML's own field addresses. The registry (§8) is for what that walk genuinely cannot do, and it's never about building a new `DeviceType` — every `DeviceType` this file ever binds against already exists and is independently resolvable (09 §3.6); a registered binder only ever supplies *how* to talk to one. A `kind` needs one when the walk has nothing to walk: `unipi.sectionWatchdog`'s `saveConfig`/`reset` are `method`-shaped, and a `CALL` isn't a value with an address, so the real `unipi.sectionWatchdog` `DeviceType` needs its own `bind()` (§8).
 
 ## 2. The kind↔`DeviceType` boundary
 
@@ -47,12 +47,12 @@ Every device a definition binds gets one tail:
 ```
 PLC:2.unipi.ro.01        label "RO2.1"     # Patron M527, section 2
 PLC:2.unipi.pwmOpt.01                      # unit-level kind, still indexed
-EXT:7.unipi.temp.01                        # IAQ, count: 1
+EXT:7.sensor.temp.01                       # IAQ, count: 1
 EXT:7.typeInfo
 ```
 
 - `<unit>` — the unit id `bindDefinition()` is called with (§13): the section on onboard (14), the Modbus address on a Modbus I/O line (15). Two units never collide.
-- `<kind>` — the feature's YAML `kind`, verbatim, dots included. Every kind in a definition contains a dot (`<vendor>.<name>`), checked at load by `hw-definitions`. A segment after `<unit>.` without a dot is reserved for driver-level devices — today only `typeInfo` — so it never clashes with a kind.
+- `<kind>` — the feature's YAML `kind`, verbatim, dots included. Every kind in a definition contains a dot (`<namespace>.<name>`), checked at load by `hw-definitions`. A segment after `<unit>.` without a dot is reserved for driver-level devices — today only `typeInfo` — so it never clashes with a kind.
 - `<nn>` — 1-based, at least two digits. Counted per kind across all features of that kind in one definition, in YAML order. Address strides and `options[].channels` still count within their own feature.
 
   ```yaml
@@ -103,18 +103,11 @@ group '2/ro'   Relay outputs   parent '2'    ← <unit>/<id>, so two units never
 
 ## 5. `polled()` — the reading helper
 
-```ts
-// @kapsle/modbus-kit — hw-modbus-kit
-function polled<F extends Record<string, ValueType<unknown>>>(
-  fields: F, opts?: { subscribe?: boolean }
-): ReadingType<{ [K in keyof F]: Infer<F[K]> } & { polled: { readAt: Date; stale: boolean } }> {
-  return reading(Values.struct({ ...fields, polled: Values.struct({ readAt: Values.timestamp(), stale: Values.bool() }) }), opts);
-}
-```
+`polled()` is a `device` builder of `module-sdk` (09 §3.3), so a device type of any package can use it.
 
 Every register-backed `reading`-shaped kind in the catalogue (§11) is built with this, never a bare `reading()` call — that's what makes §3's `polled` rule a fact about this file rather than a convention someone has to remember per field. `unipi.di`'s `@` field: `polled({ value: Values.bool(), counter: Values.uint32() }, { subscribe: true })`, decoding to `{ value: true, counter: 42, polled: { readAt: ..., stale: false } }`.
 
-A driver not built on this file's scan cache — an event-native one, per 08 §4 — has no reason to use `polled()`; it stays module-sdk's plain `reading()`, and 08 §2's "the driver's own discretion" framing is exactly for that case. Inside `hw-modbus-kit`, there is no discretion: every register-backed reading is scan-cache-backed, so it uses `polled()`. The one reading with no register, `modbus-kit.typeInfo` (§11.4), is a plain `reading()`.
+A driver not built on this file's scan cache — an event-native one, per 08 §4 — has no reason to use `polled()`; its types use a plain `reading()`, and 08 §2's "the driver's own discretion" framing is exactly for that case. Inside `hw-modbus-kit`, there is no discretion: every register-backed reading is scan-cache-backed, so it uses `polled()`. The one reading with no register, `modbus-kit.typeInfo` (§11.4), is a plain `reading()`.
 
 ## 6. Wire value → Device value: four stages
 
@@ -161,7 +154,8 @@ function decodeValue(schema: ValueSchema, node: ResolvedNode, ctx: WireBindCtx):
 function encodeValue(schema: ValueSchema, node: ResolvedNode, value: unknown, ctx: WireBindCtx): Promise<void> {
   // mirrors decodeValue, collecting { address, value } writes bottom-up rather than reading them, then:
   //  - every leaf writes through its `write` address — a coil when the definition has one (38 §4);
-  //    `writeSingleCoil` (FC5) is atomic per bit, a bit-packed register write is read-modify-write;
+  //    `writeSingleCoil` (FC5) is atomic per bit; a bool in a register without a coil writes with
+  //    `updateRegister` (11 §4), mask `1 << bitOffset`;
   //  - registers of one struct that are next to each other batch into one writeMultipleRegisters;
   //  - writes are ordered value first, then mode: a failure after the first leaves the channel in its old mode with a new value that is not yet used;
   //    on any failed write `onSet` returns the error (`unreachable` / `timeout`) and the cache is not patched;
@@ -186,10 +180,10 @@ interface ModbusKindBinder<F extends Record<string, EndpointType | OptionalEndpo
 }
 ```
 
-A binder never builds a `DeviceType` — the type `kind` names already exists, is independently resolvable (09 §3.6), and is resolved before `bind()` runs; a binder only supplies *how* to talk to it over the wire. It is for a kind the generic walk can't handle. `unipi.sectionWatchdog` is the built-in example: its `saveConfig`/`reset` fields are `method`-shaped, and a `CALL` isn't a value with an address, so there's nothing for §7's schema-walker to walk.
+A binder never builds a `DeviceType` — the type `kind` names already exists, is independently resolvable (09 §3.6), and is resolved before `bind()` runs; a binder only supplies *how* to talk to it over the wire. It is for a kind the generic walk can't handle. `unipi.sectionWatchdog` is the example: its `saveConfig`/`reset` fields are `method`-shaped, and a `CALL` isn't a value with an address, so there's nothing for §7's schema-walker to walk.
 
 ```ts
-// @kapsle/modbus-kit — hw-modbus-kit
+// @kapsle/unipi — modbus-kit is a type-only import (`import type`)
 async function forceCoil(ctx: WireBindCtx, address: number): Promise<CallOutcome<void>> {
   const r = await ctx.tx.writeSingleCoil({ unitId: ctx.unitId, address, value: true });
   return r.ok ? { ok: true, result: undefined } : r;
@@ -207,7 +201,7 @@ export default sectionWatchdogBinder;
 
 `SectionWatchdogDevice` is a `device` plugin like any other; `hw-modbus-kit` gets it by kind (09 §3.6). A binder is a factory (04 §5.1a) and needs no kit.
 
-A binder is a `modbus-binder` plugin (04 §5.2), its id the device kind it binds. The built-in `unipi.sectionWatchdog` is in `modbus-kit`'s own manifest; a third party's is in its own package:
+A binder is a `modbus-binder` plugin (04 §5.2), its id the device kind it binds. `unipi.sectionWatchdog`'s binder is in `@kapsle/unipi`'s manifest; a third party's is in its own package:
 
 ```json
 // @acme/kapsle-wm3f — package.json
@@ -326,17 +320,17 @@ interface ModbusHandshake {        // a modbus-handshake plugin — 04 §5.2
 }
 ```
 
-`handshake(unitId, def)` (§13) looks up `def.handshake` — a name, defaulting to `'unipi.handshake'` when the YAML key is absent, which is every definition in the shipped catalog today; no existing definition needs editing — and dispatches to the `modbus-handshake` plugin of that name. The caller-facing contract, `handshake(unitId, def): Promise<HandshakeResult>`, doesn't change regardless of which handshake actually runs: `14`/`15` call it once per attempt, per unit. A non-`ok` result is "refusal to run, not a warning" — never downgraded to a log line — and the unit keeps its devices registered, answering `unreachable`. The owning driver retries every 5 s until the handshake succeeds, then calls `markReady()`; the kit makes one attempt and owns no retry loop. `bindDefinition()` runs before the handshake, so introspection lists the unit's devices at once.
+`handshake(unitId, def)` (§13) looks up `def.handshake` — a name or `none`, required in every Modbus definition (38 §3.1) — and dispatches to the `modbus-handshake` plugin of that name. The caller-facing contract, `handshake(unitId, def): Promise<HandshakeResult>`, doesn't change regardless of which handshake actually runs: `14`/`15` call it once per attempt, per unit. A non-`ok` result is "refusal to run, not a warning" — never downgraded to a log line — and the unit keeps its devices registered, answering `unreachable`. The owning driver retries every 5 s until the handshake succeeds, then calls `markReady()`; the kit makes one attempt and owns no retry loop. `bindDefinition()` runs before the handshake, so introspection lists the unit's devices at once.
 
-**`'unipi.handshake'`** is the built-in, a plugin in `modbus-kit`'s own manifest — the algorithm this section always described: checks firmware against `identifies.minFirmware`, then identity — `hardwareId` where known, `census` otherwise — against a live unit, reading the identification block (holding 1000–1009) directly, through raw transport calls, before the unit's scan loop starts. Once `bindDefinition()` runs, `unipi.info` (§11) exposes the same registers to ordinary clients through the generic scan-cache path — two different read paths over the same physical registers, never in conflict, since a handshake never runs again once it has succeeded.
+**`unipi.handshake`** is a plugin in `@kapsle/unipi`'s manifest. It checks firmware against `identifies.minFirmware`, then identity — `hardwareId` where known, `census` otherwise — against a live unit, reading the identification block (holding 1000–1009) directly, through raw transport calls, before the unit's scan loop starts. Once `bindDefinition()` runs, `unipi.info` (§11) exposes the same registers to ordinary clients through the generic scan-cache path — two different read paths over the same physical registers, never in conflict, since a handshake never runs again once it has succeeded.
 
-**`handshake: none`** short-circuits to `{ok: true}` before any wire call at all — no firmware check, no identity check, neither partially. For a bring-your-own definition with no known identity block (15 §8), this is the honest choice over pretending census-checking degrades gracefully; a definition that wants partial checking names its own handshake plugin instead, which does exactly as much as it chooses to.
+**`handshake: none`** short-circuits to `{ok: true}` before any wire call at all — no firmware check, no identity check, neither partially. For a device with no identity block — the IAQ sensor, or a bring-your-own device (15 §8) — this is the honest choice over pretending census-checking degrades gracefully; a definition that wants partial checking names its own handshake plugin instead, which does exactly as much as it chooses to.
 
 **A third-party handshake** is a `modbus-handshake` plugin in its own package, `id` its name — `acme.wm-handshake`, say — resolved through `resolveHandshake(name)` (§13). Like a binder, it is a factory and needs no kit (04 §5.1a). A name that is no plugin is fatal before any wire traffic, the same tier as an unresolvable `kind` (§2). `modbus-kit` defines the kind; its guard checks `name` equals the id and `run` is a function, and `metaOf` falls back to `{ label: name }` (04 §5.1).
 
 ## 11. The built-in kind catalogue
 
-All `unipi.`-prefixed, except §11.5's third-party kinds. Every `reading`-shaped field below except §11.4's is built with `polled()` (§5) even where the table just says "reading" for brevity — the `polled` member is implied, never re-listed per field. A device with no `@` is a sibling-only bundle (09 §3.4 permits this — 11's own `MODBUS_RAW` is the existing example) — there is no single primary signal to root the tail on.
+All `unipi.`-prefixed, except §11.3's `sensor.*` (09 §3.14) and §11.5's third-party kinds. Every `reading`-shaped field below except §11.4's is built with `polled()` (§5) even where the table just says "reading" for brevity — the `polled` member is implied, never re-listed per field. A device with no `@` is a sibling-only bundle (09 §3.4 permits this — 11's own `MODBUS_RAW` is the existing example) — there is no single primary signal to root the tail on.
 
 ### 11.1 Per-channel I/O
 
@@ -363,8 +357,9 @@ All `unipi.`-prefixed, except §11.5's third-party kinds. Every `reading`-shaped
 
 | Kind | Fields | Used by |
 |---|---|---|
-| `unipi.temp` | `@`: reading\<float32, °C\>, subscribe · `valid`: optional reading\<bool\> · `intervalS`: optional channel\<uint16\> | IAQ (bare) and xG18 (`valid` + `intervalS` bound, 8 instances) — one shared kind; the `int16×0.01` vs `float32` wire difference is a §6 `encoding`/`scale` concern, not a schema concern |
-| `unipi.humidity` / `unipi.dewPoint` / `unipi.absHumidity` / `unipi.co2` / `unipi.vocIndex` / `unipi.vocAccuracy` / `unipi.vocCo2Eq` / `unipi.lux` / `unipi.pressure` / `unipi.uptime` | `@`: reading\<float32\>, subscribe | IAQ only. `co2` bound only on the `THC` variants; every other one, VOC included, on all four (research/matter/04 §8a.2) |
+| `sensor.temp` | 09 §3.14 | IAQ (bare) and xG18 (`valid` + `intervalS` bound, 8 instances) — one shared kind; the `int16×0.01` vs `float32` wire difference is a §6 `encoding`/`scale` concern, not a schema concern |
+| `sensor.humidity` / `sensor.dewPoint` / `sensor.absHumidity` / `sensor.co2` / `sensor.vocIndex` / `sensor.vocAccuracy` / `sensor.vocCo2Eq` / `sensor.lux` / `sensor.pressure` | 09 §3.14 | IAQ only. `co2` bound only on the `THC` variants; every other one, VOC included, on all four (research/matter/04 §8a.2) |
+| `unipi.uptime` | `@`: reading\<float32\>, subscribe | IAQ only |
 | `unipi.ledLevel` | `@`: channel\<uint16, 1–100%\> | IAQ's own status LED — distinct from `unipi.led` because the value type differs (level, not bool) |
 
 IAQ's digital output reuses `unipi.ro` as-is — a plain bool channel, no new kind.
@@ -445,15 +440,16 @@ Tier 1, against a fixture `ResolvedDefinition` and a `FakeModbusTransport` (11 �
 - Stale-after-failure: a block's first scan succeeds, then a later scan attempt fails — the next `onGet`'s `polled.stale` is `true`, while `polled.readAt` still reports the last *successful* snapshot's time, never the failed attempt's. This is the case §9's `stale = lastScanAt === null` design would have missed.
 - Write-prefers-coil: a fixture value declaring both `holdingReg` and `coil` writes only through the coil on `SET`, asserted against the fixture transport's own call log — the register is never touched.
 - Channel restriction: a mode `onSet` naming a variant excluded by that channel's own `options[].channels` answers `bad-payload` via `RejectedPayload`, never reaches the transport.
-- Handshake dispatch: `handshake: none` never issues a wire call, asserted against the fixture transport's own call log, and skips the firmware check along with identity; a `handshake` name that is no plugin is fatal before any wire traffic; a fixture `modbus-handshake` plugin resolves and runs, and the built-in `unipi.handshake` is resolved the same way.
+- Handshake dispatch: `handshake: none` never issues a wire call, asserted against the fixture transport's own call log, and skips the firmware check along with identity; a `handshake` name that is no plugin is fatal before any wire traffic; a fixture `modbus-handshake` plugin resolves and runs.
 - Binder resolution: a fixture `modbus-binder` plugin resolves and binds; a kind with no binder plugin takes the generic walk.
 - Contiguous-struct batching: a struct value backed by contiguous registers writes as exactly one `writeMultipleRegisters` call — never split into per-field writes.
 - `unipi.pwmOpt` binds exactly once regardless of how many `unipi.do` channels the fixture definition declares.
-- Handshake refusal: a `census` mismatch, a `hardwareId` mismatch, and a board below `minFirmware` each answer a non-`ok` `HandshakeResult` naming the right `reason`.
+- A bool in a register without a coil is set with `updateRegister`; the other bits keep their value.
+- Handshake refusal (`unipi.handshake`, tested in `@kapsle/unipi`): a `census` mismatch, a `hardwareId` mismatch, and a board below `minFirmware` each answer a non-`ok` `HandshakeResult` naming the right `reason`.
 - Tails (§4): two features of one kind in one fixture definition number `.01…` on across both, in YAML order; a `count: 1` feature still binds `.01`.
 - Labels (§4): a `label` template renders `{unit}`/`{n}` per channel into `DeviceRef.label`.
 - Groups (§4): two units binding one definition get groups `1`, `1/ro`, `2`, `2/ro` and never share one; a feature without `group` lands in its unit's group; `typeInfo` is first in its unit.
-- The registry (§8): a fixture `kind` with no binder and no `device` plugin fails at `bindDefinition()`, naming the kind; `unipi.sectionWatchdog`'s binder plugin is used in preference to the generic walk for its `saveConfig`/`reset` fields, which the generic walk never attempts.
+- The registry (§8): a fixture `kind` with no binder and no `device` plugin fails at `bindDefinition()`, naming the kind; a fixture binder plugin is used in preference to the generic walk for `method` fields, which the generic walk never attempts.
 
 ## 15. Open
 

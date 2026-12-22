@@ -6,7 +6,7 @@ This file is the concrete shape of what 01 §5 leaves abstract: the envelope eve
 
 ## 2. Message shapes
 
-Everything that crosses the boundary is one of three kinds — a **request**, a **response**, or an **event** — matching 01 §5. All three, and everything beneath them, are *typed* in `@kapsle/module-sdk`: there is no separate `messaging` package. `module-sdk` holds types, interfaces, and pure helper functions only — the fan-in helper below, address parsing (§7) — never a running implementation. The actual dispatcher, the socket handling, the subscription bookkeeping: that's `main`'s own code, built once and handed out through a runner (§10), the same split 07 §2 already draws for `Logger` (interface in `module-sdk`, real pino sinks only in `main`). `module-sdk` depends on nothing of ours; it is the root of the dependency graph, and the one package a plugin author needs both to build a module and to talk about one.
+Everything that crosses the boundary is one of three kinds — a **request**, a **response**, or an **event** — matching 01 §5. All three, and everything beneath them, are *typed* in `@kapsle/module-sdk`: there is no separate `messaging` package. `module-sdk` holds types, interfaces, and pure helper functions only — the fan-in helper below, address parsing (§7) — never a running implementation. The actual dispatcher, the socket handling, the subscription bookkeeping: that's `main`'s own code, built once and handed out through a runner (§10), the same split 07 §2 already draws for `Logger` (interface in `module-sdk`, real pino sinks only in `main`). `module-sdk` depends only on `@kapsle/client`, the browser-safe data half (06 §1), and is the one package a plugin author needs both to build a module and to talk about one.
 
 ```ts
 type DriverId  = Brand<string, 'DriverId'>;
@@ -15,7 +15,7 @@ type Tail      = Brand<string, 'Tail'>;       // the part after the colon — a 
 type Address   = Brand<string, 'Address'>;    // "PLC:2.unipi.di.01" — driverId:tail, tail opaque past the colon (01 §6)
 type Seq       = Brand<number, 'Seq'>;
 type MessageId = Brand<string, 'MessageId'>;
-type Value     = string | number | boolean | null | readonly Value[] | { readonly [key: string]: Value };
+type Value     = string | number | boolean | null | readonly Value[] | { readonly [key: string]: Value };   // defined in `@kapsle/client`, re-exported (06 §1)
 type InstanceKind = 'driver' | 'api';
 
 function tail(...segments: string[]): Tail;                                  // the one audited join
@@ -108,8 +108,8 @@ interface CallHandle extends PromiseLike<Response> {
 }
 
 interface MessagingHandle {
-  get(address: Address, deadline?: Deadline): Promise<Response>;
-  set(address: Address, payload: Value, deadline?: Deadline): Promise<Response>;
+  get(address: Address, deadline?: Deadline, options?: Request['options']): Promise<Response>;   // `options` — §2
+  set(address: Address, payload: Value, deadline?: Deadline, options?: Request['options']): Promise<Response>;
   call(address: Address, payload?: Value, deadline?: Deadline): CallHandle;
   introspect(driverId: DriverId, since?: Generation): Promise<Response>;   // sugar over GET <driverId>:$introspect, `since` → options.since — §5, §6
   subscribe(address: Address, onEvent: (event: Event) => void): void;   // upsert — subscribing an address already active replaces its handler
@@ -197,9 +197,9 @@ Resolving anything beyond a literal, concrete address — a whole family of endp
 
 ### 7.1. Delivery
 
-`subscribe`/`unsubscribe` (§4) are how a module asks for events; underneath, they still travel as ordinary `SUBSCRIBE`/`UNSUBSCRIBE` requests. For a literal, concrete address, this layer resolves them completely on its own, never touching the driver author's own `onRequest` — the same bookkeeping split as `$subscriptions`/`$getCallProgress.<id>` (§3). Resolving anything else — a wildcard pattern — first is out of scope here; whatever the driver relies on for that (09 §7 is one mechanism) hands this layer a literal address before any of the below applies. A driver's code only ever calls `emit(tail, value)` on its own base address when a value changes; the dispatcher fans that out to whoever is currently subscribed, at whatever address they actually asked for.
+`subscribe`/`unsubscribe` (§4) are how a module asks for events; underneath, they still travel as ordinary `SUBSCRIBE`/`UNSUBSCRIBE` requests. For a literal, concrete address, this layer resolves them on its own — a `SUBSCRIBE` never reaches the driver author's `onRequest` — the same bookkeeping split as `$subscriptions`/`$getCallProgress.<id>` (§3). Resolving anything else — a wildcard pattern — first is out of scope here; whatever the driver relies on for that (09 §7 is one mechanism) hands this layer a literal address before any of the below applies. A driver's code only ever calls `emit(tail, value)` on its own base address when a value changes; the dispatcher fans that out to whoever is currently subscribed, at whatever address they actually asked for.
 
-**A new subscription — first or replayed — starts with the address's current value** as its first event, so a subscriber never needs a `GET` to learn the state; after a driver restart the replay re-sends it. `Seq` is counted per subscription. A driver answering `not-ready` when a subscription arrives gets it replayed once it is ready (§11).
+**A new subscription — first or replayed — starts with the address's current value** as its first event, so a subscriber never needs a `GET` to learn the state; after a driver restart the replay re-sends it. `Seq` is counted per subscription. The dispatcher reads that first value with a `GET` of its own. If the driver answers `not-ready`, the subscription is replayed once it is ready (§11); any other error sends no event and is logged.
 
 **Every event is a full snapshot, never a diff.** This one choice is what keeps the rest of subscription simple:
 
@@ -467,15 +467,20 @@ interface FakeContext extends InstanceContext {
 }
 function fakeContext(opts?: { start?: Date | string; plugins?: FakePluginRegistry }): FakeContext   // no `plugins` ⇒ empty
 
+type PeerHandler = (req: Request) => Promise<Response>;
+type Listen = (listener: (tail: Tail, value: Value) => void) => () => void;   // returns: stop listening
+type Peer = PeerHandler | { readonly onRequest: PeerHandler; readonly onEmit?: Listen };
+
 class FakeMessaging implements MessagingHandle {
   // the drivers this module calls
-  peer(id: DriverId, handler: Peer): this         // `Peer`: a function, a `FakeKv`, a fixture driver's `onRequest`
+  peer(id: DriverId, peer: Peer): this            // a function, a `FakeKv`, `FixtureDriver.peer`
   linkDown(id: DriverId): void                    // fires `onLink(id, false)`; calls to it answer `link-down`
   linkUp(id: DriverId): void
 
   // the module as a driver: the test plays the consumer
-  request(req: { address: Address; method: Method; payload?: Value }): Promise<Response>   // goes through the handler given to `onRequest`
+  request(req: { address: Address; method: Method; payload?: Value; options?: Request['options'] }): Promise<Response>   // goes through the handler given to `onRequest`
   readonly events: readonly Event[]               // what the module `emit`ted, as a subscriber sees it
+  readonly onEmit: Listen                         // the same, live — another fake's peer is built on it
   readonly calls: readonly Request[]              // every request the module made, in order
 }
 ```
@@ -483,7 +488,8 @@ class FakeMessaging implements MessagingHandle {
 Behavioural. It promises exactly this, and the contract suite checks exactly this:
 - Before the module calls `onRequest`, `request()` answers `not-ready` (§4).
 - A handler that throws answers `internal-error`; nothing rejects (§4).
-- `subscribe` on an active address replaces the handler; the first event is the current value; `listSubscriptions()` reads back the want-list (§7.1).
+- `subscribe` on an active address replaces the handler; the first event is the current value, read with a `GET` on the peer; `listSubscriptions()` reads back the want-list (§7.1).
+- What a peer reports through `onEmit` reaches the subscribers of that address. `linkUp` replays the want-list.
 - A peer that has not answered by the request's deadline answers `deadline-exceeded`, driven by `ctx.clock` (§8).
 - `linkDown` and `linkUp` fire `onLink` and change `links()` (§4).
 

@@ -88,7 +88,7 @@ identifies:
   familyCode: "28"
 
 features:
-  - kind: unipi.temp
+  - kind: sensor.temp
     attribute: temperature
 ```
 
@@ -105,35 +105,32 @@ identifies:
   familyCode: "26"
 
 features:
-  - kind: unipi.temp
+  - kind: sensor.temp
     attribute: temperature
-  - kind: unipi.ai
+  - kind: sensor.voltage
     attribute: VDD
-    mode: voltage10
-  - kind: unipi.ai
+  - kind: sensor.voltage
     attribute: VAD
-    mode: voltage10
-  - kind: unipi.ai
+  - kind: sensor.voltage
     attribute: vis
-    mode: voltage10
-  - kind: unipi.humidity
+  - kind: sensor.humidity
     attribute: HIH4000/humidity
     disabled: true
-  - kind: unipi.humidity
+  - kind: sensor.humidity
     attribute: HIH5030/humidity
     disabled: true
-  - kind: unipi.humidity
+  - kind: sensor.humidity
     attribute: HTM1735/humidity
     disabled: true
-  - kind: unipi.humidity
+  - kind: sensor.humidity
     attribute: DATANAB/humidity
     disabled: true
-  - kind: unipi.humidity
+  - kind: sensor.humidity
     attribute: humidity
     disabled: true
 ```
 
-`kind` names an existing, generic `DeviceType` — `unipi.temp`, `unipi.humidity`, `unipi.ai` (12 §11) — resolved as a `device` plugin like every other driver's (04 §5.2, 09 §3.6). Reusing them is deliberate: a 1-Wire temperature reading is not a different *kind* of thing from an IAQ temperature reading, only a different way of reaching one. `unipi.ai` is chosen over `unipi.ao` for voltage because `VDD`/`VAD`/`vis` are read-only measurements; `unipi.ao` is a writable channel, and its already-declared `voltage10` variant fits DS2438's range with no schema change.
+`kind` names an existing `DeviceType` — the generic `sensor.temp`, `sensor.humidity`, `sensor.voltage` (09 §3.14) — resolved as a `device` plugin like every other driver's (04 §5.2, 09 §3.6). Reusing them is deliberate: a 1-Wire temperature reading is not a different *kind* of thing from an IAQ temperature reading, only a different way of reaching one. They are `driver-kit`'s, so a 1-Wire chip works without the Unipi package.
 
 `attribute` names exactly the property `owserver` exposes for that ROM id — `temperature`, `VDD`, `HIH4000/humidity`. It is not an address in the Modbus sense: `owserver` has already done whatever scratchpad or paged-memory read the chip's own protocol requires and handed back a decoded value under that name before this driver ever sees it. There is nothing more raw available without bypassing `owserver` entirely, which this driver does not do (§1).
 
