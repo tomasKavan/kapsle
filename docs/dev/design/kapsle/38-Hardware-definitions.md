@@ -65,7 +65,7 @@ features:
 | `id` | yes | the id it is loaded by; a different one is rejected |
 | `transport` | yes | the transport segment of the id |
 | `vendor`, `device`, `name` | yes | what `typeInfo` answers (12 §11.4) |
-| `handshake` | no | a `modbus-handshake` plugin or `none`; default `unipi.handshake` (12 §10) |
+| `handshake` | Modbus only, yes | a `modbus-handshake` plugin or `none` (12 §10) |
 | `identifies` | no | `models`, `boardCodes` (two hex digits), `hardwareId`, `minFirmware`; 1-Wire: `familyCode` |
 | `census` | no | channel counts `di`, `do`, `ro`, `ai`, `ao`, read by the handshake |
 | `provenance` | no | where the file came from; never read |
@@ -196,6 +196,8 @@ An option is `code`, `variant`, and optionally `unit`, `range: [min, max]`, `cha
 
 A value needs a read address in a block. All registers of a value are inside one block. A `method` address is only written and needs no block.
 
+A layout this section cannot express, such as one value in two registers that are apart, is not supported.
+
 ## 5. Loader
 
 ```ts
@@ -226,7 +228,7 @@ type Encoding = 'bool' | 'uint8' | 'uint16' | 'int16' | 'uint32' | 'float32';
 interface UnresolvedDefinition {          // the header (§3.1), blocks, groups, features as written
   readonly id: string; readonly transport: 'modbus';
   readonly vendor: string; readonly device: string; readonly name: string;
-  readonly handshake: string;             // the default filled in
+  readonly handshake: string;             // a plugin name or 'none'
   readonly identifies: Identifies; readonly census?: Census;
   readonly blocks: readonly ResolvedBlock[];
   readonly groups: readonly Group[];
@@ -306,5 +308,4 @@ Tier 1 (`basics/03-Testing.md`) only, with `FakePluginRegistry` and a fake `read
 
 ## 8. Open
 
-- **A writable `bool` in a register without a coil** (`unipi.sectionWatchdog.enabled`). The write must keep the other bits, so someone has to read and write the register without another write in between. 12 does not say how.
-- **A binder's layout that §4 cannot express**, such as one value in two registers that are apart. It cannot be written today.
+None.
