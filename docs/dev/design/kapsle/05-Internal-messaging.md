@@ -86,7 +86,7 @@ await getMany(ctx.messaging, ['onboard:0.di1', 'dali:1.level']);
 
 ## 3. Addressing
 
-`<driverId>:<tail>` (01 §6), case-sensitive, tail grammar owned entirely by the issuing driver. Five tails are reserved at the messaging layer, outside any driver's own grammar:
+`<driverId>:<tail>` (01 §6), case-sensitive. What a tail means is the issuing driver's. This layer fixes two things: `.` separates its segments, and a `*` segment belongs to subscription patterns (§7). Five tails are reserved at the messaging layer, outside any driver's own grammar:
 
 - `$introspect` — `GET` returns the driver's introspection payload (01 §6, §5); also `SUBSCRIBE`-able — §6.
 - `$subscriptions` — `GET` returns the caller's own active subscriptions on that driver.
@@ -118,6 +118,7 @@ interface MessagingHandle {
   links(): readonly { readonly driver: DriverId; readonly up: boolean }[];   // this instance's declared links (§9), live across a reload
   onLink(onChange: (driver: DriverId, up: boolean) => void): () => void;     // unsubscribe
   onRequest(handler: (req: Request) => Promise<Response>): void;
+  onSubscribe(expand: (pattern: Tail) => readonly Tail[]): void;   // the literal tails a pattern covers now — §7.1; not registered ⇒ [pattern]
   emit(tail: string, value: Value): void;   // push a fresh snapshot of one base endpoint — §7 handles delivery
   reportProgress(callId: MessageId, progress: number, description?: string): void;   // fire-and-forget, clamped to [0,1] — §7.2
 }
@@ -193,13 +194,23 @@ The coalescing buffer (§7.1) may replace a pending change with a newer one. Not
 
 ## 7. Subscriptions and call progress
 
-Resolving anything beyond a literal, concrete address — a whole family of endpoints matched as one pattern — is out of scope for this file entirely: it depends on a grammar (dot-segmented tails, wildcard matching) this layer never defines. A library a driver leans on may resolve this on top of what follows — driver-kit's own wildcard resolution (09 §7) is one such mechanism — but it always hands this layer a literal address first; nothing below this line needs to know such a mechanism exists. What stays here is what every subscription gets once it's already resolved to a concrete address, regardless of how it got there — delivery semantics, coalescing, and reconnect-replay apply identically whether the concrete address came from a literal `subscribe` call or was resolved by something else first.
+A subscription names a tail and covers that tail and everything under it. A `*` segment stands for any one segment. One pure function decides it, for the provider and the consumer alike:
+
+```ts
+// @kapsle/module-sdk
+function covers(pattern: Tail, tail: Tail): boolean;   // `*` never matches a segment starting with `$`
+
+covers('DI.*',  'DI.01');            // true
+covers('DI.*',  'DI.01.debounce');   // true
+covers('DI.01', 'DI.01.debounce');   // true — a device tail covers its fields
+covers('DI.01', 'DI.010');           // false
+```
 
 ### 7.1. Delivery
 
-`subscribe`/`unsubscribe` (§4) are how a module asks for events; underneath, they still travel as ordinary `SUBSCRIBE`/`UNSUBSCRIBE` requests. For a literal, concrete address, this layer resolves them on its own — a `SUBSCRIBE` never reaches the driver author's `onRequest` — the same bookkeeping split as `$subscriptions`/`$getCallProgress.<id>` (§3). Resolving anything else — a wildcard pattern — first is out of scope here; whatever the driver relies on for that (09 §7 is one mechanism) hands this layer a literal address before any of the below applies. A driver's code only ever calls `emit(tail, value)` on its own base address when a value changes; the dispatcher fans that out to whoever is currently subscribed, at whatever address they actually asked for.
+`subscribe`/`unsubscribe` (§4) are how a module asks for events; underneath, they still travel as ordinary `SUBSCRIBE`/`UNSUBSCRIBE` requests. This layer resolves them on its own — a `SUBSCRIBE` never reaches the driver author's `onRequest` — the same bookkeeping split as `$subscriptions`/`$getCallProgress.<id>` (§3). A driver's code only ever calls `emit(tail, value)` on a literal tail when a value changes. The dispatcher sends it to each link that has a subscription covering it, once, however many cover it. The consumer's handle calls every handler whose address covers the event's.
 
-**A new subscription — first or replayed — starts with the address's current value** as its first event, so a subscriber never needs a `GET` to learn the state; after a driver restart the replay re-sends it. `Seq` is counted per subscription. The dispatcher reads that first value with a `GET` of its own. If the driver answers `not-ready`, the subscription is replayed once it is ready (§11); any other error sends no event and is logged.
+**A new subscription — first or replayed — starts with the current value** of what it covers, so a subscriber never needs a `GET` to learn the state; after a driver restart the replay re-sends it. The dispatcher asks `expand` (§4) for the literal tails and reads each with a `GET` of its own. If the driver answers `not-ready`, the subscription is replayed once it is ready (§11); any other error sends no event and is logged.
 
 **Every event is a full snapshot, never a diff.** This one choice is what keeps the rest of subscription simple:
 
@@ -233,7 +244,7 @@ type ErrorKind =
 
 | Kind | Meaning | Whose problem |
 |---|---|---|
-| `unknown-address` | tail doesn't exist on this driver, or names a `$getCallProgress` id for a call that's already resolved (§7.2) — a higher layer's own address resolution, e.g. driver-kit's wildcard matching (09 §7), may also produce this same kind when its own resolution fails | caller |
+| `unknown-address` | tail doesn't exist on this driver, or names a `$getCallProgress` id for a call that's already resolved (§7.2) | caller |
 | `unsupported-method` | endpoint doesn't support this method | caller |
 | `bad-payload` | failed the endpoint's declared payload check | caller |
 | `not-subscribed` | `unsubscribe` on something never subscribed | caller |
@@ -429,7 +440,8 @@ Tier 1 (unit; `basics/03-Testing.md`), split by where the code actually lives.
 **`module-sdk`** — pure functions and data only, no runner, no socket:
 
 - Every `Envelope` variant round-trips through JSON unchanged (property test) — the discipline the old standalone `messaging` package's README asked for, now this package's own.
-- Address parsing: `driverId:tail` split — the one context-free string operation this package owns. Wildcard matching is endpoint-table-based resolution, covered by 09's own testing (09 §8) instead.
+- Address parsing: `driverId:tail` split — the one context-free string operation this package owns.
+- `covers` (§7): its four examples, and `*` never matching a `$` segment.
 - The fan-in helper: partial results merge correctly, keyed by address, when one driver doesn't answer by the deadline and another does; an address listed twice is asked once.
 
 **`main`** — the dispatcher, extending 02 §10's runner/reload fixtures rather than duplicating them:
@@ -439,6 +451,7 @@ Tier 1 (unit; `basics/03-Testing.md`), split by where the code actually lives.
 - `$subscriptions`/`$getCallProgress` answered without reaching the fixture handler; `$introspect`/`$health` reach it like any other address, exercised through the fixture handler like any other `GET`/`SUBSCRIBE`.
 - Subscription bookkeeping (§7.1): the per-address coalescing buffer under backpressure — deliver-latest-only, never a superseded snapshot; `subscribe` on an already-active address replaces the handler rather than adding a second one; `listSubscriptions()` reflects the consumer's own want-list exactly, distinct from a provider's `$subscriptions`.
 - `get`/`set`/`call`/`introspect` (§4): each delegates to the same underlying request path as the others and to `subscribe`/`unsubscribe`/`onRequest` where relevant — no behavior difference from what the old single `send` produced for the same method, `introspect(driverId)` produces exactly the `Request` a hand-built `GET <driverId>:$introspect` would, and `introspect(driverId, since)` the same with `options.since` set.
+- Patterns (§7.1): each tail of `expand` sends its current value; one `emit` under two overlapping subscriptions crosses the link once and calls both handlers.
 - Call progress (§7.2): `getProgress()` reads back the default `{progress: 0}` before a fixture handler ever calls `reportProgress`; a `reportProgress` call updates both a subsequent `getProgress()` poll and fires an `Event` to an existing `subscribe`r on `$getCallProgress.<id>`, through the same coalescing buffer as §7.1; `getProgress()` (poll or subscribe) answers `unknown-address` once the matching `Response` has been sent; no subscription to `$getCallProgress.<id>` survives past that point — assert it's actually gone from the provider's bookkeeping, not just silent.
 - The two-phase startup barrier (§10): no instance's `start()` fires before every instance's `configure()` has resolved.
 - Reload's link diff (§10): closes exactly what changed and nothing else.
@@ -469,7 +482,8 @@ function fakeContext(opts?: { start?: Date | string; plugins?: FakePluginRegistr
 
 type PeerHandler = (req: Request) => Promise<Response>;
 type Listen = (listener: (tail: Tail, value: Value) => void) => () => void;   // returns: stop listening
-type Peer = PeerHandler | { readonly onRequest: PeerHandler; readonly onEmit?: Listen };
+type Expand = (pattern: Tail) => readonly Tail[];
+type Peer = PeerHandler | { readonly onRequest: PeerHandler; readonly onEmit?: Listen; readonly expand?: Expand };
 
 class FakeMessaging implements MessagingHandle {
   // the drivers this module calls
@@ -481,6 +495,7 @@ class FakeMessaging implements MessagingHandle {
   request(req: { address: Address; method: Method; payload?: Value; options?: Request['options'] }): Promise<Response>   // goes through the handler given to `onRequest`
   readonly events: readonly Event[]               // what the module `emit`ted, as a subscriber sees it
   readonly onEmit: Listen                         // the same, live — another fake's peer is built on it
+  readonly expand: Expand                         // what the module gave to `onSubscribe`; `[pattern]` without
   readonly calls: readonly Request[]              // every request the module made, in order
 }
 ```
@@ -488,8 +503,8 @@ class FakeMessaging implements MessagingHandle {
 Behavioural. It promises exactly this, and the contract suite checks exactly this:
 - Before the module calls `onRequest`, `request()` answers `not-ready` (§4).
 - A handler that throws answers `internal-error`; nothing rejects (§4).
-- `subscribe` on an active address replaces the handler; the first event is the current value, read with a `GET` on the peer; `listSubscriptions()` reads back the want-list (§7.1).
-- What a peer reports through `onEmit` reaches the subscribers of that address. `linkUp` replays the want-list.
+- `subscribe` on an active address replaces the handler; the first events are the current values, one `GET` on the peer per tail of its `expand`; `listSubscriptions()` reads back the want-list (§7.1).
+- What a peer reports through `onEmit` reaches every subscription that covers it. `linkUp` replays the want-list.
 - A peer that has not answered by the request's deadline answers `deadline-exceeded`, driven by `ctx.clock` (§8).
 - `linkDown` and `linkUp` fire `onLink` and change `links()` (§4).
 

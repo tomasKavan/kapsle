@@ -241,7 +241,7 @@ What ws-kit does with a request after the `beforeRequest` hooks (§7):
 
 ### 6.1. Fan-out
 
-- **One internal subscription per address** for the whole api, however many sessions want it. The last session to leave unsubscribes it (29 §6).
+- **One internal subscription per address** for the whole api, however many sessions want it. The last session to leave unsubscribes it (29 §6). A pattern or a device tail is one such address; its events reach its sessions by `covers` (05 §7).
 - `SUBSCRIBE` answers `ok`, `body: null`, once the session is registered; the current value follows as an event (§6.2).
 - A session's subscriptions end with the session, so a client that reconnects subscribes again. At most `maxSubscriptions` per session. A driver that answers `not-ready` when the api subscribes gets the subscription again once it is ready (29 §7).
 - **`$introspect`** (05 §6) is subscribed like any address, `since` in `options`. The `afterIntrospect` and `onPush` hooks give each session its own payload (§7).
@@ -249,7 +249,7 @@ What ws-kit does with a request after the `beforeRequest` hooks (§7):
 ### 6.2. Events
 
 - A driver's event goes out with its `seq`, after the `onPush` hooks.
-- **An event without `seq` is the api's own read** — a `GET` ws-kit sends after a `SUBSCRIBE`, and for every subscription when its driver comes back (29 §7). It is dropped if a driver's event for that address arrived after the `GET` was sent. A failed read goes out as `error` (`unreachable`), never an old value.
+- **An event without `seq` is the api's own read** — a `GET` ws-kit sends after a `SUBSCRIBE`, and for every subscription when its driver comes back (29 §7). It is dropped if a driver's event for that address arrived after the `GET` was sent. A failed read goes out as `error` (`unreachable`), never an old value. For a pattern or a device tail it is one `GET` per field covered, taken from the api's copy of the introspection.
 - **`seq` only orders:** higher is newer, for the same address. A jump is not a loss — a session sees a subset of the driver's events, and §6.3 drops superseded ones. Loss only comes with a driver going down, and `$links` reports it.
 
 ```jsonc
