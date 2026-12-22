@@ -6,3 +6,21 @@
  * first real export.
  */
 export const packageName: string = '@kapsle/client';
+
+export { checkValue } from './check-value.js';
+export type { Issue, IssueCode } from './issue.js';
+export { issueMessage, type IssueMessageRequest } from './issue-message.js';
+export type { LanguageTag, LocalizedText } from './localized-text.js';
+export type {
+  Annotations,
+  ArraySchema,
+  PrimitiveFormat,
+  PrimitiveSchema,
+  RecordSchema,
+  Semantics,
+  StructSchema,
+  UnionSchema,
+  ValueSchema,
+  VoidSchema,
+} from './value-schema.js';
+export type { Value } from './value.js';

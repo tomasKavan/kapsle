@@ -1,17 +1,10 @@
 import { defineConfig } from 'vitest/config';
 
 /**
- * Per-module branch-coverage floors from docs/dev/design/basics/03-Testing.md. Wired here rather
- * than written down in prose so that turning them on is a one-line change instead
- * of a research exercise.
- *
- * Off for N0: there is nothing to cover yet, and a floor that fails on an empty
- * repository teaches everyone to pass `--no-coverage`. Flipped on in the PR that
- * lands the first module each glob names, narrowing the glob to that module at the
- * same time.
+ * Per-module branch-coverage floors from docs/dev/design/basics/03-Testing.md. A floor is off until
+ * the PR that lands the first module its glob names adds the glob to `ENFORCED_FLOORS`: a floor that
+ * fails on an empty package teaches everyone to pass `--no-coverage`.
  */
-const ENFORCE_COVERAGE_FLOORS: boolean = false;
-
 const COVERAGE_FLOORS = {
   // hw-definitions address computation: cannot be validated against hardware for
   // the cases that matter most (known permanent gaps).
@@ -31,6 +24,10 @@ const COVERAGE_FLOORS = {
   '**/packages/main/src/**': { branches: 90 },
 };
 
+const ENFORCED_FLOORS: readonly (keyof typeof COVERAGE_FLOORS)[] = [
+  '**/packages/module-sdk/src/**',
+];
+
 export default defineConfig({
   test: {
     // One project per package. Each packages/*/vitest.config.ts names its tiers.
@@ -41,7 +38,7 @@ export default defineConfig({
       reporter: ['text', 'lcov'],
       include: ['packages/*/src/**/*.ts'],
       exclude: ['**/*.test.ts'],
-      ...(ENFORCE_COVERAGE_FLOORS ? { thresholds: COVERAGE_FLOORS } : {}),
+      thresholds: Object.fromEntries(ENFORCED_FLOORS.map((glob) => [glob, COVERAGE_FLOORS[glob]])),
     },
   },
 });

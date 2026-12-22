@@ -5,7 +5,143 @@
 ```ts
 
 // @public
+export interface Annotations {
+    readonly actor?: true;
+    readonly default?: Value;
+    readonly helpMd?: LocalizedText;
+    // (undocumented)
+    readonly hint?: LocalizedText;
+    // (undocumented)
+    readonly label?: LocalizedText;
+    readonly optional?: boolean;
+    readonly plugin?: {
+        readonly kind: string;
+    };
+    readonly sensitive?: true;
+}
+
+// @public
+export interface ArraySchema extends Semantics {
+    // (undocumented)
+    readonly items: ValueSchema;
+    // (undocumented)
+    readonly type: 'array';
+}
+
+// @public
+export function checkValue(schema: ValueSchema, wire: Value, opts?: {
+    limits?: 'advisory' | 'binding';
+}): Issue[];
+
+// @public
+export interface Issue {
+    // (undocumented)
+    readonly code: IssueCode;
+    // (undocumented)
+    readonly message: LocalizedText;
+    readonly path: readonly (string | number)[];
+    readonly rule?: string;
+}
+
+// @public
+export type IssueCode = 'required' | 'type' | 'union-tag' | 'unknown-field' | 'min' | 'max' | 'max-length' | 'pattern' | 'enum' | 'sensitive-missing' | 'rule';
+
+// @public
+export function issueMessage(request: IssueMessageRequest): LocalizedText;
+
+// @public
+export type IssueMessageRequest = {
+    readonly code: 'min' | 'max' | 'max-length';
+    readonly limit: number | bigint;
+} | {
+    readonly code: Exclude<IssueCode, 'min' | 'max' | 'max-length' | 'rule'>;
+};
+
+// @public
+export type LanguageTag = string;
+
+// @public
+export type LocalizedText = string | Readonly<Record<LanguageTag, string>>;
+
+// @public
 export const packageName: string;
+
+// @public
+export type PrimitiveFormat = 'bool' | 'string' | 'bytes' | 'int8' | 'int16' | 'int32' | 'int64' | 'uint8' | 'uint16' | 'uint32' | 'uint64' | 'float32' | 'float64' | 'timestamp' | 'tlv8' | 'json' | 'text' | 'schema';
+
+// @public
+export interface PrimitiveSchema extends Semantics {
+    // (undocumented)
+    readonly format: PrimitiveFormat;
+    // (undocumented)
+    readonly type: 'primitive';
+}
+
+// @public
+export interface RecordSchema extends Semantics {
+    // (undocumented)
+    readonly keys?: {
+        readonly pattern?: string;
+        readonly maxLength?: number;
+    };
+    // (undocumented)
+    readonly type: 'record';
+    // (undocumented)
+    readonly values: ValueSchema;
+}
+
+// @public
+export interface Semantics extends Annotations {
+    readonly enumLabels?: Readonly<Record<string, LocalizedText>>;
+    // (undocumented)
+    readonly enumValues?: readonly (string | number)[];
+    // (undocumented)
+    readonly max?: number;
+    readonly maxLength?: number;
+    // (undocumented)
+    readonly min?: number;
+    readonly pattern?: string;
+    readonly ref?: {
+        readonly type: string;
+        readonly filter?: Value;
+    };
+    readonly scaler?: number;
+    // (undocumented)
+    readonly step?: number;
+    readonly unit?: string;
+}
+
+// @public
+export interface StructSchema extends Annotations {
+    // (undocumented)
+    readonly fields: Readonly<Record<string, ValueSchema>>;
+    // (undocumented)
+    readonly type: 'struct';
+}
+
+// @public
+export interface UnionSchema extends Annotations {
+    // (undocumented)
+    readonly tag: string;
+    // (undocumented)
+    readonly type: 'union';
+    // (undocumented)
+    readonly variants: Readonly<Record<string, ValueSchema>>;
+}
+
+// @public
+export type Value = string | number | boolean | null | readonly Value[] | {
+    readonly [key: string]: Value;
+};
+
+// @public
+export type ValueSchema = PrimitiveSchema | ArraySchema | RecordSchema | StructSchema | UnionSchema | VoidSchema;
+
+// @public
+export interface VoidSchema {
+    // (undocumented)
+    readonly type: 'void';
+}
 
 // (No @packageDocumentation comment for this package)
 
