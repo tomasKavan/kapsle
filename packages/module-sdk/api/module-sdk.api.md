@@ -65,6 +65,34 @@ export interface CallHandle extends PromiseLike<Response_2> {
     getProgress(): Promise<Response_2>;
 }
 
+// @public
+export function channel<T, TSet = T>(codec: ValueType<T>, opts?: {
+    subscribe?: boolean;
+    set?: ValueType<TSet>;
+    access?: ChannelType<T, TSet>['access'];
+}): NoInfer<ChannelType<T, TSet>>;
+
+// @public
+export interface ChannelType<T, TSet = T, E extends string = never> {
+    readonly access?: {
+        readonly read?: Privilege;
+        readonly write?: Privilege;
+        readonly proof?: true;
+        readonly inClients?: 'allowed' | 'forbidden';
+    };
+    // (undocumented)
+    readonly codec: Codec<T>;
+    readonly errorKinds?: readonly E[];
+    // (undocumented)
+    readonly schema: ValueSchema;
+    readonly setCodec?: Codec<TSet>;
+    readonly setSchema?: ValueSchema;
+    // (undocumented)
+    readonly shape: 'channel';
+    // (undocumented)
+    readonly subscribe: boolean;
+}
+
 export { checkValue }
 
 // @public
@@ -111,10 +139,23 @@ export type Deadline = Brand<Millis, 'Deadline'>;
 export function deadlineFrom(clock: Clock, budgetMs: Millis): Deadline;
 
 // @public
+export function device<F extends Record<string, EndpointType<unknown, unknown, string> | OptionalEndpointType>>(kind: string, fields: F, meta?: PluginMeta): DeviceType<F>;
+
+// @public
+export interface DeviceType<Fields extends Record<string, EndpointType<unknown, unknown, string> | OptionalEndpointType>> {
+    readonly fields: Fields;
+    readonly kind: string;
+    readonly meta?: PluginMeta;
+}
+
+// @public
 export type DriverId = Brand<string, 'DriverId'>;
 
 // @public
 export function driverId(value: string): DriverId;
+
+// @public
+export type EndpointType<T = unknown, TSet = T, E extends string = never> = ReadingType<T> | ChannelType<T, TSet, E> | MethodType<T, TSet, E>;
 
 // @public
 export type Envelope = Request_2 | Response_2 | Event_2;
@@ -262,6 +303,32 @@ export interface MessagingHandle {
 export type Method = 'GET' | 'SET' | 'CALL' | 'SUBSCRIBE' | 'UNSUBSCRIBE';
 
 // @public
+export function method<R, A = void, E extends string = never>(effect: 'none' | 'mutates', result: ValueType<R>, args?: ValueType<A>, opts?: {
+    errorKinds?: readonly E[];
+    access?: MethodType<R, A, E>['access'];
+}): NoInfer<MethodType<R, A, E>>;
+
+// @public
+export interface MethodType<R, A = void, E extends string = never> {
+    readonly access?: {
+        readonly call?: Privilege;
+        readonly proof?: true;
+        readonly inClients?: 'allowed' | 'forbidden';
+    };
+    readonly argsCodec?: Codec<A>;
+    readonly argsSchema?: ValueSchema;
+    // (undocumented)
+    readonly effect: 'none' | 'mutates';
+    readonly errorKinds?: readonly E[];
+    // (undocumented)
+    readonly resultCodec: Codec<R>;
+    // (undocumented)
+    readonly resultSchema: ValueSchema;
+    // (undocumented)
+    readonly shape: 'method';
+}
+
+// @public
 export type Millis = Brand<number, 'Millis'>;
 
 // @public
@@ -283,6 +350,17 @@ export interface ModuleInstance<Config> {
     // (undocumented)
     start(): Promise<void>;
     stop(): Promise<void>;
+}
+
+// @public
+export function optional<T extends EndpointType<unknown, unknown, string>>(type: T): OptionalEndpointType<T>;
+
+// @public
+export interface OptionalEndpointType<T extends EndpointType<unknown, unknown, string> = EndpointType<unknown, unknown, string>> {
+    // (undocumented)
+    readonly optional: true;
+    // (undocumented)
+    readonly type: T;
 }
 
 // @public
@@ -341,6 +419,31 @@ export interface PluginRegistry {
 export { PrimitiveFormat }
 
 export { PrimitiveSchema }
+
+// @public
+export type Privilege = 'view' | 'operate' | 'manage' | 'administer';
+
+// @public
+export function reading<T>(codec: ValueType<T>, opts?: {
+    subscribe?: boolean;
+    access?: ReadingType<T>['access'];
+}): ReadingType<T>;
+
+// @public
+export interface ReadingType<T> {
+    readonly access?: {
+        readonly read?: Privilege;
+        readonly inClients?: 'allowed' | 'forbidden';
+    };
+    // (undocumented)
+    readonly codec: Codec<T>;
+    // (undocumented)
+    readonly schema: ValueSchema;
+    // (undocumented)
+    readonly shape: 'reading';
+    // (undocumented)
+    readonly subscribe: boolean;
+}
 
 export { RecordSchema }
 
