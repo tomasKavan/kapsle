@@ -57,7 +57,7 @@ at commit `47c95c8` (branch `main`, latest tag **3.0.6**, 2025-09-02).
 | [`matter/`](matter/README.md) | Matter device types per home `DeviceType` (19, 21): spec, real devices, Apple Home support. |
 | [`auth/`](auth/README.md) | Auth and ACL for 30 (#23): identity providers (authentik), sessions and tokens, auth levels and step-up, authorization models, replica and offline, client apps; the way forward and decisions. |
 | [`derived/`](derived/) | Generated data: `model-io-census.csv`, DI/DO/RO/AI/AO/LED counts per model and section (83 rows). Use to validate hardware definitions at load time. |
-| [`appendix/`](appendix/) | The two full unedited reports the condensed notes were written from. |
+| [`appendix/`](appendix/) | The two full unedited reports the condensed notes were written from, and vendor documents (2VV AirGENIO, DS1603DA, Foxtron DALI ASCII protocol). |
 
 ## Evidence conventions
 
