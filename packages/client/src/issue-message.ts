@@ -8,5 +8,26 @@ export type IssueMessageRequest =
 
 /** The message of an issue code. */
 export function issueMessage(request: IssueMessageRequest): LocalizedText {
-  throw new Error(`NotImplemented: issueMessage ${request.code}`);
+  switch (request.code) {
+    case 'required':
+      return 'Required';
+    case 'type':
+      return 'Wrong type';
+    case 'union-tag':
+      return 'Missing or unknown variant';
+    case 'unknown-field':
+      return 'Unknown field';
+    case 'min':
+      return `At least ${String(request.limit)}`;
+    case 'max':
+      return `At most ${String(request.limit)}`;
+    case 'max-length':
+      return `Length at most ${String(request.limit)}`;
+    case 'pattern':
+      return 'Wrong format';
+    case 'enum':
+      return 'Not an allowed value';
+    case 'sensitive-missing':
+      return 'Secret value is missing';
+  }
 }
