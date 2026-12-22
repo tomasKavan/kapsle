@@ -138,4 +138,13 @@ describe('[04 §11] FakePluginRegistry', () => {
     });
     expect(plugins.loads).toEqual([]);
   });
+
+  // `describe` and `locate` answer from the third argument of `add`: without it there is no answer.
+  it('[04 §11] describe and locate of a plugin added without info fail', async () => {
+    const meta = { label: { en: 'WM relay' } };
+    const plugins = new FakePluginRegistry().add('device', 'acme.wm-relay', { meta });
+
+    await expect(plugins.describe('device', 'acme.wm-relay')).rejects.toThrow();
+    expect(() => plugins.locate('device', 'acme.wm-relay')).toThrow();
+  });
 });
