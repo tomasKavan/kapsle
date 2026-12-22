@@ -2,7 +2,7 @@
 
 ## 1. Scope
 
-The 1-Wire bus as a driver like any other. Reached through `owserver` only — the daemon owns the wire protocol and hands back already-decoded, named values; this driver never talks to a DS2482 or a kernel `w1` device directly, and `/sys/bus/w1` is not a supported backend.
+The 1-Wire bus as a driver like any other. Reached through `owserver` only — the daemon owns the wire protocol and hands back already-decoded, named values; this driver never talks to a DS2482 or a kernel `w1` device directly, and `/sys/bus/w1` is not a supported backend. The `owserver` client is the driver's own: it has `dir` and `read` only (§10.1), and needs no npm package.
 
 The xG18 extension is out of scope entirely. It answers over Modbus RTU like any other extension; that its firmware happens to use 1-Wire internally between itself and its own sensors is the board's own business, invisible on the wire we speak to it. `driver-modbus-io` owns it exactly like any other unit.
 
@@ -56,7 +56,7 @@ Rules, checked at config-parse time, same class as 14 §2's:
 ## 3. `autogen-onewire.yaml`
 
 ```yaml
-# /etc/kapsle/autogen-onewire.yaml — written only by autogen.py, alongside autogen-onboard.yaml
+# /etc/kapsle/autogen-onewire.yaml — written only by autogen (14 §4), alongside autogen-onboard.yaml
 schema: 1
 generatedAt: 2026-09-24T10:03:00Z
 generatedBy: run.d
@@ -67,7 +67,7 @@ transport:
   port: 4304
 ```
 
-Same three callers as 14 §3 (`run.d`, `postinst`, this driver's own `configure()`), same single `autogen.py` (14 §4) — it now writes two files per run instead of one, each fingerprinted separately, because the facts behind them are unrelated: onboard's fingerprint hashes product id and `CARDS`; this one hashes whether `owserver` is installed and whether the controller supports bus power control. One shared fingerprint would go stale for the wrong reason.
+Same three callers as 14 §3 (`run.d`, `postinst`, this driver's own `configure()`), same single `autogen` (14 §4) — it now writes two files per run instead of one, each fingerprinted separately, because the facts behind them are unrelated: onboard's fingerprint hashes product id and `CARDS`; this one hashes whether `owserver` is installed and whether the controller supports bus power control. One shared fingerprint would go stale for the wrong reason.
 
 Scope stays bus-level only — host, port, power control — never a device list, exactly what classic EVOK's own `OWFS` autogen section ever emitted (research/03 §2). Autogen never described a 1-Wire sensor there either; that isn't something this design drops, it's something classic EVOK never had.
 
@@ -88,7 +88,7 @@ identifies:
   familyCode: "28"
 
 features:
-  - kind: unipi.temp
+  - kind: sensor.temp
     attribute: temperature
 ```
 
@@ -105,35 +105,32 @@ identifies:
   familyCode: "26"
 
 features:
-  - kind: unipi.temp
+  - kind: sensor.temp
     attribute: temperature
-  - kind: unipi.ai
+  - kind: sensor.voltage
     attribute: VDD
-    mode: voltage10
-  - kind: unipi.ai
+  - kind: sensor.voltage
     attribute: VAD
-    mode: voltage10
-  - kind: unipi.ai
+  - kind: sensor.voltage
     attribute: vis
-    mode: voltage10
-  - kind: unipi.humidity
+  - kind: sensor.humidity
     attribute: HIH4000/humidity
     disabled: true
-  - kind: unipi.humidity
+  - kind: sensor.humidity
     attribute: HIH5030/humidity
     disabled: true
-  - kind: unipi.humidity
+  - kind: sensor.humidity
     attribute: HTM1735/humidity
     disabled: true
-  - kind: unipi.humidity
+  - kind: sensor.humidity
     attribute: DATANAB/humidity
     disabled: true
-  - kind: unipi.humidity
+  - kind: sensor.humidity
     attribute: humidity
     disabled: true
 ```
 
-`kind` names an existing, generic `DeviceType` — `unipi.temp`, `unipi.humidity`, `unipi.ai` (12 §11) — resolved as a `device` plugin like every other driver's (04 §5.2, 09 §3.6). Reusing them is deliberate: a 1-Wire temperature reading is not a different *kind* of thing from an IAQ temperature reading, only a different way of reaching one. `unipi.ai` is chosen over `unipi.ao` for voltage because `VDD`/`VAD`/`vis` are read-only measurements; `unipi.ao` is a writable channel, and its already-declared `voltage10` variant fits DS2438's range with no schema change.
+`kind` names an existing `DeviceType` — the generic `sensor.temp`, `sensor.humidity`, `sensor.voltage` (09 §3.14) — resolved as a `device` plugin like every other driver's (04 §5.2, 09 §3.6). Reusing them is deliberate: a 1-Wire temperature reading is not a different *kind* of thing from an IAQ temperature reading, only a different way of reaching one. They are `driver-kit`'s, so a 1-Wire chip works without the Unipi package.
 
 `attribute` names exactly the property `owserver` exposes for that ROM id — `temperature`, `VDD`, `HIH4000/humidity`. It is not an address in the Modbus sense: `owserver` has already done whatever scratchpad or paged-memory read the chip's own protocol requires and handed back a decoded value under that name before this driver ever sees it. There is nothing more raw available without bypassing `owserver` entirely, which this driver does not do (§1).
 
