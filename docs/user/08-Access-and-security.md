@@ -1,22 +1,10 @@
-# 01 — Access and security at a glance
+# 08 — Access and security
 
 > Written ahead of the code, from the design in [`design/kapsle/30`](../dev/design/kapsle/30-Auth-and-ACL.md). Not implemented yet.
 
 ## 1. How it fits together
 
-```mermaid
-flowchart LR
-  shell[Shell app] --> auth
-  browser[Browser] --> auth
-  kiosk[Kiosk client] --> auth
-  peer[Peer PLC] --> auth
-  subgraph api[WS API or Home API]
-    auth["auth extension<br/>who: hello, session"] --> acl["acl extension<br/>may: grants × marks"]
-  end
-  idp[("Site IdP<br/>users, grants")] -- sync every 5 min --> da["driver-auth<br/>sessions, keys"]
-  auth -. private link .-> da
-  acl --> drivers["Drivers<br/>trust the call"]
-```
+![Every call passes auth (who), then acl (may), before a driver sees it](img/08-access-flow.svg)
 
 Every call passes the same two steps before any driver sees it: **who** is calling, then **may** they do this.
 
