@@ -57,11 +57,17 @@ interface DaliBusHealth {
 interface DaliController {
   open(): Promise<void>;
   close(): Promise<void>;
-  send(frame: DaliFrame, deadline?: Deadline, priority?: DaliPriority): Promise<CallOutcome<DaliBusTransaction, DaliBusExceptionKind>>;   // `priority` only matters when `queue.priorities` is true
+  send(frame: DaliFrame, opts?: DaliSendOptions): Promise<CallOutcome<DaliBusTransaction, DaliBusExceptionKind>>;   // puts a `sendTwice` frame on the bus twice, back to back
   readonly queue?: { readonly depth: number; readonly priorities?: boolean };   // a controller with its own frame queue states it; absent ⇒ one frame in flight, no priorities
   onTraffic(cb: (t: DaliBusTransaction) => void): void;   // every transaction observed, ours or not — §8
   health(): DaliBusHealth;                                // pull — seeds this bus's health field, answerable on demand
   onHealth(cb: (h: DaliBusHealth) => void): void;         // push — a controller with no spontaneous fault reporting just never calls this
+}
+
+interface DaliSendOptions {
+  readonly deadline?: Deadline;
+  readonly priority?: DaliPriority;   // only matters when `queue.priorities` is true
+  readonly more?: boolean;            // the next `send` belongs to this frame: nothing from any master goes in between
 }
 
 interface DaliControllerFactory<Config> extends Configurable<Config> {   // meta, config, rules — 04 §5.1
@@ -82,8 +88,12 @@ type DaliPriority = 'commissioning' | 'set' | 'poll';   // served in this order;
 
 // 64 frames waiting at most per bus; one more answers `buffer-full` (§3's DaliBusExceptionKind)
 // frames in flight = controller.queue?.depth ?? 1
-// `sendTwice` frames are two sends inside the queue, never two queue entries
+// a `sendTwice` frame is one `send`: the controller repeats it (§3)
+
+queue.run([DaliFrames.setDtr(v), DaliFrames.storeDtrAsFadeTime(t)], 'set');   // one queue entry
 ```
+
+Frames that belong together are one entry: `setDtr` with the frame that reads it, `enableDapcSequence` with its `dapc`. Nothing goes between them, not even a higher priority. They are sent with `more: true` on all but the last. A failed frame ends the entry: the rest is not sent.
 
 Example: a ramp (`up`) is running and a client sets another gear: the `SET` waits for the frame in flight, then goes before the next ramp frame; a status poll never delays either.
 
@@ -177,7 +187,9 @@ function queryGroups(t: DaliAddress): DaliQuery<readonly number[]>;   // issues 
 
 Foxtron DALI232/DALI232e/DALInet/DALI2net, ASCII protocol (their own "Communication protocol", not their Modbus RTU mode — that would be a `modbus`-backed `ctrlKind`, §4.2, not this one).
 
-Framing: `SOH (0x01) | data (ASCII hex pairs) | checksum (ASCII hex pair) | ETB (0x17)`; checksum is the one's complement of the data bytes' sum mod 256, `0xFF - (sum % 0x100)`: data `01 00 10 FF 10` gives `0xDF`. Message types used: `11`/`13`/`14` (sender-differentiated send/receive) in preference to `1`/`3`/`4` — the only way `DaliBusTransaction.origin` can distinguish `'self'` from `'other'` rather than falling back to `'unknown'`. Type `5` (bus fault/mains/buffer/checksum/invalid-command) maps directly onto `DaliBusHealth.detail`. Serial: 19200 baud, 8 data bits, even parity, 1 stop bit, DTR held on (this converter is DTR-powered — a controller without external power needs it; `line-kit`'s serial config doesn't manage DTR itself, so this controller sets it directly on open). TCP (`DALInet`/`DALI2net`): identical ASCII messages over a plain socket, port 23 (bus 1) or 24 (bus 2) — no separate framing, confirming `line-kit`'s "one byte pipe, protocol decides framing" split was the right cut.
+Framing: `SOH (0x01) | data (ASCII hex pairs) | checksum (ASCII hex pair) | ETB (0x17)`; checksum is the one's complement of the data bytes' sum mod 256, `0xFF - (sum % 0x100)`: data `01 00 10 FF 10` gives `0xDF`. Message types used: `11`/`13`/`14` (sender-differentiated send/receive) in preference to `1`/`3`/`4` — the only way `DaliBusTransaction.origin` can distinguish `'self'` from `'other'` rather than falling back to `'unknown'`. Type `5` (bus fault/mains/buffer/checksum/invalid-command) maps directly onto `DaliBusHealth.detail`.
+
+The converter itself does the repeating and the grouping, in the parameter byte of message `11`: bit 0 (`2x`) for a `sendTwice` frame, bit 1 (`S`) for a frame sent with `more`. A sequence that stops early is closed with message `10`. The controller declares no `queue` (§3): one frame is in flight, the converter's own message queue is not used. Serial: 19200 baud, 8 data bits, even parity, 1 stop bit, DTR held on (this converter is DTR-powered — a controller without external power needs it; `line-kit`'s serial config doesn't manage DTR itself, so this controller sets it directly on open). TCP (`DALInet`/`DALI2net`): identical ASCII messages over a plain socket, port 23 (bus 1) or 24 (bus 2) — no separate framing, confirming `line-kit`'s "one byte pipe, protocol decides framing" split was the right cut.
 
 Every physical bus this family exposes is its own TCP port (or, for `DALI232`/`DALI232e`, its own serial port) — never two buses sharing one connection — so this controller kind always returns a one-entry `ReadonlyMap` at `busIndex: 0` (§3). `DALInet`'s second bus, where the hardware has one, is a second driver instance pointed at port 24 (§7's second worked example), not a second entry here.
 
@@ -290,7 +302,7 @@ const DaliGear = device('dali.gear', {
 
 ### 9.2. `intensity` — 0 is categorically off, never "a low level"
 
-`intensity: 0` and `minLevel` are different things (a ballast's configured floor is never `0` in practice, and `1..254` is "on" regardless of where it sits relative to `minLevel`). `SET({intensity: 0, instant})` maps to `off(t, {fade: !instant})` — immediate `OFF` (opcode `0x00`) when `instant`, DAPC-fade-to-min-then-off otherwise. `SET({intensity: n > 0, instant})` maps to `dapc(t, n)` directly when `!instant`; when `instant`, it's `enableDapcSequence(t)` → `dapc(t, n)` — the gear uses a fixed 200ms fade for this DAPC regardless of its configured `fadeTime`, and the override expires on its own 200ms later, so there's nothing to restore and no failure mode where a botched write leaves `fadeTime` wrong. `fadeTime`'s own configured value (§9.1's `fadeTime` channel) is never touched by an `instant` write. This is 200ms, not a true 0ms snap — the only way to get an actual instant transition is `fadeTime=0` itself, which is what the DALI standard's own fade-time scale calls "no fade"; that's a real fallback (`setDtr(0)` → `storeDtrAsFadeTime(t)` ×2 → `dapc` → restore ×2, the DTR-save/restore dance) but not the default, since `ENABLE DAPC SEQUENCE` covers the practical "instant-ish" case at a sixth of the cost and none of the restore risk (§13).
+`intensity: 0` and `minLevel` are different things (a ballast's configured floor is never `0` in practice, and `1..254` is "on" regardless of where it sits relative to `minLevel`). `SET({intensity: 0, instant})` maps to `off(t, {fade: !instant})` — immediate `OFF` (opcode `0x00`) when `instant`, DAPC-fade-to-min-then-off otherwise. `SET({intensity: n > 0, instant})` maps to `dapc(t, n)` directly when `!instant`; when `instant`, it's `enableDapcSequence(t)` → `dapc(t, n)` — the gear uses a fixed 200ms fade for this DAPC regardless of its configured `fadeTime`, and the override expires on its own 200ms later, so there's nothing to restore and no failure mode where a botched write leaves `fadeTime` wrong. `fadeTime`'s own configured value (§9.1's `fadeTime` channel) is never touched by an `instant` write. This is 200ms, not a true 0ms snap — the only way to get an actual instant transition is `fadeTime=0` itself, which is what the DALI standard's own fade-time scale calls "no fade"; that's a real fallback (`setDtr(0)` → `storeDtrAsFadeTime(t)` → `dapc` → restore, the DTR-save/restore dance) but not the default, since `ENABLE DAPC SEQUENCE` covers the practical "instant-ish" case at a sixth of the cost and none of the restore risk (§13).
 
 A successful `SET`'s own requested value is written straight into the cache — §10 says why a read-back isn't needed. `status`'s own `lampPowerOn` bit is the one thing that can disagree with a `SET` that reported success (the ballast refused for a reason the bus transaction itself can't see, e.g. a burnt-out lamp) — that disagreement surfaces through `status`, never by second-guessing `@`.
 
@@ -340,7 +352,8 @@ Every method below takes `busIndex` as its first argument; an argument naming a 
 
 Tier 1, against a `FakeLineTransport` (13 §7.1) and a `FakeDaliController` (§12.1) (no hardware, no real serial port):
 
-- Frame constructors: every `sendTwice: true` constructor in §5.1's table sends exactly twice, gap-free, on the fixture transport's own call log; every other constructor sends exactly once.
+- Frame constructors: each constructor in §5.1 sets `sendTwice` as §5.1 says; a `sendTwice` frame is one `send`.
+- Sequences: `setDtr` and the frame that reads it are sent with `more` on the first; a `'commissioning'` frame queued in between goes after both; a failed first frame sends nothing more.
 - `off(t, {fade:false})` issues opcode `0x00` in command form, never a DAPC value-`0x00` frame; `off(t, {fade:true})` is the reverse.
 - Instant nonzero `SET`: asserts exactly `enableDapcSequence → dapc` on the fixture transport's own call log — never the DTR dance — and that `fadeTime`'s own cached value is untouched by it.
 - `DaliBusTransaction.observedAt` comes from a `FakeClock`, never real wall time — advancing the fake clock changes it deterministically.
@@ -353,11 +366,11 @@ Tier 1, against a `FakeLineTransport` (13 §7.1) and a `FakeDaliController` (§1
 - **`$health` aggregation:** bus 0 `degraded` + bus 1 `online` ⇒ this driver's own `$health` reports `degraded`; both `online` ⇒ `online`; `bus.<i>.raw.health` always reflects only its own bus's `DaliController`, never the aggregate.
 - Commissioning: two sessions (one per `busIndex`) are tracked independently — a `discoverNextDevice(0)` mid-session never affects `discoverNextDevice(1)`'s own state; a `busIndex` not in the fixture's own bus map is rejected as `bad-payload` before any transport call, for every commissioning method; a second `discoverNextDevice(busIndex)` inside that bus's own 15-minute window issues no `initialise`/`randomise` frames, one issued after the fixture clock advances past it does; `setShortAddress` against an address already `saveDevice`'d triggers §10.1's reconciliation push, asserted via the fixture transport's call log.
 - Startup reconciliation: a fixture gear restored from a KV fixture is re-pushed to its own bus's transport at `configure()`, not merely re-cached.
-- `dali-foxtron-ASCII`: checksum computed and verified against the datasheet's own worked example (11's own precedent for citing a vendor example verbatim); type-11/13/14 correctly resolve `origin: 'self'`; type-5 sub-codes map onto the right `DaliBusHealth.detail`; `create()` always returns a one-entry map at `busIndex: 0`.
+- `dali-foxtron-ASCII`: checksum computed and verified against the datasheet's own worked example (11's own precedent for citing a vendor example verbatim); type-11/13/14 correctly resolve `origin: 'self'`; `sendTwice` and `more` set the `2x` and `S` bits of message `11`; a sequence cut short sends message `10`; type-5 sub-codes map onto the right `DaliBusHealth.detail`; `create()` always returns a one-entry map at `busIndex: 0`.
 
 ### 12.1. Fakes
 
-In `driver-dali/testing` (`basics/03-Testing.md` §1.1.6). `FakeDaliController` implements `DaliController` (§2) and is scripted: the driver's queue, cache and sequences are what is under test, so a test says what the bus answers.
+In `driver-dali/testing` (`basics/03-Testing.md` §1.1.6). `FakeDaliController` implements `DaliController` (§3) and is scripted: the driver's queue, cache and sequences are what is under test, so a test says what the bus answers.
 
 ```ts
 class FakeDaliController implements DaliController {
@@ -367,7 +380,7 @@ class FakeDaliController implements DaliController {
   traffic(t: DaliBusTransaction): void          // `onTraffic`: a transaction on the bus that is not ours
   health(h: DaliBusHealth): void                // sets `health()` and calls `onHealth`
   hold(match: Partial<DaliFrame> | ((f: DaliFrame) => boolean)): () => void   // `send` stays pending until the returned function runs
-  readonly sent: readonly { frame: DaliFrame; deadline?: Deadline; priority?: DaliPriority }[]   // in order
+  readonly sent: readonly ({ frame: DaliFrame } & DaliSendOptions)[]   // in order
   readonly state: 'new' | 'open' | 'closed'
 }
 

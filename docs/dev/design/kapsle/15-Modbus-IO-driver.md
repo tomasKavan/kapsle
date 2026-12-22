@@ -10,7 +10,7 @@ This driver owns transport lifecycle (`open`/`close`) and unit/line topology onl
 
 ## 2. Configuration
 
-No autogen path exists for this driver at all — `29 §1`: `type: modbus-io` is "always declared; autogen is not allowed." A line's units are never discovered, only declared:
+No autogen path exists for this driver at all. A line's units are never discovered, only declared:
 
 ```ts
 interface ModbusIoConfig {
@@ -41,19 +41,19 @@ Rules, checked at config-parse time, needing no handshake — the same class as 
 
 A unit's address lives on the physical module, set by DIP switches or a software register — this driver never assigns one, only expects one. The precedence is a real trap worth stating plainly rather than assuming an installer already knows it (research/02 §5): the module reads its DIP switches once, at its own startup; if **any** switch is ON, the DIP address wins, at **even** parity; if **all** are OFF, the factory software default applies instead — address **15**, **no** parity. Moving a module between the two silently changes its parity, not just its address. This driver has no way to observe which mode a given module is in — the config's `unit` is a claim about what a client will find there, checked only at handshake (§6), never derived or corrected by this file.
 
-Units are declared, never discovered. There is no bus-scan mode, deliberately: a full 1–254 sweep on top of every already-configured unit's own scan traffic is exactly the kind of bus-time cost `§5` exists to keep visible and bounded, for a capability (auto-discovery) `29 §1` doesn't offer in the first place. Two failure shapes fall out of this, both already covered by existing machinery rather than needing new vocabulary:
+Units are declared, never discovered. There is no bus-scan mode, deliberately: a full 1–254 sweep on top of every already-configured unit's own scan traffic is exactly the kind of bus-time cost `§5` exists to keep visible and bounded, for a capability (auto-discovery) this driver doesn't offer in the first place. Two failure shapes fall out of this, both already covered by existing machinery rather than needing new vocabulary:
 
 - **A collision** — two configured units claiming the same `unit` — is `§2`'s config-parse check; it never reaches a handshake attempt.
 - **A silent unit** — a configured `unit` nothing answers, or something else entirely answers at census/hardware-ID level — is a handshake failure (§6), and `§9` states what this driver does about it: never fatal, never mistaken for a healthy unit reading zero.
 
 ## 4. Tails and the unit's type
 
-Every tail a unit binds starts with its `unit` number, so two units on one line never collide — two IAQ sensors both have a `unipi.temp.01`. The grammar is 12 §4's:
+Every tail a unit binds starts with its `unit` number, so two units on one line never collide — two IAQ sensors both have a `sensor.temp.01`. The grammar is 12 §4's:
 
 ```
-EXT:1.unipi.di.01     EXT:1.unipi.ro.01    …   # unit 1, an xS11
-EXT:7.unipi.temp.01   EXT:7.unipi.co2.01   …   # unit 7, an IAQ
-EXT:7.typeInfo                                  # unit 7's type info
+EXT:1.unipi.di.01      EXT:1.unipi.ro.01     …   # unit 1, an xS11
+EXT:7.sensor.temp.01   EXT:7.sensor.co2.01   …   # unit 7, an IAQ
+EXT:7.typeInfo                                   # unit 7's type info
 ```
 
 Each configured unit also has one `modbus-kit.typeInfo` device at `<unit>.typeInfo` (12 §11.4): which definition the config names for it. It is bound at `configure()` from config alone, so it answers while the unit is down or before its handshake (§9) — a consumer can tell what a unit is without it answering. It is never stale.
@@ -62,7 +62,7 @@ Each configured unit also has one `modbus-kit.typeInfo` device at `<unit>.typeIn
 GET EXT:7.typeInfo → { "definition": "modbus/unipi/iaq-thc", "vendor": "unipi", "device": "iaq-thc", "name": "Unipi IAQ RW-THC" }
 ```
 
-A consumer finds a unit's devices by the prefix and their kind — under `EXT:7.`, of kind `unipi.co2` — never by parsing the tail. A home template bundle does exactly that (19 §4).
+A consumer finds a unit's devices by the prefix and their kind — under `EXT:7.`, of kind `sensor.co2` — never by parsing the tail. A home template bundle does exactly that (19 §4).
 
 Each unit is a level-1 group (12 §4, 09 §3.8) labelled `Unit <unit> · <definition name>` — "Unit 7 · Unipi IAQ RW-THC"; its definition's groups sit inside it.
 
@@ -78,13 +78,13 @@ Built-in `RateTable` defaults here are `{ fast: 200, slow: 5000 }` — two tiers
 
 ## 6. Model identification and handshake
 
-Unchanged in mechanism from `14 §5`, applied per unit on a shared bus instead of per PLC section: `resolveDefinition()` and `bindDefinition()` at `configure()`, then `handshake()` until it succeeds, then `markReady()` (12 §10, §13), once per configured unit. What's new to this driver, not to the mechanism, is `12 §10`'s own pluggability: a unit's `definition` names its own `handshake` — `'unipi.handshake'` by default, the firmware, identity and census check every shipped Unipi definition already implies, or `none` for a bring-your-own device with no known identity block (§8). Nothing here re-derives that dispatch; this section only narrates it from a line's own vantage point.
+Unchanged in mechanism from `14 §5`, applied per unit on a shared bus instead of per PLC section: `resolveDefinition()` and `bindDefinition()` at `configure()`, then `handshake()` until it succeeds, then `markReady()` (12 §10, §13), once per configured unit. What's new to this driver, not to the mechanism, is `12 §10`'s own pluggability: a unit's `definition` names its own `handshake` — `unipi.handshake`, the firmware, identity and census check of Unipi's boards, or `none` for a device with no identity block: the IAQ sensor, or a bring-your-own device (§8). Nothing here re-derives that dispatch; this section only narrates it from a line's own vantage point.
 
 ## 7. Extensions versus accessories
 
-One driver, one config shape, one handshake/bind path for both — the model never forks in code. The only real difference is which built-in kind a definition declares: an extension's channels bind through `12 §11.1`/`§11.2`'s per-channel and section-wide kinds (`unipi.di`, `unipi.do`, `unipi.sectionWatchdog`, …), an accessory's through `§11.3`'s single-`@` sensor kinds (`unipi.temp`, `unipi.humidity`, …) — and an accessory never binds `unipi.sectionWatchdog` at all, since nothing in the corpus gives one a master watchdog.
+One driver, one config shape, one handshake/bind path for both — the model never forks in code. The only real difference is which built-in kind a definition declares: an extension's channels bind through `12 §11.1`/`§11.2`'s per-channel and section-wide kinds (`unipi.di`, `unipi.do`, `unipi.sectionWatchdog`, …), an accessory's through `§11.3`'s single-`@` sensor kinds (`sensor.temp`, `sensor.humidity`, …) — and an accessory never binds `unipi.sectionWatchdog` at all, since nothing in the corpus gives one a master watchdog.
 
-`xG18` is the case worth naming rather than leaving implicit: physically it's an extension — its own RS-485 unit id, its register map filed alongside the other extensions (`docs/modbus-reg-map/extensions/`) — but it binds purely accessory-shaped kinds, eight `unipi.temp` instances and nothing else (`12 §11.3`). Nothing about this driver treats it specially; it's an ordinary configured unit whose definition happens to declare sensor kinds instead of I/O kinds. `EMO-R8`'s eight relays are the opposite gap: a real extension, still blocked on binding anything at all, because no register map exists yet anywhere (`12 §11.3`, §11) — not a limitation of this driver, a gap in the corpus.
+`xG18` is the case worth naming rather than leaving implicit: physically it's an extension — its own RS-485 unit id, its register map filed alongside the other extensions (`docs/modbus-reg-map/extensions/`) — but it binds purely accessory-shaped kinds, eight `sensor.temp` instances and nothing else (`12 §11.3`). Nothing about this driver treats it specially; it's an ordinary configured unit whose definition happens to declare sensor kinds instead of I/O kinds. `EMO-R8`'s eight relays are the opposite gap: a real extension, still blocked on binding anything at all, because no register map exists yet anywhere (`12 §11.3`, §11) — not a limitation of this driver, a gap in the corpus.
 
 ## 8. Bring-your-own definition
 
@@ -132,7 +132,7 @@ Tier 1 (`design/basics/03-Testing.md`), against a `FakeModbusTransport` — no s
 
 - Config parse: two `devices:` entries sharing one `unit` on the same line is rejected, naming both; `devices: []` is accepted; an `autogen` key anywhere on a `type: modbus-io` instance is rejected as a parse error, not silently ignored.
 - Definition-resolution fatal: an unresolvable `definition`, `handshake` name, or custom `kind`/binder is rejected at `configure()`, before any transport call, naming which one.
-- Cycle-time budget: a fixture line with several units' worth of fixture blocks computes the expected cycle time; a fixture whose sum exceeds 25% of the shortest fixture unit's factory-default MWD timeout warns (or refuses, past the harder threshold) at `configure()`, before any handshake runs.
+- Cycle-time budget: a fixture line with several units' worth of fixture blocks computes the expected cycle time; a fixture whose sum exceeds 25% of the shortest fixture unit's factory-default MWD timeout warns at `configure()`, before any handshake runs, and never refuses.
 - Runtime-degraded isolation: one fixture unit whose handshake fails never starts a scan loop and never contributes to the line's cycle time, while a sibling unit on the same line handshakes and binds normally, unaffected.
 - Extensions vs accessories: a fixture accessory-shaped definition (sensor kinds only) binds with no `unipi.sectionWatchdog` present; a fixture `xG18`-shaped definition (extension unit, accessory kinds) binds identically to any other accessory.
 - Tails: two units of the same fixture definition on one line bind without a duplicate-tail fatal, each under its own `<unit>.` prefix; `<unit>.typeInfo` answers the configured definition while its unit's handshake is still failing.
