@@ -1,4 +1,17 @@
+import { readdirSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vitest/config';
+
+const PACKAGES_DIR = fileURLToPath(new URL('./packages/', import.meta.url));
+
+/**
+ * Tests read another workspace package from its source, not from `dist/`: they need no build and
+ * cannot run against a stale one.
+ */
+const SOURCE_ALIAS = [
+  { find: /^@kapsle\/([^/]+)$/, replacement: `${PACKAGES_DIR}$1/src/index.ts` },
+  { find: /^@kapsle\/([^/]+)\/testing$/, replacement: `${PACKAGES_DIR}$1/src/testing/index.ts` },
+];
 
 /**
  * Per-module branch-coverage floors from docs/dev/design/basics/03-Testing.md. A floor is off until
@@ -31,7 +44,13 @@ const ENFORCED_FLOORS: readonly (keyof typeof COVERAGE_FLOORS)[] = [
 export default defineConfig({
   test: {
     // One project per package. Each packages/*/vitest.config.ts names its tiers.
-    projects: ['packages/*'],
+    projects: readdirSync(PACKAGES_DIR, { withFileTypes: true })
+      .filter((entry) => entry.isDirectory())
+      .map(({ name }) => ({
+        extends: `./packages/${name}/vitest.config.ts`,
+        root: `./packages/${name}`,
+        resolve: { alias: SOURCE_ALIAS },
+      })),
     passWithNoTests: true,
     coverage: {
       provider: 'v8',
