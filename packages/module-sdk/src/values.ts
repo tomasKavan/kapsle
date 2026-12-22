@@ -19,9 +19,10 @@ import type { Infer, ValueType } from './value-type.js';
 
 type Fields = Readonly<Record<string, ValueType<unknown>>>;
 
-/** `actor` is set by `Values.actor()` only; `sensitive` fits a string or bytes only (06 §4). */
+/** `actor` and `plugin` have factories of their own; `sensitive` fits a string or bytes only (06 §4). */
 function checkAnnotations(a: Annotations | undefined, secretAllowed: boolean): void {
   if (a?.actor !== undefined) throw new Error('`actor` is set by Values.actor() only');
+  if (a?.plugin !== undefined) throw new Error('`plugin` is set by Values.plugin() only');
   if (a?.sensitive !== undefined && !secretAllowed) {
     throw new Error('`sensitive` is legal on a string or bytes member only');
   }
