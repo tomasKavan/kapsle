@@ -8,7 +8,8 @@ name: pr
 
 on:
   pull_request:
-    types: [opened, synchronize, reopened, ready_for_review]
+    # `edited`: some checks read the PR title or body.
+    types: [opened, synchronize, reopened, ready_for_review, edited]
   workflow_call:
 
 permissions:

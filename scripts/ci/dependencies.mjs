@@ -67,10 +67,22 @@ export function checkLicenses(added) {
     );
 }
 
+/** License of the copy of `name` that the package.json at `pkgPath` gets, or null. */
+export function lockedLicense(lock, pkgPath, name) {
+  const dir = pkgPath.slice(0, -'package.json'.length);
+  const entry =
+    lock.packages?.[`${dir}node_modules/${name}`] ?? lock.packages?.[`node_modules/${name}`];
+  return entry?.license ?? null;
+}
+
 /** @param auditJson parsed `npm audit --json` */
 export function checkAudit(auditJson, added) {
+  // A failed audit has `message` and `error` instead of a report.
+  if (!auditJson.vulnerabilities) {
+    return [`npm audit gave no report (${auditJson.message ?? 'unknown error'}): re-run the job`];
+  }
   const names = new Set([...added.keys()].map((id) => id.slice(0, id.lastIndexOf('@'))));
-  return Object.values(auditJson.vulnerabilities ?? {})
+  return Object.values(auditJson.vulnerabilities)
     .filter((v) => ['high', 'critical'].includes(v.severity) && names.has(v.name))
     .map((v) => `${v.name} has a ${v.severity} advisory (npm audit)`);
 }
@@ -139,14 +151,16 @@ function main() {
     problems.push(...checkAudit(audit, added));
   }
 
-  const direct = new Set();
+  // A direct dependency may be in the lockfile already, so its license is not in `added`.
+  const direct = new Map();
   for (const f of changed.filter((f) => /(^|\/)package\.json$/.test(f))) {
-    for (const name of addedDirect(show(base, f), readHead(f)).keys()) direct.add(name);
+    for (const name of addedDirect(show(base, f), readHead(f)).keys()) {
+      direct.set(name, lockedLicense(readHead('package-lock.json'), f, name));
+    }
   }
-  const licenses = new Map(
-    [...added].map(([id, license]) => [id.slice(0, id.lastIndexOf('@')), license]),
-  );
-  problems.push(...checkBody(process.env.PR_BODY ?? '', direct, licenses));
+  const addedNames = new Set([...added.keys()].map((id) => id.slice(0, id.lastIndexOf('@'))));
+  problems.push(...checkLicenses([...direct].filter(([name]) => !addedNames.has(name))));
+  problems.push(...checkBody(process.env.PR_BODY ?? '', direct.keys(), direct));
 
   for (const p of problems) console.error(`::error title=dependencies::${p}`);
   process.exit(problems.length === 0 ? 0 : 1);

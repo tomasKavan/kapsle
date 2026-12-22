@@ -8,6 +8,7 @@ import {
   checkBody,
   checkLicenses,
   licenseAllowed,
+  lockedLicense,
 } from './dependencies.mjs';
 
 test('licenseAllowed handles SPDX expressions', () => {
@@ -74,4 +75,24 @@ test('checkBody wants why, license and last release per direct dependency', () =
   const bad = '## Dependencies\n- b — parses frames — ISC — sometime\n';
   assert.equal(checkBody(bad, ['b'], licenses).length, 2);
   assert.deepEqual(checkBody('## Dependencies\nnone', [], licenses), []);
+});
+
+test('lockedLicense finds a package that was locked before, nested copy first', () => {
+  const head = lock({
+    'node_modules/a': { version: '1.0.0', license: 'MIT' },
+    'packages/ui/node_modules/a': { version: '2.0.0', license: 'ISC' },
+  });
+  assert.equal(lockedLicense(head, 'package.json', 'a'), 'MIT');
+  assert.equal(lockedLicense(head, 'packages/main/package.json', 'a'), 'MIT');
+  assert.equal(lockedLicense(head, 'packages/ui/package.json', 'a'), 'ISC');
+  assert.equal(lockedLicense(head, 'package.json', 'missing'), null);
+});
+
+test('checkAudit fails when there is no report', () => {
+  const failed = { message: 'ECONNREFUSED', error: {} };
+  assert.deepEqual(checkAudit(failed, new Map()), [
+    'npm audit gave no report (ECONNREFUSED): re-run the job',
+  ]);
+  assert.equal(checkAudit({}, new Map()).length, 1);
+  assert.deepEqual(checkAudit({ vulnerabilities: {} }, new Map()), []);
 });

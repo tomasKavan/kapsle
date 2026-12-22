@@ -1,6 +1,13 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { checkDesignRefs, citations, designDocs, docId, headings } from './design-refs.mjs';
+import {
+  checkDesignRefs,
+  citations,
+  designDocs,
+  docId,
+  headings,
+  stepDocsFromPr,
+} from './design-refs.mjs';
 
 test('docId takes the leading numbers of a design file', () => {
   assert.equal(docId('13-Line-kit.md'), '13');
@@ -57,4 +64,15 @@ test('every Testing section of a step doc is cited, a subsection counts', () => 
   assert.deepEqual(checkDesignRefs(docs, [{ doc: '12', section: '14.2' }], ['12']), []);
   assert.deepEqual(checkDesignRefs(docs, [], ['13']), ['13 §7 (Testing) is cited by no test']);
   assert.deepEqual(checkDesignRefs(docs, [], ['77']), ['step design document 77 does not exist']);
+});
+
+test('stepDocsFromPr gives null without a Task, and throws when the Task cannot be read', () => {
+  const task = () => ({ body: 'Design: 13 §7' });
+  const broken = () => {
+    throw new Error('HTTP 502');
+  };
+  assert.deepEqual(stepDocsFromPr('Closes #5', 'o/r', task), ['13']);
+  assert.equal(stepDocsFromPr('Refs #5', 'o/r', broken), null);
+  assert.equal(stepDocsFromPr('Closes #5', undefined, broken), null);
+  assert.throws(() => stepDocsFromPr('Closes #5', 'o/r', broken), /HTTP 502/);
 });

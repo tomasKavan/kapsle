@@ -7,7 +7,8 @@
 //   2. every "Testing" section of the step's design docs is cited by a test
 //
 // The step's docs are the `Design:` line of the Task the PR closes (05-Planning §6). With no
-// such Task or line, only check 1 runs. The Task body is read with `gh`, from PR_BODY.
+// such Task or line, only check 1 runs. The Task body is read with `gh`, from PR_BODY; when the
+// read fails, the gate fails.
 
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
@@ -88,20 +89,21 @@ function walk(dir, match) {
     .filter((f) => !f.includes('node_modules') && !f.includes(`${path.sep}dist${path.sep}`));
 }
 
-function stepDocsFromPr() {
-  const number = /\bCloses #(\d+)/i.exec(process.env.PR_BODY ?? '')?.[1];
-  if (!number || !process.env.GITHUB_REPOSITORY) return null;
-  try {
-    const body = JSON.parse(
-      execFileSync('gh', ['api', `repos/${process.env.GITHUB_REPOSITORY}/issues/${number}`], {
-        encoding: 'utf8',
-      }),
-    ).body;
-    const ids = designDocs(body);
-    return ids.length > 0 ? ids : null;
-  } catch {
-    return null;
-  }
+function readIssue(repo, number) {
+  return JSON.parse(
+    execFileSync('gh', ['api', `repos/${repo}/issues/${number}`], { encoding: 'utf8' }),
+  );
+}
+
+/**
+ * @returns {string[]|null} the step's doc ids, or null when the PR names none
+ * @throws when the Task cannot be read
+ */
+export function stepDocsFromPr(prBody, repo, getIssue = readIssue) {
+  const number = /\bCloses #(\d+)/i.exec(prBody ?? '')?.[1];
+  if (!number || !repo) return null;
+  const ids = designDocs(getIssue(repo, number).body);
+  return ids.length > 0 ? ids : null;
 }
 
 function main() {
@@ -115,7 +117,14 @@ function main() {
     ...walk(path.join(ROOT, 'tests'), (n) => n.endsWith('.test.ts')),
   ];
   const cited = testFiles.flatMap((f) => citations(readFileSync(f, 'utf8')));
-  const problems = checkDesignRefs(docs, cited, stepDocsFromPr());
+  const problems = [];
+  let stepDocs = null;
+  try {
+    stepDocs = stepDocsFromPr(process.env.PR_BODY, process.env.GITHUB_REPOSITORY);
+  } catch (error) {
+    problems.push(`cannot read the Task, its Testing sections are unchecked: ${error.message}`);
+  }
+  problems.push(...checkDesignRefs(docs, cited, stepDocs));
   for (const p of problems) console.error(`::error title=design-refs::${p}`);
   process.exit(problems.length === 0 ? 0 : 1);
 }
