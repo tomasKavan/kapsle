@@ -48,6 +48,7 @@ at commit `47c95c8` (branch `main`, latest tag **3.0.6**, 2025-09-02).
 | [`18-mim-b19n.md`](18-mim-b19n.md) | Samsung MIM-B19N on an FJM multi-split: compatibility, addresses and SEG5, the register map checked on the manual's pages, custom NASA registers, mode conflict and defrost, AI modes, line budget, the `mim-b19n` library and its differences from the manual. Feeds 25. |
 | [`19-ism8i.md`](19-ism8i.md) | Wolf ISM8i: the BAOS-style protocol at byte level (frames, ACK, read-all, writes, reassembly), connection and the silent drop, KNX encodings and where implementations differ, the datapoint table, writes, the BM-2/MM system behind it, CGB-2-38. Feeds 24, a new ISM8i library, and 26. |
 | [`20-ui-library.md`](20-ui-library.md) | UI library for the Inspector SPA: the PrimeUI license of PrimeVue 5 and why it does not fit kapsle, MIT candidates (Nuxt UI v4, OpenVue, Vuetify…), PrimeVue 5 vs Nuxt UI v4, open points — Tailwind and plugin panels, offline icons. Feeds 16 (#27) and basics/02 §8. |
+| [`21-unipi-product-ids.md`](21-unipi-product-ids.md) | EVOK's autogen tables: family codes and product id → board codes. Feeds 14 §4. |
 
 ## Subdirectories
 

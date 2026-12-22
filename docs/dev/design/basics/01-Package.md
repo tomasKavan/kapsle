@@ -120,7 +120,7 @@ Package lives in [`/packages/main`](/packages/main/README.md). It contains:
     dynamicConfig: true
     bootstrap: { enabled: auto }     # /setup until the dynamic config has a WS API (03 §6)
   ```
-  `kapsle-unipi` adds `autogen.yaml` beside it (§3.3.2).
+  `kapsle-unipi` adds `autogen-onboard.yaml` and `autogen-onewire.yaml` beside it (§3.3.2).
 
 The service responds to `start`, `stop`, `restart` and `reload`. Reload is described in [02-Main-and-configuration](/docs/dev/design/kapsle/02-Main-and-configuration.md). Package does not recommend `nginx` or any other web server; configuring it is the admin's.
 
@@ -140,9 +140,9 @@ Package lives in [`/packages/unipi`](/packages/unipi/README.md). It contains the
 - `driver-onboard`;
 - the `unipi.handshake` Modbus handshake and the `unipi.sectionWatchdog` binder ([12 §8, §10](/docs/dev/design/kapsle/12-Hw-modbus-kit.md));
 - the hardware definitions of Unipi devices and their extensions, as `hw-definition` plugins ([11](/docs/dev/design/kapsle/11-Modbus-driver.md)). They are read-only, so there are no conffiles. An operator's own definitions go to `hw_definitions/custom/` in the config directory ([15 §8](/docs/dev/design/kapsle/15-Modbus-IO-driver.md));
-- the [`autogen`](/packages/unipi/src/autogen.py) script, plugged into `unipi-os-configurator`. It is called after installation and when any HW changes, and creates `autogen.yaml` in `/etc/kapsle/`. It can be used to configure the `kapsle` daemon. See [`02-Main-and-configuration.md`](/docs/dev/design/kapsle/02-Main-and-configuration.md) and the "configuration" sections of [14-Onboard-driver.md](/docs/dev/design/kapsle/14-Onboard-driver.md) and [16-Onewire-driver.md](/docs/dev/design/kapsle/16-Onewire-driver.md).
+- the [`autogen`](/packages/unipi) program, in TypeScript, plugged into `unipi-os-configurator`. It is called after installation and when any HW changes, and creates `autogen-onboard.yaml` and `autogen-onewire.yaml` in `/etc/kapsle/`. It can be used to configure the `kapsle` daemon. See [`02-Main-and-configuration.md`](/docs/dev/design/kapsle/02-Main-and-configuration.md) and the "configuration" sections of [14-Onboard-driver.md](/docs/dev/design/kapsle/14-Onboard-driver.md) and [16-Onewire-driver.md](/docs/dev/design/kapsle/16-Onewire-driver.md).
 
-Autogen script is installed to `/opt/unipi/os-configurator/run.d/61-kapsle-autogen.sh`. To run autogen after installation `postinst` contains
+Its `run.d` script is installed to `/opt/unipi/os-configurator/run.d/61-kapsle-autogen.sh`. To run autogen after installation `postinst` contains
 ```
 dpkg-trigger os-configurator-force
 ```
