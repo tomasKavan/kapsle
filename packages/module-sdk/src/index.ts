@@ -28,8 +28,17 @@ export {
   type VoidSchema,
 } from '@kapsle/client';
 export type { Actor } from './actor.js';
+export type { Brand } from './brand.js';
+export type { CalendarClock } from './calendar-clock.js';
+export type { Clock } from './clock.js';
 export type { Codec } from './codec.js';
+export { deadlineFrom, remaining, signalFor, type Deadline } from './deadline.js';
+export type { Level } from './level.js';
+export type { Logger } from './logger.js';
+export { millis, type Millis } from './millis.js';
 export { resolveText } from './resolve-text.js';
+export { scheduleRepeating, type OverrunPolicy, type RepeatingTask } from './scheduling.js';
+export { SystemClock } from './system-clock.js';
 export type { UnionOf } from './union-of.js';
 export type { Infer, ValueType } from './value-type.js';
 export { Values } from './values.js';
