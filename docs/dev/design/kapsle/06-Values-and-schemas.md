@@ -11,7 +11,7 @@ What a value is beyond the wire's `Value` (05 §2): its TypeScript type, the run
 | a module (02 §6) | its config | `main` (validation), the inspector's config forms (03) |
 | a nestable plugin (04 §8) — a DALI controller, a WS extension | its config, inside a module's | the same |
 
-Published in `@kapsle/module-sdk` (01 §11), except the data half: `Value` (05 §2), `LocalizedText` (07 §7), `ValueSchema` (§2), `Issue`, `IssueCode` and `checkValue` (§5) are defined in `@kapsle/client`, which has no Node dependency, so a browser module checks data without the daemon; `module-sdk` imports and re-exports them. `Codec`, `ValueType` and `Values` stay in `module-sdk`. Not here: endpoint shapes (09 §3.1), refs (09 §3.13), `LocalizedText` (07 §7), resolving text at the edge (32).
+Published in `@kapsle/module-sdk` (01 §11), except the data half: `Value` (05 §2), `LocalizedText` (07 §7), `ValueSchema` (§2), `Issue`, `IssueCode`, `checkValue` and the message of each code (§5) are defined in `@kapsle/client`, which has no Node dependency, so a browser module checks data without the daemon; `module-sdk` imports and re-exports them. `Codec`, `ValueType` and `Values` stay in `module-sdk`. Not here: endpoint shapes (09 §3.1), refs (09 §3.13), `LocalizedText` (07 §7), resolving text at the edge (32).
 
 ## 2. `ValueType<T>` — a codec and its schema
 
@@ -172,7 +172,7 @@ function checkValue(schema: ValueSchema, wire: Value, opts?: { limits?: 'advisor
 interface Issue {
   readonly path: readonly (string | number)[];   // [] — the value itself; ['transport', 'port']; ['devices', 0, 'unit']
   readonly code: IssueCode;
-  readonly message: LocalizedText;               // module-sdk ships one per code; a 'rule' issue brings its own
+  readonly message: LocalizedText;               // client ships one per code; a 'rule' issue brings its own
   readonly rule?: string;                        // code 'rule' only: the rule's id, e.g. 'scan-faster-than-timeout'
 }
 
