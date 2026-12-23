@@ -480,6 +480,9 @@ export function isDriverKitIntrospection(body: Value): body is Value & DriverKit
 export function isFieldEntry(value: Value): value is Value & FieldEntry;
 
 // @public
+export function isInstanceId(value: string): boolean;
+
+// @public
 export function isModuleDescriptor(x: unknown): x is ModuleDescriptor<unknown>;
 
 export { Issue }

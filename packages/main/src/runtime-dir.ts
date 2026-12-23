@@ -1,3 +1,5 @@
+import { lstat, mkdir } from 'node:fs/promises';
+
 /** Service mode or user mode (basics/01 §3.2). */
 export type RuntimeMode = 'service' | 'user';
 
@@ -45,9 +47,47 @@ export type RuntimeDirResult =
  * refused when it belongs to another user or is open to others; this holds for an override too. In
  * service mode nothing is created or checked: systemd owns the directory.
  */
-export function prepareRuntimeDir(
+export async function prepareRuntimeDir(
   options: RuntimeDirOptions,
-  deps?: RuntimeDirDeps,
+  deps: RuntimeDirDeps = {},
 ): Promise<RuntimeDirResult> {
-  return Promise.reject(new Error('NotImplemented', { cause: [options, deps] }));
+  const override = options.override === '' ? undefined : options.override;
+  if (options.mode === 'service') return { ok: true, path: override ?? '/run/kapsle' };
+
+  const fs = deps.fs ?? realFs;
+  const uid = deps.uid ?? processUid();
+  const path = override ?? `/tmp/kapsle-${String(uid)}`;
+  await fs.makeDir(path, 0o700);
+  // Checked after creating, so a directory someone else made first is refused too.
+  const stat = await fs.stat(path);
+  if (stat.kind !== 'directory') return { ok: false, path, kind: 'not-a-directory' };
+  if (stat.uid !== uid) return { ok: false, path, kind: 'other-owner' };
+  if ((stat.mode & 0o077) !== 0) return { ok: false, path, kind: 'open-to-others' };
+  return { ok: true, path };
+}
+
+const realFs: RuntimeDirFs = {
+  async makeDir(path, mode) {
+    try {
+      await mkdir(path, { mode });
+    } catch (error) {
+      if (error instanceof Error && 'code' in error && error.code === 'EEXIST') return;
+      throw error;
+    }
+  },
+  async stat(path) {
+    // lstat: a symlink planted in /tmp must not pass as the directory it points to.
+    const stats = await lstat(path);
+    return {
+      kind: stats.isDirectory() ? 'directory' : 'other',
+      uid: stats.uid,
+      mode: stats.mode & 0o777,
+    };
+  },
+};
+
+function processUid(): number {
+  const uid = process.getuid?.();
+  if (uid === undefined) throw new Error('process.getuid is missing: kapsle needs a POSIX system');
+  return uid;
 }

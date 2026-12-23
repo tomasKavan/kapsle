@@ -1,8 +1,15 @@
+import { millis } from '@kapsle/module-sdk';
 import type { Clock } from '@kapsle/module-sdk';
 
-import type { LinkEnvelope } from './link-envelope.js';
+import { isLinkEnvelope, type LinkEnvelope } from './link-envelope.js';
+import { createFrameReceiver, encodeFrame } from './link-frames.js';
 import type { LinkHello } from './link-hello.js';
-import type { LinkDeps } from './link-net.js';
+import type { LinkDeps, LinkSocket } from './link-net.js';
+import { linkUnixNet } from './link-unix-net.js';
+
+// The backoff numbers are not designed: 05 §11 only asks for a retry with backoff.
+const FIRST_DELAY_MS = 100;
+const MAX_DELAY_MS = 5_000;
 
 /** Options of `connectLink`. */
 export interface LinkConnectorOptions {
@@ -31,6 +38,74 @@ export interface LinkConnector {
  * Keeps one link to a driver open (05 §11). A connection that cannot be made or that drops is
  * retried with a growing delay, up to a ceiling. A frame that is no envelope drops the connection.
  */
-export function connectLink(options: LinkConnectorOptions, deps?: LinkDeps): LinkConnector {
-  throw new Error('NotImplemented', { cause: [options, deps] });
+export function connectLink(options: LinkConnectorOptions, deps: LinkDeps = {}): LinkConnector {
+  const net = deps.net ?? linkUnixNet;
+  const stop = new AbortController();
+  /** The connection that is up. */
+  let current: LinkSocket | undefined;
+
+  // A call, so the compiler does not take the answer from before an `await`.
+  const stopped = (): boolean => stop.signal.aborted;
+
+  const drop = (): void => {
+    const socket = current;
+    current = undefined;
+    socket?.close();
+  };
+
+  /** Runs one connection until it is gone. */
+  const serve = (socket: LinkSocket): Promise<void> =>
+    new Promise((resolve) => {
+      const receive = (value: unknown): boolean => {
+        if (current !== socket || !isLinkEnvelope(value)) return false;
+        options.onEnvelope(value);
+        return true;
+      };
+      socket.write(encodeFrame(options.hello));
+      current = socket;
+      options.onUp();
+      socket.start({
+        onData: createFrameReceiver(receive, drop),
+        onClose() {
+          current = undefined;
+          if (!stop.signal.aborted) options.onDown();
+          resolve();
+        },
+      });
+    });
+
+  const run = async (): Promise<void> => {
+    let delay = FIRST_DELAY_MS;
+    while (!stop.signal.aborted) {
+      const socket = await net.connect(options.path);
+      // `close` may have been called while connecting.
+      if (stopped()) {
+        socket?.close();
+        return;
+      }
+      if (socket !== undefined) {
+        await serve(socket);
+        delay = FIRST_DELAY_MS;
+      }
+      // Rejects only when `close` aborts it, also when that happened before the call.
+      await options.clock.sleep(millis(delay), stop.signal).catch((reason: unknown) => {
+        if (!stop.signal.aborted) throw reason;
+      });
+      delay = Math.min(delay * 2, MAX_DELAY_MS);
+    }
+  };
+
+  void run();
+
+  return {
+    send(envelope) {
+      if (current === undefined) return false;
+      current.write(encodeFrame(envelope));
+      return true;
+    },
+    close() {
+      stop.abort();
+      drop();
+    },
+  };
 }

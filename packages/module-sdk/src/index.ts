@@ -70,6 +70,7 @@ export type { PluginRef } from './plugin-ref.js';
 export type { PluginDescription, PluginRegistry } from './plugin-registry.js';
 export { createPluginRegistry } from './create-plugin-registry.js';
 export type { HostKits } from './host-kits.js';
+export { isInstanceId } from './instance-id.js';
 export type { KindDefinition } from './kind-definition.js';
 export { reservedTails } from './reserved-tails.js';
 export { seq, type Seq } from './seq.js';
