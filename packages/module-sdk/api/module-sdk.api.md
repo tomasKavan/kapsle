@@ -166,6 +166,9 @@ export interface CoreKit {
 export function covers(pattern: Tail, tail: Tail): boolean;
 
 // @public
+export function createPluginRegistry(manifest: Manifest, hostKits: HostKits): PluginRegistry;
+
+// @public
 export type Deadline = Brand<Millis, 'Deadline'>;
 
 // @public
@@ -223,6 +226,12 @@ export type Generation = {
 
 // @public
 export function getMany(messaging: MessagingHandle, addresses: readonly Address[], deadline?: Deadline): Promise<ReadonlyMap<Address, Response_2>>;
+
+// @public
+export interface HostKits {
+    readonly api: object;
+    readonly driver: object;
+}
 
 // @public
 export type Infer<C> = C extends ValueType<infer T> ? T : never;
@@ -283,6 +292,18 @@ export { IssueCode }
 export { issueMessage }
 
 export { IssueMessageRequest }
+
+// @public
+export interface KindDefinition<T, K extends object = object> {
+    forms?(p: T): Readonly<Record<string, ValueSchema>>;
+    guard(mod: unknown, id: string): T;
+    readonly keptOutside?: true;
+    readonly kind: string;
+    kit?(plugins: PluginRegistry): K;
+    readonly meta: PluginMeta;
+    metaOf?(p: T): PluginMeta;
+    readonly nestable?: true;
+}
 
 export { LanguageTag }
 

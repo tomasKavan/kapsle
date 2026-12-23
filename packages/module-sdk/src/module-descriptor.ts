@@ -1,5 +1,6 @@
 import type { Configurable } from './configurable.js';
 import type { InstanceContext } from './instance-context.js';
+import { memberOf } from './member-of.js';
 import type { ModuleInstance } from './module-instance.js';
 
 /**
@@ -24,11 +25,4 @@ export function isModuleDescriptor(x: unknown): x is ModuleDescriptor<unknown> {
     typeof memberOf(x, 'isConfigEqual') === 'function' &&
     typeof memberOf(x, 'createInstance') === 'function'
   );
-}
-
-/** `value?.[key]` of something not yet typed; a primitive has no members here. */
-function memberOf(value: unknown, key: string): unknown {
-  if ((typeof value !== 'object' && typeof value !== 'function') || value === null)
-    return undefined;
-  return Reflect.get(value, key);
 }
