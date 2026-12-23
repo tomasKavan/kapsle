@@ -44,7 +44,7 @@ export interface GenerationFixture {
   link(pointer: Pointer, gen: string): Promise<void>;
   /** The generation the link points at; `undefined` when there is no link. */
   target(pointer: Pointer): Promise<string | undefined>;
-  /** The names in `plugins/`, sorted, `.lock` left out. */
+  /** The names in `plugins/`, sorted, the files of the lock left out. */
   entries(): Promise<readonly string[]>;
   /** A `.building-*` directory last written at `modified`. */
   building(name: string, modified: Date): Promise<void>;
@@ -58,6 +58,9 @@ export interface GenerationFixture {
 /** The files of the generation, by name; a test may overwrite one. */
 export const LOCK_FILE = 'package-lock.json';
 export const STAGED_FILE = 'staged.json';
+
+/** The lock of 04 §9.3, and the journal SQLite keeps next to it while it is held. */
+const LOCK_FILES = ['.lock', '.lock-journal'];
 
 const dependenciesOf = (packages: readonly PinnedPackage[]): Record<string, string> =>
   Object.fromEntries(packages.map(({ name, version }) => [name, version]));
@@ -122,7 +125,8 @@ export async function createGenerationFixture(at?: string): Promise<GenerationFi
     generation,
     link: (pointer, gen) => symlink(gen, join(pluginsDir, pointer)),
     target,
-    entries: async () => (await readdir(pluginsDir)).filter((name) => name !== '.lock').sort(),
+    entries: async () =>
+      (await readdir(pluginsDir)).filter((name) => !LOCK_FILES.includes(name)).sort(),
     building: async (name, modified) => {
       const dir = join(pluginsDir, name);
       await mkdir(join(dir, 'node_modules'), { recursive: true });
