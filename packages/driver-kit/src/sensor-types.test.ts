@@ -105,6 +105,7 @@ describe('sensor types', () => {
         .filter(([key]) => key !== 'intervalS')
         .map(([, field]) => ('optional' in field ? field.type : field));
 
+      const stamp = Values.struct({ readAt: Values.timestamp(), stale: Values.bool() });
       expect(read).not.toEqual([]);
       for (const type of read) {
         expect(type).toMatchObject({
@@ -112,7 +113,7 @@ describe('sensor types', () => {
           subscribe: true,
           schema: {
             type: 'struct',
-            fields: { polled: polled({}).schema },
+            fields: { polled: stamp.schema },
           },
         });
       }
