@@ -12,3 +12,17 @@ export {
   type AssemblePluginsInput,
   type PluginAssembly,
 } from './assemble-plugins.js';
+export {
+  createInstanceLogger,
+  type InstanceLoggerOptions,
+  type PostLogMessage,
+} from './instance-logger.js';
+export type { LogMessage } from './log-message.js';
+export {
+  createLogSinks,
+  type LoggingSettings,
+  type LogSinks,
+  type LogSinksDeps,
+  type LogSource,
+} from './log-sinks.js';
+export type { Placement } from './placement.js';

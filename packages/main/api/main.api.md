@@ -6,6 +6,9 @@
 
 import { Assembly } from '@kapsle/module-sdk';
 import { Issue } from '@kapsle/module-sdk';
+import type { Level } from '@kapsle/module-sdk';
+import type { Logger } from '@kapsle/module-sdk';
+import type { Writable } from 'node:stream';
 
 // @public
 export function assemblePlugins(input: AssemblePluginsInput): Promise<PluginAssembly>;
@@ -19,12 +22,69 @@ export interface AssemblePluginsInput {
 }
 
 // @public
+export function createInstanceLogger(post: PostLogMessage, options?: InstanceLoggerOptions): Logger;
+
+// @public
+export function createLogSinks(deps?: LogSinksDeps): LogSinks;
+
+// @public
+export interface InstanceLoggerOptions {
+    readonly queueLimit?: number;
+}
+
+// @public
+export interface LoggingSettings {
+    readonly file?: string;
+    // (undocumented)
+    readonly level: Level;
+    readonly pretty: boolean;
+}
+
+// @public
+export interface LogMessage {
+    readonly err?: Readonly<Record<string, unknown>>;
+    readonly fields: Readonly<Record<string, unknown>>;
+    // (undocumented)
+    readonly level: Level;
+    // (undocumented)
+    readonly msg: string;
+}
+
+// @public
+export interface LogSinks {
+    close(): Promise<void>;
+    flush(): Promise<void>;
+    readonly log: Logger;
+    reconfigure(settings: LoggingSettings): Promise<void>;
+    write(source: LogSource, message: LogMessage): void;
+}
+
+// @public
+export interface LogSinksDeps {
+    readonly stdout?: Writable;
+}
+
+// @public
+export interface LogSource {
+    // (undocumented)
+    readonly instanceId: string;
+    // (undocumented)
+    readonly placement: Placement;
+}
+
+// @public
 export const packageName: string;
+
+// @public
+export type Placement = 'worker_thread' | 'child_process';
 
 // @public
 export interface PluginAssembly extends Assembly {
     readonly issues: readonly Issue[];
 }
+
+// @public
+export type PostLogMessage = (message: LogMessage) => void | Promise<void>;
 
 // (No @packageDocumentation comment for this package)
 
