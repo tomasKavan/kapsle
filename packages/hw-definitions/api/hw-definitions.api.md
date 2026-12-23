@@ -4,8 +4,130 @@
 
 ```ts
 
+import type { Issue } from '@kapsle/module-sdk';
+import type { KindDefinition } from '@kapsle/module-sdk';
+import type { LocalizedText } from '@kapsle/module-sdk';
+import type { Plugin } from '@kapsle/module-sdk';
+import type { PluginMeta } from '@kapsle/module-sdk';
+import type { PluginRegistry } from '@kapsle/module-sdk';
+import type { Value } from '@kapsle/module-sdk';
+
 // @public
-export const packageName: string;
+export interface Census {
+    // (undocumented)
+    readonly ai?: number;
+    // (undocumented)
+    readonly ao?: number;
+    // (undocumented)
+    readonly di?: number;
+    // (undocumented)
+    readonly do?: number;
+    // (undocumented)
+    readonly ro?: number;
+}
+
+// @public
+export interface Group {
+    // (undocumented)
+    readonly id: string;
+    // (undocumented)
+    readonly label: LocalizedText;
+}
+
+// @public
+export interface HwDefinition {
+    readonly file: string;
+    // (undocumented)
+    readonly meta: PluginMeta;
+}
+
+// @public
+export const hwDefinitionKind: KindDefinition<HwDefinition>;
+
+// @public
+export type HwDefinitionPlugin = Plugin<HwDefinition>;
+
+// @public
+export interface Identifies {
+    readonly boardCodes?: readonly string[];
+    // (undocumented)
+    readonly hardwareId?: number;
+    readonly minFirmware?: number;
+    // (undocumented)
+    readonly models?: readonly string[];
+}
+
+// @public
+export function loadDefinition(id: string, deps: LoaderDeps): Promise<Loaded<UnresolvedDefinition>>;
+
+// @public
+export type Loaded<T> = {
+    readonly ok: true;
+    readonly value: T;
+} | {
+    readonly ok: false;
+    readonly issues: readonly Issue[];
+};
+
+// @public
+export interface LoaderDeps {
+    readonly configDir: string;
+    // (undocumented)
+    readonly plugins: PluginRegistry;
+    // (undocumented)
+    readonly readFile: (path: string) => Promise<string>;
+}
+
+// @public
+export interface RawFeature {
+    // (undocumented)
+    readonly [field: string]: Value;
+    // (undocumented)
+    readonly count: number;
+    readonly group?: string;
+    readonly kind: string;
+    // (undocumented)
+    readonly label?: string;
+    readonly labels?: readonly string[];
+}
+
+// @public
+export interface ResolvedBlock {
+    readonly count: number;
+    // (undocumented)
+    readonly id: string;
+    readonly rate: string;
+    // (undocumented)
+    readonly start: number;
+    // (undocumented)
+    readonly type: Space;
+}
+
+// @public
+export type Space = 'holdingReg' | 'inputReg' | 'coil' | 'discreteInput';
+
+// @public
+export interface UnresolvedDefinition {
+    // (undocumented)
+    readonly blocks: readonly ResolvedBlock[];
+    // (undocumented)
+    readonly census?: Census;
+    // (undocumented)
+    readonly device: string;
+    // (undocumented)
+    readonly features: readonly RawFeature[];
+    readonly groups: readonly Group[];
+    readonly handshake: string;
+    // (undocumented)
+    readonly id: string;
+    readonly identifies: Identifies;
+    // (undocumented)
+    readonly name: string;
+    // (undocumented)
+    readonly transport: 'modbus';
+    // (undocumented)
+    readonly vendor: string;
+}
 
 // (No @packageDocumentation comment for this package)
 

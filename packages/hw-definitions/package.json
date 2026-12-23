@@ -20,7 +20,9 @@
     "clean": "tsc -b --clean"
   },
   "dependencies": {
-    "@kapsle/module-sdk": "0.0.0"
+    "@kapsle/module-sdk": "0.0.0",
+    "yaml": "^2.9.1",
+    "zod": "^4.6.7"
   },
   "publishConfig": {
     "access": "public"
@@ -29,6 +31,14 @@
     "node": ">=24.0.0"
   },
   "kapsle": {
-    "manifest": 2
+    "manifest": 2,
+    "defines": [
+      {
+        "kind": "hw-definition",
+        "path": "./dist/kinds.js",
+        "export": "hwDefinitionKind",
+        "namespaceSegment": 2
+      }
+    ]
   }
 }
