@@ -269,7 +269,7 @@ Once steps 2 through 5 succeed, the new config **is** current — from here on `
 **Prepare**, for every id:
 
 - **absent from the new config** (removed) → `runner.stop()`. Its resources are gone; nothing about it survives into commit.
-- **present in both, `run` or `type` changed** (replaced) → `runner.stop()`, whatever else changed. A new instance is spawned in commit; dependents reconnect (05 §11). The next three cases are for the same `run` and `type`.
+- **present in both, `run` or `type` changed, or `runner.state` is `failed`** (replaced) → `runner.stop()`, whatever else changed or did not. A new instance is spawned in commit; dependents reconnect (05 §11). So every reload retries what has failed, and a failed instance is never reloaded in place. The next three cases are for an instance that is not `failed`, with the same `run` and `type`.
 - **present in both, `isConfigEqual` true, same resolved links** → untouched. Not part of this reload at all.
 - **present in both, `isConfigEqual` true, resolved links changed** (links-only: an api with `'*'`, a driver added or removed) → `runner.relink(links, 'prepare')` closes the links no longer needed; the instance itself is untouched.
 - **present in both, `isConfigEqual` false** → `runner.prepareReload(newConfig, links)` (§8). What that actually does is the runner's decision, not `main`'s: call the instance's own `prepareReload` if it has one, do nothing yet if it only has `reload`, or stop it outright if it has neither — three different outcomes behind one call.
@@ -296,10 +296,12 @@ Reload granularity is therefore never a global policy — it is whatever `prepar
 
 ```ts
 type Placement = 'worker_thread' | 'child_process';
+type RunnerState = 'not-started' | 'running' | 'stopping' | 'stopped' | 'failed';
 
 interface Runner<Config> {
   readonly id: string;
   readonly placement: Placement;
+  readonly state: RunnerState;
 
   configure(config: Config): Promise<void>;   // createInstance(ctx) → instance.configure(config)
   start(): Promise<void>;                     // instance.start()
@@ -338,7 +340,7 @@ What `spawn` actually does is the one place placement matters — and now that o
 
 `main` sequences every instance's `configure` before any instance's `start` (§7, 05 §10) — the runner itself no longer chains the two, that ordering is main's own barrier now. `stop()` sequences `instance.drain()` → `instance.stop()`: drain tells the instance to stop taking on new work so anything in flight can finish, then stop releases the underlying resources. This sequencing happens inside the bootstrap, not as separate round-trips.
 
-The runner tracks its own state per instance (not-started / running / stopping / stopped / failed), which is what makes `start()` and `stop()` idempotent: a second `stop()` on an already-stopped or stopping runner resolves without calling `instance.stop()` again; `start()` while already running is a no-op. A `configure()` or `start()` that rejects leaves the instance and its underlying thread/process exactly as they are — the runner neither stops nor discards them — so a later retry or an explicit `stop()` can still be issued against the same instance. Whether the instance is actually safe to retry from a partially-completed lifecycle is the module's own responsibility (§7).
+The runner tracks its own state per instance (`RunnerState`), which is what makes `start()` and `stop()` idempotent: a second `stop()` on an already-stopped or stopping runner resolves without calling `instance.stop()` again; `start()` while already running is a no-op. A `configure()` or `start()` that rejects leaves the instance and its underlying thread/process exactly as they are — the runner neither stops nor discards them — so a later retry or an explicit `stop()` can still be issued against the same instance. Whether the instance is actually safe to retry from a partially-completed lifecycle is the module's own responsibility (§7).
 
 A `Runner`'s calls to its instance, and everything the instance sends onward to other drivers or apis once running, all travel as the same kind of envelope, whatever carries it underneath — an in-process call, `postMessage`, IPC. What that envelope actually contains — a request, a response, an event — is 05's; this file only needs that a `Runner`'s methods cross *some* channel, and that the channel is opaque to `main`.
 
@@ -397,7 +399,7 @@ Static and dynamic, each a pair of files (§4): `dynamic-valid` (merged as expec
 
 ### 10.5. Config equality and the reload plan
 
-Worth naming §7.1's removed/replaced/unchanged/changed/links-only/added logic as its own pure function — `computeReloadPlan(oldConfig, newConfig, registry)` — testable with no `Runner` involved. One test per bucket — replaced by a changed `run` and by a changed `type`, links-only by adding a driver under an api with `'*'` — using `module-ok`'s `isConfigEqual` driven by a `marker` field.
+Worth naming §7.1's removed/replaced/unchanged/changed/links-only/added logic as its own pure function — `computeReloadPlan(oldConfig, newConfig, registry, failed)`, where `failed` holds the ids whose runner is `failed` — testable with no `Runner` involved. One test per bucket — replaced by a changed `run`, by a changed `type` and by an unchanged entry in `failed`, links-only by adding a driver under an api with `'*'` — using `module-ok`'s `isConfigEqual` driven by a `marker` field.
 
 ### 10.6. The runner
 
@@ -413,6 +415,7 @@ Using a `FakeRunnerFactory` (§10.9) — no real threads; real placement is cove
 - The barrier: hold one id's prepare, assert no commit fires before it is released.
 - An instance stopped in prepare is freshly spawned in commit.
 - A replaced instance is stopped in prepare and spawned in commit, never reloaded.
+- A `failed` instance, after a rejected `start()` or a crash, is replaced by the next reload, with its entry changed or not. One whose entry is gone is only stopped.
 - A changed api with a changed `drivers:` gets the new links in both `prepareReload` and `commitReload`.
 - A config failing parse/schema touches zero runners.
 - A links-only instance never sees `prepareReload`/`reload`; its `onLink` fires for each link closed and opened.
