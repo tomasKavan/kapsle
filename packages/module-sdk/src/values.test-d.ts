@@ -5,6 +5,8 @@ import {
   type Actor,
   type Infer,
   type LocalizedText,
+  type PluginRef,
+  type Value,
   type ValueSchema,
   type ValueType,
 } from './index.js';
@@ -57,6 +59,14 @@ describe('Values: types', () => {
       Readonly<Record<string, bigint>>
     >();
     expectTypeOf(decoded(Values.actor())).toEqualTypeOf<Actor | undefined>();
+  });
+
+  it('[06 §3] plugin is a `PluginRef` with a `Value` config, also inside a struct', () => {
+    expectTypeOf(Values.plugin('dali-controller')).toEqualTypeOf<ValueType<PluginRef>>();
+    expectTypeOf(decoded(Values.plugin('dali-controller')).config).toEqualTypeOf<Value>();
+    expectTypeOf(decoded(Values.struct({ ctrl: Values.plugin('dali-controller') }))).toEqualTypeOf<{
+      readonly ctrl: PluginRef;
+    }>();
   });
 
   it('[06 §3] union carries the discriminant', () => {
