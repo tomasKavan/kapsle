@@ -369,6 +369,9 @@ export interface FieldEntry {
 }
 
 // @public
+export function followIntrospection(source: IntrospectionSource, onAnswer: (a: IntrospectAnswer) => void): () => void;
+
+// @public
 export type Generation = {
     readonly epoch: string;
     readonly n: number;
@@ -376,6 +379,14 @@ export type Generation = {
 
 // @public
 export function getMany(messaging: MessagingHandle, addresses: readonly Address[], deadline?: Deadline): Promise<ReadonlyMap<Address, Response_2>>;
+
+// @public
+export type GetResult<E extends EndpointType<unknown, unknown, string>> = E extends ReadingType<infer T> | ChannelType<infer T, unknown, string> ? T : never;
+
+// @public
+export type GettableKey<F extends Record<string, EndpointType<unknown, unknown, string> | OptionalEndpointType>> = {
+    [K in keyof F]: GetResult<Unwrap<F[K]>> extends never ? never : K;
+}[keyof F];
 
 // @public
 export interface GroupEntry {
@@ -444,6 +455,12 @@ export interface IntrospectionChangeBase {
     readonly to: Generation;
     // (undocumented)
     readonly type: string;
+}
+
+// @public
+export interface IntrospectionSource {
+    get(since?: Generation): Promise<IntrospectAnswer>;
+    watch(onAnswer: (a: IntrospectAnswer) => void): () => void;
 }
 
 // @public
@@ -750,6 +767,55 @@ export { RecordSchema }
 export function remaining(clock: Clock, deadline: Deadline): Millis;
 
 // @public
+export function remote<E extends EndpointType<unknown, unknown, string>>(ctx: InstanceContext, address: Address, field: E): RemoteEndpoint<E>;
+
+// @public
+export interface RemoteChannel<T, TSet = T> extends RemoteReading<T> {
+    // (undocumented)
+    set(value: TSet, deadline?: Deadline): Promise<TSet>;
+}
+
+// @public
+export interface RemoteDevice<F extends Record<string, EndpointType<unknown, unknown, string> | OptionalEndpointType>> {
+    // (undocumented)
+    readonly address: Address;
+    // (undocumented)
+    readonly fields: {
+        readonly [K in keyof F]: RemoteEndpoint<Unwrap<F[K]>>;
+    };
+    readonly get: '@' extends keyof F ? (deadline?: Deadline) => Promise<GetResult<Unwrap<F['@']>>> : never;
+    getAll(deadline?: Deadline): Promise<{
+        readonly [K in keyof F as K extends GettableKey<F> ? K : never]: GetResult<Unwrap<F[K]>>;
+    }>;
+    getFields<K extends GettableKey<F>>(keys: readonly K[], deadline?: Deadline): Promise<{
+        readonly [P in K]: GetResult<Unwrap<F[P]>>;
+    }>;
+}
+
+// @public
+export function remoteDevice<F extends Record<string, EndpointType<unknown, unknown, string> | OptionalEndpointType>>(ctx: InstanceContext, address: Address, type: DeviceType<F>): RemoteDevice<F>;
+
+// @public
+export type RemoteEndpoint<E extends EndpointType<unknown, unknown, string>> = E extends ReadingType<infer T> ? RemoteReading<T> : E extends ChannelType<infer T, infer TSet, string> ? RemoteChannel<T, TSet> : E extends MethodType<infer R, infer A, infer Err> ? RemoteMethod<R, A, Err> : never;
+
+// @public
+export interface RemoteMethod<R, A = void, E extends string = never> {
+    // (undocumented)
+    readonly address: Address;
+    // (undocumented)
+    call(args: A, deadline?: Deadline): Promise<CallOutcome<R, E>>;
+}
+
+// @public
+export interface RemoteReading<T> {
+    // (undocumented)
+    readonly address: Address;
+    // (undocumented)
+    get(deadline?: Deadline): Promise<T>;
+    subscribe(onChange: (value: T) => void): () => void;
+}
+
+// @public
 export interface RepeatingTask {
     stop(): void;
 }
@@ -862,6 +928,9 @@ export interface UnknownKindPlugin {
     readonly package: string;
 }
 
+// @public
+export type Unwrap<T> = T extends OptionalEndpointType<infer U> ? U : T extends EndpointType<unknown, unknown, string> ? T : never;
+
 export { Value }
 
 // @public
@@ -912,6 +981,9 @@ export interface ValueType<T> {
 }
 
 export { VoidSchema }
+
+// @public
+export function watchDevice(source: IntrospectionSource, tail: Tail, check: (ref: DeviceRef | null, kind: KindEntry | undefined) => boolean, onResult: (ok: boolean) => void): () => void;
 
 // (No @packageDocumentation comment for this package)
 
