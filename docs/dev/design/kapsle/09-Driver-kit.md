@@ -722,10 +722,33 @@ function isDriverKitIntrospection(body: Value): body is DriverKitIntrospection; 
 function isDriverKitChange(body: Value): body is DriverKitChange;
 function isDeviceRef(value: Value): value is DeviceRef;
 function isFieldEntry(value: Value): value is FieldEntry;
-function matchesDeviceType<F extends Record<string, EndpointType | OptionalEndpointType>>(ref: DeviceRef, kind: KindEntry, type: DeviceType<F>): boolean;   // ref.kind === type.kind, plus every field type asks for present in kind, shape-compatible, and not in ref.unbound
+function matchesDeviceType<F extends Record<string, EndpointType | OptionalEndpointType>>(ref: DeviceRef, kind: KindEntry, type: DeviceType<F>): boolean;   // ref.kind === type.kind, and every field of type is compatible (below)
 ```
 
 Each guard is duck-typed, the same reasoning as `isDeviceType`/`isModuleDescriptor` (§3.6, 02 §6): a `$introspect` response crossed a wire, so an `as DriverKitIntrospection` would have nothing behind it to enforce. `matchesDeviceType` is the structural check a `remoteDevice()` caller wants before trusting its own `DeviceType` against a driver it doesn't control the version of — it never replaces `remote`/`remoteDevice`'s own runtime decode against `field`'s `codec` (§3.11), it's the earlier question: is this address even shaped the way `type` claims, before a single `get`/`set`/`call` is attempted.
+
+A field of `type` is checked against the field of the same name in `kind`:
+
+| The other side | Result |
+|---|---|
+| a required field missing, or in `ref.unbound` | no match |
+| an `optional()` field missing, or in `ref.unbound` | match |
+| a field it has, required or `optional()`, that is not shape-compatible | no match |
+| fields that `type` does not ask for | match |
+
+**Shape-compatible** means the same data:
+
+- `shape` is equal.
+- `schema`, `setSchema` and `argsSchema` are equal once the texts for people are dropped at every level: `label`, `hint`, `helpMd`, `enumLabels` (06 §2). Only these annotations are dropped, not a struct member of such a name.
+- When our field has `subscribe`, the other one has it too. The reverse does not matter.
+- `effect` and `access` are not compared (an api enforces `access`, §3.2).
+
+```ts
+// ours:  channel(Values.uint16({ unit: 'ms', label: { en: 'Debounce' } }))
+// far:   the same, plus label.cs     → match
+// far:   uint16 with unit 's'        → no match
+// far:   a reading                   → no match
+```
 
 ## 6. Following introspection for change
 
@@ -784,7 +807,7 @@ Tier 1 (unit; `basics/03-Testing.md`), against `driver-kit`'s own fixtures — a
 - Wildcard over a device (§7): a `DI.*` subscription against a fixture device with `@` plus one subscribeable sibling field delivers events for both, each carrying its own concrete tail, never the device's bare tail or the pattern.
 - `returnFields` (§3.7): a strict array naming an unknown field, or a `CALL`-only field, is `bad-payload`; `'*'` on a device with a mixed `GET`/`CALL` sibling set returns every GET-able field and silently skips the `CALL`-only one; `options.returnFields` on `CALL`/`SUBSCRIBE`/`UNSUBSCRIBE` is `bad-payload`; a `SET` naming a sibling echoes its current value in the response without the sibling's own handler ever firing. On a fixture device with no `'@'`: `GET` with `returnFields` returns only the named fields; `GET` without it, and any `SET`, answer `unknown-address`.
 - `RemoteEndpoint`/`RemoteDevice` (§3.11): `remote`/`remoteDevice` against a fixture driver's own bound device round-trips `get`/`set`/`call` through `field`'s `codec`, never a cast; a `RemoteMethod`'s `call` surfaces a fixture `onCall`'s `domain-error`/`unreachable`/`timeout` arms unchanged; `getFields`/`getAll` issue exactly one request each, via `returnFields`, never one per field, and `getAll`'s result omits a method-shaped field entirely rather than typing it `never`. Compile-time only, never run: a `RemoteDevice<F>` fixture whose `F` has no `'@'` key fails to typecheck on `.get()`, asserted the same way `basics/03-Testing.md` asserts any other type-level contract.
-- `isDriverKitIntrospection`/`isDriverKitChange`/`isDeviceRef`/`isFieldEntry`/`matchesDeviceType` (§5): each guard rejects a malformed or foreign-shaped body without throwing; `isDriverKitIntrospection` rejects a `DeviceRef` whose `kind` is missing from `kinds`; `matchesDeviceType` flags a ref whose `kind` matches but whose kind's field `schema` doesn't, one whose `kind` disagrees outright, and one listing a field the type requires in `unbound`.
+- `isDriverKitIntrospection`/`isDriverKitChange`/`isDeviceRef`/`isFieldEntry`/`matchesDeviceType` (§5): each guard rejects a malformed or foreign-shaped body without throwing; `isDriverKitIntrospection` rejects a `DeviceRef` whose `kind` is missing from `kinds`; `matchesDeviceType` flags a ref whose `kind` matches but whose kind's field `schema` doesn't, one whose `kind` disagrees outright, and one listing a field the type requires in `unbound`; it matches a schema that differs only in the texts for people and rejects another `unit`, a struct member named `label` included in the comparison; an `optional()` field that is missing or `unbound` matches, one with another schema does not; our `subscribe` without the other side's does not match, the reverse does.
 - The `driverKit` namespace (§2): a fixture plugin that imports no `@kapsle/*` at runtime throws each of the three errors from its kit, and the dispatcher answers as for a built-in.
 - `followIntrospection` (§6): delivers a `full` first, then each `change` in order; against a fixture source that drops a change, it calls `get(since)` and delivers the merged `change`; after a fixture restart (new epoch), it delivers a `full`.
 - `watchDevice` (§6): calls `onResult` once, immediately; again exactly once when a later answer flips `check`'s result; never re-runs `check` for a `change` that doesn't name its tail.
