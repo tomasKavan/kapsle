@@ -364,8 +364,8 @@ resolve('home-template', 'acme.plug-from-wm')
 | Problem | Built-in package | Plugin package |
 |---|---|---|
 | `kapsle` block malformed | fatal at startup | `invalid` |
-| id outside its namespaces, unprefixed, or in a reserved namespace | fatal | `invalid` |
-| namespace claimed by another package | fatal | `conflict` |
+| id outside its namespaces, unprefixed, or in a reserved namespace | cannot happen (§4) | `invalid` |
+| namespace claimed by another package | cannot happen (§4) | `conflict` |
 | duplicate id within a kind | fatal | `conflict` |
 | `requires` not met | fatal | `incompatible` |
 | a plugin of a kind no active package defines | fatal | that plugin `unknown-kind` |
