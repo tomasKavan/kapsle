@@ -143,6 +143,7 @@ interface Configurable<C> {                       // driver, api, and every nest
   readonly config: ValueType<C>;                  // 06
   rules?(config: C): readonly Issue[];            // code 'rule' — 06 §5
   declaredLinks?(config: C): { readonly drivers: readonly DriverId[] };   // 05 §9
+  declaredResources?(config: C): readonly string[];                       // 02 §9
 }
 ```
 
@@ -414,6 +415,7 @@ apis:
   ```
 - **`main` checks it like a body**, wherever it sits in a module's config (02 §7 step 4): resolve `use` under `kind`; `checkValue` the `config` against the plugin's `config`, binding; decode; `rules`. Issue paths continue the ref's — `['ctrl', 'config', 'unitId']`. A nested plugin's config may hold `Values.plugin` in turn.
 - **Links.** A nested plugin's `declaredLinks` join its module's links (05 §9). An api relays to its clients only its own `drivers:` (29 §3).
+- **Resources.** A nested plugin's `declaredResources` join its module's (02 §9).
 - **The module gets `{ use, config }`** with `config` still plain data. It resolves `use` through `ctx.plugins` and decodes `config` with that plugin's own value type.
 - **Forms.** A picker lists the kind's plugins with their labels (03 §2.3), then shows the chosen plugin's `config` form (`describe`).
 - **Equality.** The module's `isConfigEqual` and `rules` see the ref as plain data. A changed nested config is a changed module config (02 §7.1).

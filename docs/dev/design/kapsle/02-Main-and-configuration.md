@@ -133,7 +133,7 @@ export default example;
 
 ```ts
 // Pure data and pure functions — safe to load into main's own process without spawning anything.
-// Configurable — meta, config, rules, declaredLinks — is 04 §5.1.
+// Configurable — meta, config, rules, declaredLinks, declaredResources — is 04 §5.1.
 interface ModuleDescriptor<Config> extends Configurable<Config> {
   isConfigEqual(prev: Config, next: Config): boolean;
   createInstance(ctx: InstanceContext): ModuleInstance<Config>;
@@ -348,7 +348,16 @@ The `main` driver's runner carries one channel more, to `main` itself (03). It i
 
 `main` does not enforce resource exclusivity — two drivers naming the same serial port, the same TCP host and port, two `kv-store` instances on the same `path`, are not `main`'s problem to solve. It is the developer's and the administrator's responsibility not to configure a collision, and 01 §7's whole point is that the common case (several drivers wanting one bus) has a correct answer that does not need policing: share it through a transport driver rather than opening it twice.
 
-What `main` does do: at parse time, warn on a detectable collision — same port, same host:port, same `kv-store` `path` — so a mistake surfaces immediately instead of as a runtime failure days later. A warning is not a gate; an administrator who wants two drivers on one port anyway gets to have it.
+What `main` does do: at parse time, at startup and on reload, warn when two instances declare the same resource. `main` cannot find resources in a body, so the module names them (04 §5.1):
+
+```ts
+declaredResources?(config: Config): readonly string[];   // absent ⇒ none
+// 'serial:/dev/ttyUSB0'   'tcp:10.0.0.5:502'   'file:/var/lib/kapsle/kv/kv.db'
+```
+
+- A driver that opens a serial line, a TCP endpoint or a file of its own declares it; so does the `kv-store` driver for its `path`. An api need not: a port clash reports itself (29 §9).
+- The strings are compared as they are: a symlink and its target differ.
+- The warning goes to the log only, level `warn`, and names the resource and the instances. It is not an `Issue` and not a gate; an administrator who wants two drivers on one port anyway gets to have it.
 
 ## 10. Testing
 
@@ -374,6 +383,7 @@ Manifest-root injection: `assembleManifest(rootDir?)` takes the fixture director
 - `resolve('driver', type)` succeeds for `module-ok`; rejects for an unknown type, `module-load-fails`, and `module-bad-shape` — in a static entry each is fatal at startup, in a dynamic one the entry is left out.
 - `isModuleDescriptor` rejects an export without `meta.label`, without `config.codec.decode`, or without `config.schema`.
 - `module-nested`: a bad nested `config` is an issue at `[<ref path>, 'config', …]`; the nested plugin's `declaredLinks` are in the instance's links.
+- Resources (§9): two instances declaring one string, a nested plugin's included, log one `warn` naming both; the config is accepted.
 - A staged `next` generation becomes `current` before assembly (04 §9.2).
 - `config check`: with a staged `next`, a type only `next` has passes; `next` stays staged and nothing is spawned; an issue exits 1.
 
