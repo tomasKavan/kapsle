@@ -41,7 +41,24 @@
     "node": ">=24.0.0"
   },
   "kapsle": {
-    "manifest": 2
+    "manifest": 2,
+    "defines": [
+      {
+        "kind": "driver",
+        "path": "./dist/module-kinds.js",
+        "export": "driverKind"
+      },
+      {
+        "kind": "api",
+        "path": "./dist/module-kinds.js",
+        "export": "apiKind"
+      },
+      {
+        "kind": "device",
+        "path": "./dist/device-kind-definition.js",
+        "export": "deviceKindDefinition"
+      }
+    ]
   },
   "devDependencies": {
     "@types/semver": "^7.8.0"
