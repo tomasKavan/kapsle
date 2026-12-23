@@ -357,4 +357,267 @@ describe('FakeMessaging', () => {
     await made;
     await expect(made.getProgress()).resolves.toMatchObject(gone);
   });
+
+  it('[05 §4] onLink fires on a change only: a repeated linkDown or linkUp is none', async () => {
+    const { messaging, clock } = setup();
+    messaging.peer(kv, (req) => ok(req, null));
+    const seen: boolean[] = [];
+    messaging.onLink((_, up) => seen.push(up));
+
+    messaging.linkUp(kv);
+    messaging.linkDown(kv);
+    messaging.linkDown(kv);
+    messaging.linkUp(kv);
+    messaging.linkUp(kv);
+    await settle(clock);
+
+    expect(seen).toEqual([false, true]);
+  });
+
+  it('[05 §7.1] a subscribe made while the link is down is sent once it is up', async () => {
+    const { messaging, clock } = setup();
+    let asked = 0;
+    messaging.peer(kv, (req) => {
+      asked += 1;
+      return ok(req, 1);
+    });
+    messaging.linkDown(kv);
+    const got: Value[] = [];
+
+    messaging.subscribe(one, (event) => got.push(event.value));
+    await settle(clock);
+    expect(asked).toBe(0);
+    expect(messaging.listSubscriptions()).toEqual([one]);
+
+    messaging.linkUp(kv);
+    await settle(clock);
+    expect(got).toEqual([1]);
+  });
+
+  it('[05 §7.1] a link replays and delivers its own subscriptions only', async () => {
+    const { messaging, clock } = setup();
+    const other = driverId('other');
+    const gets: string[] = [];
+    const changes: ((changed: Tail, value: Value) => void)[] = [];
+    for (const id of [kv, other]) {
+      messaging.peer(id, {
+        onRequest: (req) => {
+          gets.push(req.address);
+          return ok(req, null);
+        },
+        onEmit: (listener) => {
+          changes.push(listener);
+          return () => undefined;
+        },
+      });
+    }
+    const there = address(other, tail('DI', '01'));
+    const got: Address[] = [];
+    messaging.subscribe(one, (event) => got.push(event.address));
+    messaging.subscribe(there, (event) => got.push(event.address));
+    await settle(clock);
+
+    messaging.linkDown(kv);
+    messaging.linkUp(kv);
+    await settle(clock);
+    expect(gets).toEqual([one, there, one]);
+
+    got.length = 0;
+    changes[1]?.(tail('DI', '01'), true);
+    await settle(clock);
+    expect(got).toEqual([there]);
+  });
+
+  it('[05 §7.1] unsubscribe stops an event that is not delivered yet', async () => {
+    const { messaging, clock } = setup();
+    let change: (changed: Tail, value: Value) => void = () => undefined;
+    messaging.peer(kv, {
+      onRequest: (req) => ok(req, 0),
+      onEmit: (listener) => {
+        change = listener;
+        return () => undefined;
+      },
+    });
+    const got: Value[] = [];
+    messaging.subscribe(one, (event) => got.push(event.value));
+    await settle(clock);
+
+    change(tail('DI', '01'), 1);
+    messaging.unsubscribe(one);
+    await settle(clock);
+
+    expect(got).toEqual([0]);
+  });
+
+  it('[05 §13] a stopped onEmit listener gets nothing that is still queued', async () => {
+    const { messaging, clock } = setup();
+    const got: Value[] = [];
+    const stop = messaging.onEmit((_, value) => got.push(value));
+
+    messaging.emit('di1', true);
+    stop();
+    await settle(clock);
+
+    expect(got).toEqual([]);
+  });
+
+  it('[05 §4] a SUBSCRIBE or UNSUBSCRIBE of the consumer never reaches the handler', async () => {
+    const { messaging } = setup();
+    const methods = ['SUBSCRIBE', 'UNSUBSCRIBE'] as const;
+    for (const method of methods) {
+      await expect(messaging.request({ address: own, method })).resolves.toMatchObject({
+        ok: false,
+        error: { kind: 'not-ready' },
+      });
+    }
+    let asked = 0;
+    messaging.onRequest((req) => {
+      asked += 1;
+      return ok(req, null);
+    });
+
+    for (const method of methods) {
+      await expect(messaging.request({ address: own, method })).resolves.toMatchObject({
+        ok: true,
+      });
+    }
+    expect(asked).toBe(0);
+  });
+
+  it('[05 §4] $subscriptions is answered without the handler, and is GET only', async () => {
+    const { messaging } = setup();
+    let asked = 0;
+    messaging.onRequest((req) => {
+      asked += 1;
+      return ok(req, null);
+    });
+    const subscriptions = address(self, tail('$subscriptions'));
+
+    await expect(
+      messaging.request({ address: subscriptions, method: 'GET' }),
+    ).resolves.toMatchObject({ ok: true, body: [] });
+    await expect(
+      messaging.request({ address: subscriptions, method: 'SET', payload: 1 }),
+    ).resolves.toMatchObject({ ok: false, error: { kind: 'unsupported-method' } });
+    expect(asked).toBe(0);
+  });
+
+  it('[05 §6] since is bad-payload anywhere but $introspect', async () => {
+    const { messaging } = setup();
+    let asked = 0;
+    const answer = (req: Request): Promise<Response> => {
+      asked += 1;
+      return ok(req, null);
+    };
+    messaging.peer(kv, answer);
+    messaging.onRequest(answer);
+    const options = { since: { epoch: 'e', n: 1 } };
+    const bad = { ok: false, error: { kind: 'bad-payload' } };
+
+    await expect(messaging.get(one, undefined, options)).resolves.toMatchObject(bad);
+    await expect(messaging.set(one, 1, undefined, options)).resolves.toMatchObject(bad);
+    await expect(
+      messaging.request({ address: own, method: 'GET', options }),
+    ).resolves.toMatchObject(bad);
+    expect(asked).toBe(0);
+
+    const introspect = address(self, tail('$introspect'));
+    await expect(
+      messaging.request({ address: introspect, method: 'GET', options }),
+    ).resolves.toMatchObject({ ok: true });
+    expect(asked).toBe(1);
+  });
+
+  it('[05 §4] set() carries its options', async () => {
+    const { messaging } = setup();
+    messaging.peer(kv, (req) => ok(req, null));
+
+    await messaging.set(one, 1, undefined, { returnFields: true });
+
+    expect(messaging.calls).toMatchObject([{ method: 'SET', options: { returnFields: true } }]);
+  });
+
+  it('[05 §8] a deadline already passed answers deadline-exceeded', async () => {
+    const { messaging, clock } = setup();
+    messaging.peer(kv, (req) => ok(req, null));
+    const deadline = deadlineFrom(clock, millis(10));
+    await clock.advance(millis(10));
+
+    await expect(messaging.get(one, deadline)).resolves.toMatchObject({
+      ok: false,
+      error: { kind: 'deadline-exceeded' },
+    });
+  });
+
+  it('[05 §8] an answer after the deadline does not replace deadline-exceeded', async () => {
+    const { messaging, clock } = setup();
+    let answer = (): void => undefined;
+    messaging.peer(
+      kv,
+      (req) =>
+        new Promise((resolve) => {
+          answer = () => {
+            resolve({ v: 1, id: messageId('late'), re: req.id, ok: true, body: null });
+          };
+        }),
+    );
+    const response = messaging.get(one, deadlineFrom(clock, millis(10)));
+    await clock.advance(millis(10));
+
+    answer();
+    await settle(clock);
+
+    await expect(response).resolves.toMatchObject({
+      ok: false,
+      error: { kind: 'deadline-exceeded' },
+    });
+  });
+
+  it('[05 §8] a link that drops with a request in flight answers link-down', async () => {
+    const { messaging, clock } = setup();
+    messaging.peer(kv, () => new Promise<Response>(() => undefined));
+    const response = messaging.get(one);
+    await settle(clock);
+
+    messaging.linkDown(kv);
+
+    await expect(response).resolves.toMatchObject({ ok: false, error: { kind: 'link-down' } });
+  });
+
+  it('[05 §7.2] each call in flight has its own progress, which is GET only', async () => {
+    const { messaging, clock } = setup();
+    const ids: MessageId[] = [];
+    messaging.onRequest((req) => {
+      ids.push(req.id);
+      return new Promise<Response>(() => undefined);
+    });
+    void messaging.request({ address: own, method: 'CALL' });
+    void messaging.request({ address: own, method: 'CALL' });
+    await settle(clock);
+    const [first, second] = ids;
+    if (first === undefined || second === undefined) throw new Error('two calls expected');
+    const progress = (id: MessageId): Address => address(self, tail('$getCallProgress', id));
+
+    messaging.reportProgress(second, 0.5);
+
+    await expect(
+      messaging.request({ address: progress(first), method: 'GET' }),
+    ).resolves.toMatchObject({ body: { progress: 0 } });
+    await expect(
+      messaging.request({ address: progress(second), method: 'GET' }),
+    ).resolves.toMatchObject({ body: { progress: 0.5 } });
+    await expect(
+      messaging.request({ address: progress(first), method: 'SET', payload: 1 }),
+    ).resolves.toMatchObject({ ok: false, error: { kind: 'unsupported-method' } });
+    expect(ids).toHaveLength(2);
+  });
+
+  it('[05 §7.2] reportProgress for a call that is not in flight sends no event', async () => {
+    const { messaging, clock } = setup();
+
+    messaging.reportProgress(messageId('nothing'), 0.5);
+    await settle(clock);
+
+    expect(messaging.events).toEqual([]);
+  });
 });
