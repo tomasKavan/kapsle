@@ -170,8 +170,10 @@ export function remoteDevice(
     },
     getAll: async (deadline?: Deadline) => {
       const body = await members('*', deadline);
-      // An unbound `optional()` field is not in the body.
-      const sent = [...gettable.keys()].filter((key) => body.has(key));
+      // An unbound `optional()` field is not in the body; `decoded` rejects any other missing one.
+      const sent = [...gettable.keys()].filter(
+        (key) => body.has(key) || !('optional' in (type.fields[key] ?? {})),
+      );
       return Object.fromEntries(sent.map((key) => decoded(key, body)));
     },
   };

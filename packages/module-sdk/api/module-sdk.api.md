@@ -783,7 +783,7 @@ export interface RemoteDevice<F extends Record<string, EndpointType<unknown, unk
     readonly fields: {
         readonly [K in keyof F]: RemoteEndpoint<Unwrap<F[K]>>;
     };
-    readonly get: '@' extends keyof F ? (deadline?: Deadline) => Promise<GetResult<Unwrap<F['@']>>> : never;
+    readonly get: '@' extends GettableKey<F> ? (deadline?: Deadline) => Promise<GetResult<Unwrap<F['@']>>> : never;
     getAll(deadline?: Deadline): Promise<{
         readonly [K in keyof F as K extends GettableKey<F> ? K : never]: GetResult<Unwrap<F[K]>>;
     }>;

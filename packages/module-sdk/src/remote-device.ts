@@ -29,8 +29,8 @@ export interface RemoteDevice<
 > {
   readonly address: Address;
   readonly fields: { readonly [K in keyof F]: RemoteEndpoint<Unwrap<F[K]>> };
-  /** `fields['@'].get()`; not callable when `F` has no `'@'`. */
-  readonly get: '@' extends keyof F
+  /** `fields['@'].get()`; not callable when `F` has no `'@'` or `'@'` is a method. */
+  readonly get: '@' extends GettableKey<F>
     ? (deadline?: Deadline) => Promise<GetResult<Unwrap<F['@']>>>
     : never;
   /** The named fields in one request (09 §3.7). */
