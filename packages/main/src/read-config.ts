@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises';
 import type { Issue, Value } from '@kapsle/module-sdk';
 import { parse } from 'yaml';
 import { z } from 'zod';
+import { deepFreeze } from './deep-freeze.js';
 
 /** The paths of the two config files (02 §4). */
 export interface ConfigFiles {
@@ -28,17 +29,15 @@ export type ReadConfig =
   | { readonly ok: true; readonly contents: ConfigContents }
   | { readonly ok: false; readonly issues: readonly Issue[] };
 
-// a body is plain JSON-shaped data (02 §6); `readonly()` freezes each level
-const value: z.ZodType<Value> = z.lazy(() =>
-  z.union([
-    z.string(),
-    z.number(),
-    z.boolean(),
-    z.null(),
-    z.array(value).readonly(),
-    z.record(z.string(), value).readonly(),
-  ]),
-);
+// a body is plain JSON-shaped data (02 §6). Not `z.record` or `z.json`: they skip a `__proto__` key
+const value = z.custom<Value>(isJson);
+
+function isJson(data: unknown): boolean {
+  if (data === null || typeof data === 'string' || typeof data === 'boolean') return true;
+  if (typeof data === 'number') return Number.isFinite(data);
+  if (Array.isArray(data)) return data.every(isJson);
+  return z.core.util.isPlainObject(data) && Object.values(data).every(isJson);
+}
 
 const withDynamicConfig = z.object({ main: z.object({ dynamicConfig: z.literal(true) }) });
 
@@ -62,7 +61,7 @@ export async function readConfig(files: ConfigFiles): Promise<ReadConfig> {
 }
 
 async function readDynamic(path: string): Promise<DynamicContent> {
-  const file = await readContent(path, 'dynamic', {});
+  const file = await readContent(path, 'dynamic', Object.freeze({}));
   return file.ok
     ? { state: 'read', content: file.content }
     : { state: 'unparsable', issue: file.issue };
@@ -78,7 +77,7 @@ async function readContent(
     // `error`: throw on errors, print no warnings
     const document: unknown = parse(await readFile(path, 'utf8'), { logLevel: 'error' });
     // an empty file parses as `null`; an anchor that contains itself overflows the stack here
-    return { ok: true, content: value.parse(document ?? {}) };
+    return { ok: true, content: deepFreeze(value.parse(document ?? {})) };
   } catch (error) {
     const absent = error instanceof Error && 'code' in error && error.code === 'ENOENT';
     if (absent && missing !== undefined) return { ok: true, content: missing };
