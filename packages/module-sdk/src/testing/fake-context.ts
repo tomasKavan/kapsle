@@ -1,11 +1,10 @@
 import type { DriverId } from '../driver-id.js';
 import type { InstanceContext } from '../instance-context.js';
-import { NotImplemented } from '../not-implemented.js';
-import type { FakeCalendarClock } from './fake-calendar-clock.js';
-import type { FakeClock } from './fake-clock.js';
-import type { FakeLogger } from './fake-logger.js';
-import type { FakeMessaging } from './fake-messaging.js';
-import type { FakePluginRegistry } from './fake-plugin-registry.js';
+import { FakeCalendarClock } from './fake-calendar-clock.js';
+import { FakeClock } from './fake-clock.js';
+import { FakeLogger } from './fake-logger.js';
+import { FakeMessaging } from './fake-messaging.js';
+import { FakePluginRegistry } from './fake-plugin-registry.js';
 
 /** An `InstanceContext` with every field a fake. */
 export interface FakeContext extends InstanceContext {
@@ -30,5 +29,18 @@ export function fakeContext(opts?: {
   plugins?: FakePluginRegistry;
   id?: DriverId;
 }): FakeContext {
-  throw new NotImplemented(opts);
+  const clock = new FakeClock();
+  const fatal: string[] = [];
+  return {
+    log: new FakeLogger(),
+    clock,
+    // A fixed default, so that no test depends on the day it runs.
+    calendar: new FakeCalendarClock(opts?.start ?? new Date(0), clock),
+    messaging: new FakeMessaging(clock, opts?.id),
+    plugins: opts?.plugins ?? new FakePluginRegistry(),
+    fatal,
+    reportFatal: (detail) => {
+      fatal.push(detail);
+    },
+  };
 }
