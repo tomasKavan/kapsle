@@ -13,7 +13,8 @@
   "types": "./dist/index.d.ts",
   "files": [
     "dist",
-    "!dist/**/*.test.*"
+    "!dist/**/*.test.*",
+    "!dist/testing/**"
   ],
   "scripts": {
     "build": "tsc -b",
@@ -28,5 +29,76 @@
   },
   "engines": {
     "node": ">=24.0.0"
+  },
+  "kapsle": {
+    "manifest": 2,
+    "contributes": [
+      {
+        "kind": "device",
+        "id": "sensor.temp",
+        "path": "./dist/sensor-types.js",
+        "export": "sensorTemp"
+      },
+      {
+        "kind": "device",
+        "id": "sensor.humidity",
+        "path": "./dist/sensor-types.js",
+        "export": "sensorHumidity"
+      },
+      {
+        "kind": "device",
+        "id": "sensor.dewPoint",
+        "path": "./dist/sensor-types.js",
+        "export": "sensorDewPoint"
+      },
+      {
+        "kind": "device",
+        "id": "sensor.absHumidity",
+        "path": "./dist/sensor-types.js",
+        "export": "sensorAbsHumidity"
+      },
+      {
+        "kind": "device",
+        "id": "sensor.co2",
+        "path": "./dist/sensor-types.js",
+        "export": "sensorCo2"
+      },
+      {
+        "kind": "device",
+        "id": "sensor.vocIndex",
+        "path": "./dist/sensor-types.js",
+        "export": "sensorVocIndex"
+      },
+      {
+        "kind": "device",
+        "id": "sensor.vocAccuracy",
+        "path": "./dist/sensor-types.js",
+        "export": "sensorVocAccuracy"
+      },
+      {
+        "kind": "device",
+        "id": "sensor.vocCo2Eq",
+        "path": "./dist/sensor-types.js",
+        "export": "sensorVocCo2Eq"
+      },
+      {
+        "kind": "device",
+        "id": "sensor.lux",
+        "path": "./dist/sensor-types.js",
+        "export": "sensorLux"
+      },
+      {
+        "kind": "device",
+        "id": "sensor.pressure",
+        "path": "./dist/sensor-types.js",
+        "export": "sensorPressure"
+      },
+      {
+        "kind": "device",
+        "id": "sensor.voltage",
+        "path": "./dist/sensor-types.js",
+        "export": "sensorVoltage"
+      }
+    ]
   }
 }

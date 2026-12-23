@@ -44,6 +44,7 @@ const COVERAGE_FLOORS = {
 const ENFORCED_FLOORS: readonly (keyof typeof COVERAGE_FLOORS)[] = [
   '**/packages/hw-definitions/src/**',
   '**/packages/module-sdk/src/**',
+  '**/packages/driver-kit/src/**',
   '**/packages/main/src/**',
 ];
 
