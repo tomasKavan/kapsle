@@ -375,11 +375,11 @@ async function stop(this: Runner): Promise<void> {
 
 // main, reload (02 §7.1) — one barrier, link diff folded into prepare/commit
 async function reload(newConfig: ConfigById): Promise<void> {
-  const plan = computeReloadPlan(oldConfig, newConfig, registry);   // + link diff, §10
+  const plan = computeReloadPlan(oldConfig, newConfig, registry, failedIds(runners));   // + link diff, §10
 
   await Promise.all([
     ...plan.removed.map(id => runners[id].stop()),
-    ...plan.replaced.map(id => runners[id].stop()),   // `run` or `type` changed
+    ...plan.replaced.map(id => runners[id].stop()),   // `run` or `type` changed, or `failed`
     ...plan.changed.map(id => runners[id].prepareReload(newConfig[id], plan.links[id])),   // closes stale links
     ...plan.linksOnly.map(id => runners[id].relink(plan.links[id], 'prepare')),   // '*' changed, config did not — 02 §7.1
   ]);   // barrier: every prepare/stop above resolves before any commit below starts

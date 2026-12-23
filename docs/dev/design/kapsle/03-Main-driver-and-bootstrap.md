@@ -115,7 +115,7 @@ type Changeset = {
   drivers?: { set?: Record<Id, Entry>; remove?: readonly Id[] };
   apis?:    { set?: Record<Id, Entry>; remove?: readonly Id[] };
 };
-type ReloadPlan  = Record<InstanceKey, 'start' | 'stop' | 'change' | 'links'>;   // 02 §7.1's buckets; unchanged instances absent
+type ReloadPlan  = Record<InstanceKey, 'start' | 'stop' | 'change' | 'links'>;   // 02 §7.1's buckets, a replaced instance as 'change'; unchanged instances absent
 type ApplyResult =
   | { outcome: 'applied'; revision: number; plan: ReloadPlan }
   | { outcome: 'invalid'; issues: readonly Issue[] };                  // nothing written, nothing touched
