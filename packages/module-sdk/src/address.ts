@@ -38,6 +38,17 @@ export function address(driverId: DriverId, tail: Tail): Address {
   return value;
 }
 
+function isHandlerAddress(value: string): value is Address {
+  return typeof value === 'string';
+}
+
+/** The tail alone, typed as the `address` a handler sees (05 §4). Not exported by the package. */
+export function handlerAddress(tail: Tail): Address {
+  const value: string = tail;
+  if (!isHandlerAddress(value)) throw new RangeError('not an address');
+  return value;
+}
+
 /** The inverse of `address`: splits at the first `:`. */
 export function parseAddress(address: Address): { driverId: DriverId; tail: Tail } {
   const colon = address.indexOf(':');

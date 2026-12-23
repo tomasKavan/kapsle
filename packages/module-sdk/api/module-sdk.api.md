@@ -139,6 +139,9 @@ export type Deadline = Brand<Millis, 'Deadline'>;
 export function deadlineFrom(clock: Clock, budgetMs: Millis): Deadline;
 
 // @public
+export const defaultRequestTimeout: Millis;
+
+// @public
 export function device<F extends Record<string, EndpointType<unknown, unknown, string> | OptionalEndpointType>>(kind: string, fields: F, meta?: PluginMeta): DeviceType<F>;
 
 // @public
@@ -184,6 +187,9 @@ export type Generation = {
     readonly epoch: string;
     readonly n: number;
 };
+
+// @public
+export function getMany(messaging: MessagingHandle, addresses: readonly Address[], deadline?: Deadline): Promise<ReadonlyMap<Address, Response_2>>;
 
 // @public
 export type Infer<C> = C extends ValueType<infer T> ? T : never;

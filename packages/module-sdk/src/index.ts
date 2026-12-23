@@ -31,6 +31,7 @@ export type { Actor } from './actor.js';
 export { address, extendTail, parseAddress, tail, type Address, type Tail } from './address.js';
 export { apiId, type ApiId } from './api-id.js';
 export { covers } from './covers.js';
+export { defaultRequestTimeout } from './default-request-timeout.js';
 export { device, optional, type DeviceType, type OptionalEndpointType } from './device.js';
 export { driverId, type DriverId } from './driver-id.js';
 export {
@@ -54,6 +55,7 @@ export type {
   ResponseError,
 } from './envelope.js';
 export type { ErrorKind } from './error-kind.js';
+export { getMany } from './fan-in.js';
 export type { InstanceContext } from './instance-context.js';
 export type {
   Generation,
