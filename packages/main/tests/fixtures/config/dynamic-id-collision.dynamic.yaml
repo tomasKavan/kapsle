@@ -1,0 +1,4 @@
+revision: 1
+drivers:
+  PLC: { type: modbus-io }
+  EXT: { type: modbus-io }

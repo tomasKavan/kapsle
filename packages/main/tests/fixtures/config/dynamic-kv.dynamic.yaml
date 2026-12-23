@@ -1,0 +1,4 @@
+revision: 2
+drivers:
+  kv: { type: kv-store, path: /data/other.db }
+  PLC: { type: onboard }

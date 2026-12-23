@@ -1,0 +1,5 @@
+revision: 42
+drivers:
+  PLC: { type: onboard, source: autogen }
+apis:
+  mqtt: { type: mqtt, drivers: [PLC] }

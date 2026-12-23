@@ -1,0 +1,3 @@
+main: { dynamicConfig: false }
+drivers:
+  EXT: { type: modbus-io }

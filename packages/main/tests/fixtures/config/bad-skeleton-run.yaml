@@ -1,0 +1,2 @@
+drivers:
+  PLC: { type: onboard, run: in_process }
