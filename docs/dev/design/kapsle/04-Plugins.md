@@ -18,7 +18,7 @@ It assumes 02 (config, startup §5, runner §6) and 06 (values). Not here: what 
 | **factory** | what a plugin exports: a function that gets the kit and returns the plugin (§5.1a) | `(kit) => DeviceType` |
 | **kit** | the host's runtime helpers, handed to a factory — never imported (§5.1a) | `Values`, `device` |
 
-Nothing distinguishes a built-in plugin from any other but who is to blame when it is broken (§7).
+A built-in plugin differs from any other only in who is to blame when it is broken (§7) and, together with `@kapsle/*` packages, in how it is named (§4).
 
 ## 3. The manifest
 
@@ -67,7 +67,7 @@ A package that owns kinds lists them in `defines`:
 | Key | Means |
 |---|---|
 | `manifest` | the format's version, not the package's. Only `2` is read. |
-| `namespaces` | a plugin package's namespaces (§4). A built-in leaves it out. |
+| `namespaces` | a plugin package's namespaces (§4). Built-ins and `@kapsle/*` packages leave it out. |
 | `requires` | package name → semver range. `kapsle` is the release — the version of the `kapsle` package. Any other name is another package, e.g. the owner of a kind this one contributes to (§5.3). |
 | `defines` | kinds this package owns: `kind`, `path`, `export` → a `KindDefinition` (§5.1); `namespaceSegment` — where the kind's ids hold their namespace (§4). |
 | `contributes` | plugins: `kind`, `id`, `path`, `export`. |
@@ -89,7 +89,8 @@ An id is unique within its kind. Kinds are separate: a driver `RO` and a device 
   "defines": [{ "kind": "hw-definition", "path": "./dist/kinds.js", "export": "hwDefinitionKind", "namespaceSegment": 2 }]
   ```
 
-- **Built-ins** use unprefixed ids and the namespaces below. Every namespace a built-in uses is reserved.
+- **Built-ins and `@kapsle/*` packages** (`@kapsle/home`, `@kapsle/unipi`, …), from any root, use unprefixed ids and the namespaces below, and list no `namespaces`. A failure of a `@kapsle/*` package that is not built in is still a plugin package's (§7).
+- **Reserved** is every namespace in the table below, plus every namespace used by a package in the built-in root. The table is a constant in `module-sdk`.
 - **A namespace belongs to the package that defines the kind**, and is the package's name without its `driver-` or `api-` prefix. One package may hold several (`hw-definitions` carries its vendors').
 
   | Namespace | Package | | Namespace | Package |
@@ -103,9 +104,9 @@ An id is unique within its kind. Kinds are separate: a driver `RO` and a device 
   | `home` | `home` | | `dyp`, … | `hw-definitions`, one per vendor of a shipped definition |
   | `sensor` | `driver-kit` | | | |
 
-  `heating` and `sensor` are the names that are not the package's. A new built-in adds its row here.
-- **A plugin package** lists its `namespaces`. Every id it contributes and every kind it defines is in one of them; unprefixed or reserved is refused.
-- **One namespace, one plugin package.** A second package claiming it is refused at install (03 §2.5); found at startup, both are `conflict` (§7).
+  `heating` and `sensor` are the names that are not the package's. A new built-in or `@kapsle/*` package adds its row here.
+- **Any other plugin package** lists its `namespaces`. Every id it contributes and every kind it defines is in one of them; unprefixed or reserved is refused.
+- **One namespace, one such package.** A second package claiming it is refused at install (03 §2.5); found at startup, both are `conflict` (§7).
 
 ```yaml
 drivers:
@@ -301,7 +302,7 @@ Any package may define a kind — a plugin package too, inside its own namespace
 
 1. **Roots**, in order: built-in, system, user (§9.1). In each, the top-level `node_modules` entries, and one level below an `@scope/`.
 2. **Read** each `package.json` with a `kapsle` key and check the block's shape.
-3. **Skip** a package `plugins.json` disables (§9.2). The same package name in a later root is `conflict`; the earlier root's copy is used.
+3. **Skip** a package `plugins.json` disables (§9.2). The same package name in a later root is `conflict`; the earlier root's copy is used, a built-in one too.
 4. **Check** each package: namespaces (§4), ids unique within each kind, `requires` met.
 5. **Mark** each plugin whose kind no active package defines: `unknown-kind`.
 
@@ -365,12 +366,13 @@ resolve('home-template', 'acme.plug-from-wm')
 | `kapsle` block malformed | fatal at startup | `invalid` |
 | id outside its namespaces, unprefixed, or in a reserved namespace | fatal | `invalid` |
 | namespace claimed by another package | fatal | `conflict` |
-| duplicate id within a kind; same package in two roots | fatal | `conflict` |
+| duplicate id within a kind | fatal | `conflict` |
 | `requires` not met | fatal | `incompatible` |
 | a plugin of a kind no active package defines | fatal | that plugin `unknown-kind` |
 | fails to load, its factory throws, or it fails its guard | where it is used (§6.2) | the same |
 
 - **A problem in a built-in package is our bug**: the daemon does not start.
+- **The same package in two roots** is never fatal: the later copy is `conflict`. A user install of `@kapsle/driver-dali` does not stop the daemon.
 - **A plugin package that drops out never stops the daemon by itself.** What uses it follows 02 §7: a static entry whose `type` is gone is fatal, a dynamic one is left out. So the `main` driver refuses to disable or remove a package a static entry uses (`in-use`, 03 §2.5).
 
 ```ts
@@ -540,6 +542,7 @@ A config that fails the check is never written, the play fails, and the restart 
   Real isolation (an own OS user per instance) is a separate, later decision.
 - **Managing packages is `administer` with proof** (03 §2.5, 09 §3.2). A locked deployment (§9.5) leaves it to whoever may write the static config and run `plugins sync` on the PLC.
 - **Before an install** the Inspector shows the name, version, publisher and the npm `integrity` (sha512) — `inspectPackage`. Signatures: not in v1.
+- **The `@kapsle/` name is trusted, not verified.** An uploaded `.tgz` can claim it, and with it unprefixed and reserved ids (§4). It gains no rights a plugin lacks.
 - **Install scripts never run** (§9.3). Plugin text is rendered without raw HTML (06 §4).
 
 ## 11. Testing
@@ -547,8 +550,8 @@ A config that fails the check is never written, the play fails, and the restart 
 Tier 1 (unit; `basics/03-Testing.md`) — `module-sdk` and `main`, fixture packages under a fixture root, injected into assembly:
 
 - Shape: a malformed `kapsle` block in a built-in is fatal; in a plugin package, that package is `invalid` and the rest start.
-- Namespaces (§4): an unprefixed plugin id and a reserved namespace are `invalid`; two plugin packages with one namespace are both `conflict`; a kind with `namespaceSegment: 2` takes the second segment, and an id with fewer segments is unprefixed.
-- Ids: a duplicate within a kind is `conflict`; the same id under two kinds is accepted; the same package in two roots uses the earlier root's.
+- Namespaces (§4): outside `@kapsle/*`, an unprefixed plugin id and a reserved namespace are `invalid`; a `@kapsle/*` package in a later root is `active` with both, and its other failures do not stop the daemon; two plugin packages with one namespace are both `conflict`; a kind with `namespaceSegment: 2` takes the second segment, and an id with fewer segments is unprefixed.
+- Ids: a duplicate within a kind is `conflict`; the same id under two kinds is accepted; the same package in two roots uses the earlier root's, the later copy is `conflict`, and the daemon starts when the earlier one is built in.
 - `requires` and cascade: an unmet range is `incompatible`; a disabled owner turns its kind's plugins `unknown-kind` and its dependants `incompatible`.
 - Laziness: assembly imports nothing (a fixture's load counter stays 0); `resolve` twice loads once; a failed `resolve` is not retried.
 - `resolve` order: a plugin without `meta.label` is rejected; an export whose own id differs from the manifest's is rejected; a file an export names outside its package (absolute, `..`) is rejected by the guard; `locate` gives the package's version and root without importing.
