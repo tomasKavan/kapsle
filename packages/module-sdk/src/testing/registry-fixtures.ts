@@ -69,7 +69,11 @@ export const hostKits: HostKits = {
 
 const name = '@acme/kapsle-test';
 const version = '2.3.4';
-const hostKinds: readonly KindSpec[] = [{ name: 'driver' }, { name: 'api' }, { name: 'device' }];
+const defaultHostKinds: readonly KindSpec[] = [
+  { name: 'driver' },
+  { name: 'api' },
+  { name: 'device' },
+];
 
 const head = (key: string): string => `const log = globalThis[${JSON.stringify(key)}];\n`;
 
@@ -133,6 +137,7 @@ async function addPackages(
   key: string,
   kinds: readonly KindSpec[],
   plugins: readonly PluginSpec[],
+  hostKinds: readonly KindSpec[],
 ): Promise<string> {
   const defines = (specs: readonly KindSpec[]) => ({
     entries: specs.map((spec, i) => ({
@@ -172,10 +177,15 @@ async function addPackages(
   });
 }
 
-/** Assembles the host and one package of `kinds` and `plugins`, and builds their registry. */
+/**
+ * Assembles the host and one package of `kinds` and `plugins`, and builds their registry.
+ *
+ * @param hostKinds the kinds of the `module-sdk` fixture package
+ */
 export async function createRegistryFixture(
   plugins: readonly PluginSpec[],
   kinds: readonly KindSpec[] = [],
+  hostKinds: readonly KindSpec[] = defaultHostKinds,
 ): Promise<RegistryFixture> {
   const fx = await createFixture();
   const key = `kapsleRegistry:${fx.rootPath('user')}`;
@@ -187,7 +197,7 @@ export async function createRegistryFixture(
   };
 
   try {
-    const root = await addPackages(fx, key, kinds, plugins);
+    const root = await addPackages(fx, key, kinds, plugins, hostKinds);
     const { manifest, packages } = await assembleManifest(fx.input());
     const inactive = packages.filter((p) => p.status !== 'active');
     if (inactive.length > 0) throw new Error(`bad fixture: ${JSON.stringify(inactive)}`);
