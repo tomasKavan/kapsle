@@ -23,18 +23,31 @@ export type SensorTemp = DeviceType<{
 /** Every other `sensor.*` kind: one number. */
 export type SensorScalar = DeviceType<{ readonly '@': SensorReading<number> }>;
 
-function notImplemented(): never {
-  throw new Error('NotImplemented');
+export const sensorTemp: DevicePlugin<SensorTemp['fields']> = ({
+  device,
+  channel,
+  optional,
+  polled,
+  Values,
+}) =>
+  device('sensor.temp', {
+    '@': polled({ value: Values.float32({ unit: '°C' }) }, { subscribe: true }),
+    valid: optional(polled({ value: Values.bool() }, { subscribe: true })),
+    intervalS: optional(channel(Values.uint16({ unit: 's' }))),
+  });
+
+function scalar(kind: string): DevicePlugin<SensorScalar['fields']> {
+  return ({ device, polled, Values }) =>
+    device(kind, { '@': polled({ value: Values.float32() }, { subscribe: true }) });
 }
 
-export const sensorTemp: DevicePlugin<SensorTemp['fields']> = notImplemented;
-export const sensorHumidity: DevicePlugin<SensorScalar['fields']> = notImplemented;
-export const sensorDewPoint: DevicePlugin<SensorScalar['fields']> = notImplemented;
-export const sensorAbsHumidity: DevicePlugin<SensorScalar['fields']> = notImplemented;
-export const sensorCo2: DevicePlugin<SensorScalar['fields']> = notImplemented;
-export const sensorVocIndex: DevicePlugin<SensorScalar['fields']> = notImplemented;
-export const sensorVocAccuracy: DevicePlugin<SensorScalar['fields']> = notImplemented;
-export const sensorVocCo2Eq: DevicePlugin<SensorScalar['fields']> = notImplemented;
-export const sensorLux: DevicePlugin<SensorScalar['fields']> = notImplemented;
-export const sensorPressure: DevicePlugin<SensorScalar['fields']> = notImplemented;
-export const sensorVoltage: DevicePlugin<SensorScalar['fields']> = notImplemented;
+export const sensorHumidity: DevicePlugin<SensorScalar['fields']> = scalar('sensor.humidity');
+export const sensorDewPoint: DevicePlugin<SensorScalar['fields']> = scalar('sensor.dewPoint');
+export const sensorAbsHumidity: DevicePlugin<SensorScalar['fields']> = scalar('sensor.absHumidity');
+export const sensorCo2: DevicePlugin<SensorScalar['fields']> = scalar('sensor.co2');
+export const sensorVocIndex: DevicePlugin<SensorScalar['fields']> = scalar('sensor.vocIndex');
+export const sensorVocAccuracy: DevicePlugin<SensorScalar['fields']> = scalar('sensor.vocAccuracy');
+export const sensorVocCo2Eq: DevicePlugin<SensorScalar['fields']> = scalar('sensor.vocCo2Eq');
+export const sensorLux: DevicePlugin<SensorScalar['fields']> = scalar('sensor.lux');
+export const sensorPressure: DevicePlugin<SensorScalar['fields']> = scalar('sensor.pressure');
+export const sensorVoltage: DevicePlugin<SensorScalar['fields']> = scalar('sensor.voltage');

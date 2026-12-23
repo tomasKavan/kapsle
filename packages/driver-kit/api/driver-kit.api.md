@@ -14,7 +14,7 @@ import type { DeviceType } from '@kapsle/module-sdk';
 import type { EndpointType } from '@kapsle/module-sdk';
 import type { GroupEntry } from '@kapsle/module-sdk';
 import type { GroupId } from '@kapsle/module-sdk';
-import type { InstanceContext } from '@kapsle/module-sdk';
+import { InstanceContext } from '@kapsle/module-sdk';
 import type { MethodType } from '@kapsle/module-sdk';
 import type { OptionalEndpointType } from '@kapsle/module-sdk';
 import type { ReadingType } from '@kapsle/module-sdk';
@@ -22,7 +22,7 @@ import type { Request as Request_2 } from '@kapsle/module-sdk';
 import type { Tail } from '@kapsle/module-sdk';
 
 // @public
-export function createDriverKit(_ctx: InstanceContext): DriverKit;
+export function createDriverKit(ctx: InstanceContext): DriverKit;
 
 // @public
 export type DeviceFields = Record<string, EndpointType<unknown, unknown, string> | OptionalEndpointType>;

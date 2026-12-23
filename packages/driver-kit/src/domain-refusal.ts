@@ -4,6 +4,7 @@ export class DomainRefusal extends Error {
 
   constructor(kind: string) {
     super(kind);
-    throw new Error('NotImplemented');
+    this.name = 'DomainRefusal';
+    this.kind = kind;
   }
 }

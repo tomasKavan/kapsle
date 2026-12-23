@@ -4,6 +4,7 @@ export class SourceUnreachable extends Error {
 
   constructor(detail: string) {
     super(detail);
-    throw new Error('NotImplemented');
+    this.name = 'SourceUnreachable';
+    this.detail = detail;
   }
 }

@@ -4,6 +4,7 @@ export class RejectedPayload extends Error {
 
   constructor(detail: string) {
     super(detail);
-    throw new Error('NotImplemented');
+    this.name = 'RejectedPayload';
+    this.detail = detail;
   }
 }
