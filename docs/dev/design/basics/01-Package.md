@@ -170,7 +170,7 @@ The same `@kapsle/unipi` installs on any system as a user package (04 §9). `aut
 | Subcommand | Does | Exit |
 |---|---|---|
 | `run` | the daemon — the unit's `ExecStart` | — |
-| `config check [file]` | [02 §7](/docs/dev/design/kapsle/02-Main-and-configuration.md) steps 1–5, read-only: no generation swap, nothing spawned. `file` stands in for the static config; the dynamic file is the current one. Plugins come from `next` when one is staged, else `current` — what the daemon will start with. | 0; 1 with the issues |
+| `config check [file]` | [02 §7](/docs/dev/design/kapsle/02-Main-and-configuration.md) steps 1–5, read-only: no generation swap, nothing spawned. `file` stands in for the static config; the dynamic file is the current one. Plugins come from `next` when one is staged and would be accepted (04 §9.2), else `current` — what the daemon will start with. | 0; 1 with the issues |
 | `plugins rollback` | [04 §9.2](/docs/dev/design/kapsle/04-Plugins.md) — stages `previous` as `next`; needs no daemon | 0 with `staged`; 1 with the reason (no `previous`) |
 | `plugins sync [--config file] [--update]` | [04 §9.5](/docs/dev/design/kapsle/04-Plugins.md) — `main.plugins.packages` from `file`, by default the static config | 0 with `unchanged` or `staged`; 1 with the reason |
 
