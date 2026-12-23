@@ -21,12 +21,14 @@ const Counter = device('DI', {
   reset: method('mutates', Values.timestamp(), Values.uint64(), { errorKinds: ['busy'] }),
 });
 const Bundle = device('BUNDLE', { a: reading(Values.bool()) });
+const Trigger = device('TRIGGER', { '@': method('none', Values.void) });
 
 // Typecheck only: nothing here runs.
 declare const ctx: InstanceContext;
 declare const at: Address;
 const dev = remoteDevice(ctx, at, Counter);
 const bundle = remoteDevice(ctx, at, Bundle);
+const trigger = remoteDevice(ctx, at, Trigger);
 
 describe('RemoteDevice: types', () => {
   it('[09 §8] get() compiles only when the device has "@"', () => {
@@ -35,6 +37,11 @@ describe('RemoteDevice: types', () => {
       // @ts-expect-error -- no '@' field
       bundle.get();
     }).toBeFunction();
+  });
+
+  it('[09 §3.11] get() does not compile when "@" is a method', () => {
+    // @ts-expect-error -- '@' is a method
+    expectTypeOf(() => trigger.get()).toBeFunction();
   });
 
   it('[09 §8] the getAll result has no key for a method field', () => {

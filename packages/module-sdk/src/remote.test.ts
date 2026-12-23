@@ -279,8 +279,15 @@ describe('remoteDevice()', () => {
     expect(Object.keys(all).sort()).toEqual(['@', 'since']);
   });
 
+  it('[09 §3.11] getAll rejects a body without a field that is not optional()', async () => {
+    const { ctx } = setup(() => ({ body: { '@': state, total: '42' } }));
+
+    await expect(remoteDevice(ctx, ROOT, Counter).getAll()).rejects.toThrow();
+  });
+
   it('[09 §3.11] getFields and getAll reject a body the codec refuses', async () => {
-    const { ctx } = setup(() => ({ body: { total: 'not a number' } }));
+    // Every required field is there, so only the codec can refuse.
+    const { ctx } = setup(() => ({ body: { '@': state, since: 60, total: 'not a number' } }));
     const dev = remoteDevice(ctx, ROOT, Counter);
 
     await expect(dev.getFields(['total'])).rejects.toThrow();
@@ -298,7 +305,7 @@ describe('remoteDevice()', () => {
 
   it('[09 §3.11] the deadline of the caller reaches get, getFields and getAll', async () => {
     const { ctx, far } = setup((req) => ({
-      body: req.options === undefined ? state : { '@': state },
+      body: req.options === undefined ? state : { '@': state, since: 60 },
     }));
     const deadline = deadlineOf(ctx);
     const dev = remoteDevice(ctx, ROOT, Counter);
