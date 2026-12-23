@@ -90,6 +90,7 @@ describe('decode', () => {
     },
   );
 
+  // Too few words is a bug of the caller, so it throws (basics/02-Coding.md §2.1).
   it.each([
     { address: register('uint16'), enough: [1], short: [] },
     { address: register('uint32'), enough: [1, 0], short: [1] },
@@ -97,7 +98,7 @@ describe('decode', () => {
     { address: register('bool', { bitOffset: 0, integer: false }), enough: [1], short: [] },
     { address: register('bool', { space: 'coil', integer: false }), enough: [1], short: [] },
   ])(
-    '[02 §2.1] $address.space $address.encoding: too few words throw',
+    '[38 §5] $address.space $address.encoding: too few words throw',
     ({ address, enough, short }) => {
       // The first line keeps the test from passing on a function that always throws.
       expect(() => decode(address, enough)).not.toThrow();
