@@ -8,7 +8,13 @@ import { Assembly } from '@kapsle/module-sdk';
 import { Issue } from '@kapsle/module-sdk';
 import type { Level } from '@kapsle/module-sdk';
 import type { Logger } from '@kapsle/module-sdk';
+import type { Value } from '@kapsle/module-sdk';
 import type { Writable } from 'node:stream';
+
+// @public
+export interface ApiEntry extends DriverEntry {
+    readonly drivers: readonly string[];
+}
 
 // @public
 export function assemblePlugins(input: AssemblePluginsInput): Promise<PluginAssembly>;
@@ -22,14 +28,73 @@ export interface AssemblePluginsInput {
 }
 
 // @public
+export function checkSkeleton(content: Value, source: ConfigSource): Skeleton;
+
+// @public
+export interface ConfigContents {
+    // (undocumented)
+    readonly dynamic: DynamicContent;
+    // (undocumented)
+    readonly staticContent: Value;
+}
+
+// @public
+export interface ConfigFiles {
+    // (undocumented)
+    readonly dynamicFile: string;
+    // (undocumented)
+    readonly staticFile: string;
+}
+
+// @public
+export type ConfigSource = 'static' | 'dynamic';
+
+// @public
 export function createInstanceLogger(post: PostLogMessage, options?: InstanceLoggerOptions): Logger;
 
 // @public
 export function createLogSinks(deps?: LogSinksDeps): LogSinks;
 
 // @public
+export interface DriverEntry {
+    readonly body: Readonly<Record<string, Value>>;
+    // (undocumented)
+    readonly run: Placement;
+    // (undocumented)
+    readonly type: string;
+}
+
+// @public
+export type DynamicContent =
+/** `main.dynamicConfig` is not `true`: the file is not read. */
+    {
+    readonly state: 'off';
+} | {
+    readonly state: 'read';
+    readonly content: Value;
+}
+/** Path `['dynamic']`, code `type`. */
+| {
+    readonly state: 'unparsable';
+    readonly issue: Issue;
+};
+
+// @public
+export type EntrySource = 'static' | 'dynamic' | 'builtin';
+
+// @public
 export interface InstanceLoggerOptions {
     readonly queueLimit?: number;
+}
+
+// @public
+export interface LoggingConfig {
+    // (undocumented)
+    readonly file?: string;
+    // (undocumented)
+    readonly level: Level;
+    // (undocumented)
+    readonly pretty: boolean;
 }
 
 // @public
@@ -73,6 +138,48 @@ export interface LogSource {
 }
 
 // @public
+export interface MainConfig {
+    // (undocumented)
+    readonly bootstrap?: {
+        readonly enabled: 'off' | 'auto' | 'always';
+        readonly body: Readonly<Record<string, Value>>;
+    };
+    // (undocumented)
+    readonly dynamicConfig: boolean;
+    // (undocumented)
+    readonly keepRevisions: number;
+    readonly logging?: LoggingConfig;
+    // (undocumented)
+    readonly plugins: {
+        readonly registry: string;
+        readonly locked: boolean;
+        readonly packages?: Readonly<Record<string, string>>;
+    };
+}
+
+// @public
+export function mergeConfig(contents: ConfigContents): MergedConfig;
+
+// @public
+export type MergedConfig = {
+    readonly ok: true;
+    readonly main: MainConfig;
+    readonly revision: number;
+    readonly drivers: Readonly<Record<string, DriverEntry & {
+        readonly source: EntrySource;
+    }>>;
+    readonly apis: Readonly<Record<string, ApiEntry & {
+        readonly source: EntrySource;
+    }>>;
+    readonly issues: readonly Issue[];
+}
+/** The static file has an issue: fatal. `issues` holds those of both files. */
+| {
+    readonly ok: false;
+    readonly issues: readonly Issue[];
+};
+
+// @public
 export const packageName: string;
 
 // @public
@@ -85,6 +192,28 @@ export interface PluginAssembly extends Assembly {
 
 // @public
 export type PostLogMessage = (message: LogMessage) => void | Promise<void>;
+
+// @public
+export type ReadConfig = {
+    readonly ok: true;
+    readonly contents: ConfigContents;
+} | {
+    readonly ok: false;
+    readonly issues: readonly Issue[];
+};
+
+// @public
+export function readConfig(files: ConfigFiles): Promise<ReadConfig>;
+
+// @public
+export interface Skeleton {
+    // (undocumented)
+    readonly apis: Readonly<Record<string, ApiEntry>>;
+    readonly drivers: Readonly<Record<string, DriverEntry>>;
+    readonly issues: readonly Issue[];
+    readonly main: MainConfig;
+    readonly revision: number;
+}
 
 // (No @packageDocumentation comment for this package)
 
