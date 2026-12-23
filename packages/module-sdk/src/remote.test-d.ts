@@ -40,8 +40,10 @@ describe('RemoteDevice: types', () => {
   });
 
   it('[09 §3.11] get() does not compile when "@" is a method', () => {
-    // @ts-expect-error -- '@' is a method
-    expectTypeOf(() => trigger.get()).toBeFunction();
+    expectTypeOf(() => {
+      // @ts-expect-error -- '@' is a method
+      trigger.get();
+    }).toBeFunction();
   });
 
   it('[09 §8] the getAll result has no key for a method field', () => {
