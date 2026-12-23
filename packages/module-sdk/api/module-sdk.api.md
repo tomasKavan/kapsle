@@ -50,6 +50,39 @@ export function apiId(value: string): ApiId;
 export { ArraySchema }
 
 // @public
+export type AssembledPackage = {
+    readonly name: string;
+    readonly version: string;
+    readonly root: string;
+    readonly source: PluginSource;
+} & ({
+    readonly status: 'active';
+} | {
+    readonly status: Exclude<PackageStatus, 'active'>;
+    readonly detail: string;
+});
+
+// @public
+export function assembleManifest(input: AssemblyInput): Promise<Assembly>;
+
+// @public (undocumented)
+export interface Assembly {
+    // (undocumented)
+    readonly manifest: Manifest;
+    // (undocumented)
+    readonly packages: readonly AssembledPackage[];
+    // (undocumented)
+    readonly unknownKinds: readonly UnknownKindPlugin[];
+}
+
+// @public (undocumented)
+export interface AssemblyInput {
+    readonly disabled: readonly string[];
+    readonly kapsleVersion: string;
+    readonly roots: readonly PluginRoot[];
+}
+
+// @public
 export type Brand<T, B extends string> = T & {
     readonly __brand: Readonly<Record<B, true>>;
 };
@@ -276,6 +309,24 @@ export interface Logger {
 }
 
 // @public
+export interface Manifest {
+    readonly kinds: ReadonlyMap<string, ManifestEntry & {
+        readonly namespaceSegment?: number;
+    }>;
+    readonly plugins: ReadonlyMap<string, ReadonlyMap<string, ManifestEntry>>;
+}
+
+// @public
+export interface ManifestEntry {
+    readonly export?: string;
+    // (undocumented)
+    readonly package: string;
+    readonly path: string;
+    readonly root: string;
+    readonly version: string;
+}
+
+// @public
 export type MessageId = Brand<string, 'MessageId'>;
 
 // @public
@@ -383,6 +434,9 @@ export type OverrunPolicy = 'skip' | 'coalesce';
 export const packageName: string;
 
 // @public
+export type PackageStatus = 'active' | 'disabled' | 'invalid' | 'conflict' | 'incompatible';
+
+// @public
 export function parseAddress(address: Address): {
     driverId: DriverId;
     tail: Tail;
@@ -421,6 +475,19 @@ export interface PluginRegistry {
     };
     resolve<T>(kind: string, id: string): Promise<T>;
 }
+
+// @public
+export interface PluginRoot {
+    readonly path: string;
+    // (undocumented)
+    readonly source: PluginSource;
+}
+
+// @public
+export type PluginSource = 'builtin' | 'system' | 'user';
+
+// @public
+export type PluginStatus = 'unresolved' | 'ok' | 'load-failed' | 'unknown-kind';
 
 export { PrimitiveFormat }
 
@@ -556,6 +623,18 @@ export type UnionOf<Tag extends string, V extends Record<string, ValueType<unkno
 }[keyof V & string];
 
 export { UnionSchema }
+
+// @public
+export interface UnknownKindPlugin {
+    // (undocumented)
+    readonly detail: string;
+    // (undocumented)
+    readonly id: string;
+    // (undocumented)
+    readonly kind: string;
+    // (undocumented)
+    readonly package: string;
+}
 
 export { Value }
 
