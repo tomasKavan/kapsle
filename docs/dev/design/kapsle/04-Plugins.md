@@ -69,7 +69,7 @@ A package that owns kinds lists them in `defines`:
 | `manifest` | the format's version, not the package's. Only `2` is read. |
 | `namespaces` | a plugin package's namespaces (§4). A built-in leaves it out. |
 | `requires` | package name → semver range. `kapsle` is the release — the version of the `kapsle` package. Any other name is another package, e.g. the owner of a kind this one contributes to (§5.3). |
-| `defines` | kinds this package owns: `kind`, `path`, `export` → a `KindDefinition` (§5.1). |
+| `defines` | kinds this package owns: `kind`, `path`, `export` → a `KindDefinition` (§5.1); `namespaceSegment` — where the kind's ids hold their namespace (§4). |
 | `contributes` | plugins: `kind`, `id`, `path`, `export`. |
 
 - `path` is relative to the package root and names an ES module of built JavaScript, never source — for every kind (§5.1). `export` defaults to `default`.
@@ -81,7 +81,14 @@ A package that owns kinds lists them in `defines`:
 
 An id is unique within its kind. Kinds are separate: a driver `RO` and a device `RO` never collide.
 
-- **The namespace** of an id is the part before its first `.` — `acme.wm-relay` → `acme`. A kind may say otherwise (`namespaceOf`, §5.1): `hw-definition` takes the second path segment, `modbus/acme/wm-3f` → `acme`. An id without one — `onboard` — is **unprefixed**.
+- **The namespace** of an id is the part before its first `.` — `acme.wm-relay` → `acme`. An id without one — `onboard` — is **unprefixed**.
+- **A kind may hold it elsewhere.** Its `defines` entry says `namespaceSegment`: the id is split by `/`, segments count from 1, and that segment is the namespace. An id with fewer segments is unprefixed.
+
+  ```json
+  // @kapsle/hw-definitions — modbus/acme/wm-3f → acme
+  "defines": [{ "kind": "hw-definition", "path": "./dist/kinds.js", "export": "hwDefinitionKind", "namespaceSegment": 2 }]
+  ```
+
 - **Built-ins** use unprefixed ids and the namespaces below. Every namespace a built-in uses is reserved.
 - **A namespace belongs to the package that defines the kind**, and is the package's name without its `driver-` or `api-` prefix. One package may hold several (`hw-definitions` carries its vendors').
 
@@ -120,7 +127,6 @@ interface KindDefinition<T, K extends object = {}> {
   guard(mod: unknown, id: string): T;             // gets what the factory returned; throws on a bad shape or an id disagreement
   metaOf?(p: T): PluginMeta;                      // default: p.meta
   forms?(p: T): Readonly<Record<string, ValueSchema>>;   // describe (§6.2): 'settings', 'options'… — 'config' of a Configurable is added for it
-  namespaceOf?(id: string): string;               // default: the part before the first '.'
   kit?(plugins: PluginRegistry): K;               // the owner kit of this kind's plugins — §5.1a; built once per process
 }
 
@@ -202,7 +208,20 @@ type ApiPlugin<C>    = Plugin<ModuleDescriptor<C>, ApiPluginKit>;      // ws
 - **Types of another plugin package** come from that package, by `import type`, and the package is in `requires` (§3).
 - **Built-in packages** are the host itself: they import their sibling libraries directly. They cannot import `kapsle`, so a built-in driver or api types its factory as `Plugin<ModuleDescriptor<C>>`. They still reach another plugin's object only through the registry.
 - **Browser modules** are another case: the host reaches them through the import map and `host` (34-02-03 §6). This section is about code the daemon loads.
-- **Tests:** `createKit(kind, hostKits)` of `module-sdk` builds the same kit for a plugin's own tests. `hostKits` is needed for `driver` and `api` only.
+- **Tests:** `createKit` of `module-sdk` builds the same kit for a plugin's own tests.
+
+  ```ts
+  // @kapsle/module-sdk
+  function createKit<K extends object = {}>(kind: string, opts?: {
+    hostKits?: HostKits;                              // required for 'driver' and 'api'
+    plugins?: PluginRegistry;                         // default: an empty registry
+    definition?: KindDefinition<unknown, K>;          // required for a kind module-sdk does not own
+  }): CoreKit & K;                                    // throws when a required one is missing
+
+  createKit('device');
+  createKit('driver', { hostKits });
+  createKit('home-template', { definition: homeTemplateKind, plugins });
+  ```
 
 One device and the template that uses it:
 
@@ -278,7 +297,7 @@ Any package may define a kind — a plugin package too, inside its own namespace
 
 ### 6.1. Assembly
 
-Once, at startup (02 §7 step 1). Nothing is imported.
+`module-sdk`'s, run once at startup (02 §7 step 1); `plugin-stage` runs it too (§9.3). Nothing is imported.
 
 1. **Roots**, in order: built-in, system, user (§9.1). In each, the top-level `node_modules` entries, and one level below an `@scope/`.
 2. **Read** each `package.json` with a `kapsle` key and check the block's shape.
@@ -292,8 +311,13 @@ The result is the **manifest** — plain strings, nothing loaded:
 
 ```ts
 type Manifest = {
-  kinds:   ReadonlyMap<string, { package: string; path: string; export?: string }>;                        // kind → its KindDefinition
-  plugins: ReadonlyMap<string, ReadonlyMap<string, { package: string; path: string; export?: string }>>;    // kind → id → where
+  kinds:   ReadonlyMap<string, ManifestEntry & { namespaceSegment?: number }>;    // kind → its KindDefinition
+  plugins: ReadonlyMap<string, ReadonlyMap<string, ManifestEntry>>;              // kind → id → where
+};
+type ManifestEntry = {
+  package: string; path: string; export?: string;
+  version: string;                                // from the package's `package.json`
+  root: string;                                   // the package's directory
 };
 ```
 
@@ -308,7 +332,7 @@ interface PluginRegistry {
   list(kind: string): readonly string[];                        // ids, the manifest only
   resolve<T>(kind: string, id: string): Promise<T>;             // memoized per (kind, id)
   describe(kind: string, id: string): Promise<PluginDescription>;
-  locate(kind: string, id: string): { package: string; version: string; root: string };   // the manifest only — version: from the package's `package.json`, read at assembly; root: the package's directory, for a file the export names (§5.1)
+  locate(kind: string, id: string): { package: string; version: string; root: string };   // the manifest only (§6.1); root is for a file the export names (§5.1)
 }
 
 interface PluginDescription {
@@ -324,6 +348,7 @@ resolve('home-template', 'acme.plug-from-wm')
   3. the factory                 — await mod[export](kit); kit = CoreKit + the kind's owner kit (§5.1a)
   4. kind.guard(p, id)           — shape, own id
   5. metaOf(p).label present
+  6. every plugin ref in p.config names a nestable kind (§8)
   → T, memoized; a failure is memoized too — no retry until the next start
 ```
 
@@ -378,7 +403,13 @@ apis:
       - { use: acl,  config: { idp: auth } }
 ```
 
-- **Only a `nestable` kind.** `Values.plugin` of another kind is rejected when the value type is built. The schema is a struct `{ use: string, config: json }` annotated `plugin: { kind }` (06 §2).
+- **The schema** is a struct `{ use: string, config: json }` annotated `plugin: { kind }` (06 §2). `Values.plugin` accepts any kind.
+- **Only a `nestable` kind.** The registry checks it when it resolves a plugin: a `config` holding a ref to a kind that is not nestable, or that no active package defines, is `load-failed` (§6.2).
+
+  ```ts
+  config: Values.struct({ ctrl: Values.plugin('dali-controller') })   // nestable — resolves
+  config: Values.struct({ dev:  Values.plugin('device') })            // built, but resolve rejects
+  ```
 - **`main` checks it like a body**, wherever it sits in a module's config (02 §7 step 4): resolve `use` under `kind`; `checkValue` the `config` against the plugin's `config`, binding; decode; `rules`. Issue paths continue the ref's — `['ctrl', 'config', 'unitId']`. A nested plugin's config may hold `Values.plugin` in turn.
 - **Links.** A nested plugin's `declaredLinks` join its module's links (05 §9). An api relays to its clients only its own `drivers:` (29 §3).
 - **The module gets `{ use, config }`** with `config` still plain data. It resolves `use` through `ctx.plugins` and decodes `config` with that plugin's own value type.
@@ -516,13 +547,13 @@ A config that fails the check is never written, the play fails, and the restart 
 Tier 1 (unit; `basics/03-Testing.md`) — `module-sdk` and `main`, fixture packages under a fixture root, injected into assembly:
 
 - Shape: a malformed `kapsle` block in a built-in is fatal; in a plugin package, that package is `invalid` and the rest start.
-- Namespaces (§4): an unprefixed plugin id and a reserved namespace are `invalid`; two plugin packages with one namespace are both `conflict`; `hw-definition`'s `namespaceOf` takes the second segment.
+- Namespaces (§4): an unprefixed plugin id and a reserved namespace are `invalid`; two plugin packages with one namespace are both `conflict`; a kind with `namespaceSegment: 2` takes the second segment, and an id with fewer segments is unprefixed.
 - Ids: a duplicate within a kind is `conflict`; the same id under two kinds is accepted; the same package in two roots uses the earlier root's.
 - `requires` and cascade: an unmet range is `incompatible`; a disabled owner turns its kind's plugins `unknown-kind` and its dependants `incompatible`.
 - Laziness: assembly imports nothing (a fixture's load counter stays 0); `resolve` twice loads once; a failed `resolve` is not retried.
-- `resolve` order: a plugin without `meta.label` is rejected; an export whose own id differs from the manifest's is rejected; a file an export names outside its package (absolute, `..`) is rejected by the guard; `locate` gives the package's root without importing.
-- Kit (§5.1a): a factory gets `CoreKit` plus the owner kit of its own kind and nothing of another kind; it is called once per plugin in a process; an async factory is awaited; factories waiting on each other are `load-failed`; a plugin that imports a `@kapsle/*` package at runtime is `load-failed`; `createKit(kind, hostKits)` gives a plugin's own tests the same kit.
-- `Values.plugin` (§8): a non-nestable kind is rejected when the value type is built; an unknown `use`, and a nested `config` issue at its prefixed path, are issues of the module's body; nested `declaredLinks` join the module's; a nested ref inside a nested config is checked.
+- `resolve` order: a plugin without `meta.label` is rejected; an export whose own id differs from the manifest's is rejected; a file an export names outside its package (absolute, `..`) is rejected by the guard; `locate` gives the package's version and root without importing.
+- Kit (§5.1a): a factory gets `CoreKit` plus the owner kit of its own kind and nothing of another kind; it is called once per plugin in a process; an async factory is awaited; factories waiting on each other are `load-failed`; a plugin that imports a `@kapsle/*` package at runtime is `load-failed`; `createKit` gives a plugin's own tests the same kit, has an empty registry by default, and throws without a required `hostKits` or `definition`.
+- `Values.plugin` (§8): any kind builds; resolving a plugin whose `config` refers to a non-nestable or unknown kind is `load-failed`; an unknown `use`, and a nested `config` issue at its prefixed path, are issues of the module's body; nested `declaredLinks` join the module's; a nested ref inside a nested config is checked.
 - Generations (§9.2): a generation whose lock differs from its `staged.json` is refused at promotion and `current` stays; `plugins rollback` stages `previous` and fails when there is none; a `name` outside the npm grammar is `bad-source`; `next` becomes `current` at start and `previous` is kept; an install never writes into `current`; rollback stages `previous`; a generation with its own `@kapsle/*` copy is refused; a fixture install script never runs.
 - Provisioned (§9.5), against `FakeNpm` (§11): a `sync` while the `main` driver stages waits for the lock; `plugins sync` stages a generation with exactly `packages`; a second run prints `unchanged` and stages nothing; a changed spec, a `file:` tarball with a new sha512, and `--update` stage again; a would-be `conflict` exits 1 and stages nothing; `packages` without `locked` is `packages-need-lock`; a `current` that differs from `packages` gives `plugins-drift` and the daemon starts.
 
