@@ -446,7 +446,7 @@ A built-in package cannot be disabled.
 - **A generation** is one npm project; its `dependencies` are the installed user packages. It is built in `.building-NNNN/`, renamed to `gen-NNNN` when complete, and only then is `next` pointed at it, so every `gen-*` and every `next` is whole.
 - **`current` is never changed while the daemon runs**: a plugin may still be loaded from it lazily (§6.2). Install, update and remove build the next generation from a copy of `next`, or of `current` when nothing is staged.
 - **At startup, before assembly:** with a `next`, it is checked against its `staged.json` (below). Accepted: `previous` := `current`, `current` := `next`, `next` removed. Refused: `next` is removed, `current` and `previous` do not move, and the reason is logged. So a refused generation is never the base of the next install. Promotion takes no lock and never waits.
-- **Clean-up**, at every start, after promotion: every `gen-*` that `current`, `previous` and `next` do not point at is deleted. It tries `.lock` (§9.5) without waiting; while someone else holds it, this start skips the clean-up, so it never deletes a generation that is being staged. A `.building-*` is left alone and removed when it is older than a day.
+- **Clean-up**, at every start, after promotion: every `gen-*` that `current`, `previous` and `next` do not point at is deleted. It tries the lock (`tryLock`, §9.3) without waiting; while someone else holds it, this start skips the clean-up, so it never deletes a generation that is being staged. A `.building-*` is left alone and removed when it is older than a day.
 - **Rollback** stages `previous` as `next`.
 - **`staged.json`** in a staged generation holds each user package as the preview pinned it (03 §2.5). `plugin-stage` writes it, `main` reads it:
 
@@ -465,10 +465,14 @@ The code that builds and stages a generation is the package `plugin-stage`: the 
 
 ```ts
 // plugin-stage
+function tryLock(pluginsDir: string): { release(): void } | undefined    // undefined: someone else holds it
+
 interface NpmRunner {                                     // the real one spawns `npm`; callers pass it only in tests
   install(spec: string, dir: string, opts: { deadlineMs: number }): Promise<{ name: string; version: string; integrity: string }>
 }
 ```
+
+- **The lock** is an exclusive SQLite transaction (`node:sqlite`, `BEGIN EXCLUSIVE`, no busy timeout) on `<state dir>/plugins/.lock`, held for one whole staging. The OS drops it when its process dies, so a power cut leaves no stale lock. The file stays on disk and is never deleted: its existence means nothing. A caller that waits calls `tryLock` again after a pause, so the event loop is not blocked.
 
 ```sh
 # run by the main driver in the next generation, as a child process — execFile, never a shell
@@ -509,7 +513,7 @@ main:
 - **`locked`** freezes the user root and `plugins.json` for the `main` driver: every package write answers `plugins-locked` (03 §2.5). It is independent of `dynamicConfig` — a static config may still leave packages to the Inspector, for home templates and rules, which live in KV, not in config.
 - **`packages`** is the user root's whole content. It needs `locked: true` — without it, the issue `packages-need-lock`, fatal like any static-file issue (02 §7). Exact versions keep every PLC of a fleet identical; a range is allowed.
 - **`kapsle plugins sync`** (basics/01 §3.4) builds a generation with exactly `packages` (§9.2, the npm flags and checks of §9.3) and stages it as `next`. It runs as the daemon's user, as every `kapsle` subcommand does; started as root — Ansible's `become` — it switches to that user, so the user root never holds a file the daemon cannot write. The daemon need not run; it never installs anything itself, so a boot never needs the network.
-- **One staging at a time.** `plugins sync` and the `main` driver's package writes (03 §2.5) take `/var/lib/kapsle/plugins/.lock`; a second one waits for it — the `main` driver answers `busy` instead.
+- **One staging at a time.** `plugins sync`, `plugins rollback` and the `main` driver's package writes (03 §2.5) take the lock (§9.3); a second one waits for it — the `main` driver answers `busy` instead.
 
 ```
 kapsle plugins sync [--config file] [--update]
@@ -567,7 +571,7 @@ Tier 1 (unit; `basics/03-Testing.md`) — `module-sdk` and `main`, fixture packa
 - `resolve` order: a plugin without `meta.label` is rejected; an export whose own id differs from the manifest's is rejected; a file an export names outside its package (absolute, `..`) is rejected by the guard; `locate` gives the package's version and root without importing.
 - Kit (§5.1a): a factory gets `CoreKit` plus the owner kit of its own kind and nothing of another kind; it is called once per plugin in a process; an async factory is awaited; factories waiting on each other are `load-failed`; a plugin that imports a `@kapsle/*` package at runtime is `load-failed`; `createKit` gives a plugin's own tests the same kit, has an empty registry by default, and throws without a required `hostKits` or `definition`.
 - `Values.plugin` (§8): any kind builds; resolving a plugin whose `config` refers to a non-nestable or unknown kind is `load-failed`; an unknown `use`, and a nested `config` issue at its prefixed path, are issues of the module's body; nested `declaredLinks` join the module's; a nested ref inside a nested config is checked.
-- Generations (§9.2): a refused `next` (an extra or missing direct dependency, another `version` or `integrity`, no `staged.json` or lock) is removed and deleted, `current` and `previous` stay; a different transitive dependency is accepted; unused `gen-*` are deleted at every start, with or without a `next`, and kept while `.lock` is held; `plugins rollback` stages `previous` and fails when there is none; a `name` outside the npm grammar is `bad-source`; `next` becomes `current` at start and `previous` is kept; an install never writes into `current`; rollback stages `previous`; a generation with its own `@kapsle/*` copy is refused; a fixture install script never runs.
+- Generations (§9.2): a refused `next` (an extra or missing direct dependency, another `version` or `integrity`, no `staged.json` or lock) is removed and deleted, `current` and `previous` stay; a different transitive dependency is accepted; unused `gen-*` are deleted at every start, with or without a `next`, and kept while the lock is held; a second `tryLock` gets nothing, also from another process, and succeeds once the holder is killed; `plugins rollback` stages `previous` and fails when there is none; a `name` outside the npm grammar is `bad-source`; `next` becomes `current` at start and `previous` is kept; an install never writes into `current`; rollback stages `previous`; a generation with its own `@kapsle/*` copy is refused; a fixture install script never runs.
 - `plugins.json` (§9.2): a missing file disables nothing; a file that does not parse, has another shape or cannot be read loads no system or user package, keeps the built-ins, and gives `plugins-json-invalid`.
 - Provisioned (§9.5), against `FakeNpm` (§11): a `sync` while the `main` driver stages waits for the lock; `plugins sync` stages a generation with exactly `packages`; a second run prints `unchanged` and stages nothing; a changed spec, a `file:` tarball with a new sha512, and `--update` stage again; a would-be `conflict` exits 1 and stages nothing; `packages` without `locked` is `packages-need-lock`; a `current` that differs from `packages` gives `plugins-drift` and the daemon starts.
 
