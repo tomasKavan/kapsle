@@ -89,3 +89,15 @@ export { isModuleDescriptor, type ModuleDescriptor } from './module-descriptor.j
 export type { ModuleInstance } from './module-instance.js';
 export type { Plugin } from './plugin.js';
 export type { ValuesApi } from './values-api.js';
+export {
+  assembleManifest,
+  type AssembledPackage,
+  type Assembly,
+  type AssemblyInput,
+  type PluginRoot,
+  type PluginSource,
+  type UnknownKindPlugin,
+} from './assemble-manifest.js';
+export type { Manifest, ManifestEntry } from './manifest.js';
+export type { PackageStatus } from './package-status.js';
+export type { PluginStatus } from './plugin-status.js';

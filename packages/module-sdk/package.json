@@ -30,7 +30,9 @@
     "clean": "tsc -b --clean"
   },
   "dependencies": {
-    "@kapsle/client": "0.0.0"
+    "@kapsle/client": "0.0.0",
+    "semver": "^7.8.6",
+    "zod": "^4.6.7"
   },
   "publishConfig": {
     "access": "public"
@@ -40,5 +42,8 @@
   },
   "kapsle": {
     "manifest": 2
+  },
+  "devDependencies": {
+    "@types/semver": "^7.8.0"
   }
 }
