@@ -79,9 +79,6 @@ export interface LoaderDeps {
 }
 
 // @public
-export const packageName: string;
-
-// @public
 export interface RawFeature {
     // (undocumented)
     readonly [field: string]: Value;

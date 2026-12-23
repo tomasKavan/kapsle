@@ -1,12 +1,3 @@
-/**
- * This package's own npm name.
- *
- * A placeholder so the package has a real export, a real declaration and a
- * resolvable entrypoint before any implementation lands. Delete it with the
- * first real export.
- */
-export const packageName: string = '@kapsle/hw-definitions';
-
 export type { Census } from './census.js';
 export type { Group } from './group.js';
 export type { HwDefinition } from './hw-definition.js';
