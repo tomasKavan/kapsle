@@ -65,7 +65,7 @@ export type AssembledPackage = {
 // @public
 export function assembleManifest(input: AssemblyInput): Promise<Assembly>;
 
-// @public (undocumented)
+// @public
 export interface Assembly {
     // (undocumented)
     readonly manifest: Manifest;
@@ -75,7 +75,7 @@ export interface Assembly {
     readonly unknownKinds: readonly UnknownKindPlugin[];
 }
 
-// @public (undocumented)
+// @public
 export interface AssemblyInput {
     readonly disabled: readonly string[];
     readonly kapsleVersion: string;

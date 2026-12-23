@@ -19,6 +19,7 @@ export interface PluginRoot {
   readonly path: string;
 }
 
+/** What assembly is run on. */
 export interface AssemblyInput {
   /** In the order of precedence: built-in, system, user (04 §6.1). */
   readonly roots: readonly PluginRoot[];
@@ -48,6 +49,7 @@ export interface UnknownKindPlugin {
   readonly detail: string;
 }
 
+/** What assembly returns. */
 export interface Assembly {
   readonly manifest: Manifest;
   readonly packages: readonly AssembledPackage[];
