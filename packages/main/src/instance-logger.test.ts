@@ -156,6 +156,37 @@ describe('instance logger', () => {
     },
   );
 
+  it('[07 §3.2] an err that JSON cannot hold does not throw into the caller', async () => {
+    const { post, posted } = openPost();
+    const log = createInstanceLogger(post);
+
+    expect(() => {
+      log.error('bigint', 10n);
+    }).not.toThrow();
+    log.info('next');
+    await settle();
+
+    expect(msgs(posted)).toContain('next');
+  });
+
+  it('[07 §3.2] a field whose getter throws does not throw into the caller', async () => {
+    const { post, posted } = openPost();
+    const log = createInstanceLogger(post);
+    const fields = {
+      get broken(): never {
+        throw new Error('getter');
+      },
+    };
+
+    expect(() => {
+      log.info('getter', fields);
+    }).not.toThrow();
+    log.info('next');
+    await settle();
+
+    expect(msgs(posted)).toContain('next');
+  });
+
   it('[07 §3.2] while the post is blocked, lines queue and then go in order', async () => {
     const { post, posted, unblock } = blockedPost();
     const log = createInstanceLogger(post);

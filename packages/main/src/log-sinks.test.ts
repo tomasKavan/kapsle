@@ -1,3 +1,4 @@
+import type { WriteStream } from 'node:fs';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -8,6 +9,21 @@ import { z } from 'zod';
 
 import type { LogMessage } from './log-message.js';
 import { createLogSinks, type LogSinks, type LogSource } from './log-sinks.js';
+
+/** The file streams the sinks opened, so that a test can make a later write fail. */
+const opened = vi.hoisted((): WriteStream[] => []);
+
+vi.mock('node:fs', async (importOriginal) => {
+  const fs = await importOriginal<{ createWriteStream: (...args: unknown[]) => WriteStream }>();
+  return {
+    ...fs,
+    createWriteStream: (...args: unknown[]) => {
+      const stream = fs.createWriteStream(...args);
+      opened.push(stream);
+      return stream;
+    },
+  };
+});
 
 const Line = z.record(z.string(), z.unknown());
 type Line = z.infer<typeof Line>;
@@ -23,6 +39,7 @@ beforeEach(async () => {
   dir = await mkdtemp(join(tmpdir(), 'kapsle-log-'));
   file = join(dir, 'kapsle.log');
   out = '';
+  opened.length = 0;
   const stdout = new Writable({
     write(chunk: Buffer | string, _encoding, done) {
       out += chunk.toString();
@@ -169,6 +186,28 @@ describe('sinks', () => {
     sinks.log.info('info');
 
     expect(msgs(await stdoutLines())).toEqual(['info']);
+  });
+
+  it('[07 §3.3] a write error on the open file is logged, stdout goes on without it', async () => {
+    await sinks.reconfigure({ level: 'info', file, pretty: false });
+    sinks.log.info('before');
+    await sinks.flush();
+    const [stream] = opened;
+    if (stream === undefined) throw new Error('no file stream was opened');
+
+    const closed = new Promise<void>((resolve) => stream.once('close', resolve));
+    stream.destroy(new Error('no space left on device'));
+    await closed;
+    sinks.log.info('after');
+
+    const lines = await stdoutLines();
+    expect(msgs(lines)).toEqual(['before', 'log file failed', 'after']);
+    expect(lines[1]).toMatchObject({
+      level: 'error',
+      path: file,
+      err: { message: 'no space left on device' },
+    });
+    expect(msgs(await fileLines())).toEqual(['before']);
   });
 
   it('[07 §3.3] a failed reconfigure keeps the former file', async () => {
@@ -327,6 +366,92 @@ describe('fields', () => {
     sinks.write(source, message('instance', { level: 'error', err }));
 
     expect(await stdoutLines()).toMatchObject([{ err }]);
+  });
+
+  it.each([
+    ['a string', 'link lost', 'link lost'],
+    ['a number', 42, '42'],
+  ])('[07 §3.5] err that is %s is kept in err', async (_what, thrown, text) => {
+    sinks.log.error('main', thrown);
+
+    const [line] = await stdoutLines();
+    expect(JSON.stringify(line?.['err'])).toContain(text);
+  });
+
+  it('[07 §3.5] err that is a plain object keeps its properties', async () => {
+    sinks.log.fatal('main', { code: 'E_BUS', unit: 3 });
+
+    expect(await stdoutLines()).toMatchObject([{ err: { code: 'E_BUS', unit: 3 } }]);
+  });
+
+  it('[07 §3.5] an Error passed as a field keeps message and stack', async () => {
+    const error = new Error('boom');
+    const cause = { message: 'boom', stack: error.stack };
+
+    sinks.log.warn('call', { cause: error });
+    sinks.log.child({ cause: error }).info('child');
+
+    expect(await stdoutLines()).toMatchObject([{ cause }, { cause }]);
+  });
+
+  it('[07 §3.5] fields named level, time and msg are written as field.<name>', async () => {
+    const fields = { level: 'high', time: 'noon', msg: 'mine' };
+
+    sinks.log.info('main', fields);
+    sinks.write(source, message('instance', { fields }));
+
+    const renamed = { 'field.level': 'high', 'field.time': 'noon', 'field.msg': 'mine' };
+    const lines = await stdoutLines();
+    expect(lines).toHaveLength(2);
+    // `toHaveProperty` would read a dot as a path, so the whole line is matched.
+    expect(lines).toMatchObject([
+      { level: 'info', msg: 'main', ...renamed },
+      { level: 'info', msg: 'instance', ...renamed },
+    ]);
+    for (const line of lines) expect(line['time']).not.toBe('noon');
+    // One key each per line: a reader must not depend on which duplicate wins.
+    for (const key of [/"level":/g, /"time":/g, /"msg":/g]) {
+      expect(out.match(key)).toHaveLength(2);
+    }
+  });
+
+  it('[07 §3.5] a renamed field does not replace a field of that name', async () => {
+    sinks.log.info('main', { msg: 'first', 'field.msg': 'second' });
+
+    const [line] = await stdoutLines();
+    expect(line?.['msg']).toBe('main');
+    expect(Object.values(line ?? {})).toEqual(expect.arrayContaining(['first', 'second']));
+  });
+
+  it('[07 §3.5] a field named err next to a real err is written as field.err', async () => {
+    sinks.log.error('main', new Error('boom'), { err: 'mine' });
+
+    expect(await stdoutLines()).toMatchObject([{ err: { message: 'boom' }, 'field.err': 'mine' }]);
+    expect(out.match(/"err":/g)).toHaveLength(1);
+  });
+
+  it('[07 §3.2] an err that JSON cannot hold does not throw into the caller', async () => {
+    expect(() => {
+      sinks.log.error('bigint', 10n);
+    }).not.toThrow();
+    sinks.log.info('next');
+
+    expect(msgs(await stdoutLines())).toContain('next');
+  });
+
+  it('[07 §3.2] a field whose getter throws does not throw into the caller', async () => {
+    const fields = {
+      get broken(): never {
+        throw new Error('getter');
+      },
+    };
+
+    expect(() => {
+      sinks.log.info('getter', fields);
+    }).not.toThrow();
+    sinks.log.info('next');
+
+    expect(msgs(await stdoutLines())).toContain('next');
   });
 
   it('[07 §3.6] all six levels are written under their own names', async () => {
