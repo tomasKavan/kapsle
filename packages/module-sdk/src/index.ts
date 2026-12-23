@@ -66,6 +66,7 @@ export type {
 export { messageId, type MessageId } from './message-id.js';
 export type { CallHandle, MessagingHandle } from './messaging-handle.js';
 export type { PluginMeta } from './plugin-meta.js';
+export type { PluginRef } from './plugin-ref.js';
 export type { PluginDescription, PluginRegistry } from './plugin-registry.js';
 export { createPluginRegistry } from './create-plugin-registry.js';
 export type { HostKits } from './host-kits.js';

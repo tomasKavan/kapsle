@@ -528,6 +528,12 @@ export interface PluginMeta {
 }
 
 // @public
+export type PluginRef = {
+    readonly use: string;
+    readonly config: Value;
+};
+
+// @public
 export interface PluginRegistry {
     // (undocumented)
     describe(kind: string, id: string): Promise<PluginDescription>;
@@ -737,6 +743,7 @@ export const Values: {
     readonly text: (s?: Semantics) => ValueType<LocalizedText>;
     readonly schema: (s?: Semantics) => ValueType<ValueSchema>;
     readonly actor: () => ValueType<Actor | undefined>;
+    plugin(kind: string, a?: Annotations): ValueType<PluginRef>;
     optional<T>(c: ValueType<T>): ValueType<T | undefined>;
     struct<F extends Record<string, ValueType<unknown>>>(fields: F, a?: Annotations): ValueType<{
         readonly [K in keyof F]: Infer<F[K]>;
