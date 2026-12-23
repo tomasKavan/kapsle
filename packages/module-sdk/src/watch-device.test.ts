@@ -1,7 +1,7 @@
 import { setImmediate } from 'node:timers/promises';
 import { describe, expect, it, vi } from 'vitest';
 
-import { tail, watchDevice, type DeviceRef, type KindEntry } from './index.js';
+import { driverId, tail, watchDevice, type DeviceRef, type KindEntry } from './index.js';
 import { AO, DI, FixtureSource, ref } from './testing/introspection-fixtures.js';
 
 const TAIL = tail('DI.01');
@@ -117,6 +117,62 @@ describe('watchDevice()', () => {
     expect(check).toHaveBeenLastCalledWith(ref('DI.01', 'AO'), AO);
     expect(check).not.toHaveBeenCalledWith(ref('DI.01', 'AO'), undefined);
     expect(check).not.toHaveBeenCalledWith(ref('DI.01', 'AO'), DI);
+  });
+
+  it('[09 §6] a full that is no driver-kit table has no device at the tail', async () => {
+    const source = new FixtureSource([ref('DI.01')]);
+    const { check, onResult } = await watch(source);
+
+    // The driver was reloaded as one not built on driver-kit (09 §5).
+    const foreign = {
+      driverId: driverId('drv'),
+      driverTypeName: 'other',
+      type: 'other',
+      form: 'full' as const,
+      generation: { epoch: 'e2', n: 0 },
+    };
+    source.push(foreign);
+    await setImmediate();
+
+    expect(check).toHaveBeenLastCalledWith(null, undefined);
+    expect(onResult.mock.calls).toEqual([[true], [false]]);
+  });
+
+  it('[09 §6] a change it cannot read: get() for a full', async () => {
+    const source = new FixtureSource([ref('DI.01')]);
+    const { check, onResult } = await watch(source);
+
+    const change = source.change({ 'DI.01': null }, { dropped: true });
+    // Its header is good, so it is followed; its `devices` can't be read.
+    const garbled = { ...change, devices: 'garbled' };
+    source.push(garbled);
+    await setImmediate();
+
+    expect(source.gets).toEqual([undefined, undefined]);
+    expect(check.mock.calls).toEqual([
+      [ref('DI.01'), DI],
+      [null, undefined],
+    ]);
+    expect(onResult.mock.calls).toEqual([[true], [false]]);
+  });
+
+  it('[09 §6] a rejected get() keeps the last result; a later change is checked', async () => {
+    const source = new FixtureSource([ref('DI.01'), ref('AO.01', 'AO')], { DI, AO });
+    const { check, onResult } = await watch(source);
+    const get = vi.spyOn(source, 'get').mockRejectedValueOnce(new Error('link down'));
+
+    // A kind it neither holds nor gets, so it needs a full.
+    source.change({ 'DI.01': ref('DI.01', 'AO') });
+    await setImmediate();
+
+    expect(get).toHaveBeenCalledTimes(1);
+    expect(check).toHaveBeenCalledTimes(1);
+    expect(onResult.mock.calls).toEqual([[true]]);
+
+    source.change({ 'DI.01': null });
+    await setImmediate();
+
+    expect(onResult.mock.calls).toEqual([[true], [false]]);
   });
 
   it('[09 §6] unsubscribe stops it', async () => {

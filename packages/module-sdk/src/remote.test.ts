@@ -351,4 +351,28 @@ describe('remote(): subscribe', () => {
 
     expect(seen).toEqual([decodedState, { value: false, readAt: new Date(120_000) }]);
   });
+
+  it('[09 §3.11] subscribe drops a value the codec refuses; logs once, with the count', async () => {
+    const { ctx, far } = setup(current);
+    const seen: Date[] = [];
+    const errors = () => ctx.log.entries.filter((entry) => entry.level === 'error');
+
+    remote(ctx, at('DI.01.since'), Since).subscribe((v) => seen.push(v));
+    await setImmediate();
+    far.emit('DI.01.since', 'not a timestamp');
+    far.emit('DI.01.since', 'nor this');
+    await setImmediate();
+
+    expect(seen).toEqual([new Date(1_000)]);
+    expect(errors()).toHaveLength(1);
+    expect(errors()[0]?.fields).toMatchObject({ address: at('DI.01.since') });
+
+    far.emit('DI.01.since', 2);
+    await setImmediate();
+
+    expect(seen).toEqual([new Date(1_000), new Date(2_000)]);
+    expect(errors()).toHaveLength(1);
+    // Log and count (02 §2.3): the number of refused values is in the log.
+    expect(ctx.log.entries.flatMap((entry) => Object.values(entry.fields))).toContain(2);
+  });
 });
