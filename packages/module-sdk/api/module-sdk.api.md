@@ -86,6 +86,48 @@ export interface AssemblyInput {
 }
 
 // @public
+export interface BindHandlers<T, TSet, E extends string = never> {
+    // (undocumented)
+    onCall?(payload: TSet, req: Request_2): Promise<CallOutcome<T, E>>;
+    // (undocumented)
+    onGet?(req: Request_2): T | Promise<T>;
+    // (undocumented)
+    onSet?(value: TSet, req: Request_2): TSet | Promise<TSet>;
+}
+
+// @public
+export interface BindOptions {
+    readonly group?: GroupId;
+    readonly label?: string;
+}
+
+// @public
+export interface BoundDevice<F extends Record<string, EndpointType<unknown, unknown, string> | OptionalEndpointType> = Record<string, EndpointType>> {
+    readonly fields: {
+        readonly [K in keyof F]?: BoundField<F[K]>;
+    };
+    // (undocumented)
+    readonly group?: GroupId;
+    readonly kind: string;
+    // (undocumented)
+    readonly label?: string;
+    // (undocumented)
+    readonly tail: Tail;
+}
+
+// @public
+export interface BoundEndpoint<T, E extends string = never> {
+    readonly __errorKinds?: Readonly<Record<E, true>>;
+    // (undocumented)
+    emit(value: T): void;
+    // (undocumented)
+    readonly tail: Tail;
+}
+
+// @public
+export type BoundField<F> = F extends OptionalEndpointType<infer T> ? BoundField<T> : F extends MethodType<infer R, unknown, infer E> ? BoundEndpoint<R, E> : F extends ChannelType<infer T, unknown, infer E> ? BoundEndpoint<T, E> : F extends ReadingType<infer T> ? BoundEndpoint<T> : never;
+
+// @public
 export type Brand<T, B extends string> = T & {
     readonly __brand: Readonly<Record<B, true>>;
 };
@@ -100,6 +142,23 @@ export interface CalendarClock {
 export interface CallHandle extends PromiseLike<Response_2> {
     getProgress(): Promise<Response_2>;
 }
+
+// @public
+export type CallOutcome<R, E extends string = never> = {
+    readonly ok: true;
+    readonly result: R;
+} | {
+    readonly ok: false;
+    readonly kind: 'domain-error';
+    readonly domainErrorKind: E;
+    readonly detail: string;
+    readonly info?: unknown;
+} | {
+    readonly ok: false;
+    readonly kind: 'unreachable' | 'timeout';
+    readonly detail: string;
+    readonly info?: unknown;
+};
 
 // @public
 export function channel<T, TSet = T>(codec: ValueType<T>, opts?: {
@@ -219,6 +278,18 @@ export interface DeviceKit {
 export type DevicePlugin<F extends Record<string, EndpointType<unknown, unknown, string> | OptionalEndpointType>> = Plugin<DeviceType<F>, DeviceKit>;
 
 // @public
+export interface DeviceRef {
+    // (undocumented)
+    readonly group?: GroupId;
+    readonly kind: string;
+    // (undocumented)
+    readonly label?: string;
+    // (undocumented)
+    readonly tail: Tail;
+    readonly unbound?: readonly string[];
+}
+
+// @public
 export interface DeviceType<Fields extends Record<string, EndpointType<unknown, unknown, string> | OptionalEndpointType>> {
     readonly fields: Fields;
     readonly kind: string;
@@ -233,6 +304,25 @@ export function driverId(value: string): DriverId;
 
 // @public
 export const driverKind: KindDefinition<ModuleDescriptor<unknown>>;
+
+// @public
+export interface DriverKitChange extends IntrospectionChangeBase {
+    readonly devices: Readonly<Record<Tail, DeviceRef | null>>;
+    readonly groups?: Readonly<Record<GroupId, GroupEntry | null>>;
+    readonly kinds?: Readonly<Record<string, KindEntry>>;
+    // (undocumented)
+    readonly type: 'driver-kit';
+}
+
+// @public
+export interface DriverKitIntrospection extends IntrospectionBase {
+    // (undocumented)
+    readonly devices: readonly DeviceRef[];
+    readonly groups?: Readonly<Record<GroupId, GroupEntry>>;
+    readonly kinds: Readonly<Record<string, KindEntry>>;
+    // (undocumented)
+    readonly type: 'driver-kit';
+}
 
 // @public
 export type EndpointType<T = unknown, TSet = T, E extends string = never> = ReadingType<T> | ChannelType<T, TSet, E> | MethodType<T, TSet, E>;
@@ -260,6 +350,25 @@ export { Event_2 as Event }
 export function extendTail(base: Tail, ...segments: string[]): Tail;
 
 // @public
+export interface FieldEntry {
+    readonly access?: {
+        readonly read?: Privilege;
+        readonly write?: Privilege;
+        readonly call?: Privilege;
+        readonly proof?: true;
+        readonly inClients?: 'allowed' | 'forbidden';
+    };
+    readonly argsSchema?: ValueSchema;
+    readonly effect?: 'none' | 'mutates';
+    readonly schema: ValueSchema;
+    readonly setSchema?: ValueSchema;
+    // (undocumented)
+    readonly shape: 'reading' | 'channel' | 'method';
+    // (undocumented)
+    readonly subscribe: boolean;
+}
+
+// @public
 export type Generation = {
     readonly epoch: string;
     readonly n: number;
@@ -267,6 +376,20 @@ export type Generation = {
 
 // @public
 export function getMany(messaging: MessagingHandle, addresses: readonly Address[], deadline?: Deadline): Promise<ReadonlyMap<Address, Response_2>>;
+
+// @public
+export interface GroupEntry {
+    // (undocumented)
+    readonly label: LocalizedText;
+    readonly order?: number;
+    readonly parent?: GroupId;
+}
+
+// @public
+export type GroupId = Brand<string, 'GroupId'>;
+
+// @public
+export function groupId(value: string): GroupId;
 
 // @public
 export interface HostKits {
@@ -324,7 +447,19 @@ export interface IntrospectionChangeBase {
 }
 
 // @public
+export function isDeviceRef(value: Value): value is Value & DeviceRef;
+
+// @public
 export function isDeviceType(mod: unknown, id: string): DeviceType<Record<string, EndpointType<unknown, unknown, string> | OptionalEndpointType>>;
+
+// @public
+export function isDriverKitChange(body: Value): body is Value & DriverKitChange;
+
+// @public
+export function isDriverKitIntrospection(body: Value): body is Value & DriverKitIntrospection;
+
+// @public
+export function isFieldEntry(value: Value): value is Value & FieldEntry;
 
 // @public
 export function isModuleDescriptor(x: unknown): x is ModuleDescriptor<unknown>;
@@ -347,6 +482,11 @@ export interface KindDefinition<T, K extends object = object> {
     readonly meta: PluginMeta;
     metaOf?(p: T): PluginMeta;
     readonly nestable?: true;
+}
+
+// @public
+export interface KindEntry {
+    readonly fields: Readonly<Record<string, FieldEntry>>;
 }
 
 export { LanguageTag }
@@ -390,6 +530,9 @@ export interface ManifestEntry {
     readonly root: string;
     readonly version: string;
 }
+
+// @public
+export function matchesDeviceType<F extends Record<string, EndpointType<unknown, unknown, string> | OptionalEndpointType>>(ref: DeviceRef, kind: KindEntry, type: DeviceType<F>): boolean;
 
 // @public
 export type MessageId = Brand<string, 'MessageId'>;

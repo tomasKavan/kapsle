@@ -111,3 +111,23 @@ export type { DeviceKit } from './device-kit.js';
 export type { DevicePlugin } from './device-plugin.js';
 export { apiKind, driverKind } from './module-kinds.js';
 export { polled } from './polled.js';
+export type { BindHandlers } from './bind-handlers.js';
+export type { BindOptions } from './bind-options.js';
+export type { BoundDevice, BoundField } from './bound-device.js';
+export type { BoundEndpoint } from './bound-endpoint.js';
+export type { CallOutcome } from './call-outcome.js';
+export type {
+  DeviceRef,
+  DriverKitChange,
+  DriverKitIntrospection,
+  FieldEntry,
+  KindEntry,
+} from './driver-kit-introspection.js';
+export { groupId, type GroupEntry, type GroupId } from './group.js';
+export {
+  isDeviceRef,
+  isDriverKitChange,
+  isDriverKitIntrospection,
+  isFieldEntry,
+} from './introspection-guards.js';
+export { matchesDeviceType } from './matches-device-type.js';
