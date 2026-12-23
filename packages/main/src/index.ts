@@ -55,3 +55,24 @@ export {
   type ReloadConfig,
   type ReloadPlan,
 } from './reload-plan.js';
+export { connectLink, type LinkConnector, type LinkConnectorOptions } from './link-connector.js';
+export type { LinkEnvelope, WireRequest } from './link-envelope.js';
+export type { LinkHello } from './link-hello.js';
+export {
+  createLinkListener,
+  type LinkListener,
+  type LinkListenerOptions,
+  type LinkPeer,
+  type LinkPeerHandlers,
+} from './link-listener.js';
+export type { LinkDeps, LinkNet, LinkServer, LinkSocket, LinkSocketHandlers } from './link-net.js';
+export { linkSocketPath } from './link-socket-path.js';
+export {
+  prepareRuntimeDir,
+  type PathStat,
+  type RuntimeDirDeps,
+  type RuntimeDirFs,
+  type RuntimeDirOptions,
+  type RuntimeDirResult,
+  type RuntimeMode,
+} from './runtime-dir.js';
