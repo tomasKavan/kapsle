@@ -8,6 +8,7 @@ import type { KindDefinition } from './kind-definition.js';
 import { loadExport } from './load-export.js';
 import type { Manifest, ManifestEntry } from './manifest.js';
 import { memberOf } from './member-of.js';
+import { ownerKitOf } from './owner-kit-of.js';
 import type { PluginMeta } from './plugin-meta.js';
 import { pluginKindsOf } from './plugin-kinds-of.js';
 import type { PluginDescription, PluginRegistry } from './plugin-registry.js';
@@ -35,10 +36,6 @@ interface Slot {
  * @param hostKits the kit namespaces of the `driver` and `api` kinds
  */
 export function createPluginRegistry(manifest: Manifest, hostKits: HostKits): PluginRegistry {
-  // TODO(#181): hand these to the `driver` and `api` factories.
-  // eslint-disable-next-line @typescript-eslint/no-meaningless-void-operator -- unused until then
-  void hostKits;
-
   const kinds = new Map<string, Promise<LoadedKind>>();
   const slots = new Map<string, Map<string, Slot>>();
   const waits = new WaitGraph<Slot>();
@@ -62,7 +59,7 @@ export function createPluginRegistry(manifest: Manifest, hostKits: HostKits): Pl
         if (!isKindDefinition(definition) || definition.kind !== kind) {
           throw new Error(`${entry.package}: not a KindDefinition of the kind \`${kind}\``);
         }
-        return { definition, ownerKit: definition.kit?.(plugins) ?? {} };
+        return { definition, ownerKit: ownerKitOf(kind, plugins, definition, hostKits) };
       })();
       kinds.set(kind, loaded);
     }

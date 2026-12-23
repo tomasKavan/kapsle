@@ -105,3 +105,9 @@ export {
 export type { Manifest, ManifestEntry } from './manifest.js';
 export type { PackageStatus } from './package-status.js';
 export type { PluginStatus } from './plugin-status.js';
+export { createKit, type CreateKitOptions } from './create-kit.js';
+export { deviceKindDefinition, isDeviceType } from './device-kind-definition.js';
+export type { DeviceKit } from './device-kit.js';
+export type { DevicePlugin } from './device-plugin.js';
+export { apiKind, driverKind } from './module-kinds.js';
+export { polled } from './polled.js';

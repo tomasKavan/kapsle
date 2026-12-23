@@ -1,7 +1,9 @@
 import { afterEach, describe, expect, it } from 'vitest';
 
+import { deviceKindDefinition } from './device-kind-definition.js';
 import {
   createRegistryFixture,
+  hostKits,
   type KindSpec,
   type PluginSpec,
 } from './testing/registry-fixtures.js';
@@ -115,6 +117,50 @@ describe('[04] registry: kit', () => {
     expect(one.relay).toBe(relay);
     expect(two.relay).toBe(relay);
     expect(log.ownerKits).toEqual(['acme.a']);
+  });
+});
+
+describe('[04] registry: kit of the module-sdk kinds', () => {
+  it.each([
+    ['driver', hostKits.driver, ['driverKit', 'line', 'modbus']],
+    ['api', hostKits.api, ['ws']],
+  ] as const)(
+    '[04 §11] a `%s` factory gets CoreKit and its namespaces of HostKits, nothing else',
+    async (kind, namespaces, names) => {
+      const { registry, log } = await make([{ kind, id: 'acme.one' }]);
+
+      await registry.resolve(kind, 'acme.one');
+      const kit = log.kits[`${kind} acme.one`];
+
+      expect(keysOf(kit)).toEqual(['Values', 'plugins', ...names].sort());
+      for (const name of names) expect(kit?.[name]).toBe(Reflect.get(namespaces, name));
+    },
+  );
+
+  it('[04 §11] a `device` factory gets CoreKit and the six builders, nothing of HostKits', async () => {
+    // the fixture modules import nothing of the host, so the real definition is handed over
+    const global = 'kapsleDeviceKindDefinition';
+    Reflect.set(globalThis, global, deviceKindDefinition);
+    removals.push(() => Promise.resolve(void Reflect.deleteProperty(globalThis, global)));
+    const fixture = await createRegistryFixture(
+      [{ kind: 'device', id: 'acme.relay' }],
+      [],
+      [{ name: 'device', source: `export default globalThis.${global};\n` }],
+    );
+    removals.push(fixture.remove);
+    // the real guard wants a DeviceType, which the default factory is not; only the kit matters
+    await fixture.registry.resolve('device', 'acme.relay').catch(() => undefined);
+
+    expect(keysOf(fixture.log.kits['device acme.relay'])).toEqual([
+      'Values',
+      'channel',
+      'device',
+      'method',
+      'optional',
+      'plugins',
+      'polled',
+      'reading',
+    ]);
   });
 });
 
