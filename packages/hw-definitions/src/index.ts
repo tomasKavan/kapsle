@@ -1,4 +1,7 @@
 export type { Census } from './census.js';
+export { decode } from './decode.js';
+export { encode } from './encode.js';
+export type { Encoding } from './encoding.js';
 export type { Group } from './group.js';
 export type { HwDefinition } from './hw-definition.js';
 export type { HwDefinitionPlugin } from './hw-definition-plugin.js';
@@ -8,6 +11,7 @@ export { loadDefinition } from './load-definition.js';
 export type { Loaded } from './loaded.js';
 export type { LoaderDeps } from './loader-deps.js';
 export type { RawFeature } from './raw-feature.js';
+export type { ResolvedAddress } from './resolved-address.js';
 export type { ResolvedBlock } from './resolved-block.js';
 export type { Space } from './space.js';
 export type { UnresolvedDefinition } from './unresolved-definition.js';
