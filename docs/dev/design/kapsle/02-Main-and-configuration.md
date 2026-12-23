@@ -269,15 +269,16 @@ Once steps 2 through 5 succeed, the new config **is** current — from here on `
 **Prepare**, for every id:
 
 - **absent from the new config** (removed) → `runner.stop()`. Its resources are gone; nothing about it survives into commit.
+- **present in both, `run` or `type` changed** (replaced) → `runner.stop()`, whatever else changed. A new instance is spawned in commit; dependents reconnect (05 §11). The next three cases are for the same `run` and `type`.
 - **present in both, `isConfigEqual` true, same resolved links** → untouched. Not part of this reload at all.
 - **present in both, `isConfigEqual` true, resolved links changed** (links-only: an api with `'*'`, a driver added or removed) → `runner.relink(links, 'prepare')` closes the links no longer needed; the instance itself is untouched.
-- **present in both, `isConfigEqual` false** → `runner.prepareReload(newConfig)` (§8). What that actually does is the runner's decision, not `main`'s: call the instance's own `prepareReload` if it has one, do nothing yet if it only has `reload`, or stop it outright if it has neither — three different outcomes behind one call.
+- **present in both, `isConfigEqual` false** → `runner.prepareReload(newConfig, links)` (§8). What that actually does is the runner's decision, not `main`'s: call the instance's own `prepareReload` if it has one, do nothing yet if it only has `reload`, or stop it outright if it has neither — three different outcomes behind one call.
 - **absent from the old config** (added) → untouched here; it has nothing to release yet.
 
 **Commit**, only once every prepare above has resolved, for every id:
 
-- **added** → `runnerFactory.spawn` then `runner.configure(newConfig)` and `runner.start()`.
-- **changed** → `runner.commitReload(newConfig)` (§8): reloads the instance in place if it survived prepare, or constructs and starts a fresh one if prepare stopped it.
+- **added** or **replaced** → `runnerFactory.spawn` then `runner.configure(newConfig)` and `runner.start()`.
+- **changed** → `runner.commitReload(newConfig, links)` (§8): reloads the instance in place if it survived prepare, or constructs and starts a fresh one if prepare stopped it.
 - **links-only** → `runner.relink(links, 'commit')` opens the new links; the instance learns of both through `onLink` (05 §4), with no `reload`.
 - **removed or unchanged** → nothing further.
 
@@ -305,8 +306,9 @@ interface Runner<Config> {
   // Prepare/commit are §7's barrier. What each one actually does — call the instance's
   // own hook, do nothing yet, or stop/restart outright — is this runner's decision alone;
   // main only ever makes these two calls, never a branch on what the instance supports.
-  prepareReload(config: Config): Promise<void>;
-  commitReload(config: Config): Promise<void>;
+  // `links` is the whole new list (05 §9): an api's `drivers:` is not part of its `Config`.
+  prepareReload(config: Config, links: readonly DriverId[]): Promise<void>;   // closes what `links` no longer holds
+  commitReload(config: Config, links: readonly DriverId[]): Promise<void>;    // opens what is new
   // Links-only (§7.1): 'prepare' closes what `links` no longer holds, 'commit' opens what is new.
   relink(links: readonly DriverId[], phase: 'prepare' | 'commit'): Promise<void>;
   stop(): Promise<void>;
@@ -326,7 +328,7 @@ interface RunnerFactory {
 
 What `spawn` actually does is the one place placement matters — and now that only two placements exist, both share one description with a single difference at the bottom. `config` reaches an instance only through `configure`, never through `spawn` — `createInstance` takes just `ctx` (02 §6), so `ctx` (including its messaging handle, wired from `links`, and the plugin manifest above) has to exist before construction, not after.
 
-`spawn` starts the hosting environment — a `worker_threads.Worker` for `worker_thread`, a forked process for `child_process` — running a small bootstrap, code living in `main`'s own package, never the module's, and attaches an `'error'`/`'exit'` listener to it (05 §12 — this is how `main` finds out about a crash it didn't ask for). The bootstrap receives `{ kind, type, id, links, manifest }` over `postMessage` (worker) or the fork's IPC channel (child process) — the module still a manifest entry, not yet resolved — resolves `(kind, type)` to its `ModuleDescriptor` through its own `PluginRegistry` (04 §6.2, the same mechanism, running inside the worker/child, built from `manifest`), wires its own `ctx` — including `ctx.plugins`, that same `PluginRegistry` (05 §10) — from `links` and `manifest` (binding whatever socket 05 §11 says it needs), and constructs the `ModuleInstance` there. Every subsequent `Runner` method sends a message and awaits the matching reply; The checked body and the lifecycle results cross as plain data (§6), first at `configure`, never at `spawn`; the bootstrap decodes the body to `Config` before calling the instance. Only the underlying transport differs between the two — `postMessage` versus the fork's IPC — the bootstrap and resolution step are otherwise identical.
+`spawn` starts the hosting environment — a `worker_threads.Worker` for `worker_thread`, a forked process for `child_process` — running a small bootstrap, code living in `main`'s own package, never the module's, and attaches an `'error'`/`'exit'` listener to it (05 §12 — this is how `main` finds out about a crash it didn't ask for). The bootstrap receives `{ kind, type, id, links, manifest }` over `postMessage` (worker) or the fork's IPC channel (child process) — the module still a manifest entry, not yet resolved — resolves `(kind, type)` to its `ModuleDescriptor` through its own `PluginRegistry` (04 §6.2, the same mechanism, running inside the worker/child, built from `manifest`), wires its own `ctx` — including `ctx.plugins`, that same `PluginRegistry` (05 §10) — from `links` and `manifest` (a driver's bootstrap binds its listening socket, 05 §11), and constructs the `ModuleInstance` there. Every subsequent `Runner` method sends a message and awaits the matching reply; The checked body and the lifecycle results cross as plain data (§6), first at `configure`, never at `spawn`; the bootstrap decodes the body to `Config` before calling the instance. Only the underlying transport differs between the two — `postMessage` versus the fork's IPC — the bootstrap and resolution step are otherwise identical.
 
 **Time limits.** `configure()` and `start()` get 30 s each, `drain()` and `stop()` get 3 s each. An instance that overruns is `failed` (start-up) or is terminated (stop). Awaiting something async that never returns is therefore a bounded failure, not a hang.
 
@@ -385,7 +387,7 @@ Static and dynamic, each a pair of files (§4): `dynamic-valid` (merged as expec
 
 ### 10.5. Config equality and the reload plan
 
-Worth naming §7.1's removed/unchanged/changed/links-only/added logic as its own pure function — `computeReloadPlan(oldConfig, newConfig, registry)` — testable with no `Runner` involved. One test per bucket — links-only by adding a driver under an api with `'*'` — using `module-ok`'s `isConfigEqual` driven by a `marker` field.
+Worth naming §7.1's removed/replaced/unchanged/changed/links-only/added logic as its own pure function — `computeReloadPlan(oldConfig, newConfig, registry)` — testable with no `Runner` involved. One test per bucket — replaced by a changed `run` and by a changed `type`, links-only by adding a driver under an api with `'*'` — using `module-ok`'s `isConfigEqual` driven by a `marker` field.
 
 ### 10.6. The runner
 
@@ -400,6 +402,8 @@ Using a `FakeRunnerFactory` (§10.9) — no real threads; real placement is cove
 
 - The barrier: hold one id's prepare, assert no commit fires before it is released.
 - An instance stopped in prepare is freshly spawned in commit.
+- A replaced instance is stopped in prepare and spawned in commit, never reloaded.
+- A changed api with a changed `drivers:` gets the new links in both `prepareReload` and `commitReload`.
 - A config failing parse/schema touches zero runners.
 - A links-only instance never sees `prepareReload`/`reload`; its `onLink` fires for each link closed and opened.
 - A left-out entry the reload does not change stays left out and does not reject it; a changed entry that is invalid rejects the whole reload.
