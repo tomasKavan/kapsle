@@ -4,8 +4,98 @@
 
 ```ts
 
+import type { BindHandlers } from '@kapsle/module-sdk';
+import type { BindOptions } from '@kapsle/module-sdk';
+import type { BoundDevice } from '@kapsle/module-sdk';
+import type { BoundEndpoint } from '@kapsle/module-sdk';
+import type { CallOutcome } from '@kapsle/module-sdk';
+import type { ChannelType } from '@kapsle/module-sdk';
+import type { DeviceType } from '@kapsle/module-sdk';
+import type { EndpointType } from '@kapsle/module-sdk';
+import type { GroupEntry } from '@kapsle/module-sdk';
+import type { GroupId } from '@kapsle/module-sdk';
+import type { InstanceContext } from '@kapsle/module-sdk';
+import type { MethodType } from '@kapsle/module-sdk';
+import type { OptionalEndpointType } from '@kapsle/module-sdk';
+import type { ReadingType } from '@kapsle/module-sdk';
+import type { Request as Request_2 } from '@kapsle/module-sdk';
+import type { Tail } from '@kapsle/module-sdk';
+
+// @public
+export function createDriverKit(_ctx: InstanceContext): DriverKit;
+
+// @public
+export type DeviceFields = Record<string, EndpointType<unknown, unknown, string> | OptionalEndpointType>;
+
+// @public
+export type DeviceHandlers<F extends DeviceFields> = {
+    readonly [K in keyof F]?: FieldHandlers<F[K]>;
+};
+
+// @public
+export class DomainRefusal extends Error {
+    constructor(kind: string);
+    // (undocumented)
+    readonly kind: string;
+}
+
+// @public
+export interface DriverKit {
+    bindDevice<F extends DeviceFields>(tail: Tail, type: DeviceType<F>, handlers: DeviceHandlers<F>, opts?: BindOptions): BoundDevice<F>;
+    defineGroup(id: GroupId, group: GroupEntry): void;
+    find<F extends DeviceFields>(tail: Tail, type: DeviceType<F>): BoundDevice<F> | undefined;
+    // (undocumented)
+    find(tail: Tail): BoundDevice | undefined;
+    list(): readonly BoundDevice[];
+    onCall<R, E extends string, A>(ep: BoundEndpoint<R, E>, fn: (payload: A, req: Request_2) => Promise<CallOutcome<R, E>>): void;
+    onGet<T>(ep: BoundEndpoint<T>, fn: (req: Request_2) => T | Promise<T>): void;
+    onSet<T, TSet>(ep: BoundEndpoint<T>, fn: (value: TSet, req: Request_2) => TSet | Promise<TSet>): void;
+    removeGroup(id: GroupId): void;
+    resolveDeviceKind<T extends DeviceType<DeviceFields> = DeviceType<DeviceFields>>(kind: string): Promise<T>;
+    unbindDevice(tail: Tail): void;
+}
+
+// @public
+export type FieldHandlers<F> = F extends OptionalEndpointType<infer T> ? FieldHandlers<T> : F extends MethodType<infer R, infer A, infer E> ? BindHandlers<R, A, E> : F extends ChannelType<infer T, infer TSet, infer E> ? BindHandlers<T, TSet, E> : F extends ReadingType<infer T> ? BindHandlers<T, never> : never;
+
 // @public
 export const packageName: string;
+
+// @public
+export class RejectedPayload extends Error {
+    constructor(detail: string);
+    // (undocumented)
+    readonly detail: string;
+}
+
+// @public
+export type SensorReading<T> = ReadingType<{
+    value: T;
+} & {
+    polled: {
+        readAt: Date;
+        stale: boolean;
+    };
+}>;
+
+// @public
+export type SensorScalar = DeviceType<{
+    readonly '@': SensorReading<number>;
+}>;
+
+// @public
+export type SensorTemp = DeviceType<{
+    readonly '@': SensorReading<number>;
+    readonly valid: OptionalEndpointType<SensorReading<boolean>>;
+    readonly intervalS: OptionalEndpointType<ChannelType<number>>;
+}>;
+
+// @public
+export class SourceUnreachable extends Error {
+    constructor(detail: string);
+    // (undocumented)
+    readonly detail: string;
+}
 
 // (No @packageDocumentation comment for this package)
 
