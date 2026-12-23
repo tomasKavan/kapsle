@@ -7,6 +7,11 @@
 // @public
 export const packageName: string;
 
+// @public
+export function tryLock(pluginsDir: string): {
+    release(): void;
+} | undefined;
+
 // (No @packageDocumentation comment for this package)
 
 ```

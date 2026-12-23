@@ -26,3 +26,5 @@ export {
   type LogSource,
 } from './log-sinks.js';
 export type { Placement } from './placement.js';
+export { promoteGeneration, type PromoteGenerationInput } from './promote-generation.js';
+export { resolveUserRoot } from './resolve-user-root.js';

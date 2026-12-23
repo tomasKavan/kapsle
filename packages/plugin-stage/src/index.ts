@@ -6,3 +6,5 @@
  * first real export.
  */
 export const packageName: string = '@kapsle/plugin-stage';
+
+export { tryLock } from './lock.js';

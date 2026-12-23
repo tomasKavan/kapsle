@@ -5,6 +5,7 @@
 ```ts
 
 import { Assembly } from '@kapsle/module-sdk';
+import type { CalendarClock } from '@kapsle/module-sdk';
 import { Issue } from '@kapsle/module-sdk';
 import type { Level } from '@kapsle/module-sdk';
 import type { Logger } from '@kapsle/module-sdk';
@@ -85,6 +86,19 @@ export interface PluginAssembly extends Assembly {
 
 // @public
 export type PostLogMessage = (message: LogMessage) => void | Promise<void>;
+
+// @public
+export function promoteGeneration(input: PromoteGenerationInput): Promise<void>;
+
+// @public
+export interface PromoteGenerationInput {
+    readonly calendar: CalendarClock;
+    readonly log: Logger;
+    readonly stateDir: string;
+}
+
+// @public
+export function resolveUserRoot(stateDir: string): Promise<string>;
 
 // (No @packageDocumentation comment for this package)
 
