@@ -12,6 +12,7 @@ import type { Actor } from './actor.js';
 import type { Codec } from './codec.js';
 import { createValueType } from './create-value-type.js';
 import { membersOf } from './members-of.js';
+import type { PluginRef } from './plugin-ref.js';
 import { primitiveConversion } from './primitive-conversion.js';
 import { toValue } from './to-value.js';
 import type { UnionOf } from './union-of.js';
@@ -178,6 +179,10 @@ function actor(): ValueType<Actor | undefined> {
   return structOf(fields, { optional: true, actor: true });
 }
 
+function plugin(kind: string, a?: Annotations): ValueType<PluginRef> {
+  throw new Error(`NotImplemented: Values.plugin(${kind}, ${JSON.stringify(a)})`);
+}
+
 /** Every value type is composed from these, so codec and schema never drift apart (06 §3). */
 export const Values: {
   readonly bool: (s?: Semantics) => ValueType<boolean>;
@@ -202,6 +207,8 @@ export const Values: {
   readonly schema: (s?: Semantics) => ValueType<ValueSchema>;
   /** An optional struct member of a method's arguments (29 §5). */
   readonly actor: () => ValueType<Actor | undefined>;
+  /** `{ use, config }`: a plugin of `kind` and its config, `{}` when left out (04 §8). */
+  plugin(kind: string, a?: Annotations): ValueType<PluginRef>;
   /** A struct member a caller may omit (06 §4). */
   optional<T>(c: ValueType<T>): ValueType<T | undefined>;
   struct<F extends Record<string, ValueType<unknown>>>(
@@ -238,6 +245,7 @@ export const Values: {
   text: primitive('text'),
   schema: primitive('schema'),
   actor,
+  plugin,
   optional,
   struct,
   record,
