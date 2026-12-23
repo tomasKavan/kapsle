@@ -292,6 +292,8 @@ Every issue of a file is reported at once. `path` points into the file; `code` i
 | `hw.encoding` | §3.5: a type mismatch, `scale` on `bool` | `resolveDefinition` |
 | `hw.not-read` | a value with no read address in a block, or split over two blocks | `resolveDefinition` |
 
+Only a file that does not exist is `hw.not-found`. Any other read error (`EACCES`, …) is not an issue of the file: `loadDefinition` rejects.
+
 A driver treats any issue as fatal at `configure()` (14 §6, 15 §9).
 
 ## 7. Testing
@@ -304,6 +306,7 @@ Tier 1 (`basics/03-Testing.md`) only, with `FakePluginRegistry` and a fake `read
 - Fields: struct, union with shared and overridden members, `@` primitive, `optional()` left out, options filtered by `channels`.
 - Read and write addresses: the register is read and the coil written when both exist.
 - Load checks: one fixture per `rule` of §6, asserting `path`; two faults in one file give two issues.
+- A read error other than a missing file rejects.
 - Two loads of one file give two equal, frozen objects.
 
 ## 8. Open
