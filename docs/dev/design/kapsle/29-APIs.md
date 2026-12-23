@@ -214,7 +214,7 @@ Mapping guidance:
 ## 9. Listening
 
 - **Defaults, not config.** Transport and port are each api's own (33, 35, 37); `listen` in config is optional and only overrides the port, host or TLS.
-- **No declaration to `main`.** A port clash reports itself: `bind` fails, `start` rejects naming the port, `main` logs it. 02 §9's parse-time warning stays for drivers, whose serial lines do not refuse a second opener.
+- **No declaration to `main`.** A port clash reports itself: `bind` fails, `start` rejects naming the port, `main` logs it. A driver declares its serial lines for 02 §9's parse-time warning, since they do not refuse a second opener.
 - Two apis cannot share one port.
 
 ## 10. Writing an api
