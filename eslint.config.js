@@ -128,7 +128,7 @@ export default tseslint.config(
   // only `src/**`, so these files belong to no project and cannot be typechecked.
   // Linted without type information rather than left unlinted.
   {
-    files: ['vitest.config.ts', 'packages/*/vitest.config.ts'],
+    files: ['vitest.config.ts', 'packages/*/vitest.config.ts', 'tests/e2e/vitest.config.ts'],
     extends: [tseslint.configs.disableTypeChecked],
     languageOptions: { parserOptions: { projectService: false } },
   },

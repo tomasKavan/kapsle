@@ -72,6 +72,9 @@
     },
     {
       "path": "packages/unipi"
+    },
+    {
+      "path": "tests/e2e"
     }
   ]
 }
