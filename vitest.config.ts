@@ -49,14 +49,22 @@ const ENFORCED_FLOORS: readonly (keyof typeof COVERAGE_FLOORS)[] = [
 
 export default defineConfig({
   test: {
-    // One project per package. Each packages/*/vitest.config.ts names its tiers.
-    projects: readdirSync(PACKAGES_DIR, { withFileTypes: true })
-      .filter((entry) => entry.isDirectory())
-      .map(({ name }) => ({
-        extends: `./packages/${name}/vitest.config.ts`,
-        root: `./packages/${name}`,
+    // One project per package (each packages/*/vitest.config.ts names its tiers), and the E2E
+    // simulator tests, which `npm test` and `npm run coverage` leave out.
+    projects: [
+      ...readdirSync(PACKAGES_DIR, { withFileTypes: true })
+        .filter((entry) => entry.isDirectory())
+        .map(({ name }) => ({
+          extends: `./packages/${name}/vitest.config.ts`,
+          root: `./packages/${name}`,
+          resolve: { alias: SOURCE_ALIAS },
+        })),
+      {
+        extends: './tests/e2e/vitest.config.ts',
+        root: './tests/e2e',
         resolve: { alias: SOURCE_ALIAS },
-      })),
+      },
+    ],
     passWithNoTests: true,
     coverage: {
       provider: 'v8',
