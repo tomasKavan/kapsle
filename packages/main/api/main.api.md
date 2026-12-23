@@ -4,8 +4,8 @@
 
 ```ts
 
-import type { Assembly } from '@kapsle/module-sdk';
-import type { Issue } from '@kapsle/module-sdk';
+import { Assembly } from '@kapsle/module-sdk';
+import { Issue } from '@kapsle/module-sdk';
 
 // @public
 export function assemblePlugins(input: AssemblePluginsInput): Promise<PluginAssembly>;

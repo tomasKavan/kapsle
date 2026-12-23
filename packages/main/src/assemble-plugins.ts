@@ -1,4 +1,7 @@
-import type { Assembly, Issue } from '@kapsle/module-sdk';
+import { join } from 'node:path';
+import { assembleManifest, type Assembly, type Issue, type PluginRoot } from '@kapsle/module-sdk';
+
+import { readPluginsJson } from './read-plugins-json.js';
 
 /** Where `main` looks for plugin packages (04 §9.1). Directories are paths. */
 export interface AssemblePluginsInput {
@@ -24,6 +27,41 @@ export interface PluginAssembly extends Assembly {
  * A broken `plugins.json` is not fatal: no system or user package loads, and `issues` says why.
  * Rejects when a built-in package has a problem: the daemon must not start (04 §7).
  */
-export function assemblePlugins(input: AssemblePluginsInput): Promise<PluginAssembly> {
-  return Promise.reject(new Error(`NotImplemented: assemblePlugins(${input.stateDir})`));
+export async function assemblePlugins(input: AssemblePluginsInput): Promise<PluginAssembly> {
+  const { builtInRoot, systemRoot, stateDir, kapsleVersion } = input;
+  const builtIn: PluginRoot = { source: 'builtin', path: builtInRoot };
+  const added: readonly PluginRoot[] = [
+    ...(systemRoot === undefined ? [] : [{ source: 'system' as const, path: systemRoot }]),
+    { source: 'user', path: join(stateDir, 'plugins', 'current', 'node_modules') },
+  ];
+  const roots = [builtIn, ...added];
+
+  const file = await readPluginsJson(stateDir);
+  if (file.ok) {
+    const assembly = await assembleManifest({ roots, disabled: file.disabled, kapsleVersion });
+    return Object.freeze({ ...assembly, issues: Object.freeze([]) });
+  }
+
+  // without the built-in root nothing is fatal, so this only lists the names to disable
+  const { packages } = await assembleManifest({ roots: added, disabled: [], kapsleVersion });
+  const disabled = packages.map(({ name }) => name);
+  const assembly = await assembleManifest({ roots, disabled, kapsleVersion });
+  const message = `plugins.json is broken, so no system or user package is loaded: ${file.reason}`;
+
+  return Object.freeze({
+    ...assembly,
+    packages: Object.freeze(
+      assembly.packages.map((pkg) =>
+        pkg.status === 'disabled' ? Object.freeze({ ...pkg, detail: message }) : pkg,
+      ),
+    ),
+    issues: Object.freeze([
+      Object.freeze({
+        path: Object.freeze([]),
+        code: 'rule',
+        rule: 'plugins-json-invalid',
+        message: Object.freeze({ en: message }),
+      }),
+    ]),
+  });
 }

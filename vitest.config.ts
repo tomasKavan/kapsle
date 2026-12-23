@@ -43,6 +43,7 @@ const COVERAGE_FLOORS = {
 
 const ENFORCED_FLOORS: readonly (keyof typeof COVERAGE_FLOORS)[] = [
   '**/packages/module-sdk/src/**',
+  '**/packages/main/src/**',
 ];
 
 export default defineConfig({
