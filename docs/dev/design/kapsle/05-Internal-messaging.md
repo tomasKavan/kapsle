@@ -277,7 +277,7 @@ An api's `drivers:` may hold `'*'`: every driver in the merged config (02 §4) e
 
 **`kv` is linked implicitly** (02 §5): `main` adds a link to `kv` from every instance but `kv` itself before the graph is checked. `kv` links nothing, so it closes no cycle. `'*'` includes `kv`, like any other driver.
 
-`main` assembles the full `instanceId → DriverId[]` graph while resolving cross-instance concerns (02 §7, §9): every referenced id must exist in `drivers:` or be `main` (03), and a cycle is fatal at parse — a genuine mutual dependency between two drivers' own transports is a configuration mistake, not something the runtime should have to survive. Link existence is consumer-declared; whether a driver needs a *listening* socket at all (§11) is inferred by `main` from the reverse edges of this same graph, never declared by the driver being depended on.
+`main` assembles the full `instanceId → DriverId[]` graph while resolving cross-instance concerns (02 §7, §9): every referenced id must exist in `drivers:` or be `main` (03), and a cycle is fatal at parse — a genuine mutual dependency between two drivers' own transports is a configuration mistake, not something the runtime should have to survive. Link existence is consumer-declared. Listening is not: every driver binds its socket, with or without dependents (§11), so a link added later finds it.
 
 ## 10. `InstanceContext` and the runner
 
@@ -297,7 +297,7 @@ interface InstanceContext {
 
 **Startup** is two barriers, reusing the shape reload already has rather than inventing a second one (02 §7, §8; pseudocode in §12):
 
-1. For every instance: `runner.configure(config)` — spawn the hosting environment, wire `ctx` (a socket bound where §11 says one is needed), `createInstance(ctx)`, then `instance.configure(config)`. Every instance's `configure` completes before any instance's `start` begins. `kv` goes first: its `configure` resolves before any other's begins (02 §5).
+1. For every instance: `runner.configure(config)` — spawn the hosting environment, wire `ctx` (a driver binds its socket, §11), `createInstance(ctx)`, then `instance.configure(config)`. Every instance's `configure` completes before any instance's `start` begins. `kv` goes first: its `configure` resolves before any other's begins (02 §5).
 2. For every instance: `runner.start()` — `instance.start()`.
 
 Binding a listening socket happens at step 1, as plumbing, independent of how slow that instance's own `configure`/`start` is — a dependent can connect immediately. What it can't yet get is a real answer, which is `not-ready` (§4, §8), bounded by the caller's own deadline like everything else. The barrier reduces how often that happens; it isn't what makes it safe — `not-ready` and deadline-bounded retry are.
@@ -313,7 +313,7 @@ This needs one addition to 02 §10.5's `computeReloadPlan`: for an id in the "ch
 
 ## 11. Transport
 
-One mechanism, unconditionally, now that every instance runs in its own `worker_thread` or `child_process` (01 §3) — there is no in-process case left to special-case. Every link is a Unix domain socket. A driver that has at least one dependent has one listening socket, at `/run/kapsle/links/<driverId>.sock`, bound and accepted by its own bootstrap, inside its worker or child (02 §8); every dependent opens its own client connection to it. No link traffic goes through `main`. One accepted connection *is* one link — there is no envelope-level demultiplexing to design, the OS connection boundary already does that job. Framing is length-prefixed JSON; research/08 already showed software overhead is nowhere near the bottleneck, so there's no case yet for a binary codec. A `Request`'s `deadline` never travels as the sender's raw value — 07 §6.3 says how it's reconstructed at each end.
+One mechanism, unconditionally, now that every instance runs in its own `worker_thread` or `child_process` (01 §3) — there is no in-process case left to special-case. Every link is a Unix domain socket. Every driver has one listening socket, at `<runtime dir>/links/<driverId>.sock` (basics/01 §3.2), bound and accepted by its own bootstrap, inside its worker or child (02 §8); every dependent opens its own client connection to it. No link traffic goes through `main`. One accepted connection *is* one link — there is no envelope-level demultiplexing to design, the OS connection boundary already does that job. Framing is length-prefixed JSON; research/08 already showed software overhead is nowhere near the bottleneck, so there's no case yet for a binary codec. A `Request`'s `deadline` never travels as the sender's raw value — 07 §6.3 says how it's reconstructed at each end.
 
 **Who is calling is decided by core.** `main` creates every link from the config — `drivers:` and `apis:` entries and their declared links (§9) — and tells each instance what to connect to. The connecting side's dispatcher names its instance in the first frame of every connection, also after a reconnect:
 
@@ -379,33 +379,34 @@ async function reload(newConfig: ConfigById): Promise<void> {
 
   await Promise.all([
     ...plan.removed.map(id => runners[id].stop()),
-    ...plan.changed.map(id => runners[id].prepareReload(newConfig[id])),   // closes stale links
+    ...plan.replaced.map(id => runners[id].stop()),   // `run` or `type` changed
+    ...plan.changed.map(id => runners[id].prepareReload(newConfig[id], plan.links[id])),   // closes stale links
     ...plan.linksOnly.map(id => runners[id].relink(plan.links[id], 'prepare')),   // '*' changed, config did not — 02 §7.1
   ]);   // barrier: every prepare/stop above resolves before any commit below starts
 
   await Promise.all([
-    ...plan.added.map(async id => {
+    ...[...plan.added, ...plan.replaced].map(async id => {
       const r = runnerFactory.spawn(descriptorOf(id), id, runOf(id), plan.links[id]);
       await r.configure(newConfig[id]);
       await r.start();
       runners[id] = r;
     }),
-    ...plan.changed.map(id => runners[id].commitReload(newConfig[id])),    // opens new links, then reload
+    ...plan.changed.map(id => runners[id].commitReload(newConfig[id], plan.links[id])),    // opens new links, then reload
     ...plan.linksOnly.map(id => runners[id].relink(plan.links[id], 'commit')),    // opens new links; onLink, no reload
   ]);
 }
 
 // Runner.prepareReload
-async function prepareReload(this: Runner, nextConfig: Config): Promise<void> {
-  closeLinks(diff(this.links, declaredLinksOf(nextConfig)).removed);
+async function prepareReload(this: Runner, nextConfig: Config, nextLinks: DriverId[]): Promise<void> {
+  closeLinks(diff(this.links, nextLinks).removed);
   if (this.instance.prepareReload) await this.instance.prepareReload(nextConfig);
   else if (!this.instance.reload) { await this.stop(); this.survivedPrepare = false; }
 }
 
 // Runner.commitReload
-async function commitReload(this: Runner, nextConfig: Config): Promise<void> {
-  openLinks(diff(this.links, declaredLinksOf(nextConfig)).added);
-  this.links = declaredLinksOf(nextConfig);
+async function commitReload(this: Runner, nextConfig: Config, nextLinks: DriverId[]): Promise<void> {
+  openLinks(diff(this.links, nextLinks).added);
+  this.links = nextLinks;
   if (this.survivedPrepare === false) {
     this.ctx = wireContext(this.links);
     this.instance = this.descriptor.createInstance(this.ctx);
@@ -522,6 +523,7 @@ A call to a driver that is not a peer throws in the test, naming the id: a fake 
 
 - Reconnect and resubscribe (§7.1, below): sever a link mid-test (kill the fixture worker), assert dependents see `link-down`, then bring a fresh instance up at the same socket path and assert every previously-`subscribe`d address is replayed automatically, events resume with no fixture code calling `subscribe` again, and `Seq` for each address restarts rather than being read as a gap.
 - Transport (§11): every link round-trips a `Request`/`Response`/`Event` over a real Unix socket — bind path, listen/connect roles, reconnect-with-backoff after the listener restarts mid-test.
+- Listening (§11): a driver with no dependent has its socket; a link added by a reload connects without the driver being touched.
 - Origin (§11): two dependents of one driver are each stamped with their own `instanceId` and `instanceType`, also after a reconnect and when a request claims another; a connection whose first frame is not the caller's name is closed.
 - Deadline reconstruction (07 §6.3): a `Request` sent with a near-expired deadline from one process still carries a sane, independently-clamped `Deadline` on arrival at the other — assert it's derived from the *receiver's* clock, not a raw copy of the sender's.
 - Crash detection (above): kill a fixture worker/child directly, not via `reportFatal`; assert `main`'s `'error'`/`'exit'` listener fires, that runner ends in `failed`, its links are closed and its socket path is freed for a respawn, and the daemon process itself is unaffected.

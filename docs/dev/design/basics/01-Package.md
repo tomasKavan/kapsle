@@ -97,6 +97,7 @@ npm i kapsle && npx kapsle run       # local, in a deployment directory
 |---|---|---|
 | config: `config.yaml`, `hw_definitions/custom/` | `/etc/kapsle/` | Linux `~/.config/kapsle/` · macOS `~/Library/Application Support/kapsle/config/` |
 | state: dynamic config, KV, secrets, `plugins/` (04 §9.2) | `/var/lib/kapsle/` | Linux `~/.local/share/kapsle/` · macOS `~/Library/Application Support/kapsle/state/` |
+| runtime: link sockets (05 §11) | `/run/kapsle/` | `/tmp/kapsle-<uid>/` |
 | built-in code | `/usr/lib/kapsle/lib/node_modules/kapsle/` | where npm installed `kapsle` |
 | system plugins (04 §9.1) | `/usr/lib/kapsle/plugins/node_modules/` | none |
 
@@ -104,6 +105,12 @@ npm i kapsle && npx kapsle run       # local, in a deployment directory
 1. `KAPSLE_CONFIG_DIR` and `KAPSLE_STATE_DIR`, where set. `KAPSLE_HOME=<dir>` stands for `<dir>/config` and `<dir>/state`.
 2. Service mode, when `/etc/kapsle/config.yaml` exists.
 3. User mode. A missing static file there means the same two lines as the conffile.
+
+**Runtime directory.** `KAPSLE_RUNTIME_DIR` overrides it in both modes.
+
+- Keep it short: a socket path is limited to about 100 bytes.
+- In user mode the daemon creates it with mode `0700`, and does not start when it belongs to another user or is open to others.
+- Two daemons of one user (two `KAPSLE_HOME`s, parallel tests) need their own `KAPSLE_RUNTIME_DIR`.
 
 ### 3.3. Debian packages
 
@@ -199,6 +206,8 @@ NoNewPrivileges=yes
 ProtectSystem=strict
 ReadWritePaths=/var/lib/kapsle
 LogsDirectory=kapsle                        # the file sink of 07 §3
+RuntimeDirectory=kapsle                     # /run/kapsle, the link sockets (§3.2)
+RuntimeDirectoryMode=0750
 PrivateTmp=yes
 ProtectHome=yes
 ```
