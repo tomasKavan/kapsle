@@ -27,6 +27,15 @@ export interface Census {
 }
 
 // @public
+export function decode(address: ResolvedAddress, words: readonly number[]): number | boolean;
+
+// @public
+export function encode(address: ResolvedAddress, value: number | boolean, current?: number): Loaded<readonly number[]>;
+
+// @public
+export type Encoding = 'bool' | 'uint8' | 'uint16' | 'int16' | 'uint32' | 'float32';
+
+// @public
 export interface Group {
     // (undocumented)
     readonly id: string;
@@ -89,6 +98,18 @@ export interface RawFeature {
     // (undocumented)
     readonly label?: string;
     readonly labels?: readonly string[];
+}
+
+// @public
+export interface ResolvedAddress {
+    readonly addr: number;
+    readonly bitOffset?: number;
+    readonly blockId?: string;
+    readonly encoding: Encoding;
+    readonly integer: boolean;
+    readonly scale: number;
+    // (undocumented)
+    readonly space: Space;
 }
 
 // @public
