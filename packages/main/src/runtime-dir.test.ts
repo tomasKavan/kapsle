@@ -1,5 +1,8 @@
+import { chmod, mkdtemp, rm, stat, symlink, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { driverId } from '@kapsle/module-sdk';
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { linkSocketPath } from './link-socket-path.js';
 import { prepareRuntimeDir } from './runtime-dir.js';
@@ -102,6 +105,51 @@ describe('the runtime directory', () => {
     const result = await prepareRuntimeDir({ mode: 'user' }, deps);
 
     expect(result).toEqual({ ok: false, path: '/tmp/kapsle-1000', kind: 'not-a-directory' });
+  });
+});
+
+// No `deps`: the real file system, in a temp directory, and the user of this process.
+describe('the runtime directory on disk', () => {
+  let dir = '';
+  beforeEach(async () => {
+    dir = await mkdtemp(join(tmpdir(), 'kapsle-run-'));
+  });
+  afterEach(async () => {
+    await rm(dir, { recursive: true, force: true });
+  });
+  const prepare = (override: string) => prepareRuntimeDir({ mode: 'user', override });
+
+  it('[05 §11] in user mode a missing directory is created with 0700 and accepted again', async () => {
+    const path = join(dir, 'run');
+
+    expect(await prepare(path)).toEqual({ ok: true, path });
+    expect((await stat(path)).mode & 0o777).toBe(0o700);
+    expect(await prepare(path)).toEqual({ ok: true, path });
+  });
+
+  it('[05 §11] in user mode a directory open to others is refused and left as it is', async () => {
+    await chmod(dir, 0o755);
+
+    expect(await prepare(dir)).toEqual({ ok: false, path: dir, kind: 'open-to-others' });
+    expect((await stat(dir)).mode & 0o777).toBe(0o755);
+  });
+
+  it('[05 §11] in user mode a file at the path is refused', async () => {
+    const path = join(dir, 'run');
+    await writeFile(path, '');
+
+    expect(await prepare(path)).toEqual({ ok: false, path, kind: 'not-a-directory' });
+  });
+
+  it('[05 §11] in user mode a symlink to an own 0700 directory is refused', async () => {
+    const path = join(dir, 'link');
+    await symlink(dir, path);
+
+    expect(await prepare(path)).toEqual({ ok: false, path, kind: 'not-a-directory' });
+  });
+
+  it('[05 §11] a directory that cannot be created is an error, not a result', async () => {
+    await expect(prepare(join(dir, 'missing', 'run'))).rejects.toMatchObject({ code: 'ENOENT' });
   });
 });
 

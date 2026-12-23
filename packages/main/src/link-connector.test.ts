@@ -207,6 +207,21 @@ describe('the connecting side', () => {
     expect(onDown).not.toHaveBeenCalled();
   });
 
+  it('[05 §11] closed while delivering: no further frame is delivered', async () => {
+    const { net, onEnvelope, connect, flush } = world();
+    net.serve(PATH);
+    const link = connect();
+    onEnvelope.mockImplementation(() => {
+      link.close();
+    });
+    await flush();
+
+    net.sockets[0]?.receive(Buffer.concat([frameOf(response), frameOf(event)]));
+    await flush();
+
+    expect(onEnvelope.mock.calls).toEqual([[response]]);
+  });
+
   it('[05 §11] closed while connecting: the connection that arrives is closed', async () => {
     const { net, clock, onUp, onDown, connect } = world();
     net.serve(PATH);

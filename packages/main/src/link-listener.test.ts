@@ -5,6 +5,7 @@ import type { LinkEnvelope } from './link-envelope.js';
 import type { LinkHello } from './link-hello.js';
 import { createLinkListener, type LinkPeer } from './link-listener.js';
 import { FakeLinkNet } from './testing/fake-link-net.js';
+import { FakeLinkSocket } from './testing/fake-link-socket.js';
 import {
   apiHello,
   event,
@@ -162,5 +163,56 @@ describe('the listener', () => {
     expect(links[0]?.onClose).toHaveBeenCalledTimes(1);
     expect(links[0]?.peer.send(response)).toBe(false);
     expect(() => net.dial(PATH)).toThrow('nothing listens');
+  });
+
+  it('[05 §11] a link closed while delivering gets no further frame', async () => {
+    const net = new FakeLinkNet();
+    const received: LinkEnvelope[] = [];
+    await createLinkListener(
+      {
+        path: PATH,
+        accept: (peer) => ({
+          onEnvelope: (envelope) => {
+            received.push(envelope);
+            peer.close();
+          },
+          onClose: () => undefined,
+        }),
+      },
+      { net },
+    );
+
+    net.dial(PATH).receive(Buffer.concat([apiHello, request, event].map(frameOf)));
+    await flush();
+
+    expect(received).toEqual([request]);
+  });
+
+  it('[05 §11] a connection that arrives while the listener closes is closed', async () => {
+    const net = new FakeLinkNet();
+    let arrive: ((socket: FakeLinkSocket) => void) | undefined;
+    const accept = vi.fn();
+    const listener = await createLinkListener(
+      { path: PATH, accept },
+      {
+        net: {
+          connect: (path) => net.connect(path),
+          remove: (path) => net.remove(path),
+          makeDir: (path) => net.makeDir(path),
+          listen: (path, onConnection) => {
+            arrive = onConnection;
+            return net.listen(path, onConnection);
+          },
+        },
+      },
+    );
+
+    const closing = listener.close();
+    const late = new FakeLinkSocket(PATH);
+    arrive?.(late);
+    await closing;
+
+    expect(late.closed).toBe(true);
+    expect(accept).not.toHaveBeenCalled();
   });
 });
