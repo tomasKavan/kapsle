@@ -1,7 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import { checkSkeleton } from './check-skeleton.js';
+import { mergeConfig } from './merge-config.js';
 import { readConfig } from './read-config.js';
 import {
+  accepted,
   causes,
   contentsOf,
   createConfigDir,
@@ -45,5 +48,48 @@ describe('readConfig', () => {
 
     expect(contents.dynamic).toEqual({ state: 'off' });
     expect(contents.staticContent).toMatchObject({ drivers: {} });
+  });
+});
+
+// `__proto__` matches the id pattern and is a key like any other. The cases look at own keys,
+// as `toEqual` is no help with this one.
+describe('readConfig: a __proto__ key', () => {
+  const read = async (text: string) => {
+    await dir.writeStatic(text);
+    return contentsOf(dir.files);
+  };
+
+  it('[02 §7] a __proto__ id is an entry of drivers and of apis', async () => {
+    const contents = await read(
+      'drivers:\n  __proto__: { type: t }\napis:\n  __proto__: { type: t }\n',
+    );
+
+    const merged = accepted(mergeConfig(contents));
+
+    expect(Object.keys(merged.drivers).sort()).toEqual(['__proto__', 'kv']);
+    expect(Object.keys(merged.apis)).toEqual(['__proto__']);
+  });
+
+  it('[02 §7] a __proto__ member stays in the body, at any depth', async () => {
+    const contents = await read(
+      'drivers:\n  d: { type: t, __proto__: 1, deep: { __proto__: 2 } }\n',
+    );
+
+    const body = checkSkeleton(contents.staticContent, 'static').drivers['d']?.body ?? {};
+
+    expect(Object.keys(body).sort()).toEqual(['__proto__', 'deep']);
+    expect(Object.getOwnPropertyDescriptor(body, '__proto__')?.value).toBe(1);
+    expect(Object.entries(body['deep'] ?? {})).toEqual([['__proto__', 2]]);
+  });
+
+  it.each([
+    ['at the top level', '__proto__: 1\n', ['__proto__']],
+    ['under main', 'main: { __proto__: 1 }\n', ['main', '__proto__']],
+  ])('[02 §7] a __proto__ key %s is an unknown field', async (_, text, path) => {
+    const contents = await read(text);
+
+    const skeleton = checkSkeleton(contents.staticContent, 'static');
+
+    expect(causes(skeleton.issues)).toEqual([{ path, code: 'unknown-field' }]);
   });
 });
