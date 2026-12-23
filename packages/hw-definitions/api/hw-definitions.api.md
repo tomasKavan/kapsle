@@ -4,9 +4,12 @@
 
 ```ts
 
+import type { DeviceType } from '@kapsle/module-sdk';
+import type { EndpointType } from '@kapsle/module-sdk';
 import type { Issue } from '@kapsle/module-sdk';
 import type { KindDefinition } from '@kapsle/module-sdk';
 import type { LocalizedText } from '@kapsle/module-sdk';
+import type { OptionalEndpointType } from '@kapsle/module-sdk';
 import type { Plugin } from '@kapsle/module-sdk';
 import type { PluginMeta } from '@kapsle/module-sdk';
 import type { PluginRegistry } from '@kapsle/module-sdk';
@@ -123,6 +126,68 @@ export interface ResolvedBlock {
     // (undocumented)
     readonly type: Space;
 }
+
+// @public
+export interface ResolvedChannel {
+    readonly fields: Readonly<Record<string, ResolvedNode>>;
+    readonly label?: LocalizedText;
+    readonly nn: number;
+}
+
+// @public
+export type ResolvedDefinition = Omit<UnresolvedDefinition, 'features'> & {
+    readonly features: readonly ResolvedFeature[];
+};
+
+// @public
+export function resolveDefinition(def: UnresolvedDefinition, types: ReadonlyMap<string, DeviceType<Record<string, EndpointType<unknown, unknown, string> | OptionalEndpointType>>>): Loaded<ResolvedDefinition>;
+
+// @public
+export interface ResolvedFeature {
+    // (undocumented)
+    readonly channels: readonly ResolvedChannel[];
+    // (undocumented)
+    readonly group?: string;
+    // (undocumented)
+    readonly kind: string;
+}
+
+// @public
+export type ResolvedNode = {
+    readonly type: 'value';
+    readonly read: ResolvedAddress;
+    readonly write?: ResolvedAddress;
+} | {
+    readonly type: 'struct';
+    readonly members: Readonly<Record<string, ResolvedNode>>;
+} | {
+    readonly type: 'union';
+    readonly tag: ResolvedValueNode;
+    readonly options: readonly ResolvedOption[];
+    readonly variants: Readonly<Record<string, Readonly<Record<string, ResolvedNode>>>>;
+} | {
+    readonly type: 'method';
+    readonly write: ResolvedAddress;
+};
+
+// @public
+export interface ResolvedOption {
+    // (undocumented)
+    readonly code: number;
+    // (undocumented)
+    readonly conversionTime?: string;
+    // (undocumented)
+    readonly range?: readonly [number, number];
+    // (undocumented)
+    readonly unit?: string;
+    // (undocumented)
+    readonly variant: string;
+}
+
+// @public
+export type ResolvedValueNode = Extract<ResolvedNode, {
+    type: 'value';
+}>;
 
 // @public
 export type Space = 'holdingReg' | 'inputReg' | 'coil' | 'discreteInput';
