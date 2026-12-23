@@ -25,7 +25,7 @@ const SOURCE_ALIAS = [
 const COVERAGE_FLOORS = {
   // hw-definitions address computation: cannot be validated against hardware for
   // the cases that matter most (known permanent gaps).
-  '**/packages/hw-definitions/src/**': { branches: 100 },
+  '**/packages/hw-definitions/src/**': { branches: 100, lines: 100 },
   // modbus framing, correlation, timing.
   '**/packages/modbus-kit/src/**': { branches: 95 },
   // messaging: envelope codecs, introspection schemas. Everything crossing the
@@ -42,6 +42,7 @@ const COVERAGE_FLOORS = {
 };
 
 const ENFORCED_FLOORS: readonly (keyof typeof COVERAGE_FLOORS)[] = [
+  '**/packages/hw-definitions/src/**',
   '**/packages/module-sdk/src/**',
   '**/packages/main/src/**',
 ];
