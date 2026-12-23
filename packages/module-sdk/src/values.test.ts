@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  checkValue,
   Values,
+  type Annotations,
   type PrimitiveFormat,
   type Semantics,
   type Value,
@@ -329,6 +331,69 @@ describe('Values: actor', () => {
 
 describe('Values: plugin', () => {
   const plugin = { kind: 'dali-controller' };
+  const ref = () => Values.plugin('dali-controller');
+
+  it('[04 §11] any kind builds: nestable, non-nestable, unknown', () => {
+    for (const kind of ['dali-controller', 'device', 'acme.no-such-kind']) {
+      expect(Values.plugin(kind).schema).toMatchObject({ plugin: { kind } });
+    }
+  });
+
+  it('[04 §8] schema: struct `{ use: string, config: json = {} }`, annotated `plugin`', () => {
+    expect(ref().schema).toStrictEqual({
+      type: 'struct',
+      plugin,
+      fields: {
+        use: { type: 'primitive', format: 'string' },
+        config: { type: 'primitive', format: 'json', default: {} },
+      },
+    });
+  });
+
+  it('[04 §8] the given Annotations reach the schema next to `plugin`', () => {
+    const annotations: Annotations = {
+      label: { en: 'Controller', cs: 'Řadič' },
+      hint: 'Hint',
+      helpMd: { en: '**Help**' },
+    };
+
+    expect(Values.plugin('dali-controller', annotations).schema).toMatchObject({
+      ...annotations,
+      plugin,
+    });
+  });
+
+  it('[04 §8] `config` may be omitted: it passes `validate` and decodes to `{}`', () => {
+    const { codec } = ref();
+
+    expect(codec.validate({ use: 'dali-x' })).toBe(true);
+    expect(codec.decode({ use: 'dali-x' })).toStrictEqual({ use: 'dali-x', config: {} });
+  });
+
+  it('[04 §8] a given `config` decodes and encodes unchanged, with `use`', () => {
+    const wire = { use: 'dali-x', config: { unit: 1, list: ['a', null], deep: { on: true } } };
+
+    roundTrips(ref(), wire, wire);
+  });
+
+  it('[04 §8] checkValue checks the shape only', () => {
+    const { schema } = ref();
+    const check = (wire: Value) => checkValue(schema, wire, { limits: 'binding' });
+
+    expect(check({ use: 'no-such-plugin', config: { no: ['such', 'field'] } })).toEqual([]);
+    expect(check({ config: {} })).toMatchObject([{ path: ['use'], code: 'required' }]);
+    expect(check({ use: 1 })).toMatchObject([{ path: ['use'], code: 'type' }]);
+  });
+
+  it.each<[string, Annotations]>([
+    ['actor', { actor: true }],
+    ['sensitive', { sensitive: true }],
+    ['plugin', { plugin: { kind: 'device' } }],
+  ])('[06 §4] `%s` passed as its Annotations is rejected at build', (_name, annotations) => {
+    expect(() => Values.plugin('dali-controller', { label: 'L' })).not.toThrow();
+
+    expect(() => Values.plugin('dali-controller', annotations)).toThrow();
+  });
 
   it.each<[string, () => ValueType<unknown>]>([
     ['bool', () => Values.bool({ plugin })],

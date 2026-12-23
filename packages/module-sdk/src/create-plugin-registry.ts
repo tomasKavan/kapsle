@@ -9,6 +9,7 @@ import { loadExport } from './load-export.js';
 import type { Manifest, ManifestEntry } from './manifest.js';
 import { memberOf } from './member-of.js';
 import type { PluginMeta } from './plugin-meta.js';
+import { pluginKindsOf } from './plugin-kinds-of.js';
 import type { PluginDescription, PluginRegistry } from './plugin-registry.js';
 import type { Plugin } from './plugin.js';
 import { Values } from './values.js';
@@ -68,6 +69,16 @@ export function createPluginRegistry(manifest: Manifest, hostKits: HostKits): Pl
     return loaded;
   };
 
+  // loads the referred kinds' definitions, never a plugin of one
+  const checkRefs = async (name: string, schema: ValueSchema): Promise<void> => {
+    for (const referred of pluginKindsOf(schema)) {
+      const { definition } = await loadKind(referred);
+      if (definition.nestable !== true) {
+        throw new Error(`${name}: \`config\` refers to the kind \`${referred}\`, not nestable`);
+      }
+    }
+  };
+
   const build = async (kind: string, id: string, entry: ManifestEntry): Promise<unknown> => {
     const { definition, ownerKit } = await loadKind(kind);
     const factory = await loadExport(entry);
@@ -77,6 +88,8 @@ export function createPluginRegistry(manifest: Manifest, hostKits: HostKits): Pl
     if (memberOf(metaOf(definition, plugin), 'label') === undefined) {
       throw new Error(`${kind} ${id}: no \`meta.label\``);
     }
+    const schema = configSchemaOf(definition, plugin);
+    if (schema !== undefined) await checkRefs(`${kind} ${id}`, schema);
     return plugin;
   };
 
@@ -125,8 +138,8 @@ export function createPluginRegistry(manifest: Manifest, hostKits: HostKits): Pl
     const meta = metaOf(definition, plugin);
     if (!isPluginMeta(meta)) throw new Error(`${kind} ${id}: no \`meta.label\``);
     const forms: Record<string, ValueSchema> = { ...definition.forms?.(plugin) };
-    const configurable = kind === 'driver' || kind === 'api' || definition.nestable === true;
-    if (configurable && hasConfig(plugin)) forms['config'] = plugin.config.schema;
+    const schema = configSchemaOf(definition, plugin);
+    if (schema !== undefined) forms['config'] = schema;
     return { meta, forms };
   };
 
@@ -153,6 +166,15 @@ function isFactory(x: unknown): x is Plugin<unknown> {
 
 function metaOf(definition: KindDefinition<unknown>, plugin: unknown): unknown {
   return definition.metaOf === undefined ? memberOf(plugin, 'meta') : definition.metaOf(plugin);
+}
+
+/** The schema of `config`, for the kinds that have a configurable one: `driver`, `api`, nestable. */
+function configSchemaOf(
+  { kind, nestable }: KindDefinition<unknown>,
+  plugin: unknown,
+): ValueSchema | undefined {
+  const configurable = kind === 'driver' || kind === 'api' || nestable === true;
+  return configurable && hasConfig(plugin) ? plugin.config.schema : undefined;
 }
 
 function isPluginMeta(x: unknown): x is PluginMeta {
