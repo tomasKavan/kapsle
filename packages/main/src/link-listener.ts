@@ -1,5 +1,7 @@
 import { dirname } from 'node:path';
 
+import type { Logger } from '@kapsle/module-sdk';
+
 import { isLinkEnvelope, type LinkEnvelope } from './link-envelope.js';
 import { createFrameReceiver, encodeFrame } from './link-frames.js';
 import { isLinkHello, type LinkHello } from './link-hello.js';
@@ -26,6 +28,8 @@ export interface LinkPeerHandlers {
 export interface LinkListenerOptions {
   /** See `linkSocketPath`. */
   readonly path: string;
+  /** Hears of the faults of the links, see `LinkFaultKind`. */
+  readonly log: Logger;
   /** Called for each connection, once its hello has arrived. */
   accept(peer: LinkPeer): LinkPeerHandlers;
 }

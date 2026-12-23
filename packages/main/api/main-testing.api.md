@@ -8,13 +8,15 @@
 export class FakeLinkNet implements LinkNet {
     get calls(): readonly LinkNetCall[];
     // (undocumented)
-    connect(path: string): Promise<LinkSocket | undefined>;
+    connect(path: string): Promise<LinkConnectResult>;
     dial(path: string): FakeLinkSocket;
+    failAccept(path: string, detail: string): void;
     leaveSocketFile(path: string): void;
     // (undocumented)
-    listen(path: string, onConnection: (socket: LinkSocket) => void): Promise<LinkServer>;
+    listen(path: string, onConnection: (socket: LinkSocket) => void, onError?: (detail: string) => void): Promise<LinkServer>;
     // (undocumented)
     makeDir(path: string): Promise<void>;
+    refuse(path: string, detail: string): void;
     // (undocumented)
     remove(path: string): Promise<void>;
     serve(path: string): void;
@@ -28,7 +30,7 @@ export class FakeLinkSocket implements LinkSocket {
     // (undocumented)
     close(): void;
     get closed(): boolean;
-    drop(): void;
+    drop(error?: string): void;
     // (undocumented)
     readonly path: string;
     receive(chunk: Uint8Array): void;

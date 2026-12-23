@@ -7,6 +7,7 @@ export class FakeLinkSocket implements LinkSocket {
   readonly #unread: Uint8Array[] = [];
   #handlers: LinkSocketHandlers | undefined;
   #closed = false;
+  #error: string | undefined;
 
   constructor(path: string) {
     this.path = path;
@@ -45,8 +46,9 @@ export class FakeLinkSocket implements LinkSocket {
     else this.#handlers.onData(chunk);
   }
 
-  /** The other end closes the connection. */
-  drop(): void {
+  /** The other end closes the connection; with `error`, the connection breaks. */
+  drop(error?: string): void {
+    if (!this.#closed) this.#error = error;
     this.close();
   }
 
@@ -55,7 +57,7 @@ export class FakeLinkSocket implements LinkSocket {
     const handlers = this.#handlers;
     if (handlers !== undefined) {
       queueMicrotask(() => {
-        handlers.onClose();
+        handlers.onClose(this.#error);
       });
     }
   }

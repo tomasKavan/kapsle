@@ -1,5 +1,5 @@
 import { millis } from '@kapsle/module-sdk';
-import type { Clock } from '@kapsle/module-sdk';
+import type { Clock, Logger } from '@kapsle/module-sdk';
 
 import { isLinkEnvelope, type LinkEnvelope } from './link-envelope.js';
 import { createFrameReceiver, encodeFrame } from './link-frames.js';
@@ -19,6 +19,8 @@ export interface LinkConnectorOptions {
   readonly hello: LinkHello;
   /** Times the retries. */
   readonly clock: Clock;
+  /** Hears of the faults of the link, see `LinkFaultKind`. */
+  readonly log: Logger;
   /** Connected, and the hello is sent: what is sent from here on follows it. */
   onUp(): void;
   /** The connection that was up is gone. */
@@ -36,7 +38,9 @@ export interface LinkConnector {
 
 /**
  * Keeps one link to a driver open (05 §11). A connection that cannot be made or that drops is
- * retried with a growing delay, up to a ceiling. A frame that is no envelope drops the connection.
+ * retried with a growing delay, up to a ceiling. The delay starts again from its first value only
+ * after a connection that stayed up for at least 5 s on the `Clock`; one that drops sooner lets it
+ * keep growing. A frame that is no envelope drops the connection.
  */
 export function connectLink(options: LinkConnectorOptions, deps: LinkDeps = {}): LinkConnector {
   const net = deps.net ?? linkUnixNet;
@@ -77,7 +81,8 @@ export function connectLink(options: LinkConnectorOptions, deps: LinkDeps = {}):
   const run = async (): Promise<void> => {
     let delay = FIRST_DELAY_MS;
     while (!stop.signal.aborted) {
-      const socket = await net.connect(options.path);
+      const connection = await net.connect(options.path);
+      const socket = connection.ok ? connection.socket : undefined;
       // `close` may have been called while connecting.
       if (stopped()) {
         socket?.close();

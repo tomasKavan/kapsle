@@ -65,7 +65,15 @@ export {
   type LinkPeer,
   type LinkPeerHandlers,
 } from './link-listener.js';
-export type { LinkDeps, LinkNet, LinkServer, LinkSocket, LinkSocketHandlers } from './link-net.js';
+export type { LinkFaultKind } from './link-fault-kind.js';
+export type {
+  LinkConnectResult,
+  LinkDeps,
+  LinkNet,
+  LinkServer,
+  LinkSocket,
+  LinkSocketHandlers,
+} from './link-net.js';
 export { linkSocketPath } from './link-socket-path.js';
 export {
   prepareRuntimeDir,

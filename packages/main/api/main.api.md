@@ -56,6 +56,7 @@ export interface LinkConnector {
 export interface LinkConnectorOptions {
     readonly clock: Clock;
     readonly hello: LinkHello;
+    readonly log: Logger;
     onDown(): void;
     // (undocumented)
     onEnvelope(envelope: LinkEnvelope): void;
@@ -64,12 +65,36 @@ export interface LinkConnectorOptions {
 }
 
 // @public
+export type LinkConnectResult = {
+    readonly ok: true;
+    readonly socket: LinkSocket;
+} | {
+    readonly ok: false;
+    readonly detail: string;
+};
+
+// @public
 export interface LinkDeps {
     readonly net?: LinkNet;
 }
 
 // @public
 export type LinkEnvelope = WireRequest | Response_2 | Event_2;
+
+// @public
+export type LinkFaultKind =
+/** No connection could be made, also when nothing listens yet. */
+'connect-failed'
+/** The listener could not take a connection. */
+| 'accept-failed'
+/** An open connection broke. */
+| 'socket-error'
+/** A frame body that is not JSON. */
+| 'bad-json'
+/** A first frame that is no hello. */
+| 'bad-hello'
+/** A later frame that is no envelope. */
+| 'bad-envelope';
 
 // @public
 export interface LinkHello {
@@ -89,13 +114,14 @@ export interface LinkListener {
 // @public
 export interface LinkListenerOptions {
     accept(peer: LinkPeer): LinkPeerHandlers;
+    readonly log: Logger;
     readonly path: string;
 }
 
 // @public
 export interface LinkNet {
-    connect(path: string): Promise<LinkSocket | undefined>;
-    listen(path: string, onConnection: (socket: LinkSocket) => void): Promise<LinkServer>;
+    connect(path: string): Promise<LinkConnectResult>;
+    listen(path: string, onConnection: (socket: LinkSocket) => void, onError?: (detail: string) => void): Promise<LinkServer>;
     makeDir(path: string): Promise<void>;
     remove(path: string): Promise<void>;
 }
@@ -130,7 +156,7 @@ export interface LinkSocket {
 
 // @public
 export interface LinkSocketHandlers {
-    onClose(): void;
+    onClose(error?: string): void;
     // (undocumented)
     onData(chunk: Uint8Array): void;
 }

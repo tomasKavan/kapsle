@@ -1,6 +1,6 @@
 import { dirname } from 'node:path';
 
-import type { LinkNet, LinkServer, LinkSocket } from '../link-net.js';
+import type { LinkConnectResult, LinkNet, LinkServer, LinkSocket } from '../link-net.js';
 import { FakeLinkSocket } from './fake-link-socket.js';
 
 /** One call of the code under test. */
@@ -20,6 +20,8 @@ export class FakeLinkNet implements LinkNet {
   readonly #files = new Set<string>();
   readonly #served = new Set<string>();
   readonly #listeners = new Map<string, (socket: LinkSocket) => void>();
+  readonly #refused = new Map<string, string>();
+  readonly #errorListeners = new Map<string, (detail: string) => void>();
 
   /** Every call, in order. */
   get calls(): readonly LinkNetCall[] {
@@ -31,12 +33,22 @@ export class FakeLinkNet implements LinkNet {
     return this.#sockets;
   }
 
-  connect(path: string): Promise<LinkSocket | undefined> {
+  connect(path: string): Promise<LinkConnectResult> {
     this.#calls.push({ kind: 'connect', path });
-    return Promise.resolve(this.#served.has(path) ? this.#open(path) : undefined);
+    const refusal = this.#refused.get(path);
+    if (refusal !== undefined) return Promise.resolve({ ok: false, detail: refusal });
+    return Promise.resolve(
+      this.#served.has(path)
+        ? { ok: true, socket: this.#open(path) }
+        : { ok: false, detail: `connect ENOENT ${path}` },
+    );
   }
 
-  listen(path: string, onConnection: (socket: LinkSocket) => void): Promise<LinkServer> {
+  listen(
+    path: string,
+    onConnection: (socket: LinkSocket) => void,
+    onError?: (detail: string) => void,
+  ): Promise<LinkServer> {
     this.#calls.push({ kind: 'listen', path });
     if (!this.#directories.has(dirname(path))) {
       return Promise.reject(new Error(`no such directory: ${dirname(path)}`));
@@ -44,10 +56,12 @@ export class FakeLinkNet implements LinkNet {
     if (this.#files.has(path)) return Promise.reject(new Error(`address in use: ${path}`));
     this.#files.add(path);
     this.#listeners.set(path, onConnection);
+    if (onError !== undefined) this.#errorListeners.set(path, onError);
     return Promise.resolve({
       close: () => {
         if (this.#listeners.get(path) === onConnection) {
           this.#listeners.delete(path);
+          this.#errorListeners.delete(path);
           this.#files.delete(path);
         }
         return Promise.resolve();
@@ -82,7 +96,24 @@ export class FakeLinkNet implements LinkNet {
 
   /** From now on `connect` to `path` succeeds. */
   serve(path: string): void {
+    this.#refused.delete(path);
     this.#served.add(path);
+  }
+
+  /** From now on `connect` to `path` fails with `detail`, until `serve`. */
+  refuse(path: string, detail: string): void {
+    this.#refused.set(path, detail);
+  }
+
+  /**
+   * The listener at `path` cannot take a connection.
+   *
+   * @throws Error when no listener there asked to hear of it
+   */
+  failAccept(path: string, detail: string): void {
+    const onError = this.#errorListeners.get(path);
+    if (onError === undefined) throw new Error(`no error listener at ${path}`);
+    onError(detail);
   }
 
   /** Ends `serve` and drops the open connections of `path`. */

@@ -8,13 +8,13 @@ export const linkUnixNet: LinkNet = {
   connect(path) {
     return new Promise((resolve) => {
       const socket = createConnection(path);
-      const fail = (): void => {
-        resolve(undefined);
+      const fail = (error: Error): void => {
+        resolve({ ok: false, detail: error.message });
       };
       socket.once('error', fail);
       socket.once('connect', () => {
         socket.off('error', fail);
-        resolve(linkSocket(socket));
+        resolve({ ok: true, socket: linkSocket(socket) });
       });
     });
   },
