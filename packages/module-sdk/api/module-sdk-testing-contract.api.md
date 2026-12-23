@@ -5,6 +5,7 @@
 ```ts
 
 import type { LocalizedText } from '@kapsle/client';
+import type { Value } from '@kapsle/client';
 import type { ValueSchema } from '@kapsle/client';
 
 // @public
@@ -15,6 +16,25 @@ export interface ClockHarness {
     // (undocumented)
     readonly clock: Clock;
     readonly elapse: (ms: Millis) => Promise<void>;
+}
+
+// @public
+export function messagingContract(make: () => MessagingHarness | Promise<MessagingHarness>): void;
+
+// @public
+export interface MessagingHarness {
+    readonly clock: FakeClock;
+    // (undocumented)
+    readonly linkDown: (id: DriverId) => void;
+    // (undocumented)
+    readonly linkUp: (id: DriverId) => void;
+    readonly messaging: MessagingHandle;
+    readonly peer: (id: DriverId, peer: Peer) => void;
+    readonly request: (req: {
+        address: Address;
+        method: Method;
+        payload?: Value;
+    }) => Promise<Response_2>;
 }
 
 // @public

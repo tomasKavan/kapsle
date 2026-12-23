@@ -5,7 +5,11 @@
 ```ts
 
 import type { LocalizedText } from '@kapsle/client';
+import type { Value } from '@kapsle/client';
 import type { ValueSchema } from '@kapsle/client';
+
+// @public
+export type Expand = (pattern: Tail) => readonly Tail[];
 
 // @public
 export class FakeCalendarClock implements CalendarClock {
@@ -24,6 +28,27 @@ export class FakeClock implements Clock {
     get pending(): number;
     sleep(ms: Millis, signal?: AbortSignal): Promise<void>;
 }
+
+// @public
+export interface FakeContext extends InstanceContext {
+    readonly calendar: FakeCalendarClock;
+    // (undocumented)
+    readonly clock: FakeClock;
+    readonly fatal: readonly string[];
+    // (undocumented)
+    readonly log: FakeLogger;
+    // (undocumented)
+    readonly messaging: FakeMessaging;
+    // (undocumented)
+    readonly plugins: FakePluginRegistry;
+}
+
+// @public
+export function fakeContext(opts?: {
+    start?: Date | string;
+    plugins?: FakePluginRegistry;
+    id?: DriverId;
+}): FakeContext;
 
 // @public
 export class FakeLogger implements Logger {
@@ -47,6 +72,53 @@ export class FakeLogger implements Logger {
     trace(msg: string, fields?: Record<string, unknown>): void;
     // (undocumented)
     warn(msg: string, fields?: Record<string, unknown>): void;
+}
+
+// @public
+export class FakeMessaging implements MessagingHandle {
+    constructor(clock: FakeClock, id?: DriverId);
+    // (undocumented)
+    call(address: Address, payload?: Value, deadline?: Deadline): CallHandle;
+    get calls(): readonly Request_2[];
+    // (undocumented)
+    emit(tail: string, value: Value): void;
+    get events(): readonly Event_2[];
+    readonly expand: Expand;
+    // (undocumented)
+    get(address: Address, deadline?: Deadline, options?: Request_2['options']): Promise<Response_2>;
+    // (undocumented)
+    introspect(driverId: DriverId, since?: Generation): Promise<Response_2>;
+    linkDown(id: DriverId): void;
+    // (undocumented)
+    links(): readonly {
+        readonly driver: DriverId;
+        readonly up: boolean;
+    }[];
+    linkUp(id: DriverId): void;
+    // (undocumented)
+    listSubscriptions(): readonly Address[];
+    readonly onEmit: Listen;
+    // (undocumented)
+    onLink(onChange: (driver: DriverId, up: boolean) => void): () => void;
+    // (undocumented)
+    onRequest(handler: (req: Request_2) => Promise<Response_2>): void;
+    // (undocumented)
+    onSubscribe(expand: (pattern: Tail) => readonly Tail[]): void;
+    peer(id: DriverId, peer: Peer): this;
+    // (undocumented)
+    reportProgress(callId: MessageId, progress: number, description?: string): void;
+    request(req: {
+        address: Address;
+        method: Method;
+        payload?: Value;
+        options?: Request_2['options'];
+    }): Promise<Response_2>;
+    // (undocumented)
+    set(address: Address, payload: Value, deadline?: Deadline, options?: Request_2['options']): Promise<Response_2>;
+    // (undocumented)
+    subscribe(address: Address, onEvent: (event: Event_2) => void): void;
+    // (undocumented)
+    unsubscribe(address: Address): void;
 }
 
 // @public
@@ -81,6 +153,19 @@ export class FakePluginRegistry implements PluginRegistry {
     // (undocumented)
     resolve<T>(kind: string, id: string): Promise<T>;
 }
+
+// @public
+export type Listen = (listener: (tail: Tail, value: Value) => void) => () => void;
+
+// @public
+export type Peer = PeerHandler | {
+    readonly onRequest: PeerHandler;
+    readonly onEmit?: Listen;
+    readonly expand?: Expand;
+};
+
+// @public
+export type PeerHandler = (req: Request_2) => Promise<Response_2>;
 
 // (No @packageDocumentation comment for this package)
 
