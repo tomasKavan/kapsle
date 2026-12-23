@@ -47,6 +47,9 @@ export type ApiId = Brand<string, 'ApiId'>;
 // @public
 export function apiId(value: string): ApiId;
 
+// @public
+export const apiKind: KindDefinition<ModuleDescriptor<unknown>>;
+
 export { ArraySchema }
 
 // @public
@@ -166,6 +169,19 @@ export interface CoreKit {
 export function covers(pattern: Tail, tail: Tail): boolean;
 
 // @public
+export function createKit(kind: 'device', opts?: Pick<CreateKitOptions, 'hostKits' | 'plugins'>): CoreKit & DeviceKit;
+
+// @public (undocumented)
+export function createKit<K extends object = object>(kind: string, opts?: CreateKitOptions<K>): CoreKit & K;
+
+// @public
+export interface CreateKitOptions<K extends object = object> {
+    readonly definition?: KindDefinition<unknown, K>;
+    readonly hostKits?: HostKits;
+    readonly plugins?: PluginRegistry;
+}
+
+// @public
 export function createPluginRegistry(manifest: Manifest, hostKits: HostKits): PluginRegistry;
 
 // @public
@@ -181,6 +197,28 @@ export const defaultRequestTimeout: Millis;
 export function device<F extends Record<string, EndpointType<unknown, unknown, string> | OptionalEndpointType>>(kind: string, fields: F, meta?: PluginMeta): DeviceType<F>;
 
 // @public
+export const deviceKindDefinition: KindDefinition<DeviceType<Record<string, EndpointType<unknown, unknown, string> | OptionalEndpointType>>, DeviceKit>;
+
+// @public
+export interface DeviceKit {
+    // (undocumented)
+    readonly channel: typeof channel;
+    // (undocumented)
+    readonly device: typeof device;
+    // (undocumented)
+    readonly method: typeof method;
+    // (undocumented)
+    readonly optional: typeof optional;
+    // (undocumented)
+    readonly polled: typeof polled;
+    // (undocumented)
+    readonly reading: typeof reading;
+}
+
+// @public
+export type DevicePlugin<F extends Record<string, EndpointType<unknown, unknown, string> | OptionalEndpointType>> = Plugin<DeviceType<F>, DeviceKit>;
+
+// @public
 export interface DeviceType<Fields extends Record<string, EndpointType<unknown, unknown, string> | OptionalEndpointType>> {
     readonly fields: Fields;
     readonly kind: string;
@@ -192,6 +230,9 @@ export type DriverId = Brand<string, 'DriverId'>;
 
 // @public
 export function driverId(value: string): DriverId;
+
+// @public
+export const driverKind: KindDefinition<ModuleDescriptor<unknown>>;
 
 // @public
 export type EndpointType<T = unknown, TSet = T, E extends string = never> = ReadingType<T> | ChannelType<T, TSet, E> | MethodType<T, TSet, E>;
@@ -281,6 +322,9 @@ export interface IntrospectionChangeBase {
     // (undocumented)
     readonly type: string;
 }
+
+// @public
+export function isDeviceType(mod: unknown, id: string): DeviceType<Record<string, EndpointType<unknown, unknown, string> | OptionalEndpointType>>;
 
 // @public
 export function isModuleDescriptor(x: unknown): x is ModuleDescriptor<unknown>;
@@ -509,6 +553,18 @@ export type PluginSource = 'builtin' | 'system' | 'user';
 
 // @public
 export type PluginStatus = 'unresolved' | 'ok' | 'load-failed' | 'unknown-kind';
+
+// @public
+export function polled<F extends Record<string, ValueType<unknown>>>(fields: F, opts?: {
+    subscribe?: boolean;
+}): ReadingType<{
+    [K in keyof F]: Infer<F[K]>;
+} & {
+    polled: {
+        readAt: Date;
+        stale: boolean;
+    };
+}>;
 
 export { PrimitiveFormat }
 
