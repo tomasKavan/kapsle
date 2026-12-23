@@ -14,15 +14,17 @@ const APP_AUTHOR = /kapsle-(agent|controller)/i;
 const isTest = (f) => /\.test(-d)?\.ts$/.test(f);
 /** A helper shared by test files: `packages/<pkg>/src/testing/…-fixtures.ts`. Not the fakes next to it. */
 const isFixtureHelper = (f) => /^packages\/[^/]+\/src\/testing\/[^/]+-fixtures\.ts$/.test(f);
+/** `tests/` at the root or in a package: E2E tests, harness and fixture files. */
+const isTestsDir = (f) => /^(packages\/[^/]+\/)?tests\//.test(f);
 const isFixture = (f) => f.startsWith('fixtures/') || isFixtureHelper(f);
-const isMeasured = (f) => f.startsWith('fixtures/captured/');
+const isMeasured = (f) => /^(fixtures|(packages\/[^/]+\/)?tests\/fixtures)\/captured\//.test(f);
 
 /** Paths a role may touch. A role that is not listed may not commit at all. */
 const ROLE_RULES = {
   Coder: { may: (f) => !f.startsWith('docs/'), rule: 'the Coder changes nothing under docs/' },
   Writer: { may: (f) => f.startsWith('docs/user/'), rule: 'the Writer changes only docs/user/' },
   Tester: {
-    may: (f) => isTest(f) || f.startsWith('tests/') || (isFixture(f) && !isMeasured(f)),
+    may: (f) => !isMeasured(f) && (isTest(f) || isTestsDir(f) || isFixture(f)),
     rule: 'the Tester changes only tests and hand-written fixtures',
   },
 };
@@ -58,7 +60,7 @@ export function checkTestsUntouched(commits) {
   for (const c of commits) {
     if (c.role === 'Tester') testerSeen = true;
     else if (testerSeen && (c.role === 'Coder' || c.role === 'Writer')) {
-      for (const f of c.files.filter((f) => isTest(f) || isFixture(f))) {
+      for (const f of c.files.filter((f) => isTest(f) || isTestsDir(f) || isFixture(f))) {
         problems.push(`${c.sha.slice(0, 8)}: ${c.role} changes ${f} after the Tester's commit`);
       }
     }

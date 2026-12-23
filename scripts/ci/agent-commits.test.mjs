@@ -73,3 +73,12 @@ test('a type test is a test: the Tester writes it, the Coder then leaves it alon
   const coder = c('b', 'Coder', ['packages/ui/src/a.test-d.ts']);
   assert.equal(checkTestsUntouched([tester, coder]).length, 1);
 });
+
+test("a package's tests/ folder belongs to the Tester, its captured fixtures to nobody", () => {
+  const fixture = 'packages/main/tests/fixtures/config/valid.yaml';
+  const tester = c('a', 'Tester', [fixture]);
+  assert.deepEqual(checkRolePaths([tester]), []);
+  assert.equal(checkTestsUntouched([tester, c('b', 'Coder', [fixture])]).length, 1);
+  const measured = 'packages/main/tests/fixtures/captured/a.json';
+  assert.equal(checkRolePaths([c('c', 'Tester', [measured])]).length, 1);
+});

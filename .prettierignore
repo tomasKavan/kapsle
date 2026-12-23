@@ -3,6 +3,10 @@
 # See docs/dev/design/basics/03-Testing.md.
 fixtures/captured/
 
+# Config fixtures that are invalid YAML on purpose (02 §10.4).
+packages/main/tests/fixtures/config/invalid-yaml.yaml
+packages/main/tests/fixtures/config/dynamic-unparsable.dynamic.yaml
+
 # Official Unipi register maps: ground truth, imported verbatim.
 docs/modbus-reg-map/
 
