@@ -6,3 +6,9 @@
  * first real export.
  */
 export const packageName: string = '@kapsle/main';
+
+export {
+  assemblePlugins,
+  type AssemblePluginsInput,
+  type PluginAssembly,
+} from './assemble-plugins.js';

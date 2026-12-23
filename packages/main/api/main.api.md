@@ -4,8 +4,27 @@
 
 ```ts
 
+import { Assembly } from '@kapsle/module-sdk';
+import { Issue } from '@kapsle/module-sdk';
+
+// @public
+export function assemblePlugins(input: AssemblePluginsInput): Promise<PluginAssembly>;
+
+// @public
+export interface AssemblePluginsInput {
+    readonly builtInRoot: string;
+    readonly kapsleVersion: string;
+    readonly stateDir: string;
+    readonly systemRoot?: string;
+}
+
 // @public
 export const packageName: string;
+
+// @public
+export interface PluginAssembly extends Assembly {
+    readonly issues: readonly Issue[];
+}
 
 // (No @packageDocumentation comment for this package)
 
