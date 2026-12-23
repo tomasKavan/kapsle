@@ -8,6 +8,58 @@
 
 What it buys: `bindDevice`/`unbindDevice` and the `$introspect` table they maintain, generic payload validation against a bound endpoint's own `Codec`, wildcard resolution (§7). A driver plugin gets it from the `driver` kit: `driverKit.create(ctx)` in `createInstance` (04 §5.1a). No generic scan-scheduling helper yet — that turned out to be transport-specific enough that `hw-modbus-kit` (design/12) owns its own rather than this file guessing at a shared shape before a second scan-based driver exists to correct it against; revisit once one does. 05 §5 already covers the fallback — a driver not built on `driver-kit` answers `$introspect` itself, by hand, as ordinary `onRequest` logic; nothing about the address is privileged at the protocol level, only the convenience is. That trade is worth taking deliberately rather than by default: a driver with one endpoint and no interest in wildcards gains little from the machinery and can reasonably skip it.
 
+A plugin never imports `driver-kit` or `module-sdk` at runtime (04 §5.1a). Everything it calls or throws from either comes from the same `driverKit` namespace; types come by `import type`. A built-in imports them.
+
+```ts
+// @kapsle/driver-kit — the `driverKit` namespace of the driver kit
+interface DriverKitLib {
+  create(ctx: InstanceContext): DriverKit;                                    // §3.6
+
+  // errors a handler throws (§3.6)
+  RejectedPayload: typeof RejectedPayload;
+  SourceUnreachable: typeof SourceUnreachable;
+  DomainRefusal: typeof DomainRefusal;
+
+  getReturnFields: typeof getReturnFields;                                    // §3.7
+
+  // another driver's introspection (§5, §6)
+  isDriverKitIntrospection: typeof isDriverKitIntrospection;
+  isDriverKitChange: typeof isDriverKitChange;
+  isDeviceRef: typeof isDeviceRef;
+  isFieldEntry: typeof isFieldEntry;
+  matchesDeviceType: typeof matchesDeviceType;
+  followIntrospection: typeof followIntrospection;
+  watchDevice: typeof watchDevice;
+
+  // addresses (05 §2, §7)
+  driverId: typeof driverId;
+  tail: typeof tail;
+  extendTail: typeof extendTail;
+  address: typeof address;
+  parseAddress: typeof parseAddress;
+  covers: typeof covers;
+  reservedTails: typeof reservedTails;
+
+  // time (07) and messaging (05)
+  millis: typeof millis;
+  deadlineFrom: typeof deadlineFrom;
+  remaining: typeof remaining;
+  signalFor: typeof signalFor;
+  scheduleRepeating: typeof scheduleRepeating;
+  getMany: typeof getMany;
+}
+```
+
+```ts
+const plugin: DriverPlugin<Config> = ({ driverKit }) => ({
+  // …
+  createInstance: (ctx) => new AoDriver(ctx, driverKit),
+});
+
+// in an onSet handler
+throw new this.driverKit.RejectedPayload('AO is in voltage mode');
+```
+
 ## 3. Endpoint types and binding
 
 ### 3.1. The three shapes
@@ -248,6 +300,10 @@ interface BindOptions {
   readonly group?: GroupId;  // a group defined before — §3.8; an undefined one is fatal, like a duplicate tail
 }
 
+```
+
+```ts
+// @kapsle/driver-kit
 interface DriverKit {
   bindDevice<F extends Record<string, EndpointType | OptionalEndpointType>>(
     tail: Tail,
@@ -321,7 +377,7 @@ Every handler's final argument is the `Request` it's answering — `origin`, `de
 
 `handlers` on `bindDevice()` is sugar for the three `on*` calls below it, per field, nothing more — wiring at bind time is convenient when nothing else is going on, but `onGet`/`onSet`/`onCall` still exist on their own for wiring a field after the fact, or from a driver's own `configure()` rather than at the `bindDevice()` call site itself. A handler that doesn't match its field's own shape — `onSet` against a `reading` field, say — is a driver bug driver-kit rejects at `bindDevice()` time, the same `reportFatal` path as a duplicate `tail`, not a silent no-op.
 
-One narrow exception to `onGet`/`onSet` never throwing (§2): a handler may throw `RejectedPayload(detail)` (from `driver-kit`) specifically to answer `bad-payload` for a structurally valid write its own business state can't accept right now. A `union`-shaped channel's SET naming a mode the device isn't currently in (§3.5) is the motivating case — `Codec.validate` is stateless and can check the payload is *some* known variant but never which one this particular binding currently allows, so that check can only happen inside the handler. Driver-kit's dispatcher answers it `bad-payload`, never `internal-error`.
+One narrow exception to `onGet`/`onSet` never throwing (§2): a handler may throw `RejectedPayload(detail)` (from `driver-kit`; a plugin takes it and the two below from its kit, §2) specifically to answer `bad-payload` for a structurally valid write its own business state can't accept right now. A `union`-shaped channel's SET naming a mode the device isn't currently in (§3.5) is the motivating case — `Codec.validate` is stateless and can check the payload is *some* known variant but never which one this particular binding currently allows, so that check can only happen inside the handler. Driver-kit's dispatcher answers it `bad-payload`, never `internal-error`.
 
 A second exception, just as narrow: an `onSet` that forwards the write to a source it doesn't own — another driver's device (§3.11), a networked device — throws `SourceUnreachable(detail)` (from `driver-kit`) when that source can't take the write now. The dispatcher answers `unreachable` (05 §8), never `internal-error`. The write is never queued for later: replaying it once the source returns could act on a state someone has changed meanwhile. A third, for a `channel` that declares `errorKinds` (§3.1): an `onSet` may throw `DomainRefusal(kind)` to refuse a write for a named, business reason — a lock that is already locked, a mode that forbids it. The dispatcher answers `domain-error` with `domainErrorKind: kind`; a `kind` outside the channel's `errorKinds` is a driver bug and answers `internal-error`.
 
@@ -338,7 +394,7 @@ These three are the only thrown types the dispatcher recognizes; anything else t
 A device's own tail answers `GET`/`SET` for `'@'` alone (§3.4); `returnFields` is how a caller folds one or more sibling fields' current values into that same round trip instead of issuing one request per field:
 
 ```ts
-// @kapsle/module-sdk
+// @kapsle/driver-kit
 type ReturnFields = readonly string[] | '*';   // 05 §2's Request.options, narrowed to this one key
 function getReturnFields(req: Request): ReturnFields | undefined;   // throws RejectedPayload(detail) on a malformed options.returnFields (§3.6) — never silently ignored
 ```
@@ -729,6 +785,7 @@ Tier 1 (unit; `basics/03-Testing.md`), against `driver-kit`'s own fixtures — a
 - `returnFields` (§3.7): a strict array naming an unknown field, or a `CALL`-only field, is `bad-payload`; `'*'` on a device with a mixed `GET`/`CALL` sibling set returns every GET-able field and silently skips the `CALL`-only one; `options.returnFields` on `CALL`/`SUBSCRIBE`/`UNSUBSCRIBE` is `bad-payload`; a `SET` naming a sibling echoes its current value in the response without the sibling's own handler ever firing. On a fixture device with no `'@'`: `GET` with `returnFields` returns only the named fields; `GET` without it, and any `SET`, answer `unknown-address`.
 - `RemoteEndpoint`/`RemoteDevice` (§3.11): `remote`/`remoteDevice` against a fixture driver's own bound device round-trips `get`/`set`/`call` through `field`'s `codec`, never a cast; a `RemoteMethod`'s `call` surfaces a fixture `onCall`'s `domain-error`/`unreachable`/`timeout` arms unchanged; `getFields`/`getAll` issue exactly one request each, via `returnFields`, never one per field, and `getAll`'s result omits a method-shaped field entirely rather than typing it `never`. Compile-time only, never run: a `RemoteDevice<F>` fixture whose `F` has no `'@'` key fails to typecheck on `.get()`, asserted the same way `basics/03-Testing.md` asserts any other type-level contract.
 - `isDriverKitIntrospection`/`isDriverKitChange`/`isDeviceRef`/`isFieldEntry`/`matchesDeviceType` (§5): each guard rejects a malformed or foreign-shaped body without throwing; `isDriverKitIntrospection` rejects a `DeviceRef` whose `kind` is missing from `kinds`; `matchesDeviceType` flags a ref whose `kind` matches but whose kind's field `schema` doesn't, one whose `kind` disagrees outright, and one listing a field the type requires in `unbound`.
+- The `driverKit` namespace (§2): a fixture plugin that imports no `@kapsle/*` at runtime throws each of the three errors from its kit, and the dispatcher answers as for a built-in.
 - `followIntrospection` (§6): delivers a `full` first, then each `change` in order; against a fixture source that drops a change, it calls `get(since)` and delivers the merged `change`; after a fixture restart (new epoch), it delivers a `full`.
 - `watchDevice` (§6): calls `onResult` once, immediately; again exactly once when a later answer flips `check`'s result; never re-runs `check` for a `change` that doesn't name its tail.
 - Refs (§3.13): `$refs` answers `list(filter)`; an unknown type is `bad-payload`; `checkRefs` reports every unresolved ref inside nested structs and arrays, and nothing for a valid value; with `has` omitted it falls back to `list`; registering one type twice is fatal.
