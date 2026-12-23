@@ -180,7 +180,12 @@ function actor(): ValueType<Actor | undefined> {
 }
 
 function plugin(kind: string, a?: Annotations): ValueType<PluginRef> {
-  throw new Error(`NotImplemented: Values.plugin(${kind}, ${JSON.stringify(a)})`);
+  checkAnnotations(a, false);
+  const fields = {
+    use: primitive<string>('string')(),
+    config: primitive('json')({ default: {} }),
+  };
+  return structOf(fields, { ...a, plugin: { kind } });
 }
 
 /** Every value type is composed from these, so codec and schema never drift apart (06 §3). */
