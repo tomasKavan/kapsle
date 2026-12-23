@@ -23,7 +23,7 @@ function extendTail(base: Tail, ...segments: string[]): Tail;                // 
 function address(driverId: DriverId, tail: Tail): Address;                   // the one place ':' gets inserted
 function parseAddress(address: Address): { driverId: DriverId; tail: Tail }; // the dispatcher's own inverse — the prefix a handler never sees (§4)
 
-/** Provenance, primarily for logging/attribution — `main` stamps it, a module never constructs
+/** Provenance, primarily for logging/attribution — core stamps it (§11), a module never constructs
  * its own. 10 is the one place it's actually load-bearing rather than descriptive: the KV-store
  * driver derives a caller's namespace from `instanceType`/`instanceId` alone. */
 interface Origin {
@@ -313,9 +313,15 @@ This needs one addition to 02 §10.5's `computeReloadPlan`: for an id in the "ch
 
 ## 11. Transport
 
-One mechanism, unconditionally, now that every instance runs in its own `worker_thread` or `child_process` (01 §3) — there is no in-process case left to special-case. Every link is a Unix domain socket. `main` binds one listening socket per driver that has at least one dependent, at `/run/kapsle/links/<driverId>.sock`; every dependent opens its own client connection to it. One accepted connection *is* one link — there is no envelope-level demultiplexing to design, the OS connection boundary already does that job. Framing is length-prefixed JSON; research/08 already showed software overhead is nowhere near the bottleneck, so there's no case yet for a binary codec. A `Request`'s `deadline` never travels as the sender's raw value — 07 §6.3 says how it's reconstructed at each end.
+One mechanism, unconditionally, now that every instance runs in its own `worker_thread` or `child_process` (01 §3) — there is no in-process case left to special-case. Every link is a Unix domain socket. A driver that has at least one dependent has one listening socket, at `/run/kapsle/links/<driverId>.sock`, bound and accepted by its own bootstrap, inside its worker or child (02 §8); every dependent opens its own client connection to it. No link traffic goes through `main`. One accepted connection *is* one link — there is no envelope-level demultiplexing to design, the OS connection boundary already does that job. Framing is length-prefixed JSON; research/08 already showed software overhead is nowhere near the bottleneck, so there's no case yet for a binary codec. A `Request`'s `deadline` never travels as the sender's raw value — 07 §6.3 says how it's reconstructed at each end.
 
-**Who is calling is decided by core.** `main` creates every link from the config — `drivers:` and `apis:` entries and their declared links (§9) — and accepts each connection in its own thread before handing it to the driver. A driver never opens a link to anything the config does not name; what the admin writes there is the admin's responsibility.
+**Who is calling is decided by core.** `main` creates every link from the config — `drivers:` and `apis:` entries and their declared links (§9) — and tells each instance what to connect to. The connecting side's dispatcher names its instance in the first frame of every connection, also after a reconnect:
+
+```json
+{ "v": 1, "instanceId": "ws", "instanceType": "api" }
+```
+
+The listening side stamps `origin.instanceId` and `origin.instanceType` of every request on that connection from this frame, whatever the request says; `origin.client` stays the request's own. A connection whose first frame is anything else is closed. Both ends are core code, so no module names itself. This is not a security boundary: module code in the same process could open a socket itself (04 §10). A driver never opens a link to anything the config does not name; what the admin writes there is the admin's responsibility.
 
 The rule for who listens and who connects is the same as §9's declaration rule: **the depended-on driver listens, whoever declared the link connects.** A connection that drops — cold-start ordering, a peer torn down and respawned, or a crash (§12) — is retried with backoff by the connecting side, bounded by the same `Clock`/`Deadline` machinery as everything else (07 §6), never a bespoke retry loop. One reconnect mechanism covers all three; the caller doesn't need to know which one it is, only that the socket isn't there yet.
 
@@ -516,6 +522,7 @@ A call to a driver that is not a peer throws in the test, naming the id: a fake 
 
 - Reconnect and resubscribe (§7.1, below): sever a link mid-test (kill the fixture worker), assert dependents see `link-down`, then bring a fresh instance up at the same socket path and assert every previously-`subscribe`d address is replayed automatically, events resume with no fixture code calling `subscribe` again, and `Seq` for each address restarts rather than being read as a gap.
 - Transport (§11): every link round-trips a `Request`/`Response`/`Event` over a real Unix socket — bind path, listen/connect roles, reconnect-with-backoff after the listener restarts mid-test.
+- Origin (§11): two dependents of one driver are each stamped with their own `instanceId` and `instanceType`, also after a reconnect and when a request claims another; a connection whose first frame is not the caller's name is closed.
 - Deadline reconstruction (07 §6.3): a `Request` sent with a near-expired deadline from one process still carries a sane, independently-clamped `Deadline` on arrival at the other — assert it's derived from the *receiver's* clock, not a raw copy of the sender's.
 - Crash detection (above): kill a fixture worker/child directly, not via `reportFatal`; assert `main`'s `'error'`/`'exit'` listener fires, that runner ends in `failed`, its links are closed and its socket path is freed for a respawn, and the daemon process itself is unaffected.
 - Reload's link diff (§10): a link whose declaration didn't change survives an in-place `reload()` untouched — assert the same connection object, never closed and reopened.
