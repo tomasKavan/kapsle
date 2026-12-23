@@ -144,4 +144,15 @@ describe('lookup', () => {
 
     expect(result).toMatchObject(NOT_FOUND);
   });
+
+  it.each([ID, CUSTOM_ID])(
+    '[38 §7] a read error other than a missing file rejects: `%s`',
+    async (id) => {
+      const error = Object.assign(new Error('EACCES: permission denied'), { code: 'EACCES' });
+      const readFile = vi.fn(() => Promise.reject(error));
+
+      await expect(loadDefinition(id, deps(registry(id), readFile))).rejects.toBe(error);
+      expect(readFile).toHaveBeenCalledOnce();
+    },
+  );
 });
