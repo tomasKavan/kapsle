@@ -12,7 +12,9 @@ const APP_AUTHOR = /kapsle-(agent|controller)/i;
 
 /** Unit tests and type tests (03-Testing.md §1.1.8). */
 const isTest = (f) => /\.test(-d)?\.ts$/.test(f);
-const isFixture = (f) => f.startsWith('fixtures/');
+/** A helper shared by test files: `packages/<pkg>/src/testing/…-fixtures.ts`. Not the fakes next to it. */
+const isFixtureHelper = (f) => /^packages\/[^/]+\/src\/testing\/[^/]+-fixtures\.ts$/.test(f);
+const isFixture = (f) => f.startsWith('fixtures/') || isFixtureHelper(f);
 const isMeasured = (f) => f.startsWith('fixtures/captured/');
 
 /** Paths a role may touch. A role that is not listed may not commit at all. */

@@ -32,6 +32,14 @@ test('role-paths: the Tester may not touch source or measured fixtures', () => {
   assert.equal(p.length, 2);
 });
 
+test('a fixture helper belongs to the Tester, the fakes next to it do not', () => {
+  const helper = 'packages/ui/src/testing/a-fixtures.ts';
+  const tester = c('a', 'Tester', [helper]);
+  assert.deepEqual(checkRolePaths([tester]), []);
+  assert.equal(checkRolePaths([c('b', 'Tester', ['packages/ui/src/testing/fake-a.ts'])]).length, 1);
+  assert.equal(checkTestsUntouched([tester, c('c', 'Coder', [helper])]).length, 1);
+});
+
 test('role-paths: the Planner and the Controller do not commit; unknown roles fail', () => {
   assert.equal(checkRolePaths([c('a', 'Controller', ['x'])]).length, 1);
   assert.equal(checkRolePaths([c('a', 'Planner', ['x'])]).length, 1);
