@@ -24,9 +24,11 @@ permissions:
   contents: read
 
 concurrency:
-  # One run at a time; a run that waits is replaced by the newer one, which sees everything.
+  # One run at a time, and every run waits its turn: a replaced run would lose the restart of a
+  # stage (the removal of `needs-human`).
   group: pm
   cancel-in-progress: false
+  queue: max
 
 jobs:
   pm:
