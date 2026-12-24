@@ -14,7 +14,13 @@ export const ROLE_OF = {
   docs: 'Writer',
   review: 'Controller',
 };
-export const LIMITS = { rejections: 2, ciFixPushes: 2, fixesAfterDiagnosis: 6, suiteRuns: 10 };
+export const LIMITS = {
+  rejections: 2,
+  ciFixPushes: 2,
+  fixesAfterDiagnosis: 6,
+  suiteRuns: 10,
+  coverageReturns: 2,
+};
 /** A stage that has not moved on after this long is stuck (06-Pipeline §4). */
 export const STAGE_TIMEOUT_HOURS = 4;
 
@@ -262,7 +268,7 @@ const MARK = '<!-- pm-status -->';
  * the clock of the stage, the rejections as they were at the last reset, and the counters
  * GitHub does not record.
  * @typedef {{stage: string|null, since: string|null, base: {rejections: number},
- *   fixes: Record<string, number>, suiteRuns: number}} Status
+ *   fixes: Record<string, number>, suiteRuns: number, coverageReturns?: number}} Status
  */
 
 /** @returns {Status} */
@@ -282,6 +288,9 @@ export function renderStatus(s) {
     `Baseline: rejections ${s.base.rejections}`,
     ...Object.entries(s.fixes).map(([test, n]) => `Fixes of ${test}: ${n} of 3`),
     `Full suite runs: ${s.suiteRuns} of ${LIMITS.suiteRuns}`,
+    ...(s.coverageReturns
+      ? [`Coverage returns: ${s.coverageReturns} of ${LIMITS.coverageReturns}`]
+      : []),
   ].join('\n');
 }
 
@@ -298,6 +307,8 @@ export function parseStatus(comment) {
     if (f) s.fixes[f[1]] = Number(f[2]);
     const r = /^Full suite runs: (\d+) of \d+$/.exec(line);
     if (r) s.suiteRuns = Number(r[1]);
+    const c = /^Coverage returns: (\d+) of \d+$/.exec(line);
+    if (c) s.coverageReturns = Number(c[1]);
   }
   return s;
 }

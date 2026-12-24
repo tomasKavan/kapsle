@@ -349,6 +349,13 @@ export async function recordCount(api, issue, kind, test) {
     message = `Fixes of ${test}: ${n} of 3`;
     if (n === 3) message += ' — limit reached: write the diagnosis (06-Pipeline §4)';
     if (n >= LIMITS.fixesAfterDiagnosis) stop = `${test} is still red after ${n} fixes`;
+  } else if (kind === 'coverage') {
+    st.coverageReturns = (st.coverageReturns ?? 0) + 1;
+    const n = st.coverageReturns;
+    message = `Coverage returns: ${n} of ${LIMITS.coverageReturns}`;
+    if (n > LIMITS.coverageReturns) {
+      stop = `coverage is still below the floor after ${LIMITS.coverageReturns} returns to \`tests\``;
+    }
   } else {
     st.suiteRuns += 1;
     message = `Full suite runs: ${st.suiteRuns} of ${LIMITS.suiteRuns}`;

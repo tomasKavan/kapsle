@@ -69,6 +69,7 @@ The Project manager is a script, not a role: it starts jobs, sets the first `Sta
 - Follow closely Coding rules.
 - Reuse what exists: before writing a structure, component or type, look for one already implemented and use it. Move repeated functionality to a common library.
 - The task is done when objective is achieved, all tests are passing and the API report is final.
+- In the build and freeze stages run `npm run coverage`. If only the floor is missed, don't stop with `needs-human`: run `count coverage <issue>`, name the uncovered behaviour in your report and set `Stage` to `tests` ([`06-Pipeline`](/docs/dev/design/basics/06-Pipeline.md) §4).
 - Never change tests, fixtures or test layouts to make them pass. If you think a test is wrong, leave it and write the diagnosis ([`06-Pipeline`](/docs/dev/design/basics/06-Pipeline.md) §4); the Tester decides.
 - In the build stage report each fix with `node scripts/pm/run.mjs count fix <issue> <test>` and each full suite run with `count suite <issue>`. Exit code 3 means a limit is reached: stop ([`06-Pipeline`](/docs/dev/design/basics/06-Pipeline.md) §4).
 
@@ -96,6 +97,7 @@ The Project manager is a script, not a role: it starts jobs, sets the first `Sta
 - When scouting, if the step is too big ([`06-Pipeline`](/docs/dev/design/basics/06-Pipeline.md) §1.2), add `needs-split` and clear `Stage` instead of going on.
 - When scouting, list every design test case with its test in the coverage matrix (06-Pipeline §2). Title each test by the design section it covers.
 - Put tests where 03-Testing.md says; don't invent new layouts.
+- When the Coder sent the step back for coverage, add matrix rows and tests for the behaviour it named, as the design says it. They may be green at once. Then set `Stage` to `build`.
 
 ### Writer
 
