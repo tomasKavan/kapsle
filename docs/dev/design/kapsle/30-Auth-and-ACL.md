@@ -188,12 +188,18 @@ A PIN is set by an admin only (§4.2).
 ### 4.2. PINs
 
 - **A PIN identifies its user** — no name is typed. 6 digits or more, set by an admin, unique in the site (the admin's to keep so, for now — §16).
-- **Site IdP:** two user attributes. `kapsle.pin` — the clear PIN, readable only by 2N Access Commander's LDAP account, which drives the 2N directory (23). `kapsle.pinHash` — Argon2id, written by an IdP expression policy when the PIN is set; the only form any node syncs.
+- **Site IdP:** two user attributes under `kapsle`. `kapsle.pin` — the clear PIN, for 2N Access Commander's LDAP account, which drives the 2N directory (23). `kapsle.pinHash` — Argon2id, written by an IdP expression policy when the PIN is set; the only form any node syncs.
+- **Hiding the clear PIN (authentik 2026.11 or later).** Viewing a user in authentik returns all its attributes, so the site admin adds, once:
+  - the flag `rbac_custom_permissions`;
+  - a custom permission `custom_kapsle_read_pin` on users, which the node's account does not get — and the account is no superuser, as superusers bypass checks;
+  - two permission checks with `hidden_fields`, for who lacks that permission: on `core/users` (`list`, `retrieve`, `update`, `partial_update`) `attributes.kapsle.pin`; on `core/groups` (the same four) `users_obj.attributes.kapsle.pin`.
+
+  A check may not hold at once after it is added; the admin verifies with the node's `apiToken` before entering PINs.
 - **Local IdP:** `setPin` stores the hash only.
 
 ### 4.3. Sync and checks
 
-- **Poll is the truth:** every `syncS`, at start and when the IdP comes back, with the node's `apiToken`. A webhook from the IdP only triggers a poll. Synced: users (id, name, active), groups, membership, parents, the `kapsle` attribute. Never passwords; `kapsle.pin` is not readable by the node's account.
+- **Poll is the truth:** every `syncS`, at start and when the IdP comes back, with the node's `apiToken`. A webhook from the IdP only triggers a poll. Synced: users (id, name, active), groups, membership, parents, the `kapsle` attribute. Never passwords. `kapsle.pin` is hidden from the node's account (§4.2); if an answer carries it all the same, the client drops it before anything is stored or logged, and an issue says the site's permission check is missing or incomplete.
 - **A sync never fails as a whole.** Each grant is checked:
 
 | Check | On failure |
@@ -502,7 +508,7 @@ A call relayed for a user — Petr unlocks a `DoorLock` imported from `garden`: 
 Tier 1 (basics/03), with a `FakeClock`, a `FakeIdp` (§15.1), fixture grants and a fixture hierarchy — no socket, no running IdP:
 
 - **Check:** a tenant of flat 3 lists only flat 3 and common devices; SET on another flat is `forbidden`; moving a device out of the zone (`hierarchyRev`) ends its subscription; `device:` and `node:` grants for another node grant nothing here.
-- **Sync:** a malformed grant is skipped with an issue and the group's other grants apply; an unknown `v` skips the attribute; the disabled flag wins over a sync.
+- **Sync:** a malformed grant is skipped with an issue and the group's other grants apply; an unknown `v` skips the attribute; a clear PIN in an answer is dropped and raises an issue; the disabled flag wins over a sync.
 - **Proof:** a nonce used twice, for another address or other arguments, or after `exp` is refused; `ack` passes only within 5 min of `uv`; a PIN call runs as the PIN's user with their grants; failures add delay.
 - **Password proof:** passes for the session's own user; wrong password adds delay; refused for a `client:` session and in `site` mode.
 - **Management:** `last-admin`, `in-use`, `cycle`; every `local` method is `site-managed` in `site` mode.
@@ -554,7 +560,7 @@ It is behavioural: it holds a directory and a key pair, and a token it signs ver
 
 **Contract.** `idpClientContract(make)`: a token the fake signs verifies against its own `keys()`; a wrong `apiToken` is `unauthorized`; an inactive user is listed with `active: false`; group parents and membership round-trip; `kapsle` attributes arrive as raw strings; an unreachable IdP is a distinct failure. It runs three ways: against `FakeIdp` in Tier 1; in Tier 2 (`tests/e2e/sim/contract/`) against the real `IdpClient` over a replay server serving answers captured from authentik (`fixtures/captured/idp/`: discovery, JWKS, a page of users, a page of groups). Next to them, a handwritten `DirectorySnapshot` (`fixtures/handwritten/idp/`) is what the client must produce, and what `FakeIdp` built from the same world must equal.
 
-The third run is live, against a real authentik (basics/03 §1.2.8). `tests/e2e/authentik/` holds its compose file (version pinned) and a seed that builds the world of the handwritten snapshot over authentik's API: an active and an inactive user, a parent group, a good and a malformed `kapsle` attribute, and the node's limited account. The seed uses the admin token, the client only the node account's `apiToken`. The same run writes the captured answers, again after every change of the pinned version.
+The third run is live, against a real authentik (basics/03 §1.2.8). `tests/e2e/authentik/` holds its compose file (version pinned) and a seed that builds the world of the handwritten snapshot over authentik's API: an active and an inactive user, a parent group, a good and a malformed `kapsle` attribute, and the node's limited account, and the permission checks of §4.2 with a made-up PIN. The seed waits until that account no longer sees the PIN, and fails after 2 minutes; only then does it capture. The seed uses the admin token, the client only the node account's `apiToken`. The same run writes the captured answers, again after every change of the pinned version.
 
 A real IdP signs no token on the fake's behalf and is not switched off by `down()`, so `make` supplies both:
 
@@ -569,4 +575,6 @@ make(): Promise<{
 ## 16. Open
 
 - **PIN uniqueness** is the admin's for now; generated PINs and a check that does not leak other users' PINs → #36, with the IdP's PIN flow for the 2N.
+- **The PIN check (§4.2).** `hidden_fields` is a preview feature of authentik. Seen on 2026.11.1: it needs no licence; it did not always hold 5 s after it was added. Not tested: other endpoints, `ordering`, what the LDAP outpost returns under it, and the LDAP name of the nested attribute (authentik sanitizes periods).
+- **PIN hashes on nodes.** A 6-digit PIN can be brute-forced from `pinHash`, Argon2id or not; whoever reads a node's `driver-auth` file can learn the PINs.
 - **Hardware and IdP facts**, settled on hardware or by test (#30): the Patron's RTC and TPM; `crypto.argon2` in the Node build on Unipi; the §5.3 check on a Cortex-A53; authentik's `amr` after an in-flow step-up and its group API for incremental sync; the PIN format Access Commander reads over LDAP (#36); Chrome's Local Network Access for WebSockets.
