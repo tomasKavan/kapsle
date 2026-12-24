@@ -29,7 +29,7 @@ export type InstanceLinks =
 
 /**
  * Builds and validates the links of every instance (02 §5, §7 step 5, 05 §9): `'*'` is every
- * driver but `main`, every instance but `kv` links `kv`, and `main` is a valid target.
+ * driver that is not left out, without `main`, every instance but `kv` links `kv`, and `main` is a valid target.
  *
  * A dynamic entry with an issue is left out. A link to a left-out driver is no issue for a dynamic
  * entry and one for a static entry. Path `[section, id]`, code `rule`:
@@ -37,16 +37,10 @@ export type InstanceLinks =
  * - `cycle`: each entry on it
  */
 export function linkInstances(checked: Extract<InstanceCheck, { ok: true }>): InstanceLinks {
-  // what `'*'` stands for: the drivers the merged config still has, not the left-out ones
   const all = Object.keys(checked.drivers);
   const drivers = Object.entries(checked.drivers).map(([id, instance]) =>
     link(id, instance, id === KV ? [] : [...instance.declaredLinks, KV]),
   );
-  const apis = Object.entries(checked.apis).map(([id, instance]) => {
-    const named = instance.drivers.flatMap((name) => (name === '*' ? all : [name])).map(driverId);
-    return link(id, instance, [...named, ...instance.declaredLinks, KV]);
-  });
-
   const written = new Set(['main', ...all, ...checked.leftOutDrivers]);
   const graph = new Map<string, readonly string[]>(drivers.map(([id, { links }]) => [id, links]));
   // only a driver can be linked, so only a driver can be on a cycle
@@ -57,7 +51,13 @@ export function linkInstances(checked: Extract<InstanceCheck, { ok: true }>): In
       .filter(([, { source }]) => source === 'dynamic')
       .map(([id]) => id),
   );
-  const delivered = new Set(['main', ...all.filter((id) => !broken.has(id))]);
+  const kept = all.filter((id) => !broken.has(id));
+  const delivered = new Set(['main', ...kept]);
+  // `'*'` is built from the drivers left after steps 4 and 5, so it never names a left-out one
+  const apis = Object.entries(checked.apis).map(([id, instance]) => {
+    const named = instance.drivers.flatMap((name) => (name === '*' ? kept : [name])).map(driverId);
+    return link(id, instance, [...named, ...instance.declaredLinks, KV]);
+  });
 
   const issues: Issue[] = [];
   const accept = (section: 'drivers' | 'apis', entries: readonly [string, LinkedInstance][]) =>
