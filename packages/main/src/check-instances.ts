@@ -1,11 +1,11 @@
-import {
-  isModuleDescriptor,
-  type DriverId,
-  type Issue,
-  type Logger,
-  type ModuleDescriptor,
-  type PluginRegistry,
-  type Value,
+import { isModuleDescriptor } from '@kapsle/module-sdk';
+import type {
+  DriverId,
+  Issue,
+  Logger,
+  ModuleDescriptor,
+  PluginRegistry,
+  Value,
 } from '@kapsle/module-sdk';
 
 import { checkPlugin, loadPlugin } from './check-plugin.js';

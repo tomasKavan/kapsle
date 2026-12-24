@@ -1,5 +1,6 @@
 import { join } from 'node:path';
-import { createPluginRegistry, type Issue, type Logger } from '@kapsle/module-sdk';
+import { createPluginRegistry } from '@kapsle/module-sdk';
+import type { Issue, Logger } from '@kapsle/module-sdk';
 
 import { assembleGeneration, type AssemblePluginsInput } from './assemble-plugins.js';
 import { checkGeneration } from './check-generation.js';

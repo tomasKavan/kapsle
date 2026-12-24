@@ -1,4 +1,5 @@
-import { driverId, type DriverId, type Issue } from '@kapsle/module-sdk';
+import { driverId } from '@kapsle/module-sdk';
+import type { DriverId, Issue } from '@kapsle/module-sdk';
 
 import type { CheckedInstance, InstanceCheck } from './check-instances.js';
 import { deepFreeze } from './deep-freeze.js';
