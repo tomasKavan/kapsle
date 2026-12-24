@@ -6,7 +6,7 @@ import { deepFreeze } from './deep-freeze.js';
 import { ruleIssue } from './rule-issue.js';
 
 /** The store every other instance links (02 §5). */
-const KV = driverId('kv');
+export const KV: DriverId = driverId('kv');
 
 /** An instance with its resolved links (05 §9). */
 export interface LinkedInstance extends CheckedInstance {

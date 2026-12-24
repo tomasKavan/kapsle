@@ -1,6 +1,10 @@
+import { isDeepStrictEqual } from 'node:util';
+
+import { driverId } from '@kapsle/module-sdk';
 import type { DriverId, PluginRegistry } from '@kapsle/module-sdk';
 
-import type { LinkedInstance } from './link-instances.js';
+import { deepFreeze } from './deep-freeze.js';
+import { KV, type LinkedInstance } from './link-instances.js';
 import type { MainConfig } from './main-config.js';
 
 /**
@@ -51,6 +55,7 @@ export interface ReloadPlan {
  * `main.bootstrap` is there while `enabled` is not `off`. It is changed when its body or
  * `enabled` differs, and links `main` and `kv`.
  *
+ * @param registry not read: every instance already carries its module
  * @param failed the instances whose runner is `failed`
  */
 export function computeReloadPlan(
@@ -59,8 +64,88 @@ export function computeReloadPlan(
   registry: PluginRegistry,
   failed: ReadonlySet<InstanceKey>,
 ): ReloadPlan {
-  // the stub reads nothing; goes with the implementation
+  // part of the signature of 02 §10.5, with nothing to look up
   // eslint-disable-next-line @typescript-eslint/no-meaningless-void-operator
-  void [oldConfig, newConfig, registry, failed];
-  throw new Error('NotImplemented: computeReloadPlan');
+  void registry;
+  const before = planned(oldConfig);
+  const after = planned(newConfig);
+  const buckets: Record<Bucket, InstanceKey[]> = {
+    removed: [...before.keys()].filter((key) => !after.has(key)),
+    replaced: [],
+    unchanged: [],
+    changed: [],
+    linksOnly: [],
+    added: [],
+  };
+  const links: Record<InstanceKey, readonly DriverId[]> = {};
+  const linkDiffs: Record<InstanceKey, LinkDiff> = {};
+
+  for (const [key, next] of after) {
+    const prev = before.get(key);
+    const bucket = bucketOf(prev, next, failed.has(key));
+    buckets[bucket].push(key);
+    if (bucket === 'unchanged') continue;
+    links[key] = next.links;
+    if (prev && (bucket === 'changed' || bucket === 'linksOnly')) {
+      linkDiffs[key] = diffLinks(prev.links, next.links);
+    }
+  }
+  return deepFreeze({ ...buckets, links, linkDiffs });
+}
+
+type Bucket = 'removed' | 'replaced' | 'unchanged' | 'changed' | 'linksOnly' | 'added';
+
+/** What a reload compares of one instance. */
+interface Planned {
+  readonly type: string;
+  readonly run: string;
+  readonly config: unknown;
+  readonly links: readonly DriverId[];
+  isConfigEqual(prev: unknown, next: unknown): boolean;
+}
+
+function planned({ main, drivers, apis }: ReloadConfig): ReadonlyMap<InstanceKey, Planned> {
+  const result = new Map<InstanceKey, Planned>();
+  for (const [section, instances] of [
+    ['drivers', drivers],
+    ['apis', apis],
+  ] as const) {
+    for (const [id, { type, run, config, links, module }] of Object.entries(instances)) {
+      result.set(`${section}.${id}`, {
+        type,
+        run,
+        config,
+        links,
+        isConfigEqual: (prev, next) => module.isConfigEqual(prev, next),
+      });
+    }
+  }
+  const { bootstrap } = main;
+  if (bootstrap !== undefined && bootstrap.enabled !== 'off') {
+    result.set('apis.bootstrap', {
+      // it has no entry, so neither `type` nor `run` can change
+      type: 'bootstrap',
+      run: 'worker_thread',
+      config: bootstrap,
+      links: [driverId('main'), KV],
+      isConfigEqual: isDeepStrictEqual,
+    });
+  }
+  return result;
+}
+
+/** `failed`, `run` and `type` go before the config and the links (02 §7.1). */
+function bucketOf(prev: Planned | undefined, next: Planned, failed: boolean): Bucket {
+  if (prev === undefined) return 'added';
+  if (failed || prev.type !== next.type || prev.run !== next.run) return 'replaced';
+  if (!next.isConfigEqual(prev.config, next.config)) return 'changed';
+  const { removed, added } = diffLinks(prev.links, next.links);
+  return removed.length + added.length === 0 ? 'unchanged' : 'linksOnly';
+}
+
+function diffLinks(prev: readonly DriverId[], next: readonly DriverId[]): LinkDiff {
+  return {
+    removed: prev.filter((id) => !next.includes(id)),
+    added: next.filter((id) => !prev.includes(id)),
+  };
 }
