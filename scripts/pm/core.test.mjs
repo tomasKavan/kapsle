@@ -270,7 +270,9 @@ test('a stage gets a clock; limits and the timeout stop it', () => {
   assert.deepEqual(plan(working(old), NOW), [
     { type: 'needsHuman', issue: 2, reason: 'stage build has made no progress for 4 hours' },
   ]);
-  assert.deepEqual(plan(working({ ...old, labels: ['needs-human'] }), NOW), []);
+  assert.deepEqual(plan(working({ ...old, labels: ['needs-human'] }), NOW), [
+    { type: 'stopClock', issue: 2 },
+  ]);
 });
 
 const reviewing = (number, pr, over = {}) => ({
@@ -305,4 +307,10 @@ test('no rebase without an approval or for a stopped step', () => {
   const waiting = reviewing(1, 10);
   waiting.pr.approved = false;
   assert.deepEqual(rebases(waiting, reviewing(2, 20, { labels: ['needs-human'] })), []);
+});
+
+test('a step that waits for the maintainer loses its clock', () => {
+  const waiting = reviewing(1, 10, { labels: ['needs-human'] });
+  assert.deepEqual(plan([waiting]), [{ type: 'stopClock', issue: 1 }]);
+  assert.deepEqual(plan([{ ...waiting, trackedStage: null }]), []);
 });
