@@ -29,16 +29,12 @@ export interface LinkConnectorOptions {
   /** The connection that was up is gone. */
   onDown(): void;
   onEnvelope(envelope: LinkEnvelope): void;
-  /** See `LinkSocketHandlers.onDrain`. */
-  onDrain?(): void;
 }
 
 /** The connecting side of one link. */
 export interface LinkConnector {
   /** `false` when the link is down: nothing was sent, and nothing is queued. */
   send(envelope: LinkEnvelope): boolean;
-  /** See `LinkSocket.isBlocked`; `false` when the link is down. */
-  isBlocked(): boolean;
   /** Closes the connection and ends the retries. No callback is called after it. */
   close(): void;
 }
@@ -85,9 +81,6 @@ export function connectLink(options: LinkConnectorOptions, deps: LinkDeps = {}):
           if (badJson && current === socket) report('bad-json');
           drop();
         }),
-        onDrain() {
-          if (current === socket) options.onDrain?.();
-        },
         onClose(error) {
           if (error !== undefined) report('socket-error', error);
           current = undefined;
@@ -128,9 +121,6 @@ export function connectLink(options: LinkConnectorOptions, deps: LinkDeps = {}):
       if (current === undefined) return false;
       current.write(encodeFrame(envelope));
       return true;
-    },
-    isBlocked() {
-      return current?.isBlocked() ?? false;
     },
     close() {
       stop.abort();

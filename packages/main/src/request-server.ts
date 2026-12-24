@@ -202,20 +202,20 @@ export function createRequestServer(options: RequestServerOptions): RequestServe
       return;
     }
     const errors = current.flatMap(({ tail, res }) => (res.ok ? [] : [{ tail, error: res.error }]));
-    const refusal =
-      errors.find(({ error }) => error.kind === 'not-ready') ??
-      (errors.length === tails.length ? errors[0] : undefined);
-    if (refusal !== undefined) {
+    // The consumer replays it once the driver is ready (05 §11).
+    const notReady = errors.find(({ error }) => error.kind === 'not-ready');
+    if (notReady !== undefined) {
       subscriptions.delete(pattern);
       peer.send({
         v: 1,
         id: messageId(randomUUID()),
         re: req.id,
         ok: false,
-        error: refusal.error,
+        error: notReady.error,
       });
       return;
     }
+    // Any other failed read only sends no value: later emits still arrive (05 §7.1, 09 §3.6).
     for (const { tail, error } of errors) {
       log.warn('no current value for a subscription', { address: tail, kind: error.kind });
     }

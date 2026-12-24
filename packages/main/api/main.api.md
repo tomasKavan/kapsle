@@ -207,7 +207,6 @@ export interface InstanceLoggerOptions {
 // @public
 export interface LinkConnector {
     close(): void;
-    isBlocked(): boolean;
     send(envelope: LinkEnvelope): boolean;
 }
 
@@ -217,7 +216,6 @@ export interface LinkConnectorOptions {
     readonly hello: LinkHello;
     readonly log: Logger;
     onDown(): void;
-    onDrain?(): void;
     // (undocumented)
     onEnvelope(envelope: LinkEnvelope): void;
     onUp(): void;
