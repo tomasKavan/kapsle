@@ -1,0 +1,20 @@
+{
+  "name": "module-ok",
+  "version": "1.0.0",
+  "type": "module",
+  "kapsle": {
+    "manifest": 2,
+    "contributes": [
+      {
+        "kind": "driver",
+        "id": "module-ok",
+        "path": "./dist/index.js"
+      },
+      {
+        "kind": "api",
+        "id": "module-ok",
+        "path": "./dist/index.js"
+      }
+    ]
+  }
+}

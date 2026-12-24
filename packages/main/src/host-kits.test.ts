@@ -1,0 +1,85 @@
+import { mkdir, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { FakeLogger } from '@kapsle/module-sdk/testing';
+import { describe, expect, it } from 'vitest';
+
+import { checkConfig } from './check-config.js';
+import { hostKits } from './index.js';
+import { createConfigDir } from './testing/config-fixtures.js';
+import { installModules } from './testing/module-fixtures.js';
+import { block, createPluginRootFixture } from './testing/plugin-root-fixtures.js';
+
+describe('hostKits', () => {
+  it('[04 §5.1a] `driver` holds driverKit, modbus and line; `api` holds ws', () => {
+    expect(Object.keys(hostKits.driver).sort()).toEqual(['driverKit', 'line', 'modbus']);
+    expect(Object.keys(hostKits.api)).toEqual(['ws']);
+  });
+
+  it.each([
+    ['modbus', 'driver'],
+    ['line', 'driver'],
+    ['ws', 'api'],
+  ] as const)('[04 §5.1a] %s, which has no code yet, is an empty namespace', (name, kind) => {
+    const namespace = new Map<string, unknown>(Object.entries(hostKits[kind])).get(name);
+
+    expect(namespace).toBeTypeOf('object');
+    expect(Object.keys(namespace ?? {})).toEqual([]);
+  });
+
+  it('[04 §5.1a] a module that `main` resolves gets those namespaces in its factory', async () => {
+    const roots = await createPluginRootFixture();
+    const config = await createConfigDir();
+    try {
+      const { builtInRoot } = roots.input();
+      await installModules(builtInRoot, ['module-host', 'module-kv-store']);
+      const dist = join(builtInRoot, 'module-kit', 'dist');
+      await mkdir(dist, { recursive: true });
+      await writeFile(
+        join(dist, '..', 'package.json'),
+        JSON.stringify({
+          name: 'module-kit',
+          version: '1.0.0',
+          type: 'module',
+          kapsle: block({
+            contributes: ['driver', 'api'].map((kind) => ({
+              kind,
+              id: 'module-kit',
+              path: './dist/index.js',
+            })),
+          }),
+        }),
+      );
+      // its rule tells which of the namespaces the factory got
+      await writeFile(
+        join(dist, 'index.js'),
+        `export default (kit) => {
+          const got = ['driverKit', 'modbus', 'line', 'ws'].filter((n) => typeof kit[n] === 'object');
+          return {
+            meta: { label: { en: 'Kit' } },
+            config: kit.Values.struct({}),
+            rules: () => [{ path: [], code: 'rule', rule: got.join('+'), message: { en: 'kit' } }],
+            isConfigEqual: () => true,
+            createInstance: () => ({}),
+          };
+        };`,
+      );
+      await config.writeStatic(
+        'drivers:\n  A: { type: module-kit }\napis:\n  B: { type: module-kit }\n',
+      );
+
+      const issues = await checkConfig({
+        ...roots.input(),
+        files: config.files,
+        log: new FakeLogger(),
+      });
+
+      expect(issues.map((issue) => [issue.path[0], issue.rule]).sort()).toEqual([
+        ['apis', 'ws'],
+        ['drivers', 'driverKit+modbus+line'],
+      ]);
+    } finally {
+      await roots.remove();
+      await config.remove();
+    }
+  });
+});

@@ -109,4 +109,10 @@ describe('module contract: types', () => {
       ((config: ExampleConfig) => { readonly drivers: readonly DriverId[] }) | undefined
     >();
   });
+
+  it('[04 §5.1] declaredResources is optional and names strings', () => {
+    expectTypeOf<Configurable<ExampleConfig>['declaredResources']>().toEqualTypeOf<
+      ((config: ExampleConfig) => readonly string[]) | undefined
+    >();
+  });
 });

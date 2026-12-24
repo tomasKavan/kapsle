@@ -1,0 +1,3 @@
+# 02 §10.4: no plugin has this `type`
+drivers:
+  A: { type: module-gone }

@@ -1,0 +1,20 @@
+{
+  "name": "@kapsle/module-sdk",
+  "version": "1.0.0",
+  "type": "module",
+  "kapsle": {
+    "manifest": 2,
+    "defines": [
+      {
+        "kind": "driver",
+        "path": "./dist/index.js",
+        "export": "driverKind"
+      },
+      {
+        "kind": "api",
+        "path": "./dist/index.js",
+        "export": "apiKind"
+      }
+    ]
+  }
+}

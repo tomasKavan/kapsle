@@ -1,0 +1,4 @@
+# 02 §10.4: dynamic entries link a left-out driver
+main: { dynamicConfig: true }
+drivers:
+  PLC: { type: module-ok, name: plc }

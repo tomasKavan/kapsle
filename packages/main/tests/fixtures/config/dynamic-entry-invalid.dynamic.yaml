@@ -1,0 +1,6 @@
+revision: 1
+drivers:
+  BAD: { type: module-ok, name: bad, port: 0 }
+  EXT: { type: module-ok, name: ext }
+apis:
+  extra: { type: module-ok, name: extra, drivers: [EXT] }

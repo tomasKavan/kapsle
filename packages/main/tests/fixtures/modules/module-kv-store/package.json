@@ -1,0 +1,15 @@
+{
+  "name": "module-kv-store",
+  "version": "1.0.0",
+  "type": "module",
+  "kapsle": {
+    "manifest": 2,
+    "contributes": [
+      {
+        "kind": "driver",
+        "id": "kv-store",
+        "path": "./dist/index.js"
+      }
+    ]
+  }
+}
