@@ -122,14 +122,42 @@ export async function saveStatus(api, issue, id, status) {
 
 const now = () => new Date().toISOString();
 
+const parentOf = (raw) => toIssue(raw).parent;
+
+/**
+ * One issue and its parents, without blockers and clocks: all that `gate` and `restart` need.
+ * A stage job reading the whole repository would use up the API rate limit.
+ */
+export async function loadChain(api, number) {
+  const issues = [];
+  for (let n = number; n !== null && issues.length < 20; n = issues.at(-1).parent) {
+    issues.push(toIssue(await api.get(`/issues/${n}`)));
+  }
+  return issues;
+}
+
+/**
+ * The issues whose blockers matter: the open ones and everything above them.
+ * One API call each, so the rest are left out.
+ */
+function openChains(raws) {
+  const byNumber = new Map(raws.map((r) => [r.number, r]));
+  const out = new Set();
+  for (const open of raws.filter((r) => r.state === 'open')) {
+    for (let r = open; r && !out.has(r.number); r = byNumber.get(parentOf(r))) out.add(r.number);
+  }
+  return out;
+}
+
 /** Every issue of the repository, pull requests excluded. */
 export async function loadSnapshot(api) {
   const raws = (await api.list('/issues?state=all')).filter((r) => !r.pull_request);
+  const wanted = openChains(raws);
   const issues = [];
   for (const raw of raws) {
     const blockedBy =
       // `blocked_by` counts open blockers only; a blocker closed as not planned still blocks.
-      (raw.issue_dependencies_summary?.total_blocked_by ?? 0) > 0
+      wanted.has(raw.number) && (raw.issue_dependencies_summary?.total_blocked_by ?? 0) > 0
         ? (await api.list(`/issues/${raw.number}/dependencies/blocked_by`)).map((b) => b.number)
         : [];
     issues.push(toIssue(raw, blockedBy));

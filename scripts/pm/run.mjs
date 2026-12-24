@@ -11,7 +11,7 @@
 // PM_DRY_RUN=true to print the actions without doing them.
 
 import { ROLE_OF, STAGES, plan, restart, whyNotStage } from './core.mjs';
-import { execute, loadSnapshot, makeApi, recordCount } from './github.mjs';
+import { execute, loadChain, loadSnapshot, makeApi, recordCount } from './github.mjs';
 
 async function main() {
   const [mode, arg, arg2] = process.argv.slice(2);
@@ -30,10 +30,8 @@ async function main() {
     console.log(message);
     process.exit(stop ? 3 : 0);
   }
-  const issues = await loadSnapshot(api);
-
   if (mode === 'gate') {
-    const why = whyNotStage(Number(arg), issues);
+    const why = whyNotStage(Number(arg), await loadChain(api, Number(arg)));
     if (why) console.error(`::error title=gate::${why}`);
     process.exit(why ? 1 : 0);
   }
@@ -42,14 +40,17 @@ async function main() {
       console.error(`stage must be one of ${STAGES.join(', ')}`);
       process.exit(2);
     }
-    console.log(await execute(api, { type: 'setStage', issue: Number(arg), stage: arg2 }, issues));
+    console.log(await execute(api, { type: 'setStage', issue: Number(arg), stage: arg2 }, []));
     return;
   }
 
+  let issues;
   let actions;
   if (mode === 'run') {
+    issues = await loadSnapshot(api);
     actions = plan(issues);
   } else if (mode === 'restart' && arg) {
+    issues = await loadChain(api, Number(arg));
     const task = issues.find((i) => i.number === Number(arg));
     actions =
       task && task.type === 'Task' && !task.labels.includes('needs-human') ? restart(task) : [];
