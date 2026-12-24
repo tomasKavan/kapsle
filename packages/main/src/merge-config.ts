@@ -21,6 +21,8 @@ export type MergedConfig =
       /** Always holds `kv` (02 §5). */
       readonly drivers: Readonly<Record<string, DriverEntry & { readonly source: EntrySource }>>;
       readonly apis: Readonly<Record<string, ApiEntry & { readonly source: EntrySource }>>;
+      /** Ids of the dynamic file's drivers that are left out: a link to one stays (02 §7). */
+      readonly leftOutDrivers: readonly string[];
       /** Of the dynamic file only: what is left out, and why (02 §7). */
       readonly issues: readonly Issue[];
     }
@@ -88,6 +90,8 @@ export function mergeConfig(contents: ConfigContents): MergedConfig {
       ...from('static', fixed.drivers),
     },
     apis: { ...from('dynamic', added?.apis ?? {}), ...from('static', fixed.apis) },
+    // TODO(#230): the ids of the dropped dynamic drivers.
+    leftOutDrivers: [],
     issues,
   });
 }

@@ -29,7 +29,15 @@ const WORKSPACE_DEPS = {
 
   // The core.
   'plugin-stage': ['module-sdk'], // 04 §9.3: builds and stages plugin generations
-  main: ['module-sdk', 'hw-definitions', 'plugin-stage'], // `kapsle plugins sync|rollback`
+  main: [
+    'module-sdk',
+    'hw-definitions',
+    'plugin-stage', // `kapsle plugins sync|rollback`
+    'driver-kit', // this and the next three: `HostKits` (04 §5.1a)
+    'modbus-kit',
+    'line-kit',
+    'ws-kit',
+  ],
   'driver-main': ['module-sdk', 'driver-kit', 'plugin-stage'], // 03 §1: a driver like any other
   'api-bootstrap': ['module-sdk'], // plain HTTP, no ws-kit (03)
 
