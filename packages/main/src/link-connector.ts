@@ -2,6 +2,7 @@ import { millis } from '@kapsle/module-sdk';
 import type { Clock, Logger } from '@kapsle/module-sdk';
 
 import { isLinkEnvelope, type LinkEnvelope } from './link-envelope.js';
+import { createLinkFaultLog } from './link-fault-log.js';
 import { createFrameReceiver, encodeFrame } from './link-frames.js';
 import type { LinkHello } from './link-hello.js';
 import type { LinkDeps, LinkSocket } from './link-net.js';
@@ -10,6 +11,8 @@ import { linkUnixNet } from './link-unix-net.js';
 // The backoff numbers are not designed: 05 §11 only asks for a retry with backoff.
 const FIRST_DELAY_MS = 100;
 const MAX_DELAY_MS = 5_000;
+// A connection that stayed up this long starts the delay again, see `connectLink`.
+const STABLE_MS = 5_000;
 
 /** Options of `connectLink`. */
 export interface LinkConnectorOptions {
@@ -45,6 +48,7 @@ export interface LinkConnector {
 export function connectLink(options: LinkConnectorOptions, deps: LinkDeps = {}): LinkConnector {
   const net = deps.net ?? linkUnixNet;
   const stop = new AbortController();
+  const report = createLinkFaultLog(options.log, options.path);
   /** The connection that is up. */
   let current: LinkSocket | undefined;
 
@@ -61,7 +65,11 @@ export function connectLink(options: LinkConnectorOptions, deps: LinkDeps = {}):
   const serve = (socket: LinkSocket): Promise<void> =>
     new Promise((resolve) => {
       const receive = (value: unknown): boolean => {
-        if (current !== socket || !isLinkEnvelope(value)) return false;
+        if (current !== socket) return false;
+        if (!isLinkEnvelope(value)) {
+          report('bad-envelope');
+          return false;
+        }
         options.onEnvelope(value);
         return true;
       };
@@ -69,8 +77,12 @@ export function connectLink(options: LinkConnectorOptions, deps: LinkDeps = {}):
       current = socket;
       options.onUp();
       socket.start({
-        onData: createFrameReceiver(receive, drop),
-        onClose() {
+        onData: createFrameReceiver(receive, (badJson) => {
+          if (badJson && current === socket) report('bad-json');
+          drop();
+        }),
+        onClose(error) {
+          if (error !== undefined) report('socket-error', error);
           current = undefined;
           if (!stop.signal.aborted) options.onDown();
           resolve();
@@ -88,9 +100,11 @@ export function connectLink(options: LinkConnectorOptions, deps: LinkDeps = {}):
         socket?.close();
         return;
       }
-      if (socket !== undefined) {
-        await serve(socket);
-        delay = FIRST_DELAY_MS;
+      if (!connection.ok) report('connect-failed', connection.detail);
+      else {
+        const upSince = options.clock.now();
+        await serve(connection.socket);
+        if (options.clock.now() - upSince >= STABLE_MS) delay = FIRST_DELAY_MS;
       }
       // Rejects only when `close` aborts it, also when that happened before the call.
       await options.clock.sleep(millis(delay), stop.signal).catch((reason: unknown) => {

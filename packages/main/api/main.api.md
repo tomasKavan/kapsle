@@ -6,17 +6,27 @@
 
 import type { ApiId } from '@kapsle/module-sdk';
 import { Assembly } from '@kapsle/module-sdk';
+import type { CalendarClock } from '@kapsle/module-sdk';
 import type { Clock } from '@kapsle/module-sdk';
 import type { DriverId } from '@kapsle/module-sdk';
 import type { Event as Event_2 } from '@kapsle/module-sdk';
+import type { HostKits } from '@kapsle/module-sdk';
 import type { InstanceKind } from '@kapsle/module-sdk';
 import { Issue } from '@kapsle/module-sdk';
 import type { Level } from '@kapsle/module-sdk';
 import type { Logger } from '@kapsle/module-sdk';
 import type { Millis } from '@kapsle/module-sdk';
+import type { ModuleDescriptor } from '@kapsle/module-sdk';
+import type { PluginRegistry } from '@kapsle/module-sdk';
 import type { Request as Request_2 } from '@kapsle/module-sdk';
 import type { Response as Response_2 } from '@kapsle/module-sdk';
+import type { Value } from '@kapsle/module-sdk';
 import type { Writable } from 'node:stream';
+
+// @public
+export interface ApiEntry extends DriverEntry {
+    readonly drivers: readonly string[];
+}
 
 // @public
 export function assemblePlugins(input: AssemblePluginsInput): Promise<PluginAssembly>;
@@ -30,6 +40,71 @@ export interface AssemblePluginsInput {
 }
 
 // @public
+export function checkConfig(input: CheckConfigInput): Promise<readonly Issue[]>;
+
+// @public
+export interface CheckConfigInput extends AssemblePluginsInput {
+    // (undocumented)
+    readonly files: ConfigFiles;
+    readonly log: Logger;
+}
+
+// @public
+export interface CheckedInstance {
+    readonly body: Readonly<Record<string, Value>>;
+    readonly config: unknown;
+    readonly declaredLinks: readonly DriverId[];
+    readonly drivers: readonly string[];
+    // (undocumented)
+    readonly module: ModuleDescriptor<unknown>;
+    readonly resources: readonly string[];
+    // (undocumented)
+    readonly run: Placement;
+    // (undocumented)
+    readonly source: EntrySource;
+    // (undocumented)
+    readonly type: string;
+}
+
+// @public
+export function checkInstances(input: CheckInstancesInput): Promise<InstanceCheck>;
+
+// @public
+export interface CheckInstancesInput {
+    // (undocumented)
+    readonly config: Extract<MergedConfig, {
+        ok: true;
+    }>;
+    readonly log: Logger;
+    readonly registry: PluginRegistry;
+}
+
+// @public
+export function checkSkeleton(content: Value, source: ConfigSource): Skeleton;
+
+// @public
+export function computeReloadPlan(oldConfig: ReloadConfig, newConfig: ReloadConfig, registry: PluginRegistry, failed: ReadonlySet<InstanceKey>): ReloadPlan;
+
+// @public
+export interface ConfigContents {
+    // (undocumented)
+    readonly dynamic: DynamicContent;
+    // (undocumented)
+    readonly staticContent: Value;
+}
+
+// @public
+export interface ConfigFiles {
+    // (undocumented)
+    readonly dynamicFile: string;
+    // (undocumented)
+    readonly staticFile: string;
+}
+
+// @public
+export type ConfigSource = 'static' | 'dynamic';
+
+// @public
 export function connectLink(options: LinkConnectorOptions, deps?: LinkDeps): LinkConnector;
 
 // @public
@@ -40,6 +115,67 @@ export function createLinkListener(options: LinkListenerOptions, deps?: LinkDeps
 
 // @public
 export function createLogSinks(deps?: LogSinksDeps): LogSinks;
+
+// @public
+export interface DriverEntry {
+    readonly body: Readonly<Record<string, Value>>;
+    // (undocumented)
+    readonly run: Placement;
+    // (undocumented)
+    readonly type: string;
+}
+
+// @public
+export type DynamicContent =
+/** `main.dynamicConfig` is not `true`: the file is not read. */
+    {
+    readonly state: 'off';
+} | {
+    readonly state: 'read';
+    readonly content: Value;
+}
+/** Path `['dynamic']`, code `type`. */
+| {
+    readonly state: 'unparsable';
+    readonly issue: Issue;
+};
+
+// @public
+export type EntrySource = 'static' | 'dynamic' | 'builtin';
+
+// @public
+export const hostKits: HostKits;
+
+// @public
+export type InstanceCheck = {
+    readonly ok: true;
+    readonly drivers: Readonly<Record<string, CheckedInstance>>;
+    readonly apis: Readonly<Record<string, CheckedInstance>>;
+    readonly leftOutDrivers: readonly string[];
+    readonly issues: readonly Issue[];
+}
+/** A static or built-in entry has an issue: fatal (02 §7). */
+| {
+    readonly ok: false;
+    readonly issues: readonly Issue[];
+};
+
+// @public
+export type InstanceKey = `${'drivers' | 'apis'}.${string}`;
+
+// @public
+export type InstanceLinks = {
+    readonly ok: true;
+    readonly drivers: Readonly<Record<string, LinkedInstance>>;
+    readonly apis: Readonly<Record<string, LinkedInstance>>;
+    readonly mainDriverLinks: readonly DriverId[];
+    readonly issues: readonly Issue[];
+}
+/** A static entry has an issue: fatal (02 §7). */
+| {
+    readonly ok: false;
+    readonly issues: readonly Issue[];
+};
 
 // @public
 export interface InstanceLoggerOptions {
@@ -79,6 +215,19 @@ export interface LinkDeps {
 }
 
 // @public
+export interface LinkDiff {
+    // (undocumented)
+    readonly added: readonly DriverId[];
+    // (undocumented)
+    readonly removed: readonly DriverId[];
+}
+
+// @public
+export interface LinkedInstance extends CheckedInstance {
+    readonly links: readonly DriverId[];
+}
+
+// @public
 export type LinkEnvelope = WireRequest | Response_2 | Event_2;
 
 // @public
@@ -105,6 +254,11 @@ export interface LinkHello {
     // (undocumented)
     readonly v: 1;
 }
+
+// @public
+export function linkInstances(checked: Extract<InstanceCheck, {
+    ok: true;
+}>): InstanceLinks;
 
 // @public
 export interface LinkListener {
@@ -165,6 +319,16 @@ export interface LinkSocketHandlers {
 export function linkSocketPath(runtimeDir: string, driverId: DriverId): string;
 
 // @public
+export interface LoggingConfig {
+    // (undocumented)
+    readonly file?: string;
+    // (undocumented)
+    readonly level: Level;
+    // (undocumented)
+    readonly pretty: boolean;
+}
+
+// @public
 export interface LoggingSettings {
     readonly file?: string;
     // (undocumented)
@@ -205,6 +369,49 @@ export interface LogSource {
 }
 
 // @public
+export interface MainConfig {
+    // (undocumented)
+    readonly bootstrap?: {
+        readonly enabled: 'off' | 'auto' | 'always';
+        readonly body: Readonly<Record<string, Value>>;
+    };
+    // (undocumented)
+    readonly dynamicConfig: boolean;
+    // (undocumented)
+    readonly keepRevisions: number;
+    readonly logging?: LoggingConfig;
+    // (undocumented)
+    readonly plugins: {
+        readonly registry: string;
+        readonly locked: boolean;
+        readonly packages?: Readonly<Record<string, string>>;
+    };
+}
+
+// @public
+export function mergeConfig(contents: ConfigContents): MergedConfig;
+
+// @public
+export type MergedConfig = {
+    readonly ok: true;
+    readonly main: MainConfig;
+    readonly revision: number;
+    readonly drivers: Readonly<Record<string, DriverEntry & {
+        readonly source: EntrySource;
+    }>>;
+    readonly apis: Readonly<Record<string, ApiEntry & {
+        readonly source: EntrySource;
+    }>>;
+    readonly leftOutDrivers: readonly string[];
+    readonly issues: readonly Issue[];
+}
+/** The static file has an issue: fatal. `issues` holds those of both files. */
+| {
+    readonly ok: false;
+    readonly issues: readonly Issue[];
+};
+
+// @public
 export const packageName: string;
 
 // @public
@@ -230,6 +437,51 @@ export type PostLogMessage = (message: LogMessage) => void | Promise<void>;
 
 // @public
 export function prepareRuntimeDir(options: RuntimeDirOptions, deps?: RuntimeDirDeps): Promise<RuntimeDirResult>;
+
+// @public
+export function promoteGeneration(input: PromoteGenerationInput): Promise<void>;
+
+// @public
+export interface PromoteGenerationInput {
+    readonly calendar: CalendarClock;
+    readonly log: Logger;
+    readonly stateDir: string;
+}
+
+// @public
+export type ReadConfig = {
+    readonly ok: true;
+    readonly contents: ConfigContents;
+} | {
+    readonly ok: false;
+    readonly issues: readonly Issue[];
+};
+
+// @public
+export function readConfig(files: ConfigFiles): Promise<ReadConfig>;
+
+// @public
+export interface ReloadConfig {
+    // (undocumented)
+    readonly apis: Readonly<Record<string, LinkedInstance>>;
+    readonly drivers: Readonly<Record<string, LinkedInstance>>;
+    readonly main: MainConfig;
+}
+
+// @public
+export interface ReloadPlan {
+    readonly added: readonly InstanceKey[];
+    readonly changed: readonly InstanceKey[];
+    readonly linkDiffs: Readonly<Record<InstanceKey, LinkDiff>>;
+    readonly links: Readonly<Record<InstanceKey, readonly DriverId[]>>;
+    readonly linksOnly: readonly InstanceKey[];
+    readonly removed: readonly InstanceKey[];
+    readonly replaced: readonly InstanceKey[];
+    readonly unchanged: readonly InstanceKey[];
+}
+
+// @public
+export function resolveUserRoot(stateDir: string): Promise<string>;
 
 // @public
 export interface RuntimeDirDeps {
@@ -262,6 +514,16 @@ export type RuntimeDirResult = {
 
 // @public
 export type RuntimeMode = 'service' | 'user';
+
+// @public
+export interface Skeleton {
+    // (undocumented)
+    readonly apis: Readonly<Record<string, ApiEntry>>;
+    readonly drivers: Readonly<Record<string, DriverEntry>>;
+    readonly issues: readonly Issue[];
+    readonly main: MainConfig;
+    readonly revision: number;
+}
 
 // @public
 export type WireRequest = Omit<Request_2, 'deadline'> & {

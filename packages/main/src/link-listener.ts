@@ -3,6 +3,7 @@ import { dirname } from 'node:path';
 import type { Logger } from '@kapsle/module-sdk';
 
 import { isLinkEnvelope, type LinkEnvelope } from './link-envelope.js';
+import { createLinkFaultLog, type ReportLinkFault } from './link-fault-log.js';
 import { createFrameReceiver, encodeFrame } from './link-frames.js';
 import { isLinkHello, type LinkHello } from './link-hello.js';
 import type { LinkDeps, LinkSocket } from './link-net.js';
@@ -53,13 +54,20 @@ export async function createLinkListener(
   /** How to close each open connection. */
   const open = new Set<() => void>();
   let stopped = false;
+  const report = createLinkFaultLog(options.log, options.path);
 
   await net.makeDir(dirname(options.path));
   await net.remove(options.path);
-  const server = await net.listen(options.path, (socket) => {
-    if (stopped) socket.close();
-    else serve(socket, options, open);
-  });
+  const server = await net.listen(
+    options.path,
+    (socket) => {
+      if (stopped) socket.close();
+      else serve(socket, options, open, report);
+    },
+    (detail) => {
+      report('accept-failed', detail);
+    },
+  );
 
   return {
     async close() {
@@ -71,7 +79,12 @@ export async function createLinkListener(
 }
 
 /** Runs one accepted connection; `open` holds how to close it for as long as it is open. */
-function serve(socket: LinkSocket, options: LinkListenerOptions, open: Set<() => void>): void {
+function serve(
+  socket: LinkSocket,
+  options: LinkListenerOptions,
+  open: Set<() => void>,
+  report: ReportLinkFault,
+): void {
   let closed = false;
   let handlers: LinkPeerHandlers | undefined;
   const close = (): void => {
@@ -91,10 +104,16 @@ function serve(socket: LinkSocket, options: LinkListenerOptions, open: Set<() =>
   const receive = (value: unknown): boolean => {
     if (closed) return false;
     if (handlers === undefined) {
-      if (!isLinkHello(value)) return false;
+      if (!isLinkHello(value)) {
+        report('bad-hello');
+        return false;
+      }
       handlers = greet(value);
     } else {
-      if (!isLinkEnvelope(value)) return false;
+      if (!isLinkEnvelope(value)) {
+        report('bad-envelope');
+        return false;
+      }
       handlers.onEnvelope(value);
     }
     return true;
@@ -102,8 +121,12 @@ function serve(socket: LinkSocket, options: LinkListenerOptions, open: Set<() =>
 
   open.add(close);
   socket.start({
-    onData: createFrameReceiver(receive, close),
-    onClose() {
+    onData: createFrameReceiver(receive, (badJson) => {
+      if (badJson && !closed) report('bad-json');
+      close();
+    }),
+    onClose(error) {
+      if (error !== undefined) report('socket-error', error);
       closed = true;
       open.delete(close);
       handlers?.onClose();

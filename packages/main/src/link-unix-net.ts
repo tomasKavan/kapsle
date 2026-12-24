@@ -19,7 +19,7 @@ export const linkUnixNet: LinkNet = {
     });
   },
 
-  listen(path, onConnection) {
+  listen(path, onConnection, onError) {
     return new Promise((resolve, reject) => {
       const server = createServer((socket) => {
         onConnection(linkSocket(socket));
@@ -28,7 +28,9 @@ export const linkUnixNet: LinkNet = {
       server.listen(path, () => {
         server.off('error', reject);
         // A failed accept loses only that connection, and the connecting side retries it.
-        server.on('error', () => undefined);
+        server.on('error', (error) => {
+          onError?.(error.message);
+        });
         resolve({
           close() {
             // Node removes the socket file at once; the callback would wait for the connections.
@@ -52,18 +54,21 @@ export const linkUnixNet: LinkNet = {
 function linkSocket(socket: Socket): LinkSocket {
   let closed = false;
   let handlers: LinkSocketHandlers | undefined;
-  // An error always ends in `close`, which is what the owner hears of.
-  socket.on('error', () => undefined);
+  let broken: string | undefined;
+  // An error always ends in `close`, which is where the owner hears of it.
+  socket.on('error', (error) => {
+    broken = error.message;
+  });
   socket.once('close', () => {
     closed = true;
-    handlers?.onClose();
+    handlers?.onClose(broken);
   });
   return {
     start(started) {
       handlers = started;
       if (closed) {
         queueMicrotask(() => {
-          started.onClose();
+          started.onClose(broken);
         });
         return;
       }

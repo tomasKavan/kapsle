@@ -80,12 +80,14 @@ export function createFrameDecoder(): FrameDecoder {
  */
 export function createFrameReceiver(
   accept: (value: unknown) => boolean,
-  drop: () => void,
+  drop: (badJson: boolean) => void,
 ): (chunk: Uint8Array) => void {
   const decoder = createFrameDecoder();
   return (chunk) => {
     const { ok, values } = decoder.push(chunk);
     // `every` stops at the first refusal.
-    if (!values.every(accept) || !ok) drop();
+    const accepted = values.every(accept);
+    // `badJson`: every value was taken, and the body after them is not JSON.
+    if (!accepted || !ok) drop(accepted);
   };
 }
