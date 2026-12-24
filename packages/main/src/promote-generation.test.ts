@@ -266,31 +266,31 @@ describe('[04 §9.2] clean-up', () => {
   });
 });
 
-describe('[01 §3.4] the user root the daemon will start with', () => {
+describe('[02 §10.3] `config check`: the user root the daemon will start with', () => {
   const rootOf = (pointer: 'current' | 'next'): string =>
     join(fx.stateDir, 'plugins', pointer, 'node_modules');
 
-  it('[01 §3.4] is that of an accepted `next`', async () => {
+  it('[02 §10.3] is that of an accepted `next`', async () => {
     await installed();
     await stage();
 
     expect(await resolveUserRoot(fx.stateDir)).toBe(rootOf('next'));
   });
 
-  it('[01 §3.4] is that of `current` when nothing is staged', async () => {
+  it('[02 §10.3] is that of `current` when nothing is staged', async () => {
     await installed();
 
     expect(await resolveUserRoot(fx.stateDir)).toBe(rootOf('current'));
   });
 
-  it('[01 §3.4] is that of `current` when nothing is installed', async () => {
+  it('[02 §10.3] is that of `current` when nothing is installed', async () => {
     expect(await resolveUserRoot(fx.stateDir)).toBe(rootOf('current'));
   });
 
   it.each<[string, GenerationContent]>([
     ['another `version`', { packages: [WM3F], staged: [{ ...WM3F, version: '1.4.3' }] }],
     ['no `staged.json`', { packages: [WM3F], staged: null }],
-  ])('[01 §3.4] is that of `current` when `next` has %s', async (_, content) => {
+  ])('[02 §10.3] is that of `current` when `next` has %s', async (_, content) => {
     await installed();
     await stage(content);
 
@@ -300,7 +300,7 @@ describe('[01 §3.4] the user root the daemon will start with', () => {
   it.each<[string, GenerationContent]>([
     ['accepted', { packages: [WM3F] }],
     ['refused', { packages: [WM3F], staged: null }],
-  ])('[01 §3.4] asking changes nothing on disk, with an %s `next`', async (_, content) => {
+  ])('[02 §10.3] asking changes nothing on disk, with an %s `next`', async (_, content) => {
     await installed();
     await fx.generation('gen-0001', { packages: [WM3F] });
     await fx.building('.building-0009', hoursAgo(25));
