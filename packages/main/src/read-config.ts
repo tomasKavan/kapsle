@@ -79,14 +79,27 @@ async function readContent(
     // an empty file parses as `null`; an anchor that contains itself overflows the stack here
     return { ok: true, content: deepFreeze(value.parse(document ?? {})) };
   } catch (error) {
-    const absent = error instanceof Error && 'code' in error && error.code === 'ENOENT';
-    if (absent && missing !== undefined) return { ok: true, content: missing };
+    const facts = errorFacts.safeParse(error).data;
+    if (facts?.code === 'ENOENT' && missing !== undefined) return { ok: true, content: missing };
 
     const issue: Issue = {
       path: Object.freeze([source]),
       code: 'type',
-      message: Object.freeze({ en: `${path} cannot be read as YAML: ${String(error)}` }),
+      message: Object.freeze({ en: `${path} cannot be read as YAML${describe(facts)}` }),
     };
     return { ok: false, issue: Object.freeze(issue) };
   }
+}
+
+// only fixed codes and positions: the text of an error quotes the file, which holds secrets (03 §4)
+const errorFacts = z.object({
+  code: z.string().optional(),
+  linePos: z.array(z.object({ line: z.number(), col: z.number() })).optional(),
+});
+
+function describe(facts: z.infer<typeof errorFacts> | undefined): string {
+  const start = facts?.linePos?.[0];
+  const position = start && `line ${String(start.line)}, column ${String(start.col)}`;
+  const known = [facts?.code, position].filter(Boolean).join(', ');
+  return known && ` (${known})`;
 }
