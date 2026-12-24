@@ -32,6 +32,8 @@ export const STAGE_TIMEOUT_HOURS = 4;
  * @property {string|null} [trackedStage]  the stage the status comment says the clock runs for
  * @property {string|null} [stageSince]    ISO time the tracked stage began
  * @property {{rejections: number, ciFixPushes: number, fixesOfOneTest: number, suiteRuns: number}} [counters]
+ * @property {{number: number, nodeId: string, sha: string, approved: boolean, behind: boolean}} [pr]
+ *                                       of a Task in `review`: `approved` = auto-merge is on
  * @property {boolean} [phaseListed]       the adapter found the merged-PR list in a Phase issue
  */
 
@@ -41,7 +43,8 @@ export const STAGE_TIMEOUT_HOURS = 4;
  *   | {type: 'addLabel' | 'removeLabel', issue: number, label: string}
  *   | {type: 'closeCompleted', issue: number}
  *   | {type: 'listPhase', issue: number}
- *   | {type: 'needsHuman', issue: number, reason: string}} Action */
+ *   | {type: 'rebase', issue: number, pr: number, nodeId: string, sha: string}
+  | {type: 'needsHuman', issue: number, reason: string}} Action */
 
 const hasLabel = (i, label) => i.labels.includes(label);
 const isReleased = (i) => i.devProcess === 'Released for agents';
@@ -191,7 +194,26 @@ export function plan(issues, now = new Date()) {
       }
     }
   }
+  const next = nextRebase(issues);
+  if (next) actions.push(next);
   return actions;
+}
+
+/**
+ * An approved PR that fell behind `main` cannot merge: rebase it and review it again
+ * (06-Pipeline §1.1). One at a time, because each merge puts the others behind again.
+ * @param {Issue[]} issues @returns {Action|null}
+ */
+function nextRebase(issues) {
+  const approved = issues
+    .filter((t) => t.state === 'open' && t.stage === 'review' && t.pr?.approved)
+    .filter((t) => !STOPS.some((l) => hasLabel(t, l)));
+  // an up-to-date one is in review or about to merge: wait for it
+  if (approved.some((t) => !t.pr.behind)) return null;
+  const t = approved.sort((x, y) => x.pr.number - y.pr.number)[0];
+  if (!t) return null;
+  const { number: pr, nodeId, sha } = t.pr;
+  return { type: 'rebase', issue: t.number, pr, nodeId, sha };
 }
 
 /** The maintainer removed `needs-human`: start the same stage again (06-Pipeline §4). */

@@ -22,6 +22,8 @@ review      Controller  approve | reject → stage | ask (§7)
 merge       CI          squash-merge once approved and all checks green
 ```
 
+An approved PR that is behind `main` cannot merge. The Project manager rebases it and sets `Stage` to `review` again, since the push dismisses the approval. It does one PR at a time. A rebase that conflicts stops the step with `needs-human`.
+
 The current stage is the issue field `Stage` ([`05-Planning`](05-Planning.md) §5.2). Each stage job's last act sets the next value with `node scripts/pm/run.mjs set-stage <issue> <stage>` (the Controller sets an earlier one the same way); `freeze` sets `review` directly when nothing user-visible changed. `merge` is no value: `Stage` stays `review` until the PR merges and the Task closes.
 
 The Tester writes tests from the design and the stubs, never from an implementation: tests written from code mirror the code.
