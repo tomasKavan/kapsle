@@ -204,22 +204,20 @@ export function createRequestServer(options: RequestServerOptions): RequestServe
     const errors = current.flatMap(({ tail, res }) => (res.ok ? [] : [{ tail, error: res.error }]));
     // The consumer replays it once the driver is ready (05 §11).
     const notReady = errors.find(({ error }) => error.kind === 'not-ready');
-    if (notReady !== undefined) {
-      subscriptions.delete(pattern);
-      peer.send({
-        v: 1,
-        id: messageId(randomUUID()),
-        re: req.id,
-        ok: false,
-        error: notReady.error,
-      });
-      return;
+    if (notReady !== undefined) subscriptions.delete(pattern);
+    else {
+      for (const { tail, error } of errors) {
+        log.warn('no current value for a subscription', { address: tail, kind: error.kind });
+      }
     }
-    // Any other failed read only sends no value: later emits still arrive (05 §7.1, 09 §3.6).
-    for (const { tail, error } of errors) {
-      log.warn('no current value for a subscription', { address: tail, kind: error.kind });
-    }
-    peer.send(answered(req.id, null));
+    const refusal = notReady ?? errors[0];
+    peer.send(
+      refusal === undefined
+        ? answered(req.id, null)
+        : { v: 1, id: messageId(randomUUID()), re: req.id, ok: false, error: refusal.error },
+    );
+    if (notReady !== undefined) return;
+    // After any other error the subscription stays: later emits still arrive (05 §7.1, 09 §3.6).
     for (const { tail, res } of current) {
       // An emit made meanwhile is newer than this answer.
       if (res.ok && (emitted.get(tail) ?? 0) <= before) {
