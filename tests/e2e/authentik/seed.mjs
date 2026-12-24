@@ -165,6 +165,27 @@ for (const [label, pin] of [['right', '000000'], ['wrong', '999999']]) {
   console.log(`::notice::filter by ${label} pin: ${r.results.length} user(s)`);
 }
 
+// SPIKE diagnostics: do checks run at all, and which path form do they honour?
+console.log(`::notice::flags ${JSON.stringify((await api('/admin/settings/')).flags)}`);
+const checks = (await api('/rbac/permission_checks/')).results;
+console.log(`::notice::checks ${JSON.stringify(checks.map((c) => [c.name, c.endpoints]))}`);
+const userCheck = checks.find((c) => c.name === 'kapsle-pin-users');
+for (const paths of ['"name"', '"attributes"', '"attributes.kapsle"', '"attributes.kapsle.pin"']) {
+  await call(`/api/v3/rbac/permission_checks/${userCheck.pk ?? userCheck.check_uuid}/`, {
+    method: 'PATCH',
+    body: { expression: `def hidden_fields(request, obj):\n    return {${paths}}` },
+  });
+  await sleep(5000);
+  const u = await call(`/api/v3/core/users/${anna.pk}/`, { token: apiToken });
+  console.log(`::notice::hide ${paths}: name=${JSON.stringify(u.name)} attributes=${JSON.stringify(u.attributes)}`);
+}
+await call(`/api/v3/rbac/permission_checks/${userCheck.pk ?? userCheck.check_uuid}/`, {
+  method: 'PATCH',
+  body: { expression: 'def has_permission(request):\n    return False' },
+});
+await sleep(5000);
+await probe('user retrieve with has_permission False', `/api/v3/core/users/${anna.pk}/`);
+
 // Capture, with only what a node has.
 const discovery = await waitFor('discovery', () =>
   call('/application/o/kapsle/.well-known/openid-configuration', { token: null }),
