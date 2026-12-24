@@ -3,6 +3,7 @@
 // in the same way.
 import { setImmediate } from 'node:timers/promises';
 import { address, driverId, messageId, millis, seq, tail } from '@kapsle/module-sdk';
+import type { FakeLogger } from '@kapsle/module-sdk/testing';
 
 import type { LinkEnvelope } from '../link-envelope.js';
 import type { LinkHello } from '../link-hello.js';
@@ -70,6 +71,11 @@ export function written(socket: FakeLinkSocket | undefined): unknown[] {
     rest = rest.subarray(end);
   }
   return messages;
+}
+
+/** What was logged: the level and the fields of each entry. */
+export function logged(log: FakeLogger): Record<string, unknown>[] {
+  return log.entries.map(({ level, fields }) => ({ level, ...fields }));
 }
 
 /** Lets pending promises and close reports run. No time is waited. */

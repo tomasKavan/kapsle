@@ -1,6 +1,7 @@
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { mkdir, stat } from 'node:fs/promises';
+import { createServer, type Socket } from 'node:net';
 import path from 'node:path';
 import {
   connectLink,
@@ -13,6 +14,7 @@ import {
   type LinkPeer,
 } from '@kapsle/main';
 import { address, driverId, messageId, millis, seq, SystemClock, tail } from '@kapsle/module-sdk';
+import { FakeLogger } from '@kapsle/module-sdk/testing';
 import { expect, onTestFinished } from 'vitest';
 
 import type { E2eContext } from '../harness/context.js';
@@ -76,6 +78,7 @@ async function listen(file: string) {
   const received = inbox<LinkEnvelope>();
   const listener: LinkListener = await createLinkListener({
     path: file,
+    log: new FakeLogger(),
     accept: (peer) => {
       peers.push(peer);
       return {
@@ -98,8 +101,10 @@ function connect(file: string) {
   const ups = inbox<'up'>();
   const downs = inbox<'down'>();
   const received = inbox<LinkEnvelope>();
+  const log = new FakeLogger();
   const link: LinkConnector = connectLink({
     path: file,
+    log,
     hello,
     clock: new SystemClock(),
     onUp: () => {
@@ -116,7 +121,7 @@ function connect(file: string) {
   onTestFinished(() => {
     link.close();
   });
-  return { link, ups, downs, received };
+  return { link, ups, downs, received, log };
 }
 
 e2e(config, (test) => {
@@ -187,5 +192,42 @@ e2e(config, (test) => {
     connect(file);
 
     expect((await driver.peers.next()).hello).toEqual(hello);
+  });
+
+  test('[05 §11] a connect with no socket there is logged with its reason', async ({ ctx }) => {
+    const file = await socketPath(ctx);
+    // The first try is made at once, before there is a listener.
+    const api = connect(file);
+    await listen(file);
+    await api.ups.next();
+
+    expect(api.log.entries[0]).toMatchObject({
+      level: 'warn',
+      fields: { kind: 'connect-failed', path: file, count: 1 },
+    });
+    expect(api.log.entries[0]?.fields.detail).toContain('ENOENT');
+  });
+
+  test('[05 §11] a connection that breaks is logged with its reason', async ({ ctx }) => {
+    const file = await socketPath(ctx);
+    await mkdir(path.dirname(file), { mode: 0o700 });
+    // A peer that never reads: closing it with the hello unread resets the connection.
+    const accepted = inbox<Socket>();
+    const server = createServer({ pauseOnConnect: true }, (socket) => {
+      accepted.push(socket);
+    });
+    await new Promise<void>((resolve) => server.listen(file, resolve));
+    onTestFinished(() => {
+      server.close();
+    });
+    const api = connect(file);
+    await api.ups.next();
+
+    (await accepted.next()).destroy();
+    await api.downs.next();
+
+    const broken = api.log.entries.find((entry) => entry.fields.kind === 'socket-error');
+    expect(broken).toMatchObject({ level: 'warn', fields: { path: file, count: 1 } });
+    expect(broken?.fields.detail).toContain('ECONNRESET');
   });
 });

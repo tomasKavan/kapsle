@@ -1,3 +1,4 @@
+import { FakeLogger } from '@kapsle/module-sdk/testing';
 import { describe, expect, it, vi } from 'vitest';
 
 import type { LinkEnvelope } from './link-envelope.js';
@@ -23,7 +24,10 @@ async function accepted() {
   const net = new FakeLinkNet();
   const onEnvelope = vi.fn<(envelope: LinkEnvelope) => void>();
   const onClose = vi.fn<() => void>();
-  await createLinkListener({ path: PATH, accept: () => ({ onEnvelope, onClose }) }, { net });
+  await createLinkListener(
+    { path: PATH, log: new FakeLogger(), accept: () => ({ onEnvelope, onClose }) },
+    { net },
+  );
   const socket = net.dial(PATH);
   socket.receive(frameOf(apiHello));
   await flush();

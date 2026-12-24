@@ -1,4 +1,5 @@
 import { driverId } from '@kapsle/module-sdk';
+import { FakeLogger } from '@kapsle/module-sdk/testing';
 import { describe, expect, it, vi } from 'vitest';
 
 import type { LinkEnvelope } from './link-envelope.js';
@@ -12,6 +13,7 @@ import {
   flush,
   frameOf,
   frameOfText,
+  logged,
   request,
   response,
   written,
@@ -26,9 +28,11 @@ async function listen(net = new FakeLinkNet()) {
     received: LinkEnvelope[];
     onClose: ReturnType<typeof vi.fn<() => void>>;
   }[] = [];
+  const log = new FakeLogger();
   const listener = await createLinkListener(
     {
       path: PATH,
+      log,
       accept: (peer) => {
         const received: LinkEnvelope[] = [];
         const onClose = vi.fn<() => void>();
@@ -38,7 +42,7 @@ async function listen(net = new FakeLinkNet()) {
     },
     { net },
   );
-  return { net, listener, links };
+  return { net, listener, links, log };
 }
 
 describe('the listener', () => {
@@ -171,6 +175,7 @@ describe('the listener', () => {
     await createLinkListener(
       {
         path: PATH,
+        log: new FakeLogger(),
         accept: (peer) => ({
           onEnvelope: (envelope) => {
             received.push(envelope);
@@ -193,7 +198,7 @@ describe('the listener', () => {
     let arrive: ((socket: FakeLinkSocket) => void) | undefined;
     const accept = vi.fn();
     const listener = await createLinkListener(
-      { path: PATH, accept },
+      { path: PATH, log: new FakeLogger(), accept },
       {
         net: {
           connect: (path) => net.connect(path),
@@ -214,5 +219,124 @@ describe('the listener', () => {
 
     expect(late.closed).toBe(true);
     expect(accept).not.toHaveBeenCalled();
+  });
+});
+
+/** The entries of a fault that happened five times: it is logged at counts 1, 2 and 4. */
+function faults(kind: string, detail?: string) {
+  return [1, 2, 4].map((count) => ({
+    level: 'warn',
+    kind,
+    path: PATH,
+    count,
+    ...(detail === undefined ? {} : { detail }),
+  }));
+}
+
+describe('the faults of the listener', () => {
+  it.each([
+    ['bad-hello', 'no hello', (n: number) => frameOf({ secret: `secret-${String(n)}` })],
+    ['bad-hello', 'an envelope', (n: number) => frameOf({ ...request, id: `secret-${String(n)}` })],
+    ['bad-json', 'not JSON', (n: number) => frameOfText(`{"secret-${String(n)}`)],
+  ])('[05 §11] %s: a first frame that is %s is logged', async (kind, _what, bad) => {
+    const { net, log } = await listen();
+
+    for (let turn = 0; turn < 5; turn += 1) {
+      // What follows the bad frame is not another fault.
+      net.dial(PATH).receive(Buffer.concat([bad(turn), frameOf({}), frameOf(request)]));
+      await flush();
+    }
+
+    expect(logged(log)).toEqual(faults(kind));
+    expect(JSON.stringify(log.entries)).not.toContain('secret');
+  });
+
+  it.each([
+    ['bad-envelope', (n: number) => frameOf({ secret: `secret-${String(n)}` })],
+    ['bad-json', (n: number) => frameOfText(`{"secret-${String(n)}`)],
+  ])('[05 §11] %s after the hello is logged and counted', async (kind, bad) => {
+    const { net, log } = await listen();
+
+    for (let turn = 0; turn < 5; turn += 1) {
+      const socket = net.dial(PATH);
+      socket.receive(frameOf(apiHello));
+      socket.receive(bad(turn));
+      await flush();
+    }
+
+    expect(logged(log)).toEqual(faults(kind));
+    expect(JSON.stringify(log.entries)).not.toContain('secret');
+  });
+
+  it.each([
+    ['before', []],
+    ['after', [apiHello]],
+  ])('[05 §11] a connection that breaks %s the hello is logged', async (_when, sent) => {
+    const { net, log } = await listen();
+
+    for (let turn = 0; turn < 5; turn += 1) {
+      const socket = net.dial(PATH);
+      for (const message of sent) socket.receive(frameOf(message));
+      await flush();
+      socket.drop('read ECONNRESET');
+      await flush();
+    }
+
+    expect(logged(log)).toEqual(faults('socket-error', 'read ECONNRESET'));
+  });
+
+  it('[05 §11] a failed accept is logged, each reason counted by itself', async () => {
+    const { net, log } = await listen();
+
+    for (let turn = 0; turn < 5; turn += 1) net.failAccept(PATH, 'accept EMFILE');
+    expect(logged(log)).toEqual(faults('accept-failed', 'accept EMFILE'));
+
+    net.failAccept(PATH, 'accept ENFILE');
+    expect(logged(log).at(-1)).toMatchObject({ detail: 'accept ENFILE', count: 1 });
+
+    // The same reason of another kind is another fault.
+    net.dial(PATH).drop('accept EMFILE');
+    await flush();
+    expect(logged(log).at(-1)).toMatchObject({ kind: 'socket-error', count: 1 });
+  });
+
+  it('[05 §11] no fault is logged for a clean drop or for closing', async () => {
+    const { net, listener, links, log } = await listen();
+    const dropped = net.dial(PATH);
+    const closed = net.dial(PATH);
+    const open = net.dial(PATH);
+    for (const socket of [dropped, closed, open]) socket.receive(frameOf(apiHello));
+    await flush();
+
+    dropped.drop();
+    links[1]?.peer.close();
+    closed.receive(frameOf(request));
+    await listener.close();
+    await flush();
+
+    expect(log.entries).toEqual([]);
+  });
+
+  it('[05 §11] a link closed while delivering logs no fault for the frames left', async () => {
+    const net = new FakeLinkNet();
+    const log = new FakeLogger();
+    await createLinkListener(
+      {
+        path: PATH,
+        log,
+        accept: (peer) => ({
+          onEnvelope: () => {
+            peer.close();
+          },
+          onClose: () => undefined,
+        }),
+      },
+      { net },
+    );
+
+    net.dial(PATH).receive(Buffer.concat([apiHello, request, event].map(frameOf)));
+    await flush();
+
+    expect(log.entries).toEqual([]);
   });
 });

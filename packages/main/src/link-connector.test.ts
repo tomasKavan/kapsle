@@ -1,5 +1,5 @@
 import { millis } from '@kapsle/module-sdk';
-import { FakeClock } from '@kapsle/module-sdk/testing';
+import { FakeClock, FakeLogger } from '@kapsle/module-sdk/testing';
 import { describe, expect, it, vi } from 'vitest';
 
 import { connectLink, type LinkConnector } from './link-connector.js';
@@ -10,6 +10,8 @@ import {
   apiHello,
   event,
   frameOf,
+  frameOfText,
+  logged,
   notEnvelopes,
   request,
   response,
@@ -23,15 +25,44 @@ const LONG = millis(10 * 60_000);
 function world() {
   const net = new FakeLinkNet();
   const clock = new FakeClock();
+  const log = new FakeLogger();
   const onUp = vi.fn<() => void>();
   const onDown = vi.fn<() => void>();
   const onEnvelope = vi.fn<(envelope: LinkEnvelope) => void>();
   const connect = (deps: LinkNet = net): LinkConnector =>
-    connectLink({ path: PATH, hello: apiHello, clock, onUp, onDown, onEnvelope }, { net: deps });
+    connectLink(
+      { path: PATH, hello: apiHello, clock, log, onUp, onDown, onEnvelope },
+      { net: deps },
+    );
   /** Runs what is pending without moving the clock. */
   const flush = () => clock.advance(millis(0));
   const connects = () => net.calls.filter((call) => call.kind === 'connect').length;
-  return { net, clock, onUp, onDown, onEnvelope, connect, flush, connects };
+  /** Moves the clock until the next try to connect, and says how far it moved. */
+  const untilConnect = async (): Promise<number> => {
+    const tries = connects();
+    const from = clock.now();
+    while (connects() === tries) {
+      if (clock.now() - from > LONG) throw new Error('no further try to connect');
+      await clock.advance(millis(10));
+    }
+    return clock.now() - from;
+  };
+  /** The connection that is up breaks; says how long the next try takes. */
+  const dropAndWait = async (error?: string): Promise<number> => {
+    net.sockets.at(-1)?.drop(error);
+    await flush();
+    return untilConnect();
+  };
+  const spies = { onUp, onDown, onEnvelope };
+  const steps = { connect, flush, connects, untilConnect, dropAndWait };
+  return { net, clock, log, ...spies, ...steps };
+}
+
+/** The counts at which a fault is logged, when it happened `times` times. */
+function loggedCounts(times: number): number[] {
+  const counts: number[] = [];
+  for (let count = 1; count <= times; count *= 2) counts.push(count);
+  return counts;
 }
 
 describe('the connecting side', () => {
@@ -233,5 +264,170 @@ describe('the connecting side', () => {
     expect(clock.pending).toBe(0);
     expect(onUp).not.toHaveBeenCalled();
     expect(onDown).not.toHaveBeenCalled();
+  });
+});
+
+describe('the backoff of the connecting side', () => {
+  it.each([
+    ['dropped by the listener', undefined],
+    ['that sends a frame that is no envelope', frameOf({})],
+    ['that sends a body that is not JSON', frameOfText('{')],
+  ])('[05 §11] the delay grows for a connection %s right away', async (_name, frame) => {
+    const { net, connect, flush, untilConnect } = world();
+    net.serve(PATH);
+    const link = connect();
+    await flush();
+
+    const delays: number[] = [];
+    for (let turn = 0; turn < 5; turn += 1) {
+      if (frame === undefined) net.sockets.at(-1)?.drop();
+      else net.sockets.at(-1)?.receive(frame);
+      await flush();
+      delays.push(await untilConnect());
+    }
+    link.close();
+
+    expect(delays).toEqual([...delays].sort((a, b) => a - b));
+    expect(delays.at(-1)).toBeGreaterThan(delays[0] ?? 0);
+  });
+
+  it('[05 §11] a quiet connection that stayed up 5 s starts the delay again', async () => {
+    const { net, clock, connect, flush, dropAndWait } = world();
+    net.serve(PATH);
+    const link = connect();
+    await flush();
+    const first = await dropAndWait();
+    for (let turn = 0; turn < 3; turn += 1) await dropAndWait();
+
+    await clock.advance(millis(5_000));
+
+    expect(await dropAndWait()).toBe(first);
+    link.close();
+  });
+
+  it('[05 §11] a connection up for less than 5 s lets the delay keep growing', async () => {
+    const { net, clock, connect, flush, dropAndWait } = world();
+    net.serve(PATH);
+    const link = connect();
+    await flush();
+    const first = await dropAndWait();
+    await dropAndWait();
+    const before = await dropAndWait();
+
+    await clock.advance(millis(4_990));
+    const after = await dropAndWait();
+
+    expect(after).toBeGreaterThanOrEqual(before);
+    expect(after).toBeGreaterThan(first);
+    link.close();
+  });
+});
+
+describe('the faults of the connecting side', () => {
+  it('[05 §11] a failed connect is logged with its reason, at counts 1, 2, 4, 8', async () => {
+    const { net, clock, log, connect, connects } = world();
+    net.refuse(PATH, 'connect EACCES');
+    const link = connect();
+    for (let turn = 0; turn < 12; turn += 1) await clock.advance(millis(5_000));
+    link.close();
+
+    expect(connects()).toBeGreaterThanOrEqual(8);
+    expect(logged(log)).toEqual(
+      loggedCounts(connects()).map((count) => ({
+        level: 'warn',
+        kind: 'connect-failed',
+        path: PATH,
+        count,
+        detail: 'connect EACCES',
+      })),
+    );
+  });
+
+  it('[05 §11] each reason is counted by itself, for as long as the link lives', async () => {
+    const { net, log, connect, flush, untilConnect } = world();
+    net.refuse(PATH, 'EACCES');
+    const link = connect();
+    await flush();
+    await untilConnect();
+
+    net.refuse(PATH, 'ECONNREFUSED');
+    await untilConnect();
+    // A connection in between does not start the count again.
+    net.serve(PATH);
+    await untilConnect();
+    net.refuse(PATH, 'EACCES');
+    net.sockets[0]?.drop();
+    await flush();
+    await untilConnect();
+    await untilConnect();
+    link.close();
+
+    expect(logged(log).map(({ detail, count }) => [detail, count])).toEqual([
+      ['EACCES', 1],
+      ['EACCES', 2],
+      ['ECONNREFUSED', 1],
+      // The third EACCES is not logged.
+      ['EACCES', 4],
+    ]);
+  });
+
+  it('[05 §11] a connection that breaks is logged with its reason, deduplicated', async () => {
+    const { net, log, connect, flush, dropAndWait } = world();
+    net.serve(PATH);
+    const link = connect();
+    await flush();
+
+    for (let turn = 0; turn < 5; turn += 1) await dropAndWait('read ECONNRESET');
+    link.close();
+
+    expect(logged(log)).toEqual(
+      [1, 2, 4].map((count) => ({
+        level: 'warn',
+        kind: 'socket-error',
+        path: PATH,
+        count,
+        detail: 'read ECONNRESET',
+      })),
+    );
+  });
+
+  it.each([
+    ['bad-json', (n: number) => frameOfText(`{"secret-${String(n)}`)],
+    ['bad-envelope', (n: number) => frameOf({ secret: `secret-${String(n)}` })],
+  ])('[05 §11] %s is logged and counted, with nothing of the frame', async (kind, bad) => {
+    const { net, log, connect, flush, untilConnect } = world();
+    net.serve(PATH);
+    const link = connect();
+    await flush();
+
+    for (let turn = 0; turn < 5; turn += 1) {
+      net.sockets.at(-1)?.receive(bad(turn));
+      await flush();
+      await untilConnect();
+    }
+    link.close();
+
+    expect(logged(log)).toEqual(
+      [1, 2, 4].map((count) => ({ level: 'warn', kind, path: PATH, count })),
+    );
+    expect(JSON.stringify(log.entries)).not.toContain('secret');
+  });
+
+  it('[05 §11] no fault is logged for a clean drop or for its own close', async () => {
+    const { net, log, onEnvelope, connect, flush, dropAndWait } = world();
+    net.serve(PATH);
+    const link = connect();
+    await flush();
+    await dropAndWait();
+
+    // The owner closes while frames are still to be delivered.
+    onEnvelope.mockImplementation(() => {
+      link.close();
+    });
+    net.sockets.at(-1)?.receive(Buffer.concat([frameOf(response), frameOf(event)]));
+    await flush();
+
+    expect(onEnvelope).toHaveBeenCalledTimes(1);
+    expect(log.entries).toEqual([]);
   });
 });
