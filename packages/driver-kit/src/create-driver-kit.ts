@@ -1,10 +1,16 @@
 import {
+  deadlineFrom,
+  defaultRequestTimeout,
+  driverId,
   isDeviceType,
+  messageId,
+  type Address,
   type BindOptions,
   type BoundDevice,
   type BoundEndpoint,
   type CallOutcome,
   type DeviceType,
+  type EndpointType,
   type GroupEntry,
   type GroupId,
   type InstanceContext,
@@ -14,20 +20,30 @@ import {
 
 import type { DeviceFields } from './device-fields.js';
 import type { DeviceHandlers } from './device-handlers.js';
-import { DeviceTable, fieldTail, type NewField } from './device-table.js';
+import { DeviceTable, fieldTail, type Field } from './device-table.js';
+import { dispatch } from './dispatch.js';
 import type { DriverKit } from './driver-kit.js';
 import { FieldSlot, type AnyHandlers, type Operation } from './field-slot.js';
 import { Groups } from './groups.js';
+import { SourceUnreachable } from './source-unreachable.js';
 
 /** A `DriverKit` with an empty table, for the driver instance of `ctx`. */
 export function createDriverKit(ctx: InstanceContext): DriverKit {
   return new TableDriverKit(ctx);
 }
 
+// The `address` a handler sees is the bare tail (05 §4), which `address()` cannot build.
+function isHandlerAddress(value: string): value is Address {
+  return value.length > 0;
+}
+
 class TableDriverKit implements DriverKit {
   readonly #ctx: InstanceContext;
   readonly #table = new DeviceTable();
   readonly #groups = new Groups();
+  /** Emits per handle, so that a slower read never follows a newer value. */
+  readonly #emits = new WeakMap<BoundEndpoint<unknown>, number>();
+  #attached = false;
 
   constructor(ctx: InstanceContext) {
     this.#ctx = ctx;
@@ -70,6 +86,7 @@ class TableDriverKit implements DriverKit {
       fields: Object.fromEntries(fields.map((field) => [field.key, field.handle])),
     };
     this.#table.add(type, device, fields);
+    if (this.#attached) for (const field of fields) this.#announce(field);
     return device;
   }
 
@@ -117,7 +134,9 @@ class TableDriverKit implements DriverKit {
   }
 
   attach(): void {
-    throw new Error('NotImplemented: DriverKit.attach');
+    this.#ctx.messaging.onRequest((req) => dispatch(this.#ctx, this.#table, req));
+    this.#ctx.messaging.onSubscribe((pattern) => this.#table.expand(pattern));
+    this.#attached = true;
   }
 
   defineGroup(id: GroupId, group: GroupEntry): void {
@@ -135,7 +154,7 @@ class TableDriverKit implements DriverKit {
     device: Tail,
     type: DeviceType<DeviceFields>,
     handlers: ReadonlyMap<string, AnyHandlers | undefined>,
-  ): readonly NewField[] {
+  ): readonly Field[] {
     return Object.entries(type.fields).flatMap(([key, field]) => {
       const tail = fieldTail(device, key);
       const given = handlers.get(key);
@@ -143,16 +162,61 @@ class TableDriverKit implements DriverKit {
         if ('optional' in field) return [];
         this.#fatal(`tail ${tail}: kind ${type.kind} needs a handler for ${key}`);
       }
-      const slot = new FieldSlot(('optional' in field ? field.type : field).shape, given);
+      const endpoint = 'optional' in field ? field.type : field;
+      const slot = new FieldSlot(endpoint.shape, given);
       if (!slot.fits()) this.#fatal(`tail ${tail}: a handler does not fit a ${slot.shape}`);
-      // TODO(#211): deliver to subscribers; none can subscribe before attach() exists.
-      const emit = (): void => undefined;
-      return [{ key, handle: { tail, emit }, slot }];
+      return [{ key, type: endpoint, handle: this.#handle(tail, endpoint), slot }];
     });
   }
 
+  #handle(tail: Tail, type: EndpointType<unknown, unknown, string>): BoundEndpoint<unknown> {
+    const handle: BoundEndpoint<unknown> = {
+      tail,
+      emit: (value) => {
+        // A method has no value to push; the handle of an unbound device is silent.
+        if (type.shape === 'method' || this.#table.fieldOf(handle) === undefined) return;
+        this.#emits.set(handle, (this.#emits.get(handle) ?? 0) + 1);
+        this.#ctx.messaging.emit(tail, type.codec.encode(value));
+      },
+    };
+    return handle;
+  }
+
+  /** Emits the current value of a field bound after `attach()` (09 §7). */
+  #announce({ type, handle, slot }: Field): void {
+    if (type.shape === 'method' || !type.subscribe) return;
+    const before = this.#emits.get(handle);
+    const current = async (): Promise<void> => {
+      if (slot.onGet === undefined || this.#table.fieldOf(handle) === undefined) return;
+      const value = await slot.onGet(this.#ownGet(handle.tail));
+      if (this.#emits.get(handle) === before) handle.emit(value);
+    };
+    // Deferred, so that `bindDevice` has returned and `onGet(handle, …)` may still wire it.
+    queueMicrotask(() => {
+      current().catch((error: unknown) => {
+        // A source that is down has no current value.
+        if (error instanceof SourceUnreachable) return;
+        this.#ctx.log.error('no current value of a bound field', error, { tail: handle.tail });
+      });
+    });
+  }
+
+  /** The `GET` driver-kit makes of a handler itself. A driver is not told its own id. */
+  #ownGet(tail: Tail): Request {
+    const address: string = tail;
+    if (!isHandlerAddress(address)) throw new RangeError('an empty tail');
+    return {
+      v: 1,
+      id: messageId(`bind:${tail}`),
+      address,
+      method: 'GET',
+      deadline: deadlineFrom(this.#ctx.clock, defaultRequestTimeout),
+      origin: { instanceId: driverId('driver-kit'), instanceType: 'driver' },
+    };
+  }
+
   #slot(ep: BoundEndpoint<unknown, string>, operation: Operation): FieldSlot {
-    const slot = this.#table.slot(ep);
+    const slot = this.#table.fieldOf(ep)?.slot;
     if (slot === undefined) this.#fatal(`tail ${ep.tail}: ${operation} on a field not bound`);
     if (!slot.takes(operation)) {
       this.#fatal(`tail ${ep.tail}: ${operation} does not fit a ${slot.shape}`);
