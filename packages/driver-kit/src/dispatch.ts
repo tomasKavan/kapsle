@@ -200,7 +200,13 @@ async function set(
     throw error;
   }
   const written = codec.encode(echo);
-  return fields === undefined ? done(written) : record(ctx, fields, req, written);
+  if (fields === undefined) return done(written);
+
+  // `thrown` logs a handler bug; its answer is replaced below, as the write was sent (09 §3.7).
+  const read = await record(ctx, fields, req, written).catch((error: unknown) =>
+    thrown(ctx, req, error),
+  );
+  return read.ok ? read : failed('timeout', 'written, but a sibling could not be read');
 }
 
 function accepts(codec: Codec<unknown>, payload: Value | undefined): payload is Value {
