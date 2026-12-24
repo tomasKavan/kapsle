@@ -79,6 +79,17 @@ jobs:
       - run: npm test
         timeout-minutes: 2
 
+  # 07-CI §2: the simulator tests (03-Testing §1.2).
+  tier-2:
+    name: tier 2
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: ./.github/actions/setup
+      - run: npm run build
+      - run: npm run test:simulate
+
   # The tests of the tooling itself: CI gates (scripts/ci) and the Project manager (scripts/pm).
   scripts:
     name: scripts
