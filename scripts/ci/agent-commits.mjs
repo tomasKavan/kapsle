@@ -14,6 +14,9 @@ const APP_AUTHOR = /kapsle-(agent|controller)/i;
 const isTest = (f) => /\.test(-d)?\.ts$/.test(f);
 /** A helper shared by test files: `packages/<pkg>/src/testing/…-fixtures.ts`. Not the fakes next to it. */
 const isFixtureHelper = (f) => /^packages\/[^/]+\/src\/testing\/[^/]+-fixtures\.ts$/.test(f);
+/** A contract suite is a test (03-Testing.md §1.1.6); `index.ts` only exports it. */
+const isContractSuite = (f) =>
+  /^packages\/[^/]+\/src\/testing\/contract\/(?!index\.ts$)[^/]+\.ts$/.test(f);
 /** `tests/` at the root or in a package: E2E tests, harness and fixture files. */
 const isTestsDir = (f) => /^(packages\/[^/]+\/)?tests\//.test(f);
 const isFixture = (f) => f.startsWith('fixtures/') || isFixtureHelper(f);
@@ -24,7 +27,8 @@ const ROLE_RULES = {
   Coder: { may: (f) => !f.startsWith('docs/'), rule: 'the Coder changes nothing under docs/' },
   Writer: { may: (f) => f.startsWith('docs/user/'), rule: 'the Writer changes only docs/user/' },
   Tester: {
-    may: (f) => !isMeasured(f) && (isTest(f) || isTestsDir(f) || isFixture(f)),
+    may: (f) =>
+      !isMeasured(f) && (isTest(f) || isContractSuite(f) || isTestsDir(f) || isFixture(f)),
     rule: 'the Tester changes only tests and hand-written fixtures',
   },
 };
@@ -60,7 +64,9 @@ export function checkTestsUntouched(commits) {
   for (const c of commits) {
     if (c.role === 'Tester') testerSeen = true;
     else if (testerSeen && (c.role === 'Coder' || c.role === 'Writer')) {
-      for (const f of c.files.filter((f) => isTest(f) || isTestsDir(f) || isFixture(f))) {
+      for (const f of c.files.filter(
+        (f) => isTest(f) || isContractSuite(f) || isTestsDir(f) || isFixture(f),
+      )) {
         problems.push(`${c.sha.slice(0, 8)}: ${c.role} changes ${f} after the Tester's commit`);
       }
     }
