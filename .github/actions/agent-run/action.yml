@@ -24,7 +24,7 @@ inputs:
     required: true
   max-turns:
     description: Turn limit of the job
-    default: '60'
+    default: '90'
 
 runs:
   using: composite
