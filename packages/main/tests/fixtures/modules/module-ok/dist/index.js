@@ -1,5 +1,5 @@
 // A valid module (02 §10.1): a required `name`, a defaulted `port` and two rules.
-// `peers` are its declared links, `resource` its declared resource.
+// `peers` are its declared links, `resource` its declared resource, `key` holds bytes.
 const idle = () => Promise.resolve();
 const broken = (rule, path) => ({ path, code: 'rule', rule, message: { en: rule } });
 
@@ -10,6 +10,7 @@ export default ({ Values }) => ({
     port: Values.uint16({ min: 1, default: 502 }),
     peers: Values.optional(Values.array(Values.string())),
     resource: Values.optional(Values.string()),
+    key: Values.optional(Values.bytes()),
   }),
   rules: (config) => [
     ...(config.name === 'forbidden' ? [broken('name-forbidden', ['name'])] : []),

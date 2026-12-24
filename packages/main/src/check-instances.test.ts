@@ -166,6 +166,14 @@ describe('checkInstances: the body', () => {
     ]);
   });
 
+  it('[02 §7] a decoded config that holds bytes is accepted', async () => {
+    const checked = passed(await checkDriver(ok({ key: 'AQL/' })));
+
+    expect(checked.issues).toEqual([]);
+    expect(checked.drivers['A']?.config).toMatchObject({ key: new Uint8Array([1, 2, 255]) });
+    expect(Object.isFrozen(checked.drivers['A']?.config)).toBe(true);
+  });
+
   it('[02 §7] `rules` does not run when the body has issues', async () => {
     expect(await issuesOfDriver(ok({ name: 'forbidden', port: 0 }))).toEqual([
       { path: ['drivers', 'A', 'port'], code: 'min' },
@@ -210,6 +218,24 @@ describe('checkInstances: a `Values.plugin` in the body', () => {
   it('[02 §7] a ref inside a nested config is checked too', async () => {
     expect(await issuesOfDriver(nested({ part: part({ child: part({ unitId: 13 }) }) }))).toEqual([
       rule(['drivers', 'A', 'part', 'config', 'child', 'config', 'unitId'], 'unit-13'),
+    ]);
+  });
+});
+
+describe('checkInstances: a `Values.plugin` wherever it sits', () => {
+  it.each<[string, Readonly<Record<string, Value>>, (string | number)[]]>([
+    ['an array', { list: [part(), part({ unitId: 13 })] }, ['list', 1]],
+    ['a record', { named: { one: part(), two: part({ unitId: 13 }) } }, ['named', 'two']],
+    ['a union', { choice: { mode: 'chosen', part: part({ unitId: 13 }) } }, ['choice', 'part']],
+  ])('[04 §8] a ref inside %s is checked, at its own path', async (_, member, at) => {
+    expect(await issuesOfDriver(nested({ part: part(), ...member }))).toEqual([
+      rule(['drivers', 'A', ...at, 'config', 'unitId'], 'unit-13'),
+    ]);
+  });
+
+  it('[04 §8] a ref that comes from a `default` is checked too', async () => {
+    expect(await issuesOfDriver(nested({ part: part(), choice: { mode: 'preset' } }))).toEqual([
+      rule(['drivers', 'A', 'choice', 'part', 'config', 'unitId'], 'unit-13'),
     ]);
   });
 });

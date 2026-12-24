@@ -95,6 +95,27 @@ describe('linkInstances: the links', () => {
     expect(linksIn(result.drivers, 'kv')).toEqual([]);
   });
 
+  it('[04 §8] `declaredLinks` of refs in an array, a record and a union count', async () => {
+    const part = (peer: string) => ({ use: 'linking-part', config: { peer } });
+
+    const result = await link({
+      drivers: {
+        A: {
+          type: 'module-nested',
+          part: { use: 'linking-part' },
+          list: [part('B')],
+          named: { one: part('C') },
+          choice: { mode: 'chosen', part: part('D') },
+        },
+        B: ok(),
+        C: ok(),
+        D: ok(),
+      },
+    });
+
+    expect(linksIn(result.drivers, 'A')).toEqual(['B', 'C', 'D', 'kv']);
+  });
+
   it('[02 §7] `linkInstances` is exported by the package', () => {
     expect(entry.linkInstances).toBeTypeOf('function');
   });
@@ -201,5 +222,45 @@ describe('linkInstances: a left-out driver', () => {
 
     expect(ids(result.apis)).toEqual(['ws']);
     expect(linksIn(result.apis, 'ws')).toEqual(expect.arrayContaining(['A', 'kv']));
+  });
+
+  // step 5 leaves these out, where `module-gone` above is left out by step 4
+  it.each<[string, Readonly<Record<string, Value>>, string[], string]>([
+    ['an unknown link', { BAD: to('NOPE') }, ['BAD'], 'unknown-link'],
+    ['a cycle', { BAD: to('BAD2'), BAD2: to('BAD') }, ['BAD', 'BAD2'], 'cycle'],
+  ])(
+    "[02 §7] a static api with `'*'` is not fatal when %s leaves a dynamic driver out",
+    async (_, bad, leftOut, name) => {
+      const result = await link({ apis: { ws: api('*') } }, { drivers: { ...bad, A: ok() } });
+
+      expect(causes(result.issues)).toEqual(leftOut.map((id) => rule('drivers', id, name)));
+      expect(ids(result.drivers)).toEqual(['A', 'kv']);
+      expect(ids(result.apis)).toEqual(['ws']);
+      expect(linksIn(result.apis, 'ws')).toEqual(expect.arrayContaining(['A', 'kv']));
+    },
+  );
+
+  // the design does not say whether `'*'` lists a left-out driver, only that it never blocks
+  it.each(['static', 'dynamic'])(
+    "[05 §9] `'*'` of a %s api treats drivers left out by step 4 and by step 5 alike",
+    async (file) => {
+      const apis = { ws: api('*') };
+      const drivers = { GONE: { type: 'module-gone' }, BAD: to('NOPE'), A: ok() };
+
+      const result =
+        file === 'static' ? await link({ apis }, { drivers }) : await link({}, { drivers, apis });
+
+      const links = linksIn(result.apis, 'ws') ?? [];
+      expect(links.includes('BAD')).toBe(links.includes('GONE'));
+    },
+  );
+
+  it("[02 §10.4] static-links-dynamic: fatal also beside `'*'`, for a step 5 removal", async () => {
+    const drivers = { BAD: to('NOPE') };
+
+    expect(await fatal({ apis: { ws: api('*', 'BAD') } }, { drivers })).toEqual([
+      rule('apis', 'ws', 'unknown-link'),
+      rule('drivers', 'BAD', 'unknown-link'),
+    ]);
   });
 });
