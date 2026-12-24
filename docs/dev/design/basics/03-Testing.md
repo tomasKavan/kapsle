@@ -176,6 +176,13 @@ Dynamic behaviour may on be captured by fixtures, but rather implemented directl
 #### 1.2.7. Contract tests over the simulator
 The suites of [1.1.7](#117-contract-tests) run in `tests/e2e/sim/contract/` against the real `modbus-kit` and `line-kit` over the simulator. The fake, the kit and the simulator's own slave are three independent implementations, so this is also the differential-agreement test RT-15 owes. The `simulator` package imports no fake.
 
+#### 1.2.8. Live contract checks
+Where a simulator cannot show that a third-party service still answers as captured, its contract suite also runs against the real service in a container, started, seeded and destroyed by the run. It is an explicit exception in Tier 2: neither simulator nor rig, not part of `npm run test:simulate`, and it runs in its own workflow ([`07-CI`](07-CI.md) §1).
+
+Such a run also writes the captured answers to `fixtures/captured/`. CI uploads them; the maintainer commits them by PR. Agents do not edit them.
+
+The one case: authentik ([`30-Auth-and-ACL`](../kapsle/30-Auth-and-ACL.md) §15.1).
+
 ### 1.3. Tier 3: Hardware rig testing
 
 Second level of E2E test is physical hardware test rig. Test rig is set up on maintainer premises and only maintainer can run tests on it. 
