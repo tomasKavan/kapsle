@@ -143,48 +143,44 @@ const check = (name, eps, path) =>
   });
 await check('kapsle-pin-users', userNames, 'attributes.kapsle.pin');
 await check('kapsle-pin-groups', groupNames, 'users_obj.attributes.kapsle.pin');
-await sleep(5000);
-
-const probe = async (label, path) => {
-  try {
-    const text = JSON.stringify(await call(path, { token: apiToken }));
-    console.log(`::notice::${label}: pin ${text.includes('000000') ? 'VISIBLE' : 'hidden'}`);
-  } catch (error) {
-    console.log(`::notice::${label}: ${error.message.slice(0, 200)}`);
-  }
-};
+// How long until the check holds, and does it keep holding?
 const flat = (await api('/core/groups/?name=tenant%3Aflat3')).results[0];
-await probe('users list', '/api/v3/core/users/?page_size=100');
-await probe('user retrieve', `/api/v3/core/users/${anna.pk}/`);
-await probe('groups list', '/api/v3/core/groups/?page_size=100');
-await probe('group retrieve', `/api/v3/core/groups/${flat.pk}/`);
-// A hidden value must not be findable by filtering either: the count tells.
-for (const [label, pin] of [['right', '000000'], ['wrong', '999999']]) {
-  const q = encodeURIComponent(JSON.stringify({ kapsle: { pin } }));
-  const r = await call(`/api/v3/core/users/?attributes=${q}`, { token: apiToken });
-  console.log(`::notice::filter by ${label} pin: ${r.results.length} user(s)`);
+const paths = [
+  '/api/v3/core/users/?page_size=100',
+  `/api/v3/core/users/${anna.pk}/`,
+  '/api/v3/core/groups/?page_size=100',
+  `/api/v3/core/groups/${flat.pk}/`,
+];
+const started = Date.now();
+let clean = 0;
+let leaks = 0;
+for (let n = 0; n < 60; n += 1) {
+  for (const path of paths) {
+    const seen = JSON.stringify(await call(path, { token: apiToken })).includes('000000');
+    if (seen) {
+      leaks += 1;
+      clean = 0;
+      console.log(`::notice::leak at ${Math.round((Date.now() - started) / 1000)} s: ${path}`);
+    } else clean += 1;
+  }
+  await sleep(2000);
 }
-
-// SPIKE diagnostics: do checks run at all, and which path form do they honour?
-console.log(`::notice::flags ${JSON.stringify((await api('/admin/settings/')).flags)}`);
-const checks = (await api('/rbac/permission_checks/')).results;
-console.log(`::notice::checks ${JSON.stringify(checks.map((c) => [c.name, c.endpoints]))}`);
-const userCheck = checks.find((c) => c.name === 'kapsle-pin-users');
-for (const paths of ['"name"', '"attributes"', '"attributes.kapsle"', '"attributes.kapsle.pin"']) {
-  await call(`/api/v3/rbac/permission_checks/${userCheck.pk ?? userCheck.check_uuid}/`, {
-    method: 'PATCH',
-    body: { expression: `def hidden_fields(request, obj):\n    return {${paths}}` },
-  });
-  await sleep(5000);
-  const u = await call(`/api/v3/core/users/${anna.pk}/`, { token: apiToken });
-  console.log(`::notice::hide ${paths}: name=${JSON.stringify(u.name)} attributes=${JSON.stringify(u.attributes)}`);
+console.log(`::notice::${leaks} leaks, last ${clean} reads clean`);
+// Can a filter still tell the right PIN from a wrong one? The admin is the control.
+for (const [who, token] of [['admin', admin], ['node', apiToken]]) {
+  for (const pin of ['000000', '999999']) {
+    const found = [];
+    for (const query of [
+      `attributes=${encodeURIComponent(JSON.stringify({ kapsle__pin: pin }))}`,
+      `attributes=${encodeURIComponent(JSON.stringify({ 'kapsle.pin': pin }))}`,
+      `search=${pin}`,
+    ]) {
+      const r = await call(`/api/v3/core/users/?${query}`, { token }).catch((e) => e.message.slice(0, 80));
+      found.push(r.results?.length ?? r);
+    }
+    console.log(`::notice::filters as ${who}, pin ${pin}: ${JSON.stringify(found)}`);
+  }
 }
-await call(`/api/v3/rbac/permission_checks/${userCheck.pk ?? userCheck.check_uuid}/`, {
-  method: 'PATCH',
-  body: { expression: 'def has_permission(request):\n    return False' },
-});
-await sleep(5000);
-await probe('user retrieve with has_permission False', `/api/v3/core/users/${anna.pk}/`);
 
 // Capture, with only what a node has.
 const discovery = await waitFor('discovery', () =>
