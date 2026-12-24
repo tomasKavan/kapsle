@@ -41,6 +41,7 @@ export class DomainRefusal extends Error {
 
 // @public
 export interface DriverKit {
+    attach(): void;
     bindDevice<F extends DeviceFields>(tail: Tail, type: DeviceType<F>, handlers: DeviceHandlers<F>, opts?: BindOptions): BoundDevice<F>;
     defineGroup(id: GroupId, group: GroupEntry): void;
     find<F extends DeviceFields>(tail: Tail, type: DeviceType<F>): BoundDevice<F> | undefined;
@@ -59,6 +60,9 @@ export interface DriverKit {
 export type FieldHandlers<F> = F extends OptionalEndpointType<infer T> ? FieldHandlers<T> : F extends MethodType<infer R, infer A, infer E> ? BindHandlers<R, A, E> : F extends ChannelType<infer T, infer TSet, infer E> ? BindHandlers<T, TSet, E> : F extends ReadingType<infer T> ? BindHandlers<T, never> : never;
 
 // @public
+export function getReturnFields(req: Request_2): ReturnFields | undefined;
+
+// @public
 export const packageName: string;
 
 // @public
@@ -67,6 +71,9 @@ export class RejectedPayload extends Error {
     // (undocumented)
     readonly detail: string;
 }
+
+// @public
+export type ReturnFields = readonly string[] | '*';
 
 // @public
 export type SensorReading<T> = ReadingType<{

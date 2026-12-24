@@ -116,6 +116,10 @@ class TableDriverKit implements DriverKit {
     this.#slot(ep, 'onCall').onCall = fn;
   }
 
+  attach(): void {
+    throw new Error('NotImplemented: DriverKit.attach');
+  }
+
   defineGroup(id: GroupId, group: GroupEntry): void {
     const problem = this.#groups.problem(id, group);
     if (problem !== undefined) this.#fatal(problem);

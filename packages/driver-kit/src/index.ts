@@ -12,6 +12,8 @@ export type { DeviceFields } from './device-fields.js';
 export type { DeviceHandlers, FieldHandlers } from './device-handlers.js';
 export { DomainRefusal } from './domain-refusal.js';
 export type { DriverKit } from './driver-kit.js';
+export { getReturnFields } from './get-return-fields.js';
 export { RejectedPayload } from './rejected-payload.js';
+export type { ReturnFields } from './return-fields.js';
 export type { SensorReading, SensorScalar, SensorTemp } from './sensor-types.js';
 export { SourceUnreachable } from './source-unreachable.js';
