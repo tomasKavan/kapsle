@@ -48,12 +48,13 @@ export interface World {
   readonly clock: FakeClock;
   readonly net: FakeLinkNet;
   readonly log: FakeLogger;
-  /** An instance on the shared net; `own` gives it a clock of its own. */
+  /** An instance on the shared net; `own` and `ownLog` give it a clock and a log of its own. */
   dispatcher(
     id: string,
     instanceType: InstanceKind,
     links?: readonly DriverId[],
     own?: FakeClock,
+    ownLog?: FakeLogger,
   ): Promise<Dispatcher>;
   /** Lets what is queued be delivered. No time passes. */
   settle(): Promise<void>;
@@ -74,10 +75,10 @@ export function world(): World {
     clock,
     net,
     log,
-    dispatcher(id, instanceType, links = [], own = clock) {
+    dispatcher(id, instanceType, links = [], own = clock, ownLog = log) {
       const instanceId = instanceType === 'api' ? apiId(id) : driverId(id);
       return createDispatcher(
-        { instanceId, instanceType, runtimeDir: RUNTIME_DIR, links, clock: own, log },
+        { instanceId, instanceType, runtimeDir: RUNTIME_DIR, links, clock: own, log: ownLog },
         { net },
       );
     },

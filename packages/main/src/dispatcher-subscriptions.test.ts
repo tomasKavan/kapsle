@@ -9,6 +9,7 @@ import {
   type Response,
   type Value,
 } from '@kapsle/module-sdk';
+import { FakeLogger } from '@kapsle/module-sdk/testing';
 import { describe, expect, it } from 'vitest';
 
 import type { Dispatcher } from './dispatcher.js';
@@ -340,7 +341,12 @@ describe('the dispatcher, subscriptions', () => {
   });
 
   it('[05 §7.1] a subscription answered with another error sends no event and is logged', async () => {
-    const { w, driver, api } = await pair();
+    const w = world();
+    const driver = await w.dispatcher('kv', 'driver');
+    // The subscriber's own log: what the driver logs does not count.
+    const log = new FakeLogger();
+    const api = await w.dispatcher('ws', 'api', [kv], w.clock, log);
+    await w.settle();
     let asked = 0;
     driver.messaging.onRequest((req) => {
       asked += 1;
@@ -354,9 +360,20 @@ describe('the dispatcher, subscriptions', () => {
 
     expect(asked).toBe(1);
     expect(sub.got).toEqual([]);
-    const about = w.log.entries.filter((entry) => JSON.stringify(entry).includes('DI.99'));
+    const about = log.entries.filter((entry) => JSON.stringify(entry).includes('DI.99'));
     expect(about).not.toEqual([]);
   });
+
+  it.each(['unknown-address', 'unsupported-method'] as const)(
+    '[05 §7.1] a SUBSCRIBE whose read answers %s comes back with that error',
+    async (kind) => {
+      const { driver, ws } = await served();
+      driver.messaging.onRequest((req) => refuse(req, kind));
+
+      await expect(ws.ask('SUBSCRIBE', 'DI.99')).resolves.toMatchObject(failed(kind));
+      expect(ws.events()).toEqual([]);
+    },
+  );
 
   /** A device whose reads fail with `kind` while it is down (09 §3.6). */
   function failing(driver: Dispatcher, kind: 'unreachable' | 'timeout' | 'deadline-exceeded') {
