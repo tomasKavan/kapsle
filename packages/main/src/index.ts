@@ -48,3 +48,10 @@ export {
 } from './check-instances.js';
 export { hostKits } from './host-kits.js';
 export { linkInstances, type InstanceLinks, type LinkedInstance } from './link-instances.js';
+export {
+  computeReloadPlan,
+  type InstanceKey,
+  type LinkDiff,
+  type ReloadConfig,
+  type ReloadPlan,
+} from './reload-plan.js';

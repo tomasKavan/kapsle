@@ -76,6 +76,9 @@ export interface CheckInstancesInput {
 export function checkSkeleton(content: Value, source: ConfigSource): Skeleton;
 
 // @public
+export function computeReloadPlan(oldConfig: ReloadConfig, newConfig: ReloadConfig, registry: PluginRegistry, failed: ReadonlySet<InstanceKey>): ReloadPlan;
+
+// @public
 export interface ConfigContents {
     // (undocumented)
     readonly dynamic: DynamicContent;
@@ -145,6 +148,9 @@ export type InstanceCheck = {
 };
 
 // @public
+export type InstanceKey = `${'drivers' | 'apis'}.${string}`;
+
+// @public
 export type InstanceLinks = {
     readonly ok: true;
     readonly drivers: Readonly<Record<string, LinkedInstance>>;
@@ -161,6 +167,14 @@ export type InstanceLinks = {
 // @public
 export interface InstanceLoggerOptions {
     readonly queueLimit?: number;
+}
+
+// @public
+export interface LinkDiff {
+    // (undocumented)
+    readonly added: readonly DriverId[];
+    // (undocumented)
+    readonly removed: readonly DriverId[];
 }
 
 // @public
@@ -301,6 +315,26 @@ export type ReadConfig = {
 
 // @public
 export function readConfig(files: ConfigFiles): Promise<ReadConfig>;
+
+// @public
+export interface ReloadConfig {
+    // (undocumented)
+    readonly apis: Readonly<Record<string, LinkedInstance>>;
+    readonly drivers: Readonly<Record<string, LinkedInstance>>;
+    readonly main: MainConfig;
+}
+
+// @public
+export interface ReloadPlan {
+    readonly added: readonly InstanceKey[];
+    readonly changed: readonly InstanceKey[];
+    readonly linkDiffs: Readonly<Record<InstanceKey, LinkDiff>>;
+    readonly links: Readonly<Record<InstanceKey, readonly DriverId[]>>;
+    readonly linksOnly: readonly InstanceKey[];
+    readonly removed: readonly InstanceKey[];
+    readonly replaced: readonly InstanceKey[];
+    readonly unchanged: readonly InstanceKey[];
+}
 
 // @public
 export function resolveUserRoot(stateDir: string): Promise<string>;
