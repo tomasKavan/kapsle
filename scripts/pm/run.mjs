@@ -4,7 +4,7 @@
 //   node scripts/pm/run.mjs restart <issue>   `needs-human` was removed: start the stage again
 //   node scripts/pm/run.mjs role <stage>      print the role of a stage
 //   node scripts/pm/run.mjs gate <issue>      exit 1 unless a stage job may work on the Task
-//   node scripts/pm/run.mjs count fix <issue> <test> | count suite <issue>   the Coder's report of a fix or a suite run
+//   node scripts/pm/run.mjs count fix <issue> <test> | count suite|coverage <issue>   the Coder's report of a fix, a suite run or a coverage return
 //   node scripts/pm/run.mjs set-stage <issue> <stage>   set the `Stage` field (the stage jobs' last act)
 //
 // Environment: GITHUB_REPOSITORY, GH_TOKEN (the token of `kapsle-agent`),
@@ -23,9 +23,10 @@ async function main() {
   const api = makeApi({ repo: process.env.GITHUB_REPOSITORY, token: process.env.GH_TOKEN });
   const dry = process.env.PM_DRY_RUN === 'true';
   if (mode === 'count') {
-    // count fix <issue> <test> | count suite <issue>: the Coder's report (06-Pipeline §4)
+    // count fix <issue> <test> | count suite|coverage <issue>: the Coder's report (06-Pipeline §4)
     const [, kind, issue, test] = process.argv.slice(2);
-    if (!['fix', 'suite'].includes(kind) || !issue || (kind === 'fix' && !test)) process.exit(2);
+    if (!['fix', 'suite', 'coverage'].includes(kind) || !issue || (kind === 'fix' && !test))
+      process.exit(2);
     const { message, stop } = await recordCount(api, Number(issue), kind, test);
     console.log(message);
     process.exit(stop ? 3 : 0);

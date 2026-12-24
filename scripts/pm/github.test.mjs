@@ -303,3 +303,21 @@ test('a rebase that conflicts stops the step', async () => {
   await execute(api, rebaseAction, [{ number: 4, stage: 'review' }]);
   assert.deepEqual(calls[0], ['POST', '/issues/4/labels', { labels: ['needs-human'] }]);
 });
+
+test('a third return for coverage stops the step', async () => {
+  let body = null;
+  const { api, calls } = recorder();
+  api.list = async () => (body ? [{ id: 1, body }] : []);
+  api.post = async (p, b) => {
+    calls.push(['POST', p, b]);
+    if (p.endsWith('/comments')) body ??= b.body;
+  };
+  api.patch = async (_p, b) => {
+    body = b.body;
+  };
+  api.get = async () => ({ number: 4, state: 'open', labels: [] });
+  assert.equal((await recordCount(api, 4, 'coverage')).stop, null);
+  assert.equal((await recordCount(api, 4, 'coverage')).stop, null);
+  assert.match((await recordCount(api, 4, 'coverage')).stop, /coverage is still below/);
+  assert.ok(calls.some(([, p]) => p === '/issues/4/labels'));
+});
