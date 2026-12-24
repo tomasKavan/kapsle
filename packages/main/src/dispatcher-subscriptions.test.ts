@@ -1,5 +1,14 @@
 // Subscription bookkeeping and delivery (05 §7.1, §13), without a socket.
-import { driverId, millis, tail, type Event, type Value } from '@kapsle/module-sdk';
+import {
+  driverId,
+  messageId,
+  millis,
+  tail,
+  type Event,
+  type Request,
+  type Response,
+  type Value,
+} from '@kapsle/module-sdk';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -13,7 +22,7 @@ import {
   world,
   type World,
 } from './testing/dispatcher-fixtures.js';
-import { written } from './testing/link-frame-fixtures.js';
+import { frameOf, written } from './testing/link-frame-fixtures.js';
 
 function failed(kind: string): object {
   return { ok: false, error: { kind } };
@@ -42,6 +51,32 @@ async function served(values: Readonly<Record<string, Value>> = {}) {
   const dev = device(driver, values);
   const ws = await consumer(w);
   return { w, driver, dev, ws };
+}
+
+/** A driver `kv` whose handler answers only when the test says, and a consumer the test plays. */
+async function held() {
+  const w = world();
+  const driver = await w.dispatcher('kv', 'driver');
+  const reads: (() => void)[] = [];
+  driver.messaging.onRequest(
+    (req: Request) =>
+      new Promise<Response>((resolve) => {
+        reads.push(() => {
+          void ok(req, 'read').then(resolve);
+        });
+      }),
+  );
+  const ws = await consumer(w);
+  return {
+    w,
+    driver,
+    ws,
+    /** Lets every read so far answer. */
+    answer: async () => {
+      for (const each of reads.splice(0)) each();
+      await w.settle();
+    },
+  };
 }
 
 const home = { v: 1, instanceId: driverId('home'), instanceType: 'driver' } as const;
@@ -394,5 +429,190 @@ describe('the dispatcher, subscriptions', () => {
     await w.reconnect();
 
     expect(sentAtUp).toMatchObject([{ method: 'SUBSCRIBE', address: 'kv:DI.01' }]);
+  });
+
+  it('[05 §7.1] a socket that blocks again keeps only the latest snapshot', async () => {
+    const { w, dev, ws } = await served({ 'DI.01': 0 });
+    await ws.ask('SUBSCRIBE', 'DI.01');
+    ws.socket.block();
+    dev.set('DI.01', 1);
+    await w.settle();
+    const before = ws.events().length;
+
+    // Blocked again before the drain of the first block is handled.
+    ws.socket.unblock();
+    ws.socket.block();
+    await w.settle();
+    dev.set('DI.01', 2);
+    dev.set('DI.01', 3);
+    await w.settle();
+    expect(ws.events()).toHaveLength(before);
+
+    ws.socket.unblock();
+    await w.settle();
+    const after = ws.events().slice(before);
+    expect(after.map((event) => event.value)).toEqual([3]);
+  });
+
+  it('[05 §7.1] unsubscribe drops what waits, but not what another subscription covers', async () => {
+    const { w, dev, ws } = await served();
+    await ws.ask('SUBSCRIBE', 'DI.01');
+    await ws.ask('SUBSCRIBE', 'AI.01');
+    ws.socket.block();
+    // The first event may go to the blocked socket at once; what is checked waits behind it.
+    dev.set('AI.01', 'first');
+    dev.set('DI.01', 'dropped');
+    dev.set('AI.01', 'kept');
+    await w.settle();
+
+    await ws.ask('UNSUBSCRIBE', 'DI.01');
+    ws.socket.unblock();
+    await w.settle();
+
+    const values = ws.events().map((event) => event.value);
+    expect(values).not.toContain('dropped');
+    expect(values.at(-1)).toBe('kept');
+  });
+
+  it('[05 §7.1] unsubscribe before the current value is read: no event follows', async () => {
+    const { w, driver, ws, answer } = await held();
+    ws.send('SUBSCRIBE', 'DI.01');
+    await w.settle();
+    const ended = await ws.ask('UNSUBSCRIBE', 'DI.01');
+
+    await answer();
+    driver.messaging.emit('DI.01', 'later');
+    await w.settle();
+
+    expect(ended).toMatchObject({ ok: true });
+    expect(ws.events()).toEqual([]);
+  });
+
+  it('[05 §7.1] a subscription made again while the first is read still gets the value', async () => {
+    const { w, ws, answer } = await held();
+    ws.send('SUBSCRIBE', 'DI.01');
+    ws.send('SUBSCRIBE', 'DI.01');
+    await w.settle();
+
+    await answer();
+
+    expect(ws.events().at(-1)).toMatchObject({ address: 'kv:DI.01', value: 'read' });
+    ws.send('GET', '$subscriptions', { id: 'list' });
+    await w.settle();
+    expect(ws.answer('list')).toMatchObject({ ok: true, body: ['kv:DI.01'] });
+  });
+
+  it('[05 §7.1] an emit made while the current value is read is not overtaken by it', async () => {
+    const { w, driver, ws, answer } = await held();
+    ws.send('SUBSCRIBE', 'DI.01');
+    await w.settle();
+    driver.messaging.emit('DI.01', 'newer');
+    await w.settle();
+
+    await answer();
+
+    expect(ws.events().map((event) => event.value)).toEqual(['newer']);
+  });
+
+  it.each(['SET', 'CALL'] as const)(
+    '[05 §8] %s of $subscriptions is unsupported-method, without reaching the handler',
+    async (method) => {
+      const { dev, ws } = await served();
+
+      await expect(ws.ask(method, '$subscriptions')).resolves.toMatchObject(
+        failed('unsupported-method'),
+      );
+      expect(dev.seen).toEqual([]);
+    },
+  );
+
+  it('[05 §4] an onEvent that throws is logged and the other handlers are still called', async () => {
+    const { w, dev, api } = await pair({ 'DI.01': 0 });
+    const sub = recorder();
+    api.messaging.subscribe(at('DI.01'), () => {
+      throw new Error('bug');
+    });
+    api.messaging.subscribe(at('DI.*'), sub.onEvent);
+    await w.settle();
+    sub.got.length = 0;
+
+    for (const value of [1, 2, 3, 4, 5, 6, 7, 8]) {
+      dev.set('DI.01', value);
+      await w.settle();
+    }
+
+    expect(sub.got.map(([, value]) => value)).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
+    const counts = w.log.entries
+      .filter(({ level, fields }) => level === 'error' && 'count' in fields)
+      .map(({ fields }) => Number(fields['count']));
+    expect(counts[0]).toBe(1);
+    expect(counts.length).toBeLessThan(8);
+  });
+
+  it('[05 §7.1] a link that drops before a SUBSCRIBE is answered replays it', async () => {
+    const w = world();
+    const kvEnd = provider(w);
+    const api = await w.dispatcher('ws', 'api', [kv]);
+    await w.settle();
+    api.messaging.subscribe(at('DI.01'), () => undefined);
+    await w.settle();
+    const first = kvEnd.socket();
+
+    first.drop();
+    await w.reconnect();
+
+    expect(kvEnd.socket()).not.toBe(first);
+    expect(kvEnd.requests()).toMatchObject([{ method: 'SUBSCRIBE', address: 'kv:DI.01' }]);
+  });
+
+  it.each(['not-subscribed', 'internal-error'] as const)(
+    '[05 §7.1] an UNSUBSCRIBE answered %s leaves the address out of the want-list',
+    async (kind) => {
+      const w = world();
+      const kvEnd = provider(w);
+      const api = await w.dispatcher('ws', 'api', [kv]);
+      await w.settle();
+      api.messaging.subscribe(at('DI.01'), () => undefined);
+      api.messaging.unsubscribe(at('DI.01'));
+      await w.settle();
+      const sent = kvEnd.requests().find((req) => req.method === 'UNSUBSCRIBE');
+      kvEnd.socket().receive(
+        frameOf({
+          v: 1,
+          id: messageId('refusal'),
+          re: sent?.id ?? messageId('none'),
+          ok: false,
+          error: { kind, detail: kind },
+        }),
+      );
+      await w.settle();
+
+      kvEnd.socket().drop();
+      await w.reconnect();
+
+      expect(api.messaging.listSubscriptions()).toEqual([]);
+      expect(kvEnd.requests()).toEqual([]);
+    },
+  );
+
+  it('[05 §7.1] a subscription on a driver with no link is kept and logged', async () => {
+    const { w, api } = await pair();
+    const elsewhere = at('DI.01', driverId('dali'));
+
+    api.messaging.subscribe(elsewhere, () => undefined);
+
+    expect(api.messaging.listSubscriptions()).toEqual([elsewhere]);
+    const about = w.log.entries.filter((entry) => JSON.stringify(entry).includes(elsewhere));
+    expect(about).not.toEqual([]);
+  });
+
+  it('[05 §4] unsubscribe of an address never subscribed changes nothing', async () => {
+    const { w, api } = await pair();
+    api.messaging.subscribe(at('DI.01'), () => undefined);
+
+    api.messaging.unsubscribe(at('DI.02'));
+    await w.settle();
+
+    expect(api.messaging.listSubscriptions()).toEqual(['kv:DI.01']);
   });
 });

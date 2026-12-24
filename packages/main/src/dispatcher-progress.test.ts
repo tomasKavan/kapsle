@@ -157,4 +157,32 @@ describe('the dispatcher, call progress', () => {
     await expect(ws.ask('GET', '$subscriptions')).resolves.toMatchObject({ body: [] });
     expect(ws.events()).toHaveLength(before);
   });
+
+  it('[05 §7.2] an unsubscribed progress sends no more events', async () => {
+    const { w, driver } = await running();
+    const ws = await consumer(w);
+    ws.send('CALL', 'run', { id: 'c1' });
+    await ws.ask('SUBSCRIBE', progress);
+
+    await expect(ws.ask('UNSUBSCRIBE', progress)).resolves.toMatchObject({ ok: true });
+    const before = ws.events().length;
+    driver.messaging.reportProgress(messageId('c1'), 0.5);
+    await w.settle();
+
+    expect(ws.events()).toHaveLength(before);
+    await expect(ws.ask('UNSUBSCRIBE', progress)).resolves.toMatchObject(failed('not-subscribed'));
+  });
+
+  it.each(['SET', 'CALL'] as const)(
+    '[05 §8] %s of a progress address is unsupported-method, without reaching the handler',
+    async (method) => {
+      const { w, seen } = await running();
+      const ws = await consumer(w);
+      ws.send('CALL', 'run', { id: 'c1' });
+      await w.settle();
+
+      await expect(ws.ask(method, progress)).resolves.toMatchObject(failed('unsupported-method'));
+      expect(seen).toEqual(['run']);
+    },
+  );
 });

@@ -324,4 +324,76 @@ describe('the dispatcher, requests', () => {
     expect(seen).toEqual([7_000_200]);
     expect(written(w.link().connecting).at(-1)).toMatchObject({ deadline: 200 });
   });
+
+  it('[05 §8] a deadline that has already passed answers deadline-exceeded', async () => {
+    const { w, api } = await pair();
+    const passed = deadlineFrom(w.clock, millis(100));
+    await w.clock.advance(millis(100));
+
+    await expect(api.messaging.get(at('DI.01'), passed)).resolves.toMatchObject(
+      failed('deadline-exceeded'),
+    );
+  });
+
+  it('[05 §8] a request that arrives with no time left answers deadline-exceeded', async () => {
+    const w = world();
+    const driver = await w.dispatcher('kv', 'driver');
+    driver.messaging.onRequest((req) => ok(req, null));
+    const ws = await consumer(w);
+
+    await expect(ws.ask('GET', 'DI.01', { deadline: 0 })).resolves.toMatchObject(
+      failed('deadline-exceeded'),
+    );
+  });
+
+  it('[05 §4] an onLink callback that throws is logged and the others still hear', async () => {
+    const { w, api } = await pair();
+    const changes: boolean[] = [];
+    api.messaging.onLink(() => {
+      throw new Error('bug');
+    });
+    api.messaging.onLink((_, up) => changes.push(up));
+
+    for (let i = 0; i < 4; i += 1) {
+      w.linkDown(kv);
+      await w.settle();
+      w.linkUp(kv);
+      await w.reconnect();
+    }
+
+    expect(changes).toEqual([false, true, false, true, false, true, false, true]);
+    const counts = w.log.entries
+      .filter(({ level, fields }) => level === 'error' && 'count' in fields)
+      .map(({ fields }) => Number(fields['count']));
+    expect(counts[0]).toBe(1);
+    expect(counts.length).toBeLessThan(8);
+  });
+
+  it('[05 §12] closing a driver answers a call in flight with link-down', async () => {
+    const { w, driver, api } = await pair();
+    driver.messaging.onRequest(() => new Promise<Response>(() => undefined));
+    let answer: Response | undefined;
+    void api.messaging.call(at('run')).then((res) => (answer = res));
+    await w.settle();
+
+    await driver.close();
+    await w.settle();
+
+    expect(answer).toMatchObject(failed('link-down'));
+    expect(api.messaging.links()).toEqual([{ driver: kv, up: false }]);
+  });
+
+  it('[05 §12] close ends the requests and the links of the instance itself', async () => {
+    const { w, driver, api } = await pair();
+    driver.messaging.onRequest(() => new Promise<Response>(() => undefined));
+    let answer: Response | undefined;
+    void api.messaging.get(at('DI.01')).then((res) => (answer = res));
+    await w.settle();
+
+    await api.close();
+    await w.settle();
+
+    expect(answer).toMatchObject(failed('link-down'));
+    expect(w.link().accepting.closed).toBe(true);
+  });
 });

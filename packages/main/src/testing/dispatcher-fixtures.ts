@@ -158,6 +158,8 @@ export interface Extra {
   readonly payload?: Value;
   readonly options?: Readonly<Record<string, Value>>;
   readonly origin?: Request['origin'];
+  /** Time left in ms, 5000 without. */
+  readonly deadline?: number;
 }
 
 export interface Consumer {
@@ -189,7 +191,7 @@ export async function consumer(
       id: messageId(id),
       address: at(to, driver),
       method,
-      deadline: millis(5_000),
+      deadline: millis(extra.deadline ?? 5_000),
       origin: extra.origin ?? {
         instanceId: hello.instanceId,
         instanceType: hello.instanceType,
