@@ -28,3 +28,14 @@ export {
 export type { Placement } from './placement.js';
 export { promoteGeneration, type PromoteGenerationInput } from './promote-generation.js';
 export { resolveUserRoot } from './resolve-user-root.js';
+export { checkSkeleton, type ConfigSource, type Skeleton } from './check-skeleton.js';
+export type { ApiEntry, DriverEntry } from './instance-entry.js';
+export type { LoggingConfig, MainConfig } from './main-config.js';
+export { mergeConfig, type EntrySource, type MergedConfig } from './merge-config.js';
+export {
+  readConfig,
+  type ConfigContents,
+  type ConfigFiles,
+  type DynamicContent,
+  type ReadConfig,
+} from './read-config.js';

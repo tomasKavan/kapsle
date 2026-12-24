@@ -1,0 +1,61 @@
+import type {
+  BindOptions,
+  BoundDevice,
+  BoundEndpoint,
+  CallOutcome,
+  DeviceType,
+  GroupEntry,
+  GroupId,
+  Request,
+  Tail,
+} from '@kapsle/module-sdk';
+
+import type { DeviceFields } from './device-fields.js';
+import type { DeviceHandlers } from './device-handlers.js';
+
+/** The device table of one driver instance (09 §3.6, §3.8). */
+export interface DriverKit {
+  /**
+   * Binds a device and its fields. A mistake of 09 §3.6 is reported by `reportFatal`.
+   *
+   * @throws when `type` fails `isDeviceType`
+   */
+  bindDevice<F extends DeviceFields>(
+    tail: Tail,
+    type: DeviceType<F>,
+    handlers: DeviceHandlers<F>,
+    opts?: BindOptions,
+  ): BoundDevice<F>;
+  /** Removes the device with all its fields. */
+  unbindDevice(tail: Tail): void;
+  /** The `DeviceType` of the `device` plugin `kind`; rejects when there is none. */
+  resolveDeviceKind<T extends DeviceType<DeviceFields> = DeviceType<DeviceFields>>(
+    kind: string,
+  ): Promise<T>;
+  /** One entry per bound device. */
+  list(): readonly BoundDevice[];
+  /**
+   * The device bound at `tail`; a field's own tail answers `undefined`.
+   *
+   * @throws when the bound device's kind is not `type.kind`
+   */
+  find<F extends DeviceFields>(tail: Tail, type: DeviceType<F>): BoundDevice<F> | undefined;
+  find(tail: Tail): BoundDevice | undefined;
+  /** Wires `GET` of a bound field. */
+  onGet<T>(ep: BoundEndpoint<T>, fn: (req: Request) => T | Promise<T>): void;
+  /** Wires `SET` of a bound `channel`. */
+  onSet<T, TSet>(
+    ep: BoundEndpoint<T>,
+    fn: (value: TSet, req: Request) => TSet | Promise<TSet>,
+  ): void;
+  /** Wires `CALL` of a bound `method`. */
+  // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-parameters -- `A` lets a handler declare its arguments (09 §3.6)
+  onCall<R, E extends string, A>(
+    ep: BoundEndpoint<R, E>,
+    fn: (payload: A, req: Request) => Promise<CallOutcome<R, E>>,
+  ): void;
+  /** Defines or changes a group; a third level or an unknown parent is fatal (09 §3.8). */
+  defineGroup(id: GroupId, group: GroupEntry): void;
+  /** Its devices and child groups become ungrouped. */
+  removeGroup(id: GroupId): void;
+}

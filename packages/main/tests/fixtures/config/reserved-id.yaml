@@ -1,0 +1,4 @@
+drivers:
+  main: { type: onboard }
+apis:
+  bootstrap: { type: ws }

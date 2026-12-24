@@ -1,0 +1,5 @@
+main: { dynamicConfig: true }
+drivers:
+  EXT: { type: modbus-io }
+apis:
+  ws: { type: ws }
