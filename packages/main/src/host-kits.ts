@@ -6,7 +6,11 @@ import type { HostKits } from '@kapsle/module-sdk';
  * empty namespace.
  */
 export const hostKits: HostKits = Object.freeze({
-  // TODO(#230): the namespaces.
-  driver: Object.freeze({}),
-  api: Object.freeze({}),
+  driver: Object.freeze({
+    // TODO(#88): put in the `driverKit` object of 09 §2, which #216 builds.
+    driverKit: Object.freeze({}),
+    modbus: Object.freeze({}),
+    line: Object.freeze({}),
+  }),
+  api: Object.freeze({ ws: Object.freeze({}) }),
 });

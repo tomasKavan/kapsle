@@ -1,7 +1,13 @@
-import type { Issue, Logger } from '@kapsle/module-sdk';
+import { join } from 'node:path';
+import { createPluginRegistry, type Issue, type Logger } from '@kapsle/module-sdk';
 
-import type { AssemblePluginsInput } from './assemble-plugins.js';
-import type { ConfigFiles } from './read-config.js';
+import { assembleGeneration, type AssemblePluginsInput } from './assemble-plugins.js';
+import { checkGeneration } from './check-generation.js';
+import { checkInstances } from './check-instances.js';
+import { hostKits } from './host-kits.js';
+import { linkInstances } from './link-instances.js';
+import { mergeConfig } from './merge-config.js';
+import { readConfig, type ConfigFiles } from './read-config.js';
 
 /** What `config check` works on. */
 export interface CheckConfigInput extends AssemblePluginsInput {
@@ -17,6 +23,19 @@ export interface CheckConfigInput extends AssemblePluginsInput {
  *
  * Rejects when a built-in package has a problem (04 §7).
  */
-export function checkConfig(input: CheckConfigInput): Promise<readonly Issue[]> {
-  throw new Error('NotImplemented', { cause: input });
+export async function checkConfig(input: CheckConfigInput): Promise<readonly Issue[]> {
+  const { files, log, stateDir } = input;
+  // without a `next` that startup would accept, it starts with `current` (04 §9.2)
+  const next = await checkGeneration(join(stateDir, 'plugins', 'next'));
+  const assembly = await assembleGeneration(input, next.ok ? 'next' : 'current');
+  const withAssembly = (issues: readonly Issue[]) => Object.freeze([...assembly.issues, ...issues]);
+
+  const read = await readConfig(files);
+  if (!read.ok) return withAssembly(read.issues);
+  const config = mergeConfig(read.contents);
+  if (!config.ok) return withAssembly(config.issues);
+  const registry = createPluginRegistry(assembly.manifest, hostKits);
+  const checked = await checkInstances({ config, registry, log });
+  if (!checked.ok) return withAssembly(checked.issues);
+  return withAssembly(linkInstances(checked).issues);
 }

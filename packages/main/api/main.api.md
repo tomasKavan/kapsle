@@ -6,14 +6,14 @@
 
 import { Assembly } from '@kapsle/module-sdk';
 import type { CalendarClock } from '@kapsle/module-sdk';
-import type { DriverId } from '@kapsle/module-sdk';
+import { DriverId } from '@kapsle/module-sdk';
 import type { HostKits } from '@kapsle/module-sdk';
 import { Issue } from '@kapsle/module-sdk';
 import type { Level } from '@kapsle/module-sdk';
-import type { Logger } from '@kapsle/module-sdk';
-import type { ModuleDescriptor } from '@kapsle/module-sdk';
-import type { PluginRegistry } from '@kapsle/module-sdk';
-import type { Value } from '@kapsle/module-sdk';
+import { Logger } from '@kapsle/module-sdk';
+import { ModuleDescriptor } from '@kapsle/module-sdk';
+import { PluginRegistry } from '@kapsle/module-sdk';
+import { Value } from '@kapsle/module-sdk';
 import type { Writable } from 'node:stream';
 
 // @public

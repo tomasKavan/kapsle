@@ -51,6 +51,12 @@ function idCollisions(staticContent: Value, dynamicContent: Value): Issue[] {
   });
 }
 
+/** The ids under `drivers:` as written, those of bad entries too. */
+function driverIds(content: Value): string[] {
+  const drivers = isMapping(content) ? content['drivers'] : undefined;
+  return isMapping(drivers) ? Object.keys(drivers) : [];
+}
+
 function from<E>(
   source: EntrySource,
   entries: Readonly<Record<string, E>>,
@@ -80,18 +86,19 @@ export function mergeConfig(contents: ConfigContents): MergedConfig {
   }
 
   // Without static issues `fixed` holds every static id, so spreading it last drops the collisions.
+  const drivers = {
+    kv: DEFAULT_KV,
+    ...from('dynamic', added?.drivers ?? {}),
+    ...from('static', fixed.drivers),
+  };
+  const written = dynamic.state === 'read' ? driverIds(dynamic.content) : [];
   return deepFreeze({
     ok: true,
     main: fixed.main,
     revision: added?.revision ?? 0,
-    drivers: {
-      kv: DEFAULT_KV,
-      ...from('dynamic', added?.drivers ?? {}),
-      ...from('static', fixed.drivers),
-    },
+    drivers,
     apis: { ...from('dynamic', added?.apis ?? {}), ...from('static', fixed.apis) },
-    // TODO(#230): the ids of the dropped dynamic drivers.
-    leftOutDrivers: [],
+    leftOutDrivers: written.filter((id) => !Object.hasOwn(drivers, id)),
     issues,
   });
 }
