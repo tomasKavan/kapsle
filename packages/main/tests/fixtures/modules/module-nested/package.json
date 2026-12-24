@@ -1,0 +1,31 @@
+{
+  "name": "module-nested",
+  "version": "1.0.0",
+  "type": "module",
+  "kapsle": {
+    "manifest": 2,
+    "defines": [
+      {
+        "kind": "fixture-part",
+        "path": "./dist/part-kind.js"
+      }
+    ],
+    "contributes": [
+      {
+        "kind": "driver",
+        "id": "module-nested",
+        "path": "./dist/index.js"
+      },
+      {
+        "kind": "fixture-part",
+        "id": "linking-part",
+        "path": "./dist/part.js"
+      },
+      {
+        "kind": "fixture-part",
+        "id": "broken-part",
+        "path": "./dist/broken-part.js"
+      }
+    ]
+  }
+}

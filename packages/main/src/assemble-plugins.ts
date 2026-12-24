@@ -27,12 +27,20 @@ export interface PluginAssembly extends Assembly {
  * A broken `plugins.json` is not fatal: no system or user package loads, and `issues` says why.
  * Rejects when a built-in package has a problem: the daemon must not start (04 §7).
  */
-export async function assemblePlugins(input: AssemblePluginsInput): Promise<PluginAssembly> {
+export function assemblePlugins(input: AssemblePluginsInput): Promise<PluginAssembly> {
+  return assembleGeneration(input, 'current');
+}
+
+/** As `assemblePlugins`, with the user root of `generation`: `config check` may look at `next`. */
+export async function assembleGeneration(
+  input: AssemblePluginsInput,
+  generation: 'current' | 'next',
+): Promise<PluginAssembly> {
   const { builtInRoot, systemRoot, stateDir, kapsleVersion } = input;
   const builtIn: PluginRoot = { source: 'builtin', path: builtInRoot };
   const added: readonly PluginRoot[] = [
     ...(systemRoot === undefined ? [] : [{ source: 'system' as const, path: systemRoot }]),
-    { source: 'user', path: join(stateDir, 'plugins', 'current', 'node_modules') },
+    { source: 'user', path: join(stateDir, 'plugins', generation, 'node_modules') },
   ];
   const roots = [builtIn, ...added];
 

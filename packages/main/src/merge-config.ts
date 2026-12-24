@@ -21,6 +21,8 @@ export type MergedConfig =
       /** Always holds `kv` (02 §5). */
       readonly drivers: Readonly<Record<string, DriverEntry & { readonly source: EntrySource }>>;
       readonly apis: Readonly<Record<string, ApiEntry & { readonly source: EntrySource }>>;
+      /** Ids of the dynamic file's drivers that are left out: a link to one stays (02 §7). */
+      readonly leftOutDrivers: readonly string[];
       /** Of the dynamic file only: what is left out, and why (02 §7). */
       readonly issues: readonly Issue[];
     }
@@ -47,6 +49,12 @@ function idCollisions(staticContent: Value, dynamicContent: Value): Issue[] {
       ruleIssue([section, id], 'id-collision', `The static file also has the id \`${id}\``),
     );
   });
+}
+
+/** The ids under `drivers:` as written, those of bad entries too. */
+function driverIds(content: Value): string[] {
+  const drivers = isMapping(content) ? content['drivers'] : undefined;
+  return isMapping(drivers) ? Object.keys(drivers) : [];
 }
 
 function from<E>(
@@ -78,16 +86,19 @@ export function mergeConfig(contents: ConfigContents): MergedConfig {
   }
 
   // Without static issues `fixed` holds every static id, so spreading it last drops the collisions.
+  const drivers = {
+    kv: DEFAULT_KV,
+    ...from('dynamic', added?.drivers ?? {}),
+    ...from('static', fixed.drivers),
+  };
+  const written = dynamic.state === 'read' ? driverIds(dynamic.content) : [];
   return deepFreeze({
     ok: true,
     main: fixed.main,
     revision: added?.revision ?? 0,
-    drivers: {
-      kv: DEFAULT_KV,
-      ...from('dynamic', added?.drivers ?? {}),
-      ...from('static', fixed.drivers),
-    },
+    drivers,
     apis: { ...from('dynamic', added?.apis ?? {}), ...from('static', fixed.apis) },
+    leftOutDrivers: written.filter((id) => !Object.hasOwn(drivers, id)),
     issues,
   });
 }

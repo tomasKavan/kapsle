@@ -1,0 +1,4 @@
+# 02 §10.4: a static driver links a dynamic one
+main: { dynamicConfig: true }
+drivers:
+  HOME: { type: module-ok, name: home, peers: [PLC] }

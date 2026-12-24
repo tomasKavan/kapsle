@@ -1,0 +1,3 @@
+# 02 §10.4: the body lacks `name`, which `module-ok` requires
+drivers:
+  A: { type: module-ok, port: 80 }

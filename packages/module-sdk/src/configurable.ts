@@ -12,4 +12,9 @@ export interface Configurable<C> {
   rules?(config: C): readonly Issue[];
   /** The drivers this config needs a link to; absent means none (05 §9). */
   declaredLinks?(config: C): { readonly drivers: readonly DriverId[] };
+  /**
+   * What this config takes for itself, such as `serial:/dev/ttyUSB0`; absent means none. `main`
+   * only warns when two instances declare one string (02 §9).
+   */
+  declaredResources?(config: C): readonly string[];
 }

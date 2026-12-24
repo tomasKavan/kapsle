@@ -1,0 +1,4 @@
+# 02 §10.4: one dynamic entry has an invalid body
+main: { dynamicConfig: true }
+drivers:
+  PLC: { type: module-ok, name: plc }

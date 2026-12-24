@@ -1,0 +1,20 @@
+{
+  "name": "module-bad-shape",
+  "version": "1.0.0",
+  "type": "module",
+  "kapsle": {
+    "manifest": 2,
+    "contributes": [
+      {
+        "kind": "driver",
+        "id": "module-bad-shape",
+        "path": "./dist/index.js"
+      },
+      {
+        "kind": "api",
+        "id": "module-bad-shape",
+        "path": "./dist/index.js"
+      }
+    ]
+  }
+}

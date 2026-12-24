@@ -1,0 +1,6 @@
+revision: 1
+drivers:
+  GONE: { type: module-gone }
+  HOME: { type: module-ok, name: home, peers: [GONE] }
+apis:
+  mqtt: { type: module-ok, name: mqtt, drivers: [GONE] }

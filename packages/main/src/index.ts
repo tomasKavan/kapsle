@@ -39,3 +39,19 @@ export {
   type DynamicContent,
   type ReadConfig,
 } from './read-config.js';
+export { checkConfig, type CheckConfigInput } from './check-config.js';
+export {
+  checkInstances,
+  type CheckedInstance,
+  type CheckInstancesInput,
+  type InstanceCheck,
+} from './check-instances.js';
+export { hostKits } from './host-kits.js';
+export { linkInstances, type InstanceLinks, type LinkedInstance } from './link-instances.js';
+export {
+  computeReloadPlan,
+  type InstanceKey,
+  type LinkDiff,
+  type ReloadConfig,
+  type ReloadPlan,
+} from './reload-plan.js';
