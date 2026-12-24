@@ -4,6 +4,7 @@ import {
   FIELD,
   countFromHistory,
   execute,
+  loadChain,
   loadSnapshot,
   makeApi,
   recordCount,
@@ -237,4 +238,46 @@ test('trackStage starts the clock; resetCounters writes the baseline and keeps t
     comments[0].body,
     /Stage: build since .*\nBaseline: rejections 0\nFull suite runs: 0 of 10/,
   );
+});
+
+const raw = (number, state, parent, blockers = 0) => ({
+  number,
+  state,
+  labels: [],
+  parent_issue_url: parent ? `https://api.github.com/repos/o/r/issues/${parent}` : null,
+  issue_dependencies_summary: { total_blocked_by: blockers },
+});
+
+test('loadChain reads only the issue and its parents', async () => {
+  const issues = { 3: raw(3, 'open', 2), 2: raw(2, 'open', 1), 1: raw(1, 'open') };
+  const calls = [];
+  const api = { get: async (p) => (calls.push(p), issues[p.split('/').at(-1)]) };
+  const chain = await loadChain(api, 3);
+  assert.deepEqual(
+    chain.map((i) => i.number),
+    [3, 2, 1],
+  );
+  assert.deepEqual(calls, ['/issues/3', '/issues/2', '/issues/1']);
+});
+
+test('loadSnapshot asks for blockers only of open issues and their parents', async () => {
+  const raws = [
+    raw(1, 'closed', null, 1),
+    raw(2, 'open', 1, 1),
+    raw(3, 'closed', 1, 1),
+    raw(4, 'closed', null, 1),
+  ];
+  const asked = [];
+  const api = {
+    list: async (p) => {
+      if (p.startsWith('/issues?')) return raws;
+      asked.push(p);
+      return [{ number: 9 }];
+    },
+  };
+  await loadSnapshot(api);
+  assert.deepEqual(asked, [
+    '/issues/1/dependencies/blocked_by',
+    '/issues/2/dependencies/blocked_by',
+  ]);
 });
