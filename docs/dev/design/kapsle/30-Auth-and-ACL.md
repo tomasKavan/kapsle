@@ -193,7 +193,7 @@ A PIN is set by an admin only (§4.2).
 
 ### 4.3. Sync and checks
 
-- **Poll is the truth:** every `syncS`, at start and when the IdP comes back, with the node's `apiToken`. A webhook from the IdP only triggers a poll. Synced: users (id, name, active), groups, membership, parents, `evok.*` attributes. Never passwords; `kapsle.pin` is not readable by the node's account.
+- **Poll is the truth:** every `syncS`, at start and when the IdP comes back, with the node's `apiToken`. A webhook from the IdP only triggers a poll. Synced: users (id, name, active), groups, membership, parents, the `kapsle` attribute. Never passwords; `kapsle.pin` is not readable by the node's account.
 - **A sync never fails as a whole.** Each grant is checked:
 
 | Check | On failure |
@@ -545,16 +545,16 @@ class FakeIdp implements IdpClient {
 }
 
 const idp = new FakeIdp({ apiToken: 't' })
-idp.group('flat-3', { attributes: { 'evok.grants': 'v1:…' }, members: ['anna'] }).user('anna')
+idp.group('flat-3', { attributes: { kapsle: '{"v":1,"grants":[…]}' }, members: ['anna'] }).user('anna')
 ```
 
 It is behavioural: it holds a directory and a key pair, and a token it signs verifies against its own `keys()`. A test builds the world with the same calls in Tier 1 and over HTTP in Tier 2.
 
 **It is thin on purpose.** It promises our `DirectorySnapshot`, not authentik's wire format; keys and tokens are standard (`jose`). What can drift from authentik is the real `IdpClient`'s mapping of authentik's answers to `DirectorySnapshot`, so that is what is checked against captured answers.
 
-**Contract.** `idpClientContract(make)`: a token the fake signs verifies against its own `keys()`; a wrong `apiToken` is `unauthorized`; an inactive user is listed with `active: false`; group parents and membership round-trip; `evok.*` attributes arrive as raw strings; an unreachable IdP is a distinct failure. It runs three ways: against `FakeIdp` in Tier 1; in Tier 2 (`tests/e2e/sim/contract/`) against the real `IdpClient` over a replay server serving answers captured from authentik (`fixtures/captured/idp/`: discovery, JWKS, a page of users, a page of groups). Next to them, a handwritten `DirectorySnapshot` (`fixtures/handwritten/idp/`) is what the client must produce, and what `FakeIdp` built from the same world must equal.
+**Contract.** `idpClientContract(make)`: a token the fake signs verifies against its own `keys()`; a wrong `apiToken` is `unauthorized`; an inactive user is listed with `active: false`; group parents and membership round-trip; `kapsle` attributes arrive as raw strings; an unreachable IdP is a distinct failure. It runs three ways: against `FakeIdp` in Tier 1; in Tier 2 (`tests/e2e/sim/contract/`) against the real `IdpClient` over a replay server serving answers captured from authentik (`fixtures/captured/idp/`: discovery, JWKS, a page of users, a page of groups). Next to them, a handwritten `DirectorySnapshot` (`fixtures/handwritten/idp/`) is what the client must produce, and what `FakeIdp` built from the same world must equal.
 
-The third run is live, against a real authentik (basics/03 §1.2.8). `tests/e2e/authentik/` holds its compose file (version pinned) and a seed that builds the world of the handwritten snapshot over authentik's API: an active and an inactive user, a parent group, a good and a malformed `evok.*` attribute, and the node's limited account. The seed uses the admin token, the client only the node account's `apiToken`. The same run writes the captured answers, again after every change of the pinned version.
+The third run is live, against a real authentik (basics/03 §1.2.8). `tests/e2e/authentik/` holds its compose file (version pinned) and a seed that builds the world of the handwritten snapshot over authentik's API: an active and an inactive user, a parent group, a good and a malformed `kapsle` attribute, and the node's limited account. The seed uses the admin token, the client only the node account's `apiToken`. The same run writes the captured answers, again after every change of the pinned version.
 
 A real IdP signs no token on the fake's behalf and is not switched off by `down()`, so `make` supplies both:
 
