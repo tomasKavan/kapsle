@@ -9,6 +9,10 @@ on:
     types: [closed, unlabeled]
   pull_request:
     types: [closed]
+  # An approval can come after `main` has moved: look for PRs to rebase.
+  workflow_run:
+    workflows: [agent-review]
+    types: [completed]
   workflow_dispatch:
     inputs:
       dry_run:
@@ -33,6 +37,7 @@ jobs:
       (github.event_name == 'workflow_dispatch' && inputs.dry_run)) &&
       (github.event_name == 'schedule' ||
       github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success') ||
       (github.event_name == 'pull_request' && github.event.pull_request.merged) ||
       (github.event_name == 'issues' &&
       contains(fromJSON('["tomasKavan","kapsle-agent[bot]","kapsle-controller[bot]"]'), github.actor)))

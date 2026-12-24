@@ -42,6 +42,10 @@ export function makeApi({ repo, token, fetch: f = fetch }) {
     post: (p, b) => call('POST', p, b),
     patch: (p, b) => call('PATCH', p, b),
     del: (p) => call('DELETE', p),
+    async graphql(query, variables) {
+      const { errors } = await call('POST', '/graphql', { query, variables }, '');
+      if (errors) throw new Error(errors.map((e) => e.message).join('; '));
+    },
   };
 }
 
@@ -89,8 +93,23 @@ export function countFromHistory({ reviews, commits, runs, stage, since }) {
   return { rejections, ciFixPushes };
 }
 
+const prOf = (issue, pulls) =>
+  pulls.find((p) => new RegExp(`\\bCloses #${issue}\\b`, 'i').test(p.body ?? ''));
+
+/** The PR of a Task in `review`, and whether it is behind its base. */
+async function reviewPr(api, pr) {
+  const { behind_by } = await api.get(`/compare/${pr.base.ref}...${pr.head.sha}`);
+  return {
+    number: pr.number,
+    nodeId: pr.node_id,
+    sha: pr.head.sha,
+    approved: Boolean(pr.auto_merge),
+    behind: behind_by > 0,
+  };
+}
+
 async function historyOf(api, issue, pulls, { stage, since }) {
-  const pr = pulls.find((p) => new RegExp(`\\bCloses #${issue}\\b`, 'i').test(p.body ?? ''));
+  const pr = prOf(issue, pulls);
   if (!pr) return { rejections: 0, ciFixPushes: 0 };
   const [reviews, commits, runs] = await Promise.all([
     api.list(`/pulls/${pr.number}/reviews`),
@@ -175,6 +194,8 @@ async function addClocks(api, issues) {
     const { status } = await findStatus(api, t.number);
     const st = status ?? emptyStatus();
     const raw = await historyOf(api, t.number, pulls, st);
+    const pr = t.stage === 'review' && prOf(t.number, pulls);
+    if (pr) t.pr = await reviewPr(api, pr);
     t.trackedStage = st.stage;
     t.stageSince = st.since;
     t.counters = {
@@ -220,6 +241,8 @@ export async function execute(api, a, issues) {
       await saveStatus(api, n, id, { ...st, base: { rejections } });
       return `#${n}: counters reset`;
     }
+    case 'rebase':
+      return rebase(api, a, issues);
     case 'startPlanner':
       await api.post(`/issues/${n}/labels`, { labels: ['planning'] });
       return `#${n}: Planner started (label planning)`;
@@ -241,6 +264,32 @@ export async function execute(api, a, issues) {
     default:
       throw new Error(`unknown action ${JSON.stringify(a)}`);
   }
+}
+
+const UPDATE_BRANCH = `mutation ($id: ID!, $sha: GitObjectID!) {
+  updatePullRequestBranch(input: {pullRequestId: $id, expectedHeadOid: $sha, updateMethod: REBASE}) {
+    clientMutationId
+  }
+}`;
+
+/** Rebase the PR on its base and start `review` again: the push dismisses the approval. */
+async function rebase(api, a, issues) {
+  const n = a.issue;
+  try {
+    await api.graphql(UPDATE_BRANCH, { id: a.nodeId, sha: a.sha });
+  } catch (error) {
+    if (!/conflict/i.test(error.message)) throw error;
+    const reason = `PR #${a.pr} is behind \`main\` and cannot be rebased: ${error.message}`;
+    return execute(api, { type: 'needsHuman', issue: n, reason }, issues);
+  }
+  for (const step of [
+    { type: 'clearStage', issue: n },
+    { type: 'setStage', issue: n, stage: 'review' },
+    { type: 'trackStage', issue: n, stage: 'review' },
+  ]) {
+    await execute(api, step, issues);
+  }
+  return `#${n}: PR #${a.pr} rebased, review again`;
 }
 
 const PHASE_MARK = '<!-- pm-phase -->';

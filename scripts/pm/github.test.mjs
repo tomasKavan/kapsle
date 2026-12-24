@@ -281,3 +281,25 @@ test('loadSnapshot asks for blockers only of open issues and their parents', asy
     '/issues/2/dependencies/blocked_by',
   ]);
 });
+
+const rebaseAction = { type: 'rebase', issue: 4, pr: 9, nodeId: 'n', sha: 's' };
+
+test('rebase updates the branch and starts the review again', async () => {
+  const { api, calls } = recorder();
+  api.graphql = async (_query, v) => calls.push(['GRAPHQL', v]);
+  await execute(api, rebaseAction, []);
+  assert.deepEqual(calls[0], ['GRAPHQL', { id: 'n', sha: 's' }]);
+  assert.equal(calls[1][0], 'DELETE');
+  assert.deepEqual(calls[2][2], {
+    issue_field_values: [{ field_id: FIELD.stage, value: 'review' }],
+  });
+});
+
+test('a rebase that conflicts stops the step', async () => {
+  const { api, calls } = recorder();
+  api.graphql = async () => {
+    throw new Error('merge conflict between base and head');
+  };
+  await execute(api, rebaseAction, [{ number: 4, stage: 'review' }]);
+  assert.deepEqual(calls[0], ['POST', '/issues/4/labels', { labels: ['needs-human'] }]);
+});

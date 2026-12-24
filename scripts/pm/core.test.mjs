@@ -272,3 +272,37 @@ test('a stage gets a clock; limits and the timeout stop it', () => {
   ]);
   assert.deepEqual(plan(working({ ...old, labels: ['needs-human'] }), NOW), []);
 });
+
+const reviewing = (number, pr, over = {}) => ({
+  number,
+  type: 'Task',
+  state: 'open',
+  stateReason: null,
+  parent: null,
+  blockedBy: [],
+  labels: [],
+  devProcess: 'Released for agents',
+  stage: 'review',
+  trackedStage: 'review',
+  pr: { number: pr, nodeId: `n${pr}`, sha: `s${pr}`, approved: true, behind: true },
+  ...over,
+});
+const rebases = (...tasks) => plan(tasks).filter((a) => a.type === 'rebase');
+
+test('approved PRs behind main are rebased one at a time, the oldest first', () => {
+  assert.deepEqual(rebases(reviewing(1, 20), reviewing(2, 10)), [
+    { type: 'rebase', issue: 2, pr: 10, nodeId: 'n10', sha: 's10' },
+  ]);
+});
+
+test('no rebase while an approved PR is up to date', () => {
+  const current = reviewing(1, 10);
+  current.pr.behind = false;
+  assert.deepEqual(rebases(current, reviewing(2, 20)), []);
+});
+
+test('no rebase without an approval or for a stopped step', () => {
+  const waiting = reviewing(1, 10);
+  waiting.pr.approved = false;
+  assert.deepEqual(rebases(waiting, reviewing(2, 20, { labels: ['needs-human'] })), []);
+});
