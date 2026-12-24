@@ -131,3 +131,14 @@ export {
   isFieldEntry,
 } from './introspection-guards.js';
 export { matchesDeviceType } from './matches-device-type.js';
+export { followIntrospection } from './follow-introspection.js';
+export type { IntrospectionSource } from './introspection-source.js';
+export { remote, remoteDevice } from './remote.js';
+export type { GetResult, GettableKey, RemoteDevice, Unwrap } from './remote-device.js';
+export type {
+  RemoteChannel,
+  RemoteEndpoint,
+  RemoteMethod,
+  RemoteReading,
+} from './remote-endpoint.js';
+export { watchDevice } from './watch-device.js';
