@@ -85,6 +85,9 @@ export function connectLink(options: LinkConnectorOptions, deps: LinkDeps = {}):
           if (badJson && current === socket) report('bad-json');
           drop();
         }),
+        onDrain() {
+          if (current === socket) options.onDrain?.();
+        },
         onClose(error) {
           if (error !== undefined) report('socket-error', error);
           current = undefined;
@@ -127,7 +130,7 @@ export function connectLink(options: LinkConnectorOptions, deps: LinkDeps = {}):
       return true;
     },
     isBlocked() {
-      throw new Error('NotImplemented: LinkConnector.isBlocked');
+      return current?.isBlocked() ?? false;
     },
     close() {
       stop.abort();

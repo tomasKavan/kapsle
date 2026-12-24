@@ -104,7 +104,7 @@ function serve(
         return true;
       },
       isBlocked() {
-        throw new Error('NotImplemented: LinkPeer.isBlocked');
+        return !closed && socket.isBlocked();
       },
       close,
     });
@@ -132,6 +132,9 @@ function serve(
       if (badJson && !closed) report('bad-json');
       close();
     }),
+    onDrain() {
+      if (!closed) handlers?.onDrain?.();
+    },
     onClose(error) {
       if (error !== undefined) report('socket-error', error);
       closed = true;
