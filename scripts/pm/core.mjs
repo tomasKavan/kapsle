@@ -44,6 +44,7 @@ export const STAGE_TIMEOUT_HOURS = 4;
  *   | {type: 'closeCompleted', issue: number}
  *   | {type: 'listPhase', issue: number}
  *   | {type: 'rebase', issue: number, pr: number, nodeId: string, sha: string}
+  | {type: 'stopClock', issue: number}
   | {type: 'needsHuman', issue: number, reason: string}} Action */
 
 const hasLabel = (i, label) => i.labels.includes(label);
@@ -136,6 +137,12 @@ export function plan(issues, now = new Date()) {
         const why = (t.counters && limitReached(t.counters)) ?? stuck(t, now);
         if (why) actions.push({ type: 'needsHuman', issue: t.number, reason: why });
       }
+    }
+
+    // A waiting step has no clock: a run that comes between the removal of `needs-human` and
+    // the restart must not take the old one and stop the step again.
+    if (open && t.type === 'Task' && hasLabel(t, 'needs-human') && t.trackedStage) {
+      actions.push({ type: 'stopClock', issue: t.number });
     }
 
     // The Tester found a step too big: the Planner splits it (06-Pipeline §1.2).

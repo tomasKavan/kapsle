@@ -234,6 +234,9 @@ export async function execute(api, a, issues) {
       await saveStatus(api, n, id, { ...(status ?? emptyStatus()), stage: a.stage, since: now() });
       return `#${n}: clock started for ${a.stage}`;
     }
+    case 'stopClock':
+      await stopClock(api, n);
+      return `#${n}: clock stopped`;
     case 'resetCounters': {
       const { id, status } = await findStatus(api, n);
       const st = { ...emptyStatus(), stage: status?.stage ?? null, since: now() };
@@ -256,6 +259,8 @@ export async function execute(api, a, issues) {
       await api.patch(`/issues/${n}`, { state: 'closed', state_reason: 'completed' });
       return `#${n}: closed as completed`;
     case 'needsHuman':
+      // before the label, so a removal of the label never meets the old clock
+      await stopClock(api, n);
       await api.post(`/issues/${n}/labels`, { labels: ['needs-human'] });
       await api.post(`/issues/${n}/comments`, { body: needsHumanComment(a, issue) });
       return `#${n}: needs-human (${a.reason})`;
@@ -264,6 +269,12 @@ export async function execute(api, a, issues) {
     default:
       throw new Error(`unknown action ${JSON.stringify(a)}`);
   }
+}
+
+/** Forget the running stage: the next run starts a new clock. The counters stay. */
+async function stopClock(api, issue) {
+  const { id, status } = await findStatus(api, issue);
+  if (status?.stage) await saveStatus(api, issue, id, { ...status, stage: null, since: null });
 }
 
 const UPDATE_BRANCH = `mutation ($id: ID!, $sha: GitObjectID!) {
