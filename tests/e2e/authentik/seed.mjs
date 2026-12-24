@@ -121,10 +121,10 @@ await call('/api/v3/admin/settings/', {
   body: { flags: { ...settings.flags, rbac_custom_permissions: true } },
 });
 const endpoints = await api('/rbac/endpoints/');
-console.log('endpoints', JSON.stringify(endpoints).match(/[^"]*core\/(users|groups):[a-z_]+/g));
+console.log(`::notice::endpoints ${JSON.stringify(JSON.stringify(endpoints).match(/[^"]*core\/(users|groups):[a-z_]+/g))}`);
 const names = JSON.stringify(endpoints).match(/[^"]*core\/(users|groups):(list|retrieve|update|partial_update)(?=")/g);
 await api('/rbac/custom_permissions/', {
-  codename: 'kapsle_read_pin',
+  codename: 'custom_kapsle_read_pin',
   name: 'Can read the kapsle PIN',
   model: 'authentik_core.user',
 });
@@ -136,7 +136,7 @@ const check = (name, eps, path) =>
     endpoints: [...new Set(eps)],
     expression: [
       'def hidden_fields(request, obj):',
-      '    if request.user.has_perm("authentik_core.kapsle_read_pin"):',
+      '    if request.user.has_perm("authentik_core.custom_kapsle_read_pin"):',
       '        return set()',
       `    return {"${path}"}`,
     ].join('\n'),
