@@ -10,9 +10,9 @@ const admin = process.env.AUTHENTIK_BOOTSTRAP_TOKEN;
 const out = process.argv[2];
 if (!admin || !out) throw new Error('need AUTHENTIK_BOOTSTRAP_TOKEN and an output directory');
 
-async function call(path, { token = admin, body } = {}) {
+async function call(path, { token = admin, body, method } = {}) {
   const res = await fetch(base + path, {
-    method: body === undefined ? 'GET' : 'POST',
+    method: method ?? (body === undefined ? 'GET' : 'POST'),
     headers: {
       ...(token && { authorization: `Bearer ${token}` }),
       ...(body !== undefined && { 'content-type': 'application/json' }),
@@ -113,6 +113,57 @@ await api('/core/tokens/', {
   expiring: false,
 });
 const { key: apiToken } = await api('/core/tokens/kapsle-node/view_key/');
+
+// SPIKE #264: can a permission check keep the PIN from the node account?
+const settings = await api('/admin/settings/');
+await call('/api/v3/admin/settings/', {
+  method: 'PATCH',
+  body: { flags: { ...settings.flags, rbac_custom_permissions: true } },
+});
+const endpoints = await api('/rbac/endpoints/');
+console.log('endpoints', JSON.stringify(endpoints).match(/[^"]*core\/(users|groups):[a-z_]+/g));
+const names = JSON.stringify(endpoints).match(/[^"]*core\/(users|groups):(list|retrieve|update|partial_update)(?=")/g);
+await api('/rbac/custom_permissions/', {
+  codename: 'kapsle_read_pin',
+  name: 'Can read the kapsle PIN',
+  model: 'authentik_core.user',
+});
+const groupNames = names.filter((n) => n.includes('core/groups:'));
+const userNames = names.filter((n) => n.includes('core/users:'));
+const check = (name, eps, path) =>
+  api('/rbac/permission_checks/', {
+    name,
+    endpoints: [...new Set(eps)],
+    expression: [
+      'def hidden_fields(request, obj):',
+      '    if request.user.has_perm("authentik_core.kapsle_read_pin"):',
+      '        return set()',
+      `    return {"${path}"}`,
+    ].join('\n'),
+  });
+await check('kapsle-pin-users', userNames, 'attributes.kapsle.pin');
+await check('kapsle-pin-groups', groupNames, 'users_obj.attributes.kapsle.pin');
+await sleep(5000);
+
+const probe = async (label, path) => {
+  try {
+    const text = JSON.stringify(await call(path, { token: apiToken }));
+    console.log(`::notice::${label}: pin ${text.includes('000000') ? 'VISIBLE' : 'hidden'}`);
+  } catch (error) {
+    console.log(`::notice::${label}: ${error.message.slice(0, 200)}`);
+  }
+};
+const flat = (await api('/core/groups/?name=tenant%3Aflat3')).results[0];
+await probe('users list', '/api/v3/core/users/?page_size=100');
+await probe('user retrieve', `/api/v3/core/users/${anna.pk}/`);
+await probe('groups list', '/api/v3/core/groups/?page_size=100');
+await probe('group retrieve', `/api/v3/core/groups/${flat.pk}/`);
+// A hidden value must not be findable by filtering either: the count tells.
+for (const [label, pin] of [['right', '000000'], ['wrong', '999999']]) {
+  const q = encodeURIComponent(JSON.stringify({ kapsle: { pin } }));
+  const r = await call(`/api/v3/core/users/?attributes=${q}`, { token: apiToken });
+  console.log(`::notice::filter by ${label} pin: ${r.results.length} user(s)`);
+}
 
 // Capture, with only what a node has.
 const discovery = await waitFor('discovery', () =>
