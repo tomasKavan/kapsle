@@ -552,10 +552,21 @@ It is behavioural: it holds a directory and a key pair, and a token it signs ver
 
 **It is thin on purpose.** It promises our `DirectorySnapshot`, not authentik's wire format; keys and tokens are standard (`jose`). What can drift from authentik is the real `IdpClient`'s mapping of authentik's answers to `DirectorySnapshot`, so that is what is checked against captured answers.
 
-**Contract.** `idpClientContract(make)`: a token the fake signs verifies against its own `keys()`; a wrong `apiToken` is `unauthorized`; an inactive user is listed with `active: false`; group parents and membership round-trip; `evok.*` attributes arrive as raw strings; an unreachable IdP is a distinct failure. It runs against `FakeIdp` in Tier 1, and in Tier 2 (`tests/e2e/sim/contract/`) against the real `IdpClient` over a replay server serving answers captured from authentik (`fixtures/captured/idp/`: discovery, JWKS, a page of users, a page of groups). Next to them, a handwritten `DirectorySnapshot` (`fixtures/handwritten/idp/`) is what the client must produce, and what `FakeIdp` built from the same world must equal.
+**Contract.** `idpClientContract(make)`: a token the fake signs verifies against its own `keys()`; a wrong `apiToken` is `unauthorized`; an inactive user is listed with `active: false`; group parents and membership round-trip; `evok.*` attributes arrive as raw strings; an unreachable IdP is a distinct failure. It runs three ways: against `FakeIdp` in Tier 1; in Tier 2 (`tests/e2e/sim/contract/`) against the real `IdpClient` over a replay server serving answers captured from authentik (`fixtures/captured/idp/`: discovery, JWKS, a page of users, a page of groups). Next to them, a handwritten `DirectorySnapshot` (`fixtures/handwritten/idp/`) is what the client must produce, and what `FakeIdp` built from the same world must equal.
+
+The third run is live, against a real authentik (basics/03 §1.2.8). `tests/e2e/authentik/` holds its compose file (version pinned) and a seed that builds the world of the handwritten snapshot over authentik's API: an active and an inactive user, a parent group, a good and a malformed `evok.*` attribute, and the node's limited account. The seed uses the admin token, the client only the node account's `apiToken`. The same run writes the captured answers, again after every change of the pinned version.
+
+A real IdP signs no token on the fake's behalf and is not switched off by `down()`, so `make` supplies both:
+
+```ts
+make(): Promise<{
+  idp: IdpClient; apiToken: string
+  idToken(sub: string): Promise<string>   // FakeIdp signs; live: authentik issues
+  down(): Promise<void>                   // live: stops the server
+}>
+```
 
 ## 16. Open
 
-- **Capturing authentik's answers** for `idpClientContract` (#30): discovery, JWKS, one page each of users and groups, with a group that has parents and one malformed `evok.*` attribute. Re-captured when authentik is upgraded. A nightly run of the same suite against a seeded authentik waits for the rig.
 - **PIN uniqueness** is the admin's for now; generated PINs and a check that does not leak other users' PINs → #36, with the IdP's PIN flow for the 2N.
 - **Hardware and IdP facts**, settled on hardware or by test (#30): the Patron's RTC and TPM; `crypto.argon2` in the Node build on Unipi; the §5.3 check on a Cortex-A53; authentik's `amr` after an in-flow step-up and its group API for incremental sync; the PIN format Access Commander reads over LDAP (#36); Chrome's Local Network Access for WebSockets.
