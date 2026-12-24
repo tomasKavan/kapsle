@@ -11,6 +11,8 @@ export default ({ Values }) => ({
     peers: Values.optional(Values.array(Values.string())),
     resource: Values.optional(Values.string()),
     key: Values.optional(Values.bytes()),
+    // two configs are equal when their `marker` is (02 §10.5)
+    marker: Values.optional(Values.string()),
   }),
   rules: (config) => [
     ...(config.name === 'forbidden' ? [broken('name-forbidden', ['name'])] : []),
@@ -21,6 +23,6 @@ export default ({ Values }) => ({
   ],
   declaredLinks: (config) => ({ drivers: config.peers ?? [] }),
   declaredResources: (config) => (config.resource === undefined ? [] : [config.resource]),
-  isConfigEqual: () => false,
+  isConfigEqual: (prev, next) => prev.marker === next.marker,
   createInstance: () => ({ configure: idle, start: idle, drain: idle, stop: idle }),
 });
