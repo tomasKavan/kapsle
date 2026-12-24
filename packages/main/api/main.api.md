@@ -5,6 +5,7 @@
 ```ts
 
 import { Assembly } from '@kapsle/module-sdk';
+import type { CalendarClock } from '@kapsle/module-sdk';
 import { Issue } from '@kapsle/module-sdk';
 import type { Level } from '@kapsle/module-sdk';
 import type { Logger } from '@kapsle/module-sdk';
@@ -194,6 +195,16 @@ export interface PluginAssembly extends Assembly {
 export type PostLogMessage = (message: LogMessage) => void | Promise<void>;
 
 // @public
+export function promoteGeneration(input: PromoteGenerationInput): Promise<void>;
+
+// @public
+export interface PromoteGenerationInput {
+    readonly calendar: CalendarClock;
+    readonly log: Logger;
+    readonly stateDir: string;
+}
+
+// @public
 export type ReadConfig = {
     readonly ok: true;
     readonly contents: ConfigContents;
@@ -204,6 +215,9 @@ export type ReadConfig = {
 
 // @public
 export function readConfig(files: ConfigFiles): Promise<ReadConfig>;
+
+// @public
+export function resolveUserRoot(stateDir: string): Promise<string>;
 
 // @public
 export interface Skeleton {

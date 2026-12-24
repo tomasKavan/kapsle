@@ -1,8 +1,8 @@
 /**
  * This package's own npm name.
  *
- * A placeholder so the package has a real export, a real declaration and a
- * resolvable entrypoint before any implementation lands. Delete it with the
- * first real export.
+ * Stays because removing a frozen API entry needs a Design issue (06-Pipeline §3).
  */
 export const packageName: string = '@kapsle/plugin-stage';
+
+export { tryLock } from './lock.js';
