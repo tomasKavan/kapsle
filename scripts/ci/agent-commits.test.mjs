@@ -82,3 +82,13 @@ test("a package's tests/ folder belongs to the Tester, its captured fixtures to 
   const measured = 'packages/main/tests/fixtures/captured/a.json';
   assert.equal(checkRolePaths([c('c', 'Tester', [measured])]).length, 1);
 });
+
+test('a contract suite belongs to the Tester, its index.ts to the Coder', () => {
+  const suite = 'packages/ui/src/testing/contract/a-contract.ts';
+  const tester = c('a', 'Tester', [suite]);
+  assert.deepEqual(checkRolePaths([tester]), []);
+  assert.equal(checkTestsUntouched([tester, c('b', 'Coder', [suite])]).length, 1);
+  const index = 'packages/ui/src/testing/contract/index.ts';
+  assert.equal(checkRolePaths([c('c', 'Tester', [index])]).length, 1);
+  assert.deepEqual(checkTestsUntouched([tester, c('d', 'Coder', [index])]), []);
+});
