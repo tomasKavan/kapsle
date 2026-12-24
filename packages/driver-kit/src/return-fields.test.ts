@@ -168,6 +168,39 @@ describe('returnFields in the dispatcher', () => {
     expect(setLimit).not.toHaveBeenCalled();
   });
 
+  it('[09 §3.7] SET naming a reading sibling writes and reads it back', async () => {
+    const { ctx, set } = attachedMeter();
+
+    const res = await send(ctx, 'SET', 'm', { payload: { on: false }, ...fields(['level']) });
+
+    expect(answer(res)).toEqual({ body: { '@': { on: false }, level: 3 } });
+    expect(set).toHaveBeenCalledOnce();
+  });
+
+  it.each([new SourceUnreachable('bus down'), new Error('boom')])(
+    '[09 §8] a sibling read that fails after the write (%s) makes SET answer timeout',
+    async (error) => {
+      const { ctx, kit } = bootDispatch();
+      const handlers = meterHandlers();
+      const set = vi.spyOn(handlers['@'], 'onSet');
+      const level = {
+        onGet: (): never => {
+          throw error;
+        },
+      };
+      kit.bindDevice(tail('m'), meter, { ...handlers, level });
+      kit.attach();
+
+      for (const asked of [fields(['level']), fields('*')]) {
+        set.mockClear();
+        const res = await send(ctx, 'SET', 'm', { payload: { on: false }, ...asked });
+
+        expect(answer(res)).toEqual({ error: 'timeout' });
+        expect(set).toHaveBeenCalledOnce();
+      }
+    },
+  );
+
   it('[09 §8] returnFields on CALL, SUBSCRIBE and UNSUBSCRIBE is bad-payload', async () => {
     const { ctx, handler, seen, call } = attachedMeter();
 
