@@ -4,15 +4,22 @@
 
 ```ts
 
+import type { ApiId } from '@kapsle/module-sdk';
 import { Assembly } from '@kapsle/module-sdk';
 import type { CalendarClock } from '@kapsle/module-sdk';
+import type { Clock } from '@kapsle/module-sdk';
 import type { DriverId } from '@kapsle/module-sdk';
+import type { Event as Event_2 } from '@kapsle/module-sdk';
 import type { HostKits } from '@kapsle/module-sdk';
+import type { InstanceKind } from '@kapsle/module-sdk';
 import { Issue } from '@kapsle/module-sdk';
 import type { Level } from '@kapsle/module-sdk';
 import type { Logger } from '@kapsle/module-sdk';
+import type { Millis } from '@kapsle/module-sdk';
 import type { ModuleDescriptor } from '@kapsle/module-sdk';
 import type { PluginRegistry } from '@kapsle/module-sdk';
+import type { Request as Request_2 } from '@kapsle/module-sdk';
+import type { Response as Response_2 } from '@kapsle/module-sdk';
 import type { Value } from '@kapsle/module-sdk';
 import type { Writable } from 'node:stream';
 
@@ -98,7 +105,13 @@ export interface ConfigFiles {
 export type ConfigSource = 'static' | 'dynamic';
 
 // @public
+export function connectLink(options: LinkConnectorOptions, deps?: LinkDeps): LinkConnector;
+
+// @public
 export function createInstanceLogger(post: PostLogMessage, options?: InstanceLoggerOptions): Logger;
+
+// @public
+export function createLinkListener(options: LinkListenerOptions, deps?: LinkDeps): Promise<LinkListener>;
 
 // @public
 export function createLogSinks(deps?: LogSinksDeps): LogSinks;
@@ -170,6 +183,38 @@ export interface InstanceLoggerOptions {
 }
 
 // @public
+export interface LinkConnector {
+    close(): void;
+    send(envelope: LinkEnvelope): boolean;
+}
+
+// @public
+export interface LinkConnectorOptions {
+    readonly clock: Clock;
+    readonly hello: LinkHello;
+    readonly log: Logger;
+    onDown(): void;
+    // (undocumented)
+    onEnvelope(envelope: LinkEnvelope): void;
+    onUp(): void;
+    readonly path: string;
+}
+
+// @public
+export type LinkConnectResult = {
+    readonly ok: true;
+    readonly socket: LinkSocket;
+} | {
+    readonly ok: false;
+    readonly detail: string;
+};
+
+// @public
+export interface LinkDeps {
+    readonly net?: LinkNet;
+}
+
+// @public
 export interface LinkDiff {
     // (undocumented)
     readonly added: readonly DriverId[];
@@ -183,9 +228,95 @@ export interface LinkedInstance extends CheckedInstance {
 }
 
 // @public
+export type LinkEnvelope = WireRequest | Response_2 | Event_2;
+
+// @public
+export type LinkFaultKind =
+/** No connection could be made, also when nothing listens yet. */
+'connect-failed'
+/** The listener could not take a connection. */
+| 'accept-failed'
+/** An open connection broke. */
+| 'socket-error'
+/** A frame body that is not JSON. */
+| 'bad-json'
+/** A first frame that is no hello. */
+| 'bad-hello'
+/** A later frame that is no envelope. */
+| 'bad-envelope';
+
+// @public
+export interface LinkHello {
+    // (undocumented)
+    readonly instanceId: DriverId | ApiId;
+    // (undocumented)
+    readonly instanceType: InstanceKind;
+    // (undocumented)
+    readonly v: 1;
+}
+
+// @public
 export function linkInstances(checked: Extract<InstanceCheck, {
     ok: true;
 }>): InstanceLinks;
+
+// @public
+export interface LinkListener {
+    close(): Promise<void>;
+}
+
+// @public
+export interface LinkListenerOptions {
+    accept(peer: LinkPeer): LinkPeerHandlers;
+    readonly log: Logger;
+    readonly path: string;
+}
+
+// @public
+export interface LinkNet {
+    connect(path: string): Promise<LinkConnectResult>;
+    listen(path: string, onConnection: (socket: LinkSocket) => void, onError?: (detail: string) => void): Promise<LinkServer>;
+    makeDir(path: string): Promise<void>;
+    remove(path: string): Promise<void>;
+}
+
+// @public
+export interface LinkPeer {
+    // (undocumented)
+    close(): void;
+    readonly hello: LinkHello;
+    send(envelope: LinkEnvelope): boolean;
+}
+
+// @public
+export interface LinkPeerHandlers {
+    onClose(): void;
+    // (undocumented)
+    onEnvelope(envelope: LinkEnvelope): void;
+}
+
+// @public
+export interface LinkServer {
+    close(): Promise<void>;
+}
+
+// @public
+export interface LinkSocket {
+    // (undocumented)
+    close(): void;
+    start(handlers: LinkSocketHandlers): void;
+    write(data: Uint8Array): void;
+}
+
+// @public
+export interface LinkSocketHandlers {
+    onClose(error?: string): void;
+    // (undocumented)
+    onData(chunk: Uint8Array): void;
+}
+
+// @public
+export function linkSocketPath(runtimeDir: string, driverId: DriverId): string;
 
 // @public
 export interface LoggingConfig {
@@ -284,6 +415,16 @@ export type MergedConfig = {
 export const packageName: string;
 
 // @public
+export interface PathStat {
+    // (undocumented)
+    readonly kind: 'directory' | 'other';
+    // (undocumented)
+    readonly mode: number;
+    // (undocumented)
+    readonly uid: number;
+}
+
+// @public
 export type Placement = 'worker_thread' | 'child_process';
 
 // @public
@@ -293,6 +434,9 @@ export interface PluginAssembly extends Assembly {
 
 // @public
 export type PostLogMessage = (message: LogMessage) => void | Promise<void>;
+
+// @public
+export function prepareRuntimeDir(options: RuntimeDirOptions, deps?: RuntimeDirDeps): Promise<RuntimeDirResult>;
 
 // @public
 export function promoteGeneration(input: PromoteGenerationInput): Promise<void>;
@@ -340,6 +484,38 @@ export interface ReloadPlan {
 export function resolveUserRoot(stateDir: string): Promise<string>;
 
 // @public
+export interface RuntimeDirDeps {
+    readonly fs?: RuntimeDirFs;
+    readonly uid?: number;
+}
+
+// @public
+export interface RuntimeDirFs {
+    makeDir(path: string, mode: number): Promise<void>;
+    stat(path: string): Promise<PathStat>;
+}
+
+// @public
+export interface RuntimeDirOptions {
+    // (undocumented)
+    readonly mode: RuntimeMode;
+    readonly override?: string;
+}
+
+// @public
+export type RuntimeDirResult = {
+    readonly ok: true;
+    readonly path: string;
+} | {
+    readonly ok: false;
+    readonly path: string;
+    readonly kind: 'not-a-directory' | 'other-owner' | 'open-to-others';
+};
+
+// @public
+export type RuntimeMode = 'service' | 'user';
+
+// @public
 export interface Skeleton {
     // (undocumented)
     readonly apis: Readonly<Record<string, ApiEntry>>;
@@ -348,6 +524,11 @@ export interface Skeleton {
     readonly main: MainConfig;
     readonly revision: number;
 }
+
+// @public
+export type WireRequest = Omit<Request_2, 'deadline'> & {
+    readonly deadline: Millis;
+};
 
 // (No @packageDocumentation comment for this package)
 
