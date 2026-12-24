@@ -93,3 +93,41 @@ describe('readConfig: a __proto__ key', () => {
     expect(causes(skeleton.issues)).toEqual([{ path, code: 'unknown-field' }]);
   });
 });
+
+// Parse errors of a YAML library quote the file, and the file may hold a secret in plain text.
+// The whole issue is searched, so no language of the message and no param may carry it.
+describe('readConfig: a secret in a file that does not parse', () => {
+  const cases = [
+    {
+      name: 'a flow map left open',
+      text: 'apis:\n  mqtt: { type: mqtt, password: n3w-pa55\n',
+      secret: 'n3w-pa55',
+    },
+    {
+      name: 'an unquoted value that starts with *',
+      text: 'apis:\n  mqtt:\n    type: mqtt\n    password: *s3cr3t\n',
+      secret: 's3cr3t',
+    },
+  ];
+
+  it.each(cases)('[03 §4] static file, $name: not in the issue', async ({ text, secret }) => {
+    await dir.writeStatic(text);
+
+    const read = await readConfig(dir.files);
+
+    const issues = read.ok ? [] : read.issues;
+    expect(causes(issues)).toEqual([{ path: ['static'], code: 'type' }]);
+    expect(JSON.stringify(issues)).not.toContain(secret);
+  });
+
+  it.each(cases)('[03 §4] dynamic file, $name: not in the issue', async ({ text, secret }) => {
+    await dir.writeStatic('main: { dynamicConfig: true }\n');
+    await dir.writeDynamic(text);
+
+    const { dynamic } = await contentsOf(dir.files);
+
+    const issue = dynamic.state === 'unparsable' ? dynamic.issue : undefined;
+    expect(issue).toMatchObject({ path: ['dynamic'], code: 'type' });
+    expect(JSON.stringify(issue)).not.toContain(secret);
+  });
+});
