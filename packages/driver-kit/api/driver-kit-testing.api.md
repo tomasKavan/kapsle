@@ -5,24 +5,24 @@
 ```ts
 
 import type { BindHandlers } from '@kapsle/module-sdk';
-import type { BindOptions } from '@kapsle/module-sdk';
+import { BindOptions } from '@kapsle/module-sdk';
 import type { BoundDevice } from '@kapsle/module-sdk';
 import type { BoundEndpoint } from '@kapsle/module-sdk';
 import type { CallOutcome } from '@kapsle/module-sdk';
-import type { ChannelType } from '@kapsle/module-sdk';
-import type { DeviceType } from '@kapsle/module-sdk';
-import type { DriverId } from '@kapsle/module-sdk';
+import { ChannelType } from '@kapsle/module-sdk';
+import { DeviceType } from '@kapsle/module-sdk';
+import { DriverId } from '@kapsle/module-sdk';
 import type { EndpointType } from '@kapsle/module-sdk';
 import type { FakeContext } from '@kapsle/module-sdk/testing';
 import type { GroupEntry } from '@kapsle/module-sdk';
 import type { GroupId } from '@kapsle/module-sdk';
 import type { LocalizedText } from '@kapsle/client';
-import type { MethodType } from '@kapsle/module-sdk';
+import { MethodType } from '@kapsle/module-sdk';
 import type { OptionalEndpointType } from '@kapsle/module-sdk';
 import type { Peer } from '@kapsle/module-sdk/testing';
-import type { ReadingType } from '@kapsle/module-sdk';
+import { ReadingType } from '@kapsle/module-sdk';
 import type { Request as Request_2 } from '@kapsle/module-sdk';
-import type { Tail } from '@kapsle/module-sdk';
+import { Tail } from '@kapsle/module-sdk';
 import type { Value } from '@kapsle/client';
 
 // @public

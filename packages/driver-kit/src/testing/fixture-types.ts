@@ -1,7 +1,13 @@
 import type { LocalizedText } from '@kapsle/client';
-import type { ChannelType, DeviceType, MethodType, ReadingType } from '@kapsle/module-sdk';
+import {
+  createKit,
+  type ChannelType,
+  type DeviceType,
+  type MethodType,
+  type ReadingType,
+} from '@kapsle/module-sdk';
 
-import { notImplemented } from './not-implemented.js';
+const { device, reading, channel, method, Values } = createKit('device');
 
 /** The `DeviceType`s of `driver-kit`'s own fixtures (09 §8.1), each a single `'@'`. */
 export interface FixtureTypes {
@@ -18,19 +24,11 @@ export interface FixtureTypes {
 }
 
 export const fixtureTypes: FixtureTypes = {
-  get di() {
-    return notImplemented();
-  },
-  get ro() {
-    return notImplemented();
-  },
-  get temp() {
-    return notImplemented();
-  },
-  get cmd() {
-    return notImplemented();
-  },
-  get text() {
-    return notImplemented();
-  },
+  di: device('fixture.di', { '@': reading(Values.bool(), { subscribe: true }) }),
+  ro: device('fixture.ro', { '@': channel(Values.bool(), { subscribe: true }) }),
+  temp: device('fixture.temp', { '@': reading(Values.float32(), { subscribe: true }) }),
+  cmd: device('fixture.cmd', {
+    '@': method('mutates', Values.string(), Values.string(), { errorKinds: ['refused'] }),
+  }),
+  text: device('fixture.text', { '@': reading(Values.text(), { subscribe: true }) }),
 };
