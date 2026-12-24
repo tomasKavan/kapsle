@@ -54,6 +54,11 @@ export interface DriverKit {
     ep: BoundEndpoint<R, E>,
     fn: (payload: A, req: Request) => Promise<CallOutcome<R, E>>,
   ): void;
+  /**
+   * Registers the instance's one `onRequest` and `onSubscribe` (09 §3.10, §7). Called once, after
+   * the devices wanted at startup are bound.
+   */
+  attach(): void;
   /** Defines or changes a group; a third level or an unknown parent is fatal (09 §3.8). */
   defineGroup(id: GroupId, group: GroupEntry): void;
   /** Its devices and child groups become ungrouped. */

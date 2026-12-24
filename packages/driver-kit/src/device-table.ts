@@ -1,8 +1,10 @@
 import {
+  covers,
   extendTail,
   type BoundDevice,
   type BoundEndpoint,
   type DeviceType,
+  type EndpointType,
   type GroupId,
   type Tail,
 } from '@kapsle/module-sdk';
@@ -10,15 +12,18 @@ import {
 import type { DeviceFields } from './device-fields.js';
 import type { FieldSlot } from './field-slot.js';
 
-/** A field about to be bound. */
-export interface NewField {
+/** A bound field with what types and answers it. */
+export interface Field {
   readonly key: string;
+  readonly type: EndpointType<unknown, unknown, string>;
   readonly handle: BoundEndpoint<unknown>;
   readonly slot: FieldSlot;
 }
 
 interface Entry {
   readonly type: DeviceType<DeviceFields>;
+  /** The bound fields by their key. */
+  readonly fields: ReadonlyMap<string, Field>;
   device: BoundDevice;
 }
 
@@ -30,7 +35,7 @@ export function fieldTail(device: Tail, key: string): Tail {
 /** The bound devices and fields of one driver instance (09 §3.6). */
 export class DeviceTable {
   readonly #entries = new Map<Tail, Entry>();
-  readonly #slots = new Map<BoundEndpoint<unknown, string>, FieldSlot>();
+  readonly #fields = new Map<Tail, Field>();
   // Kept over unbind: one kind is one object for the life of the process.
   readonly #kinds = new Map<string, DeviceType<DeviceFields>>();
 
@@ -43,8 +48,7 @@ export class DeviceTable {
     const tails = [at, ...fieldTails];
     const wild = tails.find((each) => each.split('.').includes('*'));
     if (wild !== undefined) return `tail ${wild}: a \`*\` segment`;
-    const taken = new Set<Tail>(this.#entries.keys());
-    for (const handle of this.#slots.keys()) taken.add(handle.tail);
+    const taken = new Set<Tail>([...this.#entries.keys(), ...this.#fields.keys()]);
     const duplicate = tails.find((each) => taken.has(each));
     if (duplicate !== undefined) return `tail ${duplicate}: already bound`;
     const owner = [...this.#entries].find(
@@ -60,18 +64,17 @@ export class DeviceTable {
     return undefined;
   }
 
-  add(type: DeviceType<DeviceFields>, device: BoundDevice, fields: readonly NewField[]): void {
+  add(type: DeviceType<DeviceFields>, device: BoundDevice, fields: readonly Field[]): void {
     this.#kinds.set(type.kind, type);
-    this.#entries.set(device.tail, { type, device });
-    for (const { handle, slot } of fields) this.#slots.set(handle, slot);
+    const byKey = new Map(fields.map((field) => [field.key, field]));
+    this.#entries.set(device.tail, { type, device, fields: byKey });
+    for (const field of fields) this.#fields.set(field.handle.tail, field);
   }
 
   remove(at: Tail): void {
     const entry = this.#entries.get(at);
     if (entry === undefined) return;
-    for (const handle of Object.values(entry.device.fields)) {
-      if (handle !== undefined) this.#slots.delete(handle);
-    }
+    for (const { handle } of entry.fields.values()) this.#fields.delete(handle.tail);
     this.#entries.delete(at);
   }
 
@@ -83,8 +86,29 @@ export class DeviceTable {
     return [...this.#entries.values()].map((entry) => entry.device);
   }
 
-  slot(handle: BoundEndpoint<unknown, string>): FieldSlot | undefined {
-    return this.#slots.get(handle);
+  /** The bound fields of the device at `at`, by their key. */
+  fieldsOf(at: Tail): ReadonlyMap<string, Field> | undefined {
+    return this.#entries.get(at)?.fields;
+  }
+
+  field(at: Tail): Field | undefined {
+    return this.#fields.get(at);
+  }
+
+  /** `undefined` once the handle's device is unbound, also when the tail is bound again. */
+  fieldOf(handle: BoundEndpoint<unknown, string>): Field | undefined {
+    const field = this.#fields.get(handle.tail);
+    return field?.handle === handle ? field : undefined;
+  }
+
+  /** The subscribeable tails `pattern` covers; a literal that covers none is itself (09 §7). */
+  expand(pattern: Tail): readonly Tail[] {
+    const found = [...this.#fields.values()]
+      .filter(({ type }) => type.shape !== 'method' && type.subscribe)
+      .map(({ handle }) => handle.tail)
+      .filter((each) => covers(pattern, each));
+    if (found.length > 0 || pattern.split('.').includes('*')) return found;
+    return [pattern];
   }
 
   ungroup(group: GroupId): void {
