@@ -23,6 +23,7 @@ export interface FixtureTypes {
   readonly text: DeviceType<{ readonly '@': ReadingType<LocalizedText> }>;
 }
 
+/** The fixture types of 09 §8.1. */
 export const fixtureTypes: FixtureTypes = {
   di: device('fixture.di', { '@': reading(Values.bool(), { subscribe: true }) }),
   ro: device('fixture.ro', { '@': channel(Values.bool(), { subscribe: true }) }),

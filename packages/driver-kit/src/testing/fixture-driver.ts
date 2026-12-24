@@ -60,6 +60,7 @@ export class FixtureDriver {
     return source;
   }
 
+  /** The real `unbindDevice`. */
   unbind(tail: Tail): void {
     this.kit.unbindDevice(tail);
   }

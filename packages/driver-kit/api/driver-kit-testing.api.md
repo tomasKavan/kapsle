@@ -50,7 +50,6 @@ export class FixtureDriver {
     bind<F extends DeviceFields>(tail: Tail, type: DeviceType<F>, initial?: Initial<F>, opts?: BindOptions): FixtureDevice<F>;
     readonly kit: DriverKit;
     readonly peer: Peer;
-    // (undocumented)
     unbind(tail: Tail): void;
 }
 
@@ -73,7 +72,7 @@ export interface FixtureTypes {
     }>;
 }
 
-// @public (undocumented)
+// @public
 export const fixtureTypes: FixtureTypes;
 
 // @public
