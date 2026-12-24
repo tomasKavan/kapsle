@@ -11,6 +11,7 @@ import {
 } from '@kapsle/module-sdk';
 import { describe, expect, it } from 'vitest';
 
+import type { Dispatcher } from './dispatcher.js';
 import {
   at,
   consumer,
@@ -356,6 +357,58 @@ describe('the dispatcher, subscriptions', () => {
     const about = w.log.entries.filter((entry) => JSON.stringify(entry).includes('DI.99'));
     expect(about).not.toEqual([]);
   });
+
+  /** A device whose reads fail with `kind` while it is down (09 §3.6). */
+  function failing(driver: Dispatcher, kind: 'unreachable' | 'timeout' | 'deadline-exceeded') {
+    const source = { down: true };
+    driver.messaging.onRequest((req) => {
+      if (!source.down) return ok(req, 'first');
+      // A deadline passes because the handler does not answer.
+      if (kind === 'deadline-exceeded') return new Promise<Response>(() => undefined);
+      return refuse(req, kind);
+    });
+    return source;
+  }
+
+  it.each(['unreachable', 'timeout', 'deadline-exceeded'] as const)(
+    '[05 §7.1] a subscription whose read answers %s gets the later emits',
+    async (kind) => {
+      const { w, driver, api } = await pair();
+      failing(driver, kind);
+      const sub = recorder();
+      api.messaging.subscribe(at('DI.01'), sub.onEvent);
+      // Past the deadline of the read.
+      await w.clock.advance(millis(10_000));
+      expect(sub.got).toEqual([]);
+
+      driver.messaging.emit('DI.01', 'recovered');
+      await w.settle();
+
+      expect(sub.got).toEqual([['kv:DI.01', 'recovered']]);
+    },
+  );
+
+  it.each(['unreachable', 'timeout', 'deadline-exceeded'] as const)(
+    '[05 §7.1] a replaced handler whose read answers %s gets the later emits',
+    async (kind) => {
+      const { w, driver, api } = await pair();
+      const source = failing(driver, kind);
+      source.down = false;
+      const first = recorder();
+      const second = recorder();
+      api.messaging.subscribe(at('DI.01'), first.onEvent);
+      await w.settle();
+      source.down = true;
+      api.messaging.subscribe(at('DI.01'), second.onEvent);
+      await w.clock.advance(millis(10_000));
+
+      driver.messaging.emit('DI.01', 'recovered');
+      await w.settle();
+
+      expect(first.got).toEqual([['kv:DI.01', 'first']]);
+      expect(second.got).toEqual([['kv:DI.01', 'recovered']]);
+    },
+  );
 
   it('[05 §7.1] a not-ready subscription gets its value once the driver is ready', async () => {
     const w = world();
