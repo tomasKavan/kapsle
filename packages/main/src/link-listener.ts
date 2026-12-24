@@ -15,6 +15,8 @@ export interface LinkPeer {
   readonly hello: LinkHello;
   /** `false` when the link is closed: nothing was sent. */
   send(envelope: LinkEnvelope): boolean;
+  /** See `LinkSocket.isBlocked`. */
+  isBlocked(): boolean;
   close(): void;
 }
 
@@ -23,6 +25,8 @@ export interface LinkPeerHandlers {
   onEnvelope(envelope: LinkEnvelope): void;
   /** Called once, whichever side ended the link. */
   onClose(): void;
+  /** See `LinkSocketHandlers.onDrain`. */
+  onDrain?(): void;
 }
 
 /** Options of `createLinkListener`. */
@@ -98,6 +102,9 @@ function serve(
         if (closed) return false;
         socket.write(encodeFrame(envelope));
         return true;
+      },
+      isBlocked() {
+        throw new Error('NotImplemented: LinkPeer.isBlocked');
       },
       close,
     });

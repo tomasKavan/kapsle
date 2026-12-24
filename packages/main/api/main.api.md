@@ -15,6 +15,7 @@ import type { InstanceKind } from '@kapsle/module-sdk';
 import { Issue } from '@kapsle/module-sdk';
 import type { Level } from '@kapsle/module-sdk';
 import type { Logger } from '@kapsle/module-sdk';
+import type { MessagingHandle } from '@kapsle/module-sdk';
 import type { Millis } from '@kapsle/module-sdk';
 import type { ModuleDescriptor } from '@kapsle/module-sdk';
 import type { PluginRegistry } from '@kapsle/module-sdk';
@@ -108,6 +109,9 @@ export type ConfigSource = 'static' | 'dynamic';
 export function connectLink(options: LinkConnectorOptions, deps?: LinkDeps): LinkConnector;
 
 // @public
+export function createDispatcher(options: DispatcherOptions, deps?: LinkDeps): Promise<Dispatcher>;
+
+// @public
 export function createInstanceLogger(post: PostLogMessage, options?: InstanceLoggerOptions): Logger;
 
 // @public
@@ -115,6 +119,24 @@ export function createLinkListener(options: LinkListenerOptions, deps?: LinkDeps
 
 // @public
 export function createLogSinks(deps?: LogSinksDeps): LogSinks;
+
+// @public
+export interface Dispatcher {
+    close(): Promise<void>;
+    readonly messaging: MessagingHandle;
+}
+
+// @public
+export interface DispatcherOptions {
+    readonly clock: Clock;
+    // (undocumented)
+    readonly instanceId: DriverId | ApiId;
+    readonly instanceType: InstanceKind;
+    readonly links: readonly DriverId[];
+    // (undocumented)
+    readonly log: Logger;
+    readonly runtimeDir: string;
+}
 
 // @public
 export interface DriverEntry {
@@ -185,6 +207,7 @@ export interface InstanceLoggerOptions {
 // @public
 export interface LinkConnector {
     close(): void;
+    isBlocked(): boolean;
     send(envelope: LinkEnvelope): boolean;
 }
 
@@ -194,6 +217,7 @@ export interface LinkConnectorOptions {
     readonly hello: LinkHello;
     readonly log: Logger;
     onDown(): void;
+    onDrain?(): void;
     // (undocumented)
     onEnvelope(envelope: LinkEnvelope): void;
     onUp(): void;
@@ -285,12 +309,14 @@ export interface LinkPeer {
     // (undocumented)
     close(): void;
     readonly hello: LinkHello;
+    isBlocked(): boolean;
     send(envelope: LinkEnvelope): boolean;
 }
 
 // @public
 export interface LinkPeerHandlers {
     onClose(): void;
+    onDrain?(): void;
     // (undocumented)
     onEnvelope(envelope: LinkEnvelope): void;
 }
@@ -304,6 +330,7 @@ export interface LinkServer {
 export interface LinkSocket {
     // (undocumented)
     close(): void;
+    isBlocked(): boolean;
     start(handlers: LinkSocketHandlers): void;
     write(data: Uint8Array): void;
 }
@@ -313,6 +340,7 @@ export interface LinkSocketHandlers {
     onClose(error?: string): void;
     // (undocumented)
     onData(chunk: Uint8Array): void;
+    onDrain?(): void;
 }
 
 // @public

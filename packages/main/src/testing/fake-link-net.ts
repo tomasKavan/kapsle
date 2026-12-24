@@ -9,9 +9,17 @@ export interface LinkNetCall {
   readonly path: string;
 }
 
+/** The two ends of one connection of a joined `FakeLinkNet`. */
+export interface JoinedLink {
+  readonly path: string;
+  readonly connecting: FakeLinkSocket;
+  readonly accepting: FakeLinkSocket;
+}
+
 /**
- * A scripted `LinkNet`. The two sides of a link are not joined: the test plays the other end, with
- * `dial` against a listener and `serve` for a connector.
+ * A scripted `LinkNet`. The test plays the other end of a link, with `dial` against a listener and
+ * `serve` for a connector. With `joined`, `connect` to a listening path reaches that listener, so
+ * two pieces of code under test talk to each other.
  */
 export class FakeLinkNet implements LinkNet {
   readonly #calls: LinkNetCall[] = [];
@@ -22,13 +30,24 @@ export class FakeLinkNet implements LinkNet {
   readonly #listeners = new Map<string, (socket: LinkSocket) => void>();
   readonly #refused = new Map<string, string>();
   readonly #errorListeners = new Map<string, (detail: string) => void>();
+  readonly #links: JoinedLink[] = [];
+  readonly #joined: boolean;
+
+  constructor(options: { readonly joined?: boolean } = {}) {
+    this.#joined = options.joined ?? false;
+  }
+
+  /** Every connection that `connect` joined to a listener, in order. */
+  get links(): readonly JoinedLink[] {
+    return this.#links;
+  }
 
   /** Every call, in order. */
   get calls(): readonly LinkNetCall[] {
     return this.#calls;
   }
 
-  /** Every connection made, by `connect` or `dial`, in order. */
+  /** Every end of a connection, made by `connect` or `dial`, in order. */
   get sockets(): readonly FakeLinkSocket[] {
     return this.#sockets;
   }
@@ -37,6 +56,15 @@ export class FakeLinkNet implements LinkNet {
     this.#calls.push({ kind: 'connect', path });
     const refusal = this.#refused.get(path);
     if (refusal !== undefined) return Promise.resolve({ ok: false, detail: refusal });
+    const onConnection = this.#joined ? this.#listeners.get(path) : undefined;
+    if (onConnection !== undefined) {
+      const connecting = this.#open(path);
+      const accepting = this.#open(path);
+      connecting.join(accepting);
+      this.#links.push({ path, connecting, accepting });
+      onConnection(accepting);
+      return Promise.resolve({ ok: true, socket: connecting });
+    }
     return Promise.resolve(
       this.#served.has(path)
         ? { ok: true, socket: this.#open(path) }

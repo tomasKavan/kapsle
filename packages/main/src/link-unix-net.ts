@@ -79,6 +79,9 @@ function linkSocket(socket: Socket): LinkSocket {
     write(data) {
       if (socket.writable) socket.write(data);
     },
+    isBlocked() {
+      throw new Error('NotImplemented: LinkSocket.isBlocked');
+    },
     close() {
       socket.destroy();
     },
