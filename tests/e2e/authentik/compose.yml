@@ -9,6 +9,7 @@ x-authentik: &authentik
     AUTHENTIK_BOOTSTRAP_PASSWORD: ${AUTHENTIK_BOOTSTRAP_PASSWORD:?}
     AUTHENTIK_BOOTSTRAP_TOKEN: ${AUTHENTIK_BOOTSTRAP_TOKEN:?}
     AUTHENTIK_BOOTSTRAP_EMAIL: admin@example.invalid
+    AUTHENTIK_WEB__BASE_URL: http://127.0.0.1:9000
   depends_on:
     postgresql:
       condition: service_healthy
