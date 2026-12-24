@@ -1,0 +1,3 @@
+revision: 3
+drivers:
+  PLC: { type: onboard

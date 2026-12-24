@@ -1,0 +1,3 @@
+main: { dynamicConfig: true }
+drivers:
+  PLC: { type: onboard }

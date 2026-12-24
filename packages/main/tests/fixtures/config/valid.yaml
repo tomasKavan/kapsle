@@ -1,0 +1,17 @@
+main:
+  logging: { level: info }
+
+drivers:
+  PLC:
+    type: onboard
+    run: worker_thread
+  EXT:
+    type: modbus-io
+    run: child_process
+    transport: { host: 10.0.0.5, port: 502 }
+
+apis:
+  ws:
+    type: ws
+    drivers: ['*', main]
+    publicUrl: http://plc.local

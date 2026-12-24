@@ -1,0 +1,5 @@
+main: { dynamicConfig: true }
+drivers:
+  EXT: { type: modbus-io, run: child_process }
+apis:
+  ws: { type: ws, drivers: ['*', main] }
