@@ -13,6 +13,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { getReturnFields } from './get-return-fields.js';
 import { RejectedPayload } from './rejected-payload.js';
+import { SourceUnreachable } from './source-unreachable.js';
 import { bus } from './testing/bind-fixtures.js';
 import {
   answer,
@@ -119,6 +120,33 @@ describe('returnFields in the dispatcher', () => {
     const { ctx } = attachedMeter();
 
     expect(answer(await send(ctx, 'GET', 'm', fields(['extra'])))).toEqual(bad);
+  });
+
+  it('[09 §3.7] a field named on a field tail is bad-payload and SET writes nothing', async () => {
+    const { ctx, setLimit } = attachedMeter();
+
+    expect(answer(await send(ctx, 'GET', 'm.level', fields(['limit'])))).toEqual(bad);
+    const res = await send(ctx, 'SET', 'm.limit', { payload: 1, ...fields(['level']) });
+    expect(answer(res)).toEqual(bad);
+    expect(setLimit).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [new SourceUnreachable('bus down'), 'unreachable'],
+    [new Error('boom'), 'internal-error'],
+  ])('[09 §3.6] a named sibling whose onGet throws %s fails the answer', async (error, kind) => {
+    const { ctx, kit } = bootDispatch();
+    const level = {
+      onGet: (): never => {
+        throw error;
+      },
+    };
+    kit.bindDevice(tail('m'), meter, { ...meterHandlers(), level });
+    kit.attach();
+
+    for (const asked of [fields(['level']), fields('*')]) {
+      expect(answer(await send(ctx, 'GET', 'm', asked))).toEqual({ error: kind });
+    }
   });
 
   it("[09 §8] '*' gives every GET-able field and skips the CALL-only and unbound ones", async () => {

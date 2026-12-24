@@ -129,6 +129,18 @@ describe('attach() dispatching', () => {
     expect(onCall).not.toHaveBeenCalled();
   });
 
+  it('[09 §3.1] a payload on a method without args is bad-payload', async () => {
+    const { ctx, kit } = boot();
+    const onCall = vi.fn(done);
+    kit.bindDevice(tail('cmd'), cmd, { '@': { onCall } });
+    kit.attach();
+
+    const res = await send(ctx, 'CALL', 'cmd', { payload: true });
+
+    expect(answer(res)).toEqual({ error: 'bad-payload' });
+    expect(onCall).not.toHaveBeenCalled();
+  });
+
   it('[05 §8] a tail that is not bound is unknown-address', async () => {
     const { ctx, kit } = boot();
     kit.bindDevice(tail('DI', '01'), di, { '@': {}, debounce: {} });

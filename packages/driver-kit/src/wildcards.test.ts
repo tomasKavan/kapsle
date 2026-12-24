@@ -3,6 +3,7 @@ import { fakeContext, type FakeContext } from '@kapsle/module-sdk/testing';
 import { describe, expect, it } from 'vitest';
 
 import type { DriverKit } from './driver-kit.js';
+import { SourceUnreachable } from './source-unreachable.js';
 import { bootDispatch, meter, meterHandlers } from './testing/dispatch-fixtures.js';
 
 /** A `meter`; `level` is its one subscribeable sibling. */
@@ -110,6 +111,59 @@ describe('wildcards, emit and unbind', () => {
     await settle(ctx);
 
     expect(emitted(ctx)).toEqual(['self:DI.01']);
+  });
+
+  it.each([
+    ['an error', new Error('boom')],
+    ['SourceUnreachable', new SourceUnreachable('bus down')],
+  ])('[09 §7] bind after attach() emits nothing for an onGet throwing %s', async (_, error) => {
+    const { ctx, kit } = bootDispatch();
+    kit.attach();
+    const level = {
+      onGet: (): never => {
+        throw error;
+      },
+    };
+
+    kit.bindDevice(tail('DI', '01'), meter, { ...meterHandlers(), level });
+    await settle(ctx);
+
+    expect(emitted(ctx)).toEqual(['self:DI.01']);
+  });
+
+  it('[05 §4] an onGet that throws on a late bind is logged', async () => {
+    const { ctx, kit } = bootDispatch();
+    kit.attach();
+    const level = {
+      onGet: (): never => {
+        throw new Error('boom');
+      },
+    };
+
+    kit.bindDevice(tail('DI', '01'), meter, { ...meterHandlers(), level });
+    await settle(ctx);
+
+    expect(ctx.log.entries.map((entry) => entry.level)).toContain('error');
+  });
+
+  it('[09 §7] a value emitted while a late bind reads is not followed by the older one', async () => {
+    const { ctx, kit } = bootDispatch();
+    kit.attach();
+    let read: ((value: number) => void) | undefined;
+    const onGet = () =>
+      new Promise<number>((resolve) => {
+        read = resolve;
+      });
+
+    const device = kit.bindDevice(tail('m'), meter, { ...meterHandlers(), level: { onGet } });
+    await settle(ctx);
+    device.fields.level?.emit(8);
+    if (read === undefined) throw new Error('onGet was not called');
+    read(3);
+    await settle(ctx);
+
+    const levels = endpointEvents(ctx).filter((event) => event.address === 'self:m.level');
+    expect(levels.map((event) => event.value)).toEqual([8]);
   });
 
   it("[09 §8] DI.* events carry each field's concrete tail", async () => {
