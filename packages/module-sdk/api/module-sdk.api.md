@@ -212,6 +212,7 @@ export interface Configurable<C> {
     declaredLinks?(config: C): {
         readonly drivers: readonly DriverId[];
     };
+    declaredResources?(config: C): readonly string[];
     // (undocumented)
     readonly meta: PluginMeta;
     rules?(config: C): readonly Issue[];

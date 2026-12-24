@@ -15,6 +15,18 @@
     },
     {
       "path": "../plugin-stage"
+    },
+    {
+      "path": "../driver-kit"
+    },
+    {
+      "path": "../line-kit"
+    },
+    {
+      "path": "../modbus-kit"
+    },
+    {
+      "path": "../ws-kit"
     }
   ]
 }

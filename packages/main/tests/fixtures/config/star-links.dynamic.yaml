@@ -1,0 +1,3 @@
+revision: 1
+drivers:
+  EXT: { type: module-ok, name: ext }

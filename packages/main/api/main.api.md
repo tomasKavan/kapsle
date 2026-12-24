@@ -6,9 +6,13 @@
 
 import { Assembly } from '@kapsle/module-sdk';
 import type { CalendarClock } from '@kapsle/module-sdk';
+import type { DriverId } from '@kapsle/module-sdk';
+import type { HostKits } from '@kapsle/module-sdk';
 import { Issue } from '@kapsle/module-sdk';
 import type { Level } from '@kapsle/module-sdk';
 import type { Logger } from '@kapsle/module-sdk';
+import type { ModuleDescriptor } from '@kapsle/module-sdk';
+import type { PluginRegistry } from '@kapsle/module-sdk';
 import type { Value } from '@kapsle/module-sdk';
 import type { Writable } from 'node:stream';
 
@@ -26,6 +30,46 @@ export interface AssemblePluginsInput {
     readonly kapsleVersion: string;
     readonly stateDir: string;
     readonly systemRoot?: string;
+}
+
+// @public
+export function checkConfig(input: CheckConfigInput): Promise<readonly Issue[]>;
+
+// @public
+export interface CheckConfigInput extends AssemblePluginsInput {
+    // (undocumented)
+    readonly files: ConfigFiles;
+    readonly log: Logger;
+}
+
+// @public
+export interface CheckedInstance {
+    readonly body: Readonly<Record<string, Value>>;
+    readonly config: unknown;
+    readonly declaredLinks: readonly DriverId[];
+    readonly drivers: readonly string[];
+    // (undocumented)
+    readonly module: ModuleDescriptor<unknown>;
+    readonly resources: readonly string[];
+    // (undocumented)
+    readonly run: Placement;
+    // (undocumented)
+    readonly source: EntrySource;
+    // (undocumented)
+    readonly type: string;
+}
+
+// @public
+export function checkInstances(input: CheckInstancesInput): Promise<InstanceCheck>;
+
+// @public
+export interface CheckInstancesInput {
+    // (undocumented)
+    readonly config: Extract<MergedConfig, {
+        ok: true;
+    }>;
+    readonly log: Logger;
+    readonly registry: PluginRegistry;
 }
 
 // @public
@@ -84,9 +128,50 @@ export type DynamicContent =
 export type EntrySource = 'static' | 'dynamic' | 'builtin';
 
 // @public
+export const hostKits: HostKits;
+
+// @public
+export type InstanceCheck = {
+    readonly ok: true;
+    readonly drivers: Readonly<Record<string, CheckedInstance>>;
+    readonly apis: Readonly<Record<string, CheckedInstance>>;
+    readonly leftOutDrivers: readonly string[];
+    readonly issues: readonly Issue[];
+}
+/** A static or built-in entry has an issue: fatal (02 §7). */
+| {
+    readonly ok: false;
+    readonly issues: readonly Issue[];
+};
+
+// @public
+export type InstanceLinks = {
+    readonly ok: true;
+    readonly drivers: Readonly<Record<string, LinkedInstance>>;
+    readonly apis: Readonly<Record<string, LinkedInstance>>;
+    readonly mainDriverLinks: readonly DriverId[];
+    readonly issues: readonly Issue[];
+}
+/** A static entry has an issue: fatal (02 §7). */
+| {
+    readonly ok: false;
+    readonly issues: readonly Issue[];
+};
+
+// @public
 export interface InstanceLoggerOptions {
     readonly queueLimit?: number;
 }
+
+// @public
+export interface LinkedInstance extends CheckedInstance {
+    readonly links: readonly DriverId[];
+}
+
+// @public
+export function linkInstances(checked: Extract<InstanceCheck, {
+    ok: true;
+}>): InstanceLinks;
 
 // @public
 export interface LoggingConfig {
@@ -172,6 +257,7 @@ export type MergedConfig = {
     readonly apis: Readonly<Record<string, ApiEntry & {
         readonly source: EntrySource;
     }>>;
+    readonly leftOutDrivers: readonly string[];
     readonly issues: readonly Issue[];
 }
 /** The static file has an issue: fatal. `issues` holds those of both files. */

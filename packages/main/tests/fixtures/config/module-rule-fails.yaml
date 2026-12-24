@@ -1,0 +1,3 @@
+# 02 §10.4: `module-ok`'s rule refuses this name
+drivers:
+  A: { type: module-ok, name: forbidden }
