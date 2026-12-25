@@ -34,7 +34,12 @@ test('comments of a stranger are ignored', () => {
 test('a stuck Task is waiting, with its reason, stage and PR', () => {
   const m = buildModel(
     data({
-      raws: [raw(2, 'Task', { labels: [{ name: 'needs-human' }], comments: 2 })],
+      raws: [
+        raw(2, 'Task', {
+          labels: [{ name: 'needs-human' }, { name: 'for-maintainer' }],
+          comments: 2,
+        }),
+      ],
       comments: new Map([
         [
           2,
@@ -50,7 +55,7 @@ test('a stuck Task is waiting, with its reason, stage and PR', () => {
       ],
     }),
   );
-  assert.equal(m.waiting[0].kind, 'needs-human');
+  assert.equal(m.waiting[0].kind, 'for-maintainer');
   assert.equal(m.waiting[0].issue.notes.stuckOn, 'red CI');
   assert.equal(m.tasks[0].column, 'freeze');
   assert.equal(m.tasks[0].pr.ci, 'success');
@@ -124,4 +129,43 @@ test('requests are spent only where they tell something', () => {
     needsBlockers(raw(1, 'Task', { issue_dependencies_summary: { blocked_by: 0 } })),
     false,
   );
+});
+
+test('what the Decider takes does not wait for the maintainer', () => {
+  const released = {
+    issue_field_values: [
+      {
+        issue_field_name: 'Dev process',
+        single_select_option: { name: 'Released for agents' },
+      },
+    ],
+  };
+  const m = buildModel(
+    data({
+      raws: [
+        raw(1, 'Design', released),
+        raw(2, 'Task', { labels: [{ name: 'needs-human' }] }),
+        raw(3, 'Task', { labels: [{ name: 'needs-spec' }] }),
+        raw(4, 'Feature', { labels: [{ name: 'needs-human' }] }),
+      ],
+      blockedBy: new Map([[3, [1]]]),
+    }),
+  );
+  assert.deepEqual(
+    m.waiting.map((w) => [w.kind, w.issue.number]),
+    [['needs-human', 4]],
+  );
+});
+
+test('an agent-decide run is the Decider', () => {
+  const run = {
+    name: 'agent-decide',
+    display_title: 'decide #2 issue 2',
+    status: 'completed',
+    conclusion: 'success',
+    run_started_at: '1',
+    updated_at: '1',
+  };
+  const [r] = buildModel(data({ raws: [raw(2, 'Task')], runs: [run] })).runs;
+  assert.deepEqual([r.role, r.issue, r.stage], ['Decider', 2, null]);
 });

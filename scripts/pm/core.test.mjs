@@ -10,6 +10,7 @@ import {
   ready,
   released,
   renderStatus,
+  decidable,
   restart,
   ROLE_OF,
   STAGES,
@@ -110,7 +111,7 @@ test('a Feature with closed Designs and no Tasks starts the Planner, once', () =
   assert.deepEqual(plan(feature({ devProcess: null })), []);
   assert.deepEqual(plan(feature({ labels: ['needs-human'] })), []);
   assert.deepEqual(plan([issue(1, 'Feature')]), [], 'no Design issue yet');
-  const open = [issue(1, 'Feature'), issue(2, 'Design', { parent: 1 })];
+  const open = [issue(1, 'Feature'), issue(2, 'Design', { parent: 1, devProcess: null })];
   assert.deepEqual(plan(open), [], 'a Design issue is open');
   const planned = [...feature({}), issue(3, 'Task', { parent: 1 })];
   assert.deepEqual(
@@ -144,7 +145,7 @@ test('a Feature blocked by an open Feature waits; a Bug needs no Design', () => 
 test('needs-spec ends when the blocking Design issue is closed', () => {
   const t = (design) => [
     issue(1, 'Feature'),
-    issue(2, 'Design', { parent: 1, ...design }),
+    issue(2, 'Design', { parent: 1, devProcess: null, ...design }),
     issue(3, 'Task', { parent: 1, labels: ['needs-spec'], blockedBy: [2] }),
   ];
   assert.deepEqual(plan(t({})), []);
@@ -180,7 +181,7 @@ test('a dropped Task puts the Tasks it blocked into needs-human', () => {
     issue(1, 'Feature'),
     issue(2, 'Task', { parent: 1, state: 'closed', stateReason: 'not_planned' }),
     issue(3, 'Task', { parent: 1, blockedBy: [2] }),
-    issue(4, 'Task', { parent: 1, blockedBy: [2], labels: ['needs-human'] }),
+    issue(4, 'Task', { parent: 1, blockedBy: [2], labels: ['needs-human', 'for-maintainer'] }),
   ];
   assert.deepEqual(plan(issues), [
     { type: 'needsHuman', issue: 3, reason: 'blocked by #2, which was closed as not planned' },
@@ -270,9 +271,8 @@ test('a stage gets a clock; limits and the timeout stop it', () => {
   assert.deepEqual(plan(working(old), NOW), [
     { type: 'needsHuman', issue: 2, reason: 'stage build has made no progress for 4 hours' },
   ]);
-  assert.deepEqual(plan(working({ ...old, labels: ['needs-human'] }), NOW), [
-    { type: 'stopClock', issue: 2 },
-  ]);
+  const waiting = { ...old, labels: ['needs-human', 'for-maintainer'] };
+  assert.deepEqual(plan(working(waiting), NOW), [{ type: 'stopClock', issue: 2 }]);
 });
 
 const reviewing = (number, pr, over = {}) => ({
@@ -313,4 +313,114 @@ test('a step that waits for the maintainer loses its clock', () => {
   const waiting = reviewing(1, 10, { labels: ['needs-human'] });
   assert.deepEqual(plan([waiting]), [{ type: 'stopClock', issue: 1 }]);
   assert.deepEqual(plan([{ ...waiting, trackedStage: null }]), []);
+});
+
+// The Decider (06-Pipeline §8)
+
+const decides = (issues, now = NOW) =>
+  plan(issues, now).filter((a) => ['startDecider', 'trackDeciding', 'handOver'].includes(a.type));
+const start = (number) => ({ type: 'startDecider', issue: number });
+const feature = issue(1, 'Feature');
+const design = (number, o = {}) => issue(number, 'Design', { parent: 1, ...o });
+const human = (number, o = {}) =>
+  issue(number, 'Task', { parent: 1, stage: 'build', labels: ['needs-human'], ...o });
+const pr = (o = {}) => ({
+  number: 30,
+  nodeId: 'n30',
+  sha: 's30',
+  approved: false,
+  behind: false,
+  rejected: false,
+  rejections: 0,
+  ciFailed: false,
+  ...o,
+});
+
+test('[06 §8.1] decidable: a released Design, and a released Task with needs-human', () => {
+  const of = (i, others = []) => decidable(i, index([feature, i, ...others]).byNumber);
+  assert.equal(of(design(2)), true);
+  assert.equal(of(human(2)), true);
+  assert.equal(of(design(2, { devProcess: null })), false, 'a Manual Design');
+  assert.equal(of(design(2, { labels: ['for-maintainer'] })), false);
+  assert.equal(of(design(2, { labels: ['deciding'] })), false);
+  assert.equal(of(design(2, { blockedBy: [3] }), [design(3)]), false, 'a blocked Design');
+  assert.equal(of(design(2, done)), false);
+  assert.equal(of(issue(2, 'Task', { parent: 1 })), false, 'a Task with nothing to answer');
+  assert.equal(of(human(2, { labels: ['needs-human', 'for-maintainer'] })), false);
+  assert.equal(of(human(2, { labels: ['needs-human', 'planning'] })), false);
+  const bug = issue(2, 'Feature', { labels: ['needs-human'] });
+  assert.equal(of(bug), false, 'needs-human on a Feature waits for the maintainer');
+});
+
+test('[06 §8.1] one issue at a time: the one that blocks the most, then the lowest number', () => {
+  const issues = [
+    feature,
+    design(2),
+    design(3),
+    issue(4, 'Task', { parent: 1, blockedBy: [3], devProcess: null }),
+  ];
+  assert.deepEqual(decides(issues), [start(3)]);
+  assert.deepEqual(decides([feature, design(3), design(2)]), [start(2)]);
+  const busy = human(5, { labels: ['needs-human', 'deciding'], decidingSince: NOW.toISOString() });
+  assert.deepEqual(decides([...issues, busy]), []);
+});
+
+test('[06 §8.1] a deciding label gets a clock and goes to the maintainer after 4 hours', () => {
+  const t = (decidingSince) => [
+    feature,
+    human(2, { labels: ['needs-human', 'deciding'], decidingSince }),
+  ];
+  assert.deepEqual(decides(t(null)), [{ type: 'trackDeciding', issue: 2 }]);
+  assert.deepEqual(decides(t('2026-12-21T17:00:00Z')), []);
+  assert.deepEqual(decides(t('2026-12-21T15:00:00Z')), [
+    { type: 'handOver', issue: 2, reason: 'the Decider has made no progress for 5 hours' },
+  ]);
+});
+
+test('[06 §8.4] a Design with a PR waits for its review until it is rejected', () => {
+  assert.deepEqual(decides([feature, design(2, { pr: pr() })]), []);
+  assert.deepEqual(decides([feature, design(2, { pr: pr({ rejected: true }) })]), [start(2)]);
+});
+
+test('[06 §8.4] no second design while a design PR is open; a Task still gets its answer', () => {
+  const open = design(2, { pr: pr() });
+  assert.deepEqual(decides([feature, open, design(3)]), []);
+  assert.deepEqual(decides([feature, open, design(3), human(4)]), [start(4)]);
+});
+
+test('[06 §8.4] two rejections, or red CI on an approved PR, go to the maintainer', () => {
+  const twice = design(2, { pr: pr({ rejected: true, rejections: 2 }) });
+  assert.deepEqual(decides([feature, twice]), [
+    { type: 'handOver', issue: 2, reason: '2 rejections of the design PR' },
+  ]);
+  const red = design(2, { pr: pr({ approved: true, ciFailed: true }) });
+  assert.deepEqual(decides([feature, red]), [
+    { type: 'handOver', issue: 2, reason: 'the approved design PR #30 has red CI' },
+  ]);
+  const gone = design(2, { pr: pr({ rejections: 2 }), labels: ['for-maintainer'] });
+  assert.deepEqual(decides([feature, gone]), []);
+});
+
+test('[06 §8.4] an approved design PR behind main is rebased, in turn with the Task PRs', () => {
+  const behind = design(2, { pr: pr({ approved: true, behind: true }) });
+  assert.deepEqual(rebases(feature, behind), [
+    { type: 'rebase', issue: 2, pr: 30, nodeId: 'n30', sha: 's30', design: true },
+  ]);
+  assert.equal(rebases(reviewing(9, 10), behind)[0].issue, 9);
+  const reviewed = design(2, { labels: ['deciding'], pr: pr({ approved: true }) });
+  assert.deepEqual(rebases(reviewed, reviewing(9, 40)), [], 'wait for the one under review');
+});
+
+test('[06 §4] restart takes for-maintainer off with needs-human', () => {
+  const off = { type: 'removeLabel', issue: 2, label: 'for-maintainer' };
+  assert.deepEqual(restart(issue(2, 'Task', { labels: ['for-maintainer'] })), [off]);
+  const stopped = issue(2, 'Task', { stage: 'build', labels: ['for-maintainer'] });
+  assert.deepEqual(restart(stopped)[0], off);
+  assert.equal(restart(stopped).length, 4);
+});
+
+test('[06 §8] the clock and the answer of the Decider round-trip in the status comment', () => {
+  const s = { ...emptyStatus(), decidingSince: '2026-12-21T20:00:00Z', decided: 1 };
+  assert.match(renderStatus(s), /Deciding since: 2026-12-21T20:00:00Z\nDecided: 1 of 1$/);
+  assert.deepEqual(parseStatus(renderStatus(s)), s);
 });

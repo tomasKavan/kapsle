@@ -2,7 +2,15 @@
 // Reading turns the API's issues into the snapshot `core.mjs` wants; acting turns an action of
 // `core.mjs` into REST calls.
 
-import { LIMITS, emptyStatus, parseStatus, renderStatus } from './core.mjs';
+import {
+  DECIDER_ANSWERS,
+  LIMITS,
+  emptyStatus,
+  index,
+  parseStatus,
+  released,
+  renderStatus,
+} from './core.mjs';
 
 export const FIELD = { devProcess: 51731191, stage: 51740383 };
 const VERSION = '2026-03-10';
@@ -94,19 +102,58 @@ export function countFromHistory({ reviews, commits, runs, stage, since }) {
 }
 
 /**
- * The repository is public: anyone can comment, and anyone can open a PR from a fork that says
- * `Closes #N`. Only the Apps speak for the pipeline, and only a branch here is a step's PR.
+ * The repository is public: anyone can comment or review, and anyone can open a PR from a fork
+ * that says `Closes #N`. Only the Apps and the maintainer count, and only a branch here.
  */
 const APPS = ['kapsle-agent[bot]', 'kapsle-controller[bot]'];
 const fromApp = (comment) => APPS.includes(comment.user?.login);
 
+const isHere = (api, repository) => repository?.full_name?.toLowerCase() === api.repo.toLowerCase();
+
 const openPulls = async (api) =>
-  (await api.list('/pulls?state=open')).filter(
-    (p) => p.head.repo?.full_name?.toLowerCase() === api.repo.toLowerCase(),
+  (await api.list('/pulls?state=open')).filter((p) => isHere(api, p.head.repo));
+
+/** The reviews that count: the Controller's and the maintainer's. Anyone can post one. */
+const reviewsOf = async (api, pr) => {
+  const maintainer = api.repo.split('/')[0];
+  return (await api.list(`/pulls/${pr}/reviews`)).filter(
+    (r) => fromApp(r) || r.user?.login === maintainer,
+  );
+};
+
+const prRuns = async (api, query) =>
+  (await api.get(`/actions/runs?event=pull_request&${query}&per_page=100`)).workflow_runs.filter(
+    (r) => isHere(api, r.head_repository),
   );
 
 const prOf = (issue, pulls) =>
   pulls.find((p) => new RegExp(`\\bCloses #${issue}\\b`, 'i').test(p.body ?? ''));
+
+const openPrOf = async (api, issue) => prOf(issue, await openPulls(api));
+
+/** The last review that decided something: a comment does not. */
+const lastDecision = (reviews) => reviews.filter((r) => r.state !== 'COMMENTED').at(-1);
+
+const rejectionsIn = (reviews) => reviews.filter((r) => r.state === 'CHANGES_REQUESTED').length;
+
+/** The PR of a released Design: its review, its CI and whether it is behind. */
+async function designPr(api, pr, base) {
+  const [plain, reviews, runs] = await Promise.all([
+    reviewPr(api, pr),
+    reviewsOf(api, pr.number),
+    prRuns(api, `head_sha=${pr.head.sha}`),
+  ]);
+  const last = lastDecision(reviews);
+  const ci = runs
+    .filter((r) => r.name === 'pr')
+    .sort((a, b) => b.created_at.localeCompare(a.created_at))[0];
+  return {
+    ...plain,
+    rejected: last?.state === 'CHANGES_REQUESTED' && last.commit_id === pr.head.sha,
+    rejections: rejectionsIn(reviews) - base,
+    ciFailed: ci?.conclusion === 'failure',
+  };
+}
 
 /** The PR of a Task in `review`, and whether it is behind its base. */
 async function reviewPr(api, pr) {
@@ -124,13 +171,9 @@ async function historyOf(api, issue, pulls, { stage, since }) {
   const pr = prOf(issue, pulls);
   if (!pr) return { rejections: 0, ciFixPushes: 0 };
   const [reviews, commits, runs] = await Promise.all([
-    api.list(`/pulls/${pr.number}/reviews`),
+    reviewsOf(api, pr.number),
     api.list(`/pulls/${pr.number}/commits`),
-    api
-      .get(
-        `/actions/runs?event=pull_request&branch=${encodeURIComponent(pr.head.ref)}&per_page=100`,
-      )
-      .then((r) => r.workflow_runs),
+    prRuns(api, `branch=${encodeURIComponent(pr.head.ref)}`),
   ]);
   return countFromHistory({ reviews, commits, runs, stage, since });
 }
@@ -194,6 +237,7 @@ export async function loadSnapshot(api) {
     issues.push(toIssue(raw, blockedBy));
   }
   await addClocks(api, issues);
+  await addDecider(api, issues);
   return issues;
 }
 
@@ -219,6 +263,162 @@ async function addClocks(api, issues) {
   }
 }
 
+/** What the Decider rules need: its clock, and the PRs of the released Designs. */
+async function addDecider(api, issues) {
+  const open = issues.filter((i) => i.state === 'open');
+  const { byNumber } = index(issues);
+  const designs = open.filter((i) => i.type === 'Design' && released(i, byNumber));
+  const deciding = open.filter((i) => i.labels.includes('deciding'));
+  if (designs.length === 0 && deciding.length === 0) return;
+  const pulls = designs.length > 0 ? await openPulls(api) : [];
+  for (const i of new Set([...designs, ...deciding])) {
+    const st = (await findStatus(api, i.number)).status ?? emptyStatus();
+    i.decidingSince = st.decidingSince ?? null;
+    const pr = i.type === 'Design' && prOf(i.number, pulls);
+    if (pr) i.pr = await designPr(api, pr, st.base.rejections);
+  }
+}
+
+/** Change the status comment of an issue; creates it if there is none. */
+async function updateStatus(api, issue, change) {
+  const { id, status } = await findStatus(api, issue);
+  const st = { ...(status ?? emptyStatus()) };
+  change(st);
+  await saveStatus(api, issue, id, st);
+}
+
+const addLabel = (api, n, label) => api.post(`/issues/${n}/labels`, { labels: [label] });
+const removeLabel = (api, n, label) => api.del(`/issues/${n}/labels/${encodeURIComponent(label)}`);
+const clearStage = (api, n) => api.del(`/issues/${n}/issue-field-values/${FIELD.stage}`);
+
+async function startDecider(api, n) {
+  // the clock first, so the label never meets an old one
+  await updateStatus(api, n, (st) => {
+    st.decidingSince = now();
+  });
+  await addLabel(api, n, 'deciding');
+}
+
+/**
+ * The issue waits for the maintainer: `for-maintainer` on, `deciding` off. The rejections of a
+ * design PR start from zero again when he gives it back.
+ */
+async function toMaintainer(api, issue) {
+  const n = issue.number;
+  const pr = issue.type === 'Design' && (await openPrOf(api, n));
+  const rejections = pr ? rejectionsIn(await reviewsOf(api, pr.number)) : null;
+  await updateStatus(api, n, (st) => {
+    delete st.decidingSince;
+    if (rejections !== null) st.base = { rejections };
+  });
+  await addLabel(api, n, 'for-maintainer');
+  if (issue.labels.includes('deciding')) await removeLabel(api, n, 'deciding');
+}
+
+async function handOver(api, issue, reason) {
+  await toMaintainer(api, issue);
+  const maintainer = api.repo.split('/')[0];
+  await api.post(`/issues/${issue.number}/comments`, {
+    body: `**Needs human** — #${issue.number}\n**Stuck on:** ${reason}\n@${maintainer}`,
+  });
+  return `#${issue.number}: for-maintainer (${reason})`;
+}
+
+/**
+ * The Decider's verdict (06-Pipeline §8.2), enforced here: the trial mode (§8.5) and the one
+ * answer a Task gets hold whatever the agent asks for.
+ * @returns {Promise<{message: string, stop: boolean}>} `stop`: refused, nothing changed
+ */
+export async function recordVerdict(api, number, verdict, mode) {
+  const issue = toIssue(await api.get(`/issues/${number}`));
+  const refuse = (why) => ({ message: `#${number}: refused — ${why}`, stop: true });
+  if (mode !== 'decide' || verdict === 'human') {
+    await toMaintainer(api, issue);
+    const why = verdict === 'human' ? '' : ` (trial mode: \`${verdict}\` not applied)`;
+    return { message: `#${number}: for-maintainer${why}`, stop: false };
+  }
+  if (issue.type !== 'Task' || !issue.labels.includes('needs-human')) {
+    return refuse(`\`${verdict}\` is for a Task with needs-human`);
+  }
+  if (verdict === 'spec') {
+    const blockers = await api.list(`/issues/${number}/dependencies/blocked_by`);
+    if (!blockers.some((b) => b.type?.name === 'Design' && b.state === 'open')) {
+      return refuse('create the Design issue and make the Task blocked by it first');
+    }
+    if (issue.stage) await clearStage(api, number);
+    await addLabel(api, number, 'needs-spec');
+  } else {
+    const { status } = await findStatus(api, number);
+    if ((status?.decided ?? 0) >= DECIDER_ANSWERS) {
+      return refuse('this Task had its answer; the only verdict is `human`');
+    }
+    await updateStatus(api, number, (st) => {
+      st.decided = (st.decided ?? 0) + 1;
+    });
+  }
+  await updateStatus(api, number, (st) => {
+    delete st.decidingSince;
+  });
+  if (issue.labels.includes('deciding')) await removeLabel(api, number, 'deciding');
+  // last: its removal starts the Project manager
+  await removeLabel(api, number, 'needs-human');
+  return { message: `#${number}: ${verdict}`, stop: false };
+}
+
+/**
+ * What the job `agent-decide` has to do: run the Decider, the Controller, or both.
+ * A design PR that waits for a review (after a rebase) needs the Controller only.
+ * @returns {Promise<{decide: boolean, review: boolean}>}
+ */
+export async function decideJob(api, number, mode) {
+  const chain = await loadChain(api, number);
+  const issue = chain[0];
+  const { byNumber } = index(chain);
+  const why =
+    (issue.state !== 'open' && 'is closed') ||
+    (!released(issue, byNumber) && 'is not released for agents') ||
+    (!issue.labels.includes('deciding') && 'has no label deciding') ||
+    (issue.labels.includes('for-maintainer') && 'waits for the maintainer') ||
+    (issue.type !== 'Design' &&
+      !(issue.type === 'Task' && issue.labels.includes('needs-human')) &&
+      'is no Design and no Task with needs-human');
+  if (why) throw new Error(`#${number} ${why}`);
+  if (issue.type !== 'Design' || mode !== 'decide') return { decide: true, review: false };
+  const pr = await openPrOf(api, number);
+  if (!pr) return { decide: true, review: true };
+  const last = lastDecision(await reviewsOf(api, pr.number));
+  const rejected = last?.state === 'CHANGES_REQUESTED' && last.commit_id === pr.head.sha;
+  return { decide: rejected, review: true };
+}
+
+/** The number of the design PR to review, or null: none, or the issue was handed over. */
+export async function designPrNumber(api, number) {
+  const issue = toIssue(await api.get(`/issues/${number}`));
+  if (issue.labels.includes('for-maintainer')) return null;
+  return (await openPrOf(api, number))?.number ?? null;
+}
+
+/**
+ * The end of the job `agent-decide`: whatever the agents left behind without a result goes to
+ * the maintainer now, so the Project manager does not start the same work again and again.
+ */
+export async function settle(api, number) {
+  const issue = toIssue(await api.get(`/issues/${number}`));
+  const done = `#${number}: settled`;
+  if (issue.state !== 'open' || issue.labels.includes('for-maintainer')) return done;
+  if (issue.type === 'Task') {
+    if (!issue.labels.includes('needs-human')) return done;
+    return handOver(api, issue, 'the Decider ended without a verdict');
+  }
+  const pr = await openPrOf(api, number);
+  if (!pr) return handOver(api, issue, 'the Decider ended without a design PR');
+  const last = lastDecision(await reviewsOf(api, pr.number));
+  if (last?.commit_id !== pr.head.sha) {
+    return handOver(api, issue, `the design PR #${pr.number} got no review`);
+  }
+  return done;
+}
+
 const needsHumanComment = (a, issue) =>
   [
     `**Needs human** — step #${a.issue}, stage ${issue?.stage ?? 'none'}`,
@@ -239,7 +439,7 @@ export async function execute(api, a, issues) {
       });
       return `#${n}: Stage = ${a.stage}`;
     case 'clearStage':
-      await api.del(`/issues/${n}/issue-field-values/${FIELD.stage}`);
+      await clearStage(api, n);
       return `#${n}: Stage cleared`;
     case 'trackStage': {
       const { id, status } = await findStatus(api, n);
@@ -252,6 +452,8 @@ export async function execute(api, a, issues) {
     case 'resetCounters': {
       const { id, status } = await findStatus(api, n);
       const st = { ...emptyStatus(), stage: status?.stage ?? null, since: now() };
+      // the Decider's answer counts for the life of the Task (06-Pipeline §8.2)
+      if (status?.decided) st.decided = status.decided;
       const { rejections } = await historyOf(api, n, await openPulls(api), st);
       await saveStatus(api, n, id, { ...st, base: { rejections } });
       return `#${n}: counters reset`;
@@ -261,11 +463,21 @@ export async function execute(api, a, issues) {
     case 'startPlanner':
       await api.post(`/issues/${n}/labels`, { labels: ['planning'] });
       return `#${n}: Planner started (label planning)`;
+    case 'startDecider':
+      await startDecider(api, n);
+      return `#${n}: Decider started (label deciding)`;
+    case 'trackDeciding':
+      await updateStatus(api, n, (st) => {
+        st.decidingSince = now();
+      });
+      return `#${n}: clock started for the Decider`;
+    case 'handOver':
+      return handOver(api, issue, a.reason);
     case 'addLabel':
-      await api.post(`/issues/${n}/labels`, { labels: [a.label] });
+      await addLabel(api, n, a.label);
       return `#${n}: +${a.label}`;
     case 'removeLabel':
-      await api.del(`/issues/${n}/labels/${encodeURIComponent(a.label)}`);
+      await removeLabel(api, n, a.label);
       return `#${n}: -${a.label}`;
     case 'closeCompleted':
       await api.patch(`/issues/${n}`, { state: 'closed', state_reason: 'completed' });
@@ -295,7 +507,7 @@ const UPDATE_BRANCH = `mutation ($id: ID!, $sha: GitObjectID!) {
   }
 }`;
 
-/** Rebase the PR on its base and start `review` again: the push dismisses the approval. */
+/** Rebase the PR on its base and review it again: the push dismisses the approval. */
 async function rebase(api, a, issues) {
   const n = a.issue;
   try {
@@ -303,7 +515,13 @@ async function rebase(api, a, issues) {
   } catch (error) {
     if (!/conflict/i.test(error.message)) throw error;
     const reason = `PR #${a.pr} is behind \`main\` and cannot be rebased: ${error.message}`;
-    return execute(api, { type: 'needsHuman', issue: n, reason }, issues);
+    const type = a.design ? 'handOver' : 'needsHuman';
+    return execute(api, { type, issue: n, reason }, issues);
+  }
+  if (a.design) {
+    // `agent-decide` finds the PR waiting and runs the Controller only
+    await startDecider(api, n);
+    return `#${n}: design PR #${a.pr} rebased, review again`;
   }
   for (const step of [
     { type: 'clearStage', issue: n },

@@ -133,11 +133,11 @@ function waitingCard(w) {
   const label = { design: 'Design open', phase: 'Phase finished' }[kind] ?? kind;
   return h(
     'article',
-    { class: `card ${kind === 'needs-human' || kind === 'needs-spec' ? 'alert' : ''}` },
+    { class: `card ${kind === 'needs-human' || kind === 'for-maintainer' ? 'alert' : ''}` },
     h(
       'header',
       null,
-      chip(label, kind.startsWith('needs') ? 'bad' : 'warn'),
+      chip(label, kind === 'needs-human' || kind === 'for-maintainer' ? 'bad' : 'warn'),
       issueLink(issue.number),
       w.stage && chip(w.stage),
     ),
@@ -163,7 +163,11 @@ function taskCard(t) {
     h('header', null, issueLink(t.number), t.since && h('span', { class: 'dim' }, span(t.since))),
     h('h3', null, link(t.url, t.title)),
     t.feature && h('p', { class: 'dim' }, t.feature.title),
-    t.labels.filter((l) => l.startsWith('needs-') || l === 'planning').map((l) => chip(l, 'bad')),
+    t.labels
+      .filter(
+        (l) => l.startsWith('needs-') || ['planning', 'deciding', 'for-maintainer'].includes(l),
+      )
+      .map((l) => chip(l, 'bad')),
     t.column === 'queue' &&
       t.blockers.length > 0 &&
       h(

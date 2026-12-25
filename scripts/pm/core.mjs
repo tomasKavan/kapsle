@@ -1,5 +1,5 @@
 // The Project manager's decisions (docs/dev/design/basics/05-Planning.md §4–§7,
-// 06-Pipeline.md §4–§5). Pure: a snapshot of issues in, a list of actions out. Reading GitHub
+// 06-Pipeline.md §4–§5, §8). Pure: a snapshot of issues in, a list of actions out. Reading GitHub
 // and doing the actions is the adapter's job, so this file can be tested without a network.
 
 export const STAGES = ['scout', 'interface', 'tests', 'build', 'freeze', 'docs', 'review'];
@@ -23,6 +23,12 @@ export const LIMITS = {
 };
 /** A stage that has not moved on after this long is stuck (06-Pipeline §4). */
 export const STAGE_TIMEOUT_HOURS = 4;
+/** A `deciding` label older than this goes to the maintainer (06-Pipeline §8.1). */
+export const DECIDING_TIMEOUT_HOURS = 4;
+/** Rejections of a design PR before it goes to the maintainer (06-Pipeline §8.4). */
+export const DESIGN_REJECTIONS = 2;
+/** `retry` and `answer` verdicts one Task gets (06-Pipeline §8.2). */
+export const DECIDER_ANSWERS = 1;
 
 /**
  * @typedef {object} Issue
@@ -38,8 +44,12 @@ export const STAGE_TIMEOUT_HOURS = 4;
  * @property {string|null} [trackedStage]  the stage the status comment says the clock runs for
  * @property {string|null} [stageSince]    ISO time the tracked stage began
  * @property {{rejections: number, ciFixPushes: number, fixesOfOneTest: number, suiteRuns: number}} [counters]
- * @property {{number: number, nodeId: string, sha: string, approved: boolean, behind: boolean}} [pr]
- *                                       of a Task in `review`: `approved` = auto-merge is on
+ * @property {{number: number, nodeId: string, sha: string, approved: boolean, behind: boolean,
+ *   rejected?: boolean, rejections?: number, ciFailed?: boolean}} [pr]
+ *                                       of a Task in `review`, or of a released Design:
+ *                                       `approved` = auto-merge is on; the rest is of a Design only:
+ *                                       `rejected` = changes are requested on the current head
+ * @property {string|null} [decidingSince] ISO time the Decider was started
  * @property {boolean} [phaseListed]       the adapter found the merged-PR list in a Phase issue
  */
 
@@ -49,9 +59,9 @@ export const STAGE_TIMEOUT_HOURS = 4;
  *   | {type: 'addLabel' | 'removeLabel', issue: number, label: string}
  *   | {type: 'closeCompleted', issue: number}
  *   | {type: 'listPhase', issue: number}
- *   | {type: 'rebase', issue: number, pr: number, nodeId: string, sha: string}
-  | {type: 'stopClock', issue: number}
-  | {type: 'needsHuman', issue: number, reason: string}} Action */
+ *   | {type: 'rebase', issue: number, pr: number, nodeId: string, sha: string, design?: boolean}
+ *   | {type: 'stopClock' | 'startDecider' | 'trackDeciding', issue: number}
+ *   | {type: 'needsHuman' | 'handOver', issue: number, reason: string}} Action */
 
 const hasLabel = (i, label) => i.labels.includes(label);
 const isReleased = (i) => i.devProcess === 'Released for agents';
@@ -207,32 +217,116 @@ export function plan(issues, now = new Date()) {
       }
     }
   }
-  const next = nextRebase(issues);
+  const decider = deciderActions(issues, ix, now);
+  actions.push(...decider);
+  const handedOver = new Set(decider.filter((a) => a.type === 'handOver').map((a) => a.issue));
+  const next = nextRebase(issues.filter((i) => !handedOver.has(i.number)));
   if (next) actions.push(next);
   return actions;
 }
 
 /**
+ * decidable(i) of 06-Pipeline §8.1, plus: a Design with a PR waits for its review and CI until
+ * the Controller rejects it.
+ */
+export function decidable(i, byNumber) {
+  if (i.state !== 'open' || hasLabel(i, 'for-maintainer') || hasLabel(i, 'deciding')) return false;
+  if (!released(i, byNumber)) return false;
+  if (i.type === 'Design') {
+    return i.blockedBy.every((n) => resolved(byNumber.get(n))) && (!i.pr || i.pr.rejected);
+  }
+  return i.type === 'Task' && hasLabel(i, 'needs-human') && !hasLabel(i, 'planning');
+}
+
+/** Why an open issue must leave the Decider's hands, or null. */
+function deciderFailed(i, now) {
+  if (i.state !== 'open' || hasLabel(i, 'for-maintainer')) return null;
+  if (i.type === 'Design' && i.pr) {
+    if (i.pr.rejections >= DESIGN_REJECTIONS)
+      return `${i.pr.rejections} rejections of the design PR`;
+    if (i.pr.approved && !i.pr.behind && i.pr.ciFailed) {
+      return `the approved design PR #${i.pr.number} has red CI`;
+    }
+  }
+  if (hasLabel(i, 'deciding') && i.decidingSince) {
+    const hours = (now - new Date(i.decidingSince)) / 3_600_000;
+    if (hours >= DECIDING_TIMEOUT_HOURS) {
+      return `the Decider has made no progress for ${Math.floor(hours)} hours`;
+    }
+  }
+  return null;
+}
+
+/** Hand over what failed, then start the Decider on one issue (06-Pipeline §8.1). */
+function deciderActions(issues, ix, now) {
+  const actions = [];
+  for (const i of issues) {
+    const reason = deciderFailed(i, now);
+    if (reason) actions.push({ type: 'handOver', issue: i.number, reason });
+    else if (i.state === 'open' && hasLabel(i, 'deciding') && !i.decidingSince) {
+      actions.push({ type: 'trackDeciding', issue: i.number });
+    }
+  }
+  if (issues.some((i) => i.state === 'open' && hasLabel(i, 'deciding'))) return actions;
+
+  const handedOver = new Set(actions.map((a) => a.issue));
+  // a second design would edit the docs an open design PR edits
+  const designInFlight = issues.some(
+    (i) =>
+      i.type === 'Design' &&
+      i.state === 'open' &&
+      i.pr &&
+      !i.pr.rejected &&
+      !hasLabel(i, 'for-maintainer'),
+  );
+  const open = issues.filter((i) => i.state === 'open');
+  const blocks = (i) =>
+    open.filter((o) => effectiveBlockers(o, ix.byNumber).includes(i.number)).length;
+  const [first] = open
+    .filter((i) => decidable(i, ix.byNumber) && !handedOver.has(i.number))
+    .filter((i) => !(designInFlight && i.type === 'Design' && !i.pr))
+    .map((i) => ({ number: i.number, blocks: blocks(i) }))
+    .sort((a, b) => b.blocks - a.blocks || a.number - b.number);
+  if (first) actions.push({ type: 'startDecider', issue: first.number });
+  return actions;
+}
+
+/**
  * An approved PR that fell behind `main` cannot merge: rebase it and review it again
- * (06-Pipeline §1.1). One at a time, because each merge puts the others behind again.
+ * (06-Pipeline §1.1, §8.4). One at a time, because each merge puts the others behind again.
  * @param {Issue[]} issues @returns {Action|null}
  */
 function nextRebase(issues) {
-  const approved = issues
-    .filter((t) => t.state === 'open' && t.stage === 'review' && t.pr?.approved)
-    .filter((t) => !STOPS.some((l) => hasLabel(t, l)));
+  const approved = issues.filter((i) => {
+    if (i.state !== 'open' || !i.pr?.approved) return false;
+    if (i.type === 'Design') return !hasLabel(i, 'for-maintainer');
+    return i.stage === 'review' && !STOPS.some((l) => hasLabel(i, l));
+  });
   // an up-to-date one is in review or about to merge: wait for it
-  if (approved.some((t) => !t.pr.behind)) return null;
-  const t = approved.sort((x, y) => x.pr.number - y.pr.number)[0];
-  if (!t) return null;
-  const { number: pr, nodeId, sha } = t.pr;
-  return { type: 'rebase', issue: t.number, pr, nodeId, sha };
+  if (approved.some((i) => !i.pr.behind)) return null;
+  const first = approved
+    .filter((i) => !hasLabel(i, 'deciding'))
+    .sort((x, y) => x.pr.number - y.pr.number)[0];
+  if (!first) return null;
+  const { number: pr, nodeId, sha } = first.pr;
+  return {
+    type: 'rebase',
+    issue: first.number,
+    pr,
+    nodeId,
+    sha,
+    ...(first.type === 'Design' ? { design: true } : {}),
+  };
 }
 
-/** The maintainer removed `needs-human`: start the same stage again (06-Pipeline §4). */
+/** `needs-human` was removed: start the same stage again (06-Pipeline §4). */
 export function restart(task) {
-  if (task.stage === null) return [];
+  const actions = hasLabel(task, 'for-maintainer')
+    ? [{ type: 'removeLabel', issue: task.number, label: 'for-maintainer' }]
+    : [];
+  if (task.stage === null) return actions;
   return [
+    ...actions,
     { type: 'resetCounters', issue: task.number },
     { type: 'clearStage', issue: task.number },
     { type: 'setStage', issue: task.number, stage: task.stage },
@@ -268,7 +362,8 @@ const MARK = '<!-- pm-status -->';
  * the clock of the stage, the rejections as they were at the last reset, and the counters
  * GitHub does not record.
  * @typedef {{stage: string|null, since: string|null, base: {rejections: number},
- *   fixes: Record<string, number>, suiteRuns: number, coverageReturns?: number}} Status
+ *   fixes: Record<string, number>, suiteRuns: number, coverageReturns?: number,
+ *   decidingSince?: string, decided?: number}} Status
  */
 
 /** @returns {Status} */
@@ -291,6 +386,8 @@ export function renderStatus(s) {
     ...(s.coverageReturns
       ? [`Coverage returns: ${s.coverageReturns} of ${LIMITS.coverageReturns}`]
       : []),
+    ...(s.decidingSince ? [`Deciding since: ${s.decidingSince}`] : []),
+    ...(s.decided ? [`Decided: ${s.decided} of ${DECIDER_ANSWERS}`] : []),
   ].join('\n');
 }
 
@@ -309,6 +406,10 @@ export function parseStatus(comment) {
     if (r) s.suiteRuns = Number(r[1]);
     const c = /^Coverage returns: (\d+) of \d+$/.exec(line);
     if (c) s.coverageReturns = Number(c[1]);
+    const d = /^Deciding since: (\S+)$/.exec(line);
+    if (d) s.decidingSince = d[1];
+    const a = /^Decided: (\d+) of \d+$/.exec(line);
+    if (a) s.decided = Number(a[1]);
   }
   return s;
 }

@@ -9,9 +9,10 @@ on:
     types: [closed, unlabeled]
   pull_request:
     types: [closed]
-  # An approval can come after `main` has moved: look for PRs to rebase.
+  # An approval can come after `main` has moved: look for PRs to rebase. After the Decider,
+  # the next issue can start.
   workflow_run:
-    workflows: [agent-review]
+    workflows: [agent-review, agent-decide]
     types: [completed]
   workflow_dispatch:
     inputs:

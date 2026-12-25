@@ -25,6 +25,14 @@ test('role-paths: the Coder may not touch docs, the Writer only docs/user', () =
   assert.equal(p.length, 3);
 });
 
+test('role-paths: the Decider changes only the design docs, not basics/', () => {
+  assert.deepEqual(checkRolePaths([c('a', 'Decider', ['docs/dev/design/kapsle/05-X.md'])]), []);
+  const p = checkRolePaths([
+    c('b', 'Decider', ['docs/dev/design/basics/06-Pipeline.md', 'docs/user/x.md', 'AGENTS.md']),
+  ]);
+  assert.equal(p.length, 3);
+});
+
 test('role-paths: the Tester may not touch source or measured fixtures', () => {
   const p = checkRolePaths([
     c('a', 'Tester', ['packages/ui/src/a.ts', 'fixtures/captured/t.json']),

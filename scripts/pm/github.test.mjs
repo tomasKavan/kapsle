@@ -3,12 +3,16 @@ import { test } from 'node:test';
 import {
   FIELD,
   countFromHistory,
+  decideJob,
+  designPrNumber,
   execute,
   findStatus,
   loadChain,
   loadSnapshot,
   makeApi,
   recordCount,
+  recordVerdict,
+  settle,
   toIssue,
 } from './github.mjs';
 
@@ -359,4 +363,254 @@ test('a PR from a fork is never the PR of a Task', async () => {
     asked.filter((p) => p.startsWith('/pulls/')),
     ['/pulls/9/reviews', '/pulls/9/commits'],
   );
+});
+
+// The Decider (06-Pipeline §8)
+
+/** One issue with its comments, PRs and reviews in memory. */
+function world({
+  type = 'Task',
+  labels = [],
+  stage = 'build',
+  pulls = [],
+  reviews = [],
+  blockers = [],
+}) {
+  const issue = {
+    number: 4,
+    type: { name: type },
+    state: 'open',
+    labels: [...labels],
+    issue_field_values: [
+      field('Dev process', 'Released for agents'),
+      ...(stage ? [field('Stage', stage)] : []),
+    ],
+  };
+  const parent = {
+    number: 1,
+    type: { name: 'Feature' },
+    state: 'open',
+    labels: [],
+    issue_field_values: [field('Dev process', 'Released for agents')],
+  };
+  issue.parent_issue_url = 'https://api.github.com/repos/o/r/issues/1';
+  const comments = [];
+  const log = [];
+  const api = {
+    repo: 'o/r',
+    get: async (p) => (p === '/issues/1' ? parent : issue),
+    list: async (p) => {
+      if (p.startsWith('/pulls?')) return pulls;
+      if (p.endsWith('/reviews')) return reviews;
+      if (p.endsWith('/comments')) return comments;
+      return blockers;
+    },
+    post: async (p, b) => {
+      if (p.endsWith('/comments'))
+        return comments.push({ id: comments.length + 1, user: app, body: b.body });
+      if (p.endsWith('/labels')) issue.labels.push(...b.labels);
+      log.push(`+ ${p.endsWith('/labels') ? b.labels[0] : p}`);
+    },
+    patch: async (_p, b) => {
+      comments[0].body = b.body;
+    },
+    del: async (p) => {
+      const name = p.split('/').at(-1);
+      issue.labels = issue.labels.filter((l) => l !== name);
+      log.push(p.includes('issue-field-values') ? '- stage' : `- ${name}`);
+    },
+  };
+  return { api, issue, comments, log };
+}
+
+const designPull = (o = {}) => ({
+  number: 30,
+  body: '## What\nx. Closes #4',
+  head: { sha: 'abc', repo: { full_name: 'o/r' } },
+  ...o,
+});
+const controller = { login: 'kapsle-controller[bot]' };
+const rejected = { state: 'CHANGES_REQUESTED', commit_id: 'abc', user: controller };
+const stuck = { labels: ['needs-human', 'deciding'] };
+
+test('[06 §8.5] in trial mode no verdict is applied: the issue goes to the maintainer', async () => {
+  const { api, log } = world(stuck);
+  const r = await recordVerdict(api, 4, 'answer', 'advise');
+  assert.match(r.message, /trial mode/);
+  assert.deepEqual(log, ['+ for-maintainer', '- deciding']);
+});
+
+test('[06 §8.2] a Task gets one answer; needs-human is removed last', async () => {
+  const { api, issue, comments, log } = world(stuck);
+  assert.equal((await recordVerdict(api, 4, 'answer', 'decide')).stop, false);
+  assert.deepEqual(log, ['- deciding', '- needs-human']);
+  assert.match(comments[0].body, /Decided: 1 of 1/);
+  issue.labels = ['needs-human', 'deciding'];
+  log.length = 0;
+  for (const verdict of ['answer', 'retry']) {
+    assert.match((await recordVerdict(api, 4, verdict, 'decide')).message, /only verdict/);
+  }
+  assert.deepEqual(log, []);
+  assert.equal((await recordVerdict(api, 4, 'human', 'decide')).stop, false);
+});
+
+test('[06 §8.2] spec needs the Design issue; it clears the Stage first', async () => {
+  const without = world(stuck);
+  assert.equal((await recordVerdict(without.api, 4, 'spec', 'decide')).stop, true);
+  assert.deepEqual(without.log, []);
+  const { api, log } = world({ ...stuck, blockers: [{ type: { name: 'Design' }, state: 'open' }] });
+  await recordVerdict(api, 4, 'spec', 'decide');
+  assert.deepEqual(log, ['- stage', '+ needs-spec', '- deciding', '- needs-human']);
+});
+
+test('[06 §8.2] resetCounters keeps the answer a Task had', async () => {
+  const { api, comments } = world(stuck);
+  await recordVerdict(api, 4, 'retry', 'decide');
+  await execute(api, { type: 'resetCounters', issue: 4 }, []);
+  assert.match(comments[0].body, /Decided: 1 of 1/);
+});
+
+test('[06 §8.1] the Decider starts with a clock, then the label', async () => {
+  const { api, comments, log } = world({ type: 'Design', stage: null });
+  await execute(api, { type: 'startDecider', issue: 4 }, []);
+  assert.match(comments[0].body, /Deciding since: 20/);
+  assert.deepEqual(log, ['+ deciding']);
+});
+
+test('[06 §8.3] a hand-over mentions the maintainer and restarts the rejection count', async () => {
+  const { api, issue, comments } = world({
+    type: 'Design',
+    labels: ['deciding'],
+    pulls: [designPull()],
+    reviews: [rejected, rejected],
+  });
+  await execute(api, { type: 'handOver', issue: 4, reason: 'why' }, [toIssue(issue)]);
+  assert.match(comments[0].body, /Baseline: rejections 2/);
+  assert.equal(comments[1].body, '**Needs human** — #4\n**Stuck on:** why\n@o');
+  assert.deepEqual(issue.labels, ['for-maintainer']);
+});
+
+test('[06 §8.4] a PR from a fork is never the design PR', async () => {
+  const fork = designPull({ head: { sha: 'abc', repo: { full_name: 'x/r' } } });
+  const gone = designPull({ head: { sha: 'abc', repo: null } });
+  const { api } = world({ type: 'Design', pulls: [fork, gone] });
+  assert.equal(await designPrNumber(api, 4), null);
+});
+
+test('[06 §8.4] the job: a PR waiting for review needs the Controller only', async () => {
+  const at = (o) => world({ type: 'Design', labels: ['deciding'], stage: null, ...o }).api;
+  assert.deepEqual(await decideJob(at({}), 4, 'decide'), { decide: true, review: true });
+  const waiting = at({ pulls: [designPull()] });
+  assert.deepEqual(await decideJob(waiting, 4, 'decide'), { decide: false, review: true });
+  const again = at({ pulls: [designPull()], reviews: [rejected] });
+  assert.deepEqual(await decideJob(again, 4, 'decide'), { decide: true, review: true });
+  assert.deepEqual(await decideJob(at({}), 4, 'advise'), { decide: true, review: false });
+  await assert.rejects(decideJob(at({ labels: [] }), 4, 'decide'), /no label deciding/);
+});
+
+test('[06 §8] settle hands over what the agents left without a result', async () => {
+  const over = async (o) => {
+    const { api, issue } = world(o);
+    await settle(api, 4);
+    return issue.labels.includes('for-maintainer');
+  };
+  assert.equal(await over(stuck), true, 'no verdict');
+  assert.equal(await over({ labels: [] }), false, 'answered');
+  const d = { type: 'Design', labels: [] };
+  assert.equal(await over(d), true, 'no PR');
+  assert.equal(await over({ ...d, pulls: [designPull()] }), true, 'no review');
+  assert.equal(await over({ ...d, pulls: [designPull()], reviews: [rejected] }), false);
+});
+
+test('[06 §8.1] the snapshot reads the PR of a released Design', async () => {
+  const raws = [
+    {
+      ...raw(1, 'open'),
+      type: { name: 'Feature' },
+      issue_field_values: [field('Dev process', 'Released for agents')],
+    },
+    {
+      ...raw(4, 'open', 1),
+      type: { name: 'Design' },
+      issue_field_values: [field('Dev process', 'Released for agents')],
+    },
+  ];
+  const pull = designPull({ auto_merge: {}, base: { ref: 'main' }, node_id: 'n' });
+  const api = {
+    repo: 'o/r',
+    list: async (p) => {
+      if (p.startsWith('/issues?')) return raws;
+      if (p.startsWith('/pulls?')) return [pull];
+      if (p.endsWith('/reviews'))
+        return [rejected, { state: 'COMMENTED', commit_id: 'abc', user: controller }];
+      return [];
+    },
+    get: async (p) =>
+      p.startsWith('/compare/')
+        ? { behind_by: 1 }
+        : {
+            workflow_runs: [
+              {
+                name: 'pr',
+                conclusion: 'failure',
+                created_at: '1',
+                head_repository: { full_name: 'o/r' },
+              },
+            ],
+          },
+  };
+  const [, d] = await loadSnapshot(api);
+  assert.deepEqual(d.pr, {
+    number: 30,
+    nodeId: 'n',
+    sha: 'abc',
+    approved: true,
+    behind: true,
+    rejected: true,
+    rejections: 1,
+    ciFailed: true,
+  });
+});
+
+test('a review of a stranger counts for nothing; the maintainer and the Controller do', async () => {
+  const by = (login) => ({ state: 'CHANGES_REQUESTED', commit_id: 'abc', user: { login } });
+  const at = (reviews) =>
+    world({ type: 'Design', labels: ['deciding'], pulls: [designPull()], reviews }).api;
+  assert.equal((await decideJob(at([by('stranger')]), 4, 'decide')).decide, false);
+  assert.equal((await decideJob(at([by('o')]), 4, 'decide')).decide, true);
+  assert.equal((await decideJob(at([by('kapsle-controller[bot]')]), 4, 'decide')).decide, true);
+});
+
+test('a CI run of a fork branch is not counted', async () => {
+  const commit = (sha, date) => ({ sha, commit: { committer: { date } } });
+  const run = (repo) => ({
+    name: 'pr',
+    head_sha: 'zzz',
+    conclusion: 'failure',
+    created_at: '2000-01-01T00:00:00Z',
+    head_repository: { full_name: repo },
+  });
+  const counted = async (repo) => {
+    const { api, comments } = world({ stage: 'freeze', pulls: [designPull()] });
+    api.list = async (p) => {
+      if (p.startsWith('/pulls?'))
+        return [designPull({ head: { ref: 'b', repo: { full_name: 'o/r' } } })];
+      if (p.endsWith('/commits')) return [commit('a', '2001-01-01T00:00:00Z')];
+      return p.endsWith('/comments') ? comments : [];
+    };
+    api.get = async () => ({ workflow_runs: [run(repo)] });
+    comments.push({
+      id: 1,
+      user: app,
+      body: '<!-- pm-status -->\nStage: freeze since 1999-01-01T00:00:00Z',
+    });
+    const raws = [
+      { ...raw(4, 'open'), type: { name: 'Task' }, issue_field_values: [field('Stage', 'freeze')] },
+    ];
+    const list = api.list;
+    api.list = async (p) => (p.startsWith('/issues?') ? raws : list(p));
+    return (await loadSnapshot(api))[0].counters.ciFixPushes;
+  };
+  assert.equal(await counted('x/r'), 0);
+  assert.equal(await counted('o/r'), 1);
 });
