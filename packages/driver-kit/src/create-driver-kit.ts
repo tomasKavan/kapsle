@@ -1,3 +1,4 @@
+import type { Value } from '@kapsle/client';
 import {
   deadlineFrom,
   defaultRequestTimeout,
@@ -17,6 +18,7 @@ import {
   type InstanceContext,
   type Request,
   type Tail,
+  type ValueSchema,
 } from '@kapsle/module-sdk';
 
 import type { DeviceFields } from './device-fields.js';
@@ -26,6 +28,9 @@ import { dispatch } from './dispatch.js';
 import type { DriverKit } from './driver-kit.js';
 import { FieldSlot, type AnyHandlers, type Operation } from './field-slot.js';
 import { Groups } from './groups.js';
+import type { RefFailure } from './ref-failure.js';
+import type { RefType } from './ref-type.js';
+import { RefTypes } from './ref-types.js';
 import { SourceUnreachable } from './source-unreachable.js';
 
 /** A `DriverKit` with an empty table, for the driver instance of `ctx`. */
@@ -42,6 +47,7 @@ class TableDriverKit implements DriverKit {
   readonly #ctx: InstanceContext;
   readonly #table = new DeviceTable();
   readonly #groups = new Groups();
+  readonly #refs = new RefTypes();
   /** Emits per handle, so that a slower read never follows a newer value. */
   readonly #emits = new WeakMap<BoundEndpoint<unknown>, number>();
   #attached = false;
@@ -145,7 +151,7 @@ class TableDriverKit implements DriverKit {
   }
 
   attach(): void {
-    this.#ctx.messaging.onRequest((req) => dispatch(this.#ctx, this.#table, req));
+    this.#ctx.messaging.onRequest((req) => dispatch(this.#ctx, this.#table, this.#refs, req));
     this.#ctx.messaging.onSubscribe((pattern) => this.#table.expand(pattern));
     this.#attached = true;
   }
@@ -159,6 +165,16 @@ class TableDriverKit implements DriverKit {
   removeGroup(id: GroupId): void {
     this.#groups.remove(id);
     this.#table.ungroup(id);
+  }
+
+  registerRefType(type: string, ref: RefType): void {
+    const problem = this.#refs.problem(type);
+    if (problem !== undefined) this.#fatal(problem);
+    this.#refs.register(type, ref);
+  }
+
+  checkRefs(schema: ValueSchema, value: Value): Promise<readonly RefFailure[]> {
+    return this.#refs.check(schema, value);
   }
 
   #newFields(

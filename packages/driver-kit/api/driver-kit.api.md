@@ -15,11 +15,15 @@ import type { EndpointType } from '@kapsle/module-sdk';
 import type { GroupEntry } from '@kapsle/module-sdk';
 import type { GroupId } from '@kapsle/module-sdk';
 import { InstanceContext } from '@kapsle/module-sdk';
+import type { Issue } from '@kapsle/client';
+import type { LocalizedText } from '@kapsle/client';
 import type { MethodType } from '@kapsle/module-sdk';
 import type { OptionalEndpointType } from '@kapsle/module-sdk';
 import type { ReadingType } from '@kapsle/module-sdk';
 import type { Request as Request_2 } from '@kapsle/module-sdk';
 import type { Tail } from '@kapsle/module-sdk';
+import type { Value } from '@kapsle/client';
+import type { ValueSchema } from '@kapsle/module-sdk';
 
 // @public
 export function createDriverKit(ctx: InstanceContext): DriverKit;
@@ -43,6 +47,7 @@ export class DomainRefusal extends Error {
 export interface DriverKit {
     attach(): void;
     bindDevice<F extends DeviceFields>(tail: Tail, type: DeviceType<F>, handlers: DeviceHandlers<F>, opts?: BindOptions): BoundDevice<F>;
+    checkRefs(schema: ValueSchema, value: Value): Promise<readonly RefFailure[]>;
     defineGroup(id: GroupId, group: GroupEntry): void;
     find<F extends DeviceFields>(tail: Tail, type: DeviceType<F>): BoundDevice<F> | undefined;
     // (undocumented)
@@ -51,6 +56,7 @@ export interface DriverKit {
     onCall<R, E extends string, A>(ep: BoundEndpoint<R, E>, fn: (payload: A, req: Request_2) => Promise<CallOutcome<R, E>>): void;
     onGet<T>(ep: BoundEndpoint<T>, fn: (req: Request_2) => T | Promise<T>): void;
     onSet<T, TSet>(ep: BoundEndpoint<T>, fn: (value: TSet, req: Request_2) => TSet | Promise<TSet>): void;
+    registerRefType(type: string, ref: RefType): void;
     removeGroup(id: GroupId): void;
     resolveDeviceKind<T extends DeviceType<DeviceFields> = DeviceType<DeviceFields>>(kind: string): Promise<T>;
     setReachable(tails: readonly Tail[], reachable: boolean): void;
@@ -65,6 +71,29 @@ export function getReturnFields(req: Request_2): ReturnFields | undefined;
 
 // @public
 export const packageName: string;
+
+// @public
+export interface RefChoice {
+    // (undocumented)
+    readonly id: string | number;
+    // (undocumented)
+    readonly label: LocalizedText;
+    readonly path?: string;
+}
+
+// @public
+export interface RefFailure {
+    // (undocumented)
+    readonly detail: string;
+    readonly path: Issue['path'];
+}
+
+// @public
+export interface RefType {
+    has?(id: string | number, filter: Value | undefined): boolean;
+    // (undocumented)
+    list(filter: Value | undefined): Promise<readonly RefChoice[]>;
+}
 
 // @public
 export class RejectedPayload extends Error {
