@@ -19,6 +19,8 @@ export interface SourceDeviceHarness<F extends DeviceFields> {
   change(field: keyof F): Promise<Value>;
   /** A wire value a `SET` of the channel `field` may write, other than the current one. */
   writable(field: keyof F): Value;
+  /** The wire value of the args of a `CALL` of the method `field`. */
+  args(field: keyof F): Value;
   /** The source stops answering. */
   unreachable(): Promise<void>;
 }
@@ -36,18 +38,25 @@ function endpointOf<F extends DeviceFields>(type: DeviceType<F>, key: string) {
   return field !== undefined && 'optional' in field ? field.type : field;
 }
 
+/** The fields of `type` the device binds. */
+function boundKeys<F extends DeviceFields>(
+  type: DeviceType<F>,
+  harness: SourceDeviceHarness<F>,
+): (keyof F & string)[] {
+  return Object.keys(type.fields).filter(
+    (key): key is keyof F & string => !harness.unbound.includes(key),
+  );
+}
+
 /** The bound fields of `type` that answer `GET`. */
 function gettable<F extends DeviceFields>(
   type: DeviceType<F>,
   harness: SourceDeviceHarness<F>,
 ): (keyof F & string)[] {
-  return Object.keys(type.fields).filter(
-    (key): key is keyof F & string =>
-      !harness.unbound.includes(key) && endpointOf(type, key)?.shape !== 'method',
-  );
+  return boundKeys(type, harness).filter((key) => endpointOf(type, key)?.shape !== 'method');
 }
 
-/** What a `GET` or `SET` answered: its body, or its error kind. */
+/** What a `GET`, `SET` or `CALL` answered: its body, or its error kind. */
 function answerOf(response: Response): { body: Value } | { error: string } {
   return response.ok ? { body: response.body } : { error: response.error.kind };
 }
@@ -65,10 +74,10 @@ export function sourceDeviceContract<F extends DeviceFields>(
     it('[09 §8.1] GET answers the current value', async () => {
       const harness = await make();
       const { messaging } = harness.consumer;
-      const keys = gettable(type, harness);
-      expect(keys).not.toEqual([]);
+      // A device of methods alone has nothing to GET, but it binds something.
+      expect(boundKeys(type, harness)).not.toEqual([]);
 
-      for (const key of keys) {
+      for (const key of gettable(type, harness)) {
         const now = await harness.change(key);
         const response = await messaging.get(fieldAddress(harness.address, key));
         expect(answerOf(response), key).toEqual({ body: now });
@@ -107,7 +116,7 @@ export function sourceDeviceContract<F extends DeviceFields>(
       }
     });
 
-    it('[09 §8.1] an unreachable device answers `unreachable` to GET and SET', async () => {
+    it('[09 §8.1] an unreachable device answers `unreachable` to GET, SET and CALL', async () => {
       const harness = await make();
       const { messaging } = harness.consumer;
       const keys = gettable(type, harness);
@@ -115,6 +124,9 @@ export function sourceDeviceContract<F extends DeviceFields>(
       const writes = keys
         .filter((key) => endpointOf(type, key)?.shape === 'channel')
         .map((key) => [key, harness.writable(key)] as const);
+      const calls = boundKeys(type, harness)
+        .filter((key) => endpointOf(type, key)?.shape === 'method')
+        .map((key) => [key, harness.args(key)] as const);
       await harness.unreachable();
 
       for (const key of keys) {
@@ -123,6 +135,10 @@ export function sourceDeviceContract<F extends DeviceFields>(
       }
       for (const [key, value] of writes) {
         const response = await messaging.set(fieldAddress(harness.address, key), value);
+        expect(answerOf(response), key).toEqual({ error: 'unreachable' });
+      }
+      for (const [key, args] of calls) {
+        const response = await messaging.call(fieldAddress(harness.address, key), args);
         expect(answerOf(response), key).toEqual({ error: 'unreachable' });
       }
     });
