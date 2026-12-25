@@ -17,6 +17,7 @@ export function sourceDeviceContract<F extends DeviceFields>(type: DeviceType<F>
 // @public
 export interface SourceDeviceHarness<F extends DeviceFields> {
     readonly address: Address;
+    args(field: keyof F): Value;
     change(field: keyof F): Promise<Value>;
     readonly consumer: InstanceContext;
     readonly unbound: readonly (keyof F)[];
