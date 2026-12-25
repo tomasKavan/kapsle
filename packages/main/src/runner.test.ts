@@ -413,6 +413,64 @@ describe('Runner: calls out of order', () => {
     expect(runner.state).toBe('running');
   });
 
+  it.each(['rejected', 'overran'] as const)(
+    '[02 §7] start() after configure() %s: rejects, failed, links closed; a retry works',
+    async (how) => {
+      const { runner, configure, logged, count } = spawn();
+      const probe = await dependent();
+      if (how === 'rejected') {
+        await expect(configure({ failAt: 'configure' })).rejects.toThrow();
+      } else {
+        const outcome = watch(configure({ delayMs: 31_000 }));
+        await logged('configure');
+        await clock.advance(millis(30_000));
+        await vi.waitFor(() => {
+          expect(outcome()).toBe('rejected');
+        });
+        // the instance finishes its configure() late, which does not count
+        await clock.advance(millis(1_000));
+        await logged('configure:done');
+      }
+      await probe.becomes(false);
+      const before = listens().length;
+
+      const started = watch(runner.start());
+
+      await vi.waitFor(() => {
+        expect(started()).toBe('rejected');
+      });
+      expect(count('start')).toBe(0);
+      expect(runner.state).toBe('failed');
+      expect(listens()).toHaveLength(before);
+      expect(probe.up()).toBe(false);
+
+      await configure();
+      await runner.start();
+      expect(runner.state).toBe('running');
+      expect(count('start')).toBe(1);
+      await probe.becomes(true);
+    },
+  );
+
+  it('[02 §7] start() after a config that does not decode rejects, failed, links closed', async () => {
+    const { runner, handle } = spawn();
+    const probe = await dependent();
+    const valid = descriptor.config.codec.decode({ name: 'a' });
+    const atSpawn = handle.sent.length;
+    // a number is no name, so the decode inside the bootstrap throws
+    await expect(runner.configure(Object.assign({}, valid, { name: 5 }))).rejects.toThrow();
+    // the body did reach the bootstrap
+    expect(handle.sent.length).toBeGreaterThan(atSpawn);
+    await probe.becomes(false);
+    const before = listens().length;
+
+    await expect(runner.start()).rejects.toThrow();
+
+    expect(runner.state).toBe('failed');
+    expect(listens()).toHaveLength(before);
+    expect(probe.up()).toBe(false);
+  });
+
   it('[02 §8] an unknown message of an instance is logged and ignored', async () => {
     const { runner } = await running();
     const before = log.entries.length;
