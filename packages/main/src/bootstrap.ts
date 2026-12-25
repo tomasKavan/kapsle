@@ -80,6 +80,10 @@ function host(spawned: SpawnMessage, port: BootstrapPort, deps: BootstrapDeps): 
   let dispatcher: SuspendableDispatcher | undefined;
   let module: Module | undefined;
   let closed = false;
+  /** Set by a `configure` that succeeded in time; `start` needs it (02 §7). */
+  let configured: Module | undefined;
+  /** The `configure` whose success still counts. */
+  let configuring: symbol | undefined;
   /** Counts the calls, so that a late failure does not close the links of a retry. */
   let attempt = 0;
 
@@ -152,16 +156,21 @@ function host(spawned: SpawnMessage, port: BootstrapPort, deps: BootstrapDeps): 
   };
 
   const configure = async (body: Value): Promise<void> => {
-    const { descriptor, instance } = await load(await link());
+    const own = Symbol('configure');
+    configuring = own;
+    configured = undefined;
+    const loaded = await load(await link());
     await before('configure');
-    await instance.configure(descriptor.config.codec.decode(body));
+    await loaded.instance.configure(loaded.descriptor.config.codec.decode(body));
+    if (configuring === own) configured = loaded;
   };
 
   const start = async (): Promise<void> => {
-    if (module === undefined) throw new Error('not configured');
+    if (configured === undefined) throw new Error('not configured');
+    const { instance } = configured;
     await link();
     await before('start');
-    await module.instance.start();
+    await instance.start();
   };
 
   const stop = async (drain: boolean): Promise<void> => {
@@ -201,6 +210,8 @@ function host(spawned: SpawnMessage, port: BootstrapPort, deps: BootstrapDeps): 
           void stop(false);
           break;
         case 'unlink':
+          // A call overran: a `configure` that still ends does not count.
+          configuring = undefined;
           attempt += 1;
           void unlink();
           break;
