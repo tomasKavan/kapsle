@@ -193,6 +193,15 @@ The Decider reads the report (§4), the PR and the run logs, comments, and acts 
 
 A Task gets one `retry` or `answer`: removing `needs-human` resets the counters (§4). When it stops again, the only verdict is `human`.
 
+The Decider comments first, then applies the verdict with the command, never by hand:
+
+```bash
+node scripts/pm/run.mjs mode                                          # advise | decide
+node scripts/pm/run.mjs verdict <issue> retry|answer|spec|human       # sets the labels
+```
+
+Exit code 3: refused, nothing changed. In `advise` every verdict ends as `for-maintainer`. A run that leaves no verdict and no reviewed PR goes to the maintainer.
+
 ```markdown
 **[Decider]** answer
 Stuck on: `[33 §7]` red after 6 fixes
@@ -227,6 +236,8 @@ The PR body follows 04-Git §2.2; `What` lists each decision:
 ```markdown
 **Q:** who binds a link socket?  **Chose:** main, over the driver — 02 §7 gives main the link's lifetime
 ```
+
+A Design issue the Decider cannot decide: `verdict <issue> human`. No second design starts while a design PR is open. After a rebase, `deciding` starts the Controller alone.
 
 The Controller checks: the issue's question is answered; no contradiction with other docs; no more than the question needs; nothing from §8.3; docs rules of §7 `x`. After a reject the Decider works on it again; 2 rejections add `for-maintainer`. An approved design PR behind `main` is rebased by the Project manager and reviewed again.
 
