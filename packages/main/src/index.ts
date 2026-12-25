@@ -76,6 +76,15 @@ export type {
   LinkSocketHandlers,
 } from './link-net.js';
 export { linkSocketPath } from './link-socket-path.js';
+export type { Runner, RunnerState } from './runner.js';
+export {
+  createRunnerFactory,
+  type RunnerDeps,
+  type RunnerFactory,
+  type RunnerFactoryOptions,
+} from './runner-factory.js';
+export type { WorkerHandle } from './worker-handle.js';
+export { createWorkerHandle } from './create-worker-handle.js';
 export {
   prepareRuntimeDir,
   type PathStat,

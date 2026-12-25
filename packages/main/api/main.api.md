@@ -15,6 +15,7 @@ import type { InstanceKind } from '@kapsle/module-sdk';
 import { Issue } from '@kapsle/module-sdk';
 import type { Level } from '@kapsle/module-sdk';
 import type { Logger } from '@kapsle/module-sdk';
+import type { Manifest } from '@kapsle/module-sdk';
 import type { MessagingHandle } from '@kapsle/module-sdk';
 import type { Millis } from '@kapsle/module-sdk';
 import type { ModuleDescriptor } from '@kapsle/module-sdk';
@@ -119,6 +120,12 @@ export function createLinkListener(options: LinkListenerOptions, deps?: LinkDeps
 
 // @public
 export function createLogSinks(deps?: LogSinksDeps): LogSinks;
+
+// @public
+export function createRunnerFactory(options: RunnerFactoryOptions, deps?: RunnerDeps): RunnerFactory;
+
+// @public
+export function createWorkerHandle(placement: Placement): WorkerHandle;
 
 // @public
 export interface Dispatcher {
@@ -510,6 +517,44 @@ export interface ReloadPlan {
 export function resolveUserRoot(stateDir: string): Promise<string>;
 
 // @public
+export interface Runner<Config> {
+    commitReload(config: Config, links: readonly DriverId[]): Promise<void>;
+    configure(config: Config): Promise<void>;
+    // (undocumented)
+    readonly id: string;
+    // (undocumented)
+    readonly kind: InstanceKind;
+    // (undocumented)
+    readonly placement: Placement;
+    prepareReload(config: Config, links: readonly DriverId[]): Promise<void>;
+    relink(links: readonly DriverId[], phase: 'prepare' | 'commit'): Promise<void>;
+    start(): Promise<void>;
+    // (undocumented)
+    readonly state: RunnerState;
+    stop(): Promise<void>;
+}
+
+// @public
+export interface RunnerDeps extends LinkDeps {
+    readonly host?: (placement: Placement) => WorkerHandle;
+}
+
+// @public
+export interface RunnerFactory {
+    spawn<Config>(descriptor: ModuleDescriptor<Config>, kind: InstanceKind, id: string, type: string, placement: Placement, links: readonly DriverId[], manifest: Manifest): Runner<Config>;
+}
+
+// @public
+export interface RunnerFactoryOptions {
+    readonly clock: Clock;
+    readonly runtimeDir: string;
+    readonly sinks: Pick<LogSinks, 'log' | 'write'>;
+}
+
+// @public
+export type RunnerState = 'not-started' | 'running' | 'stopping' | 'stopped' | 'failed';
+
+// @public
 export interface RuntimeDirDeps {
     readonly fs?: RuntimeDirFs;
     readonly uid?: number;
@@ -555,6 +600,20 @@ export interface Skeleton {
 export type WireRequest = Omit<Request_2, 'deadline'> & {
     readonly deadline: Millis;
 };
+
+// @public
+export interface WorkerHandle {
+    // (undocumented)
+    onError(cb: (e: Error) => void): void;
+    // (undocumented)
+    onExit(cb: (code: number) => void): void;
+    // (undocumented)
+    onMessage(cb: (msg: Value) => void): void;
+    // (undocumented)
+    postMessage(msg: Value): void;
+    // (undocumented)
+    terminate(): Promise<void>;
+}
 
 // (No @packageDocumentation comment for this package)
 
