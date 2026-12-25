@@ -55,6 +55,7 @@ export {
   type ReloadConfig,
   type ReloadPlan,
 } from './reload-plan.js';
+export { createDispatcher, type Dispatcher, type DispatcherOptions } from './dispatcher.js';
 export { connectLink, type LinkConnector, type LinkConnectorOptions } from './link-connector.js';
 export type { LinkEnvelope, WireRequest } from './link-envelope.js';
 export type { LinkHello } from './link-hello.js';

@@ -3,6 +3,8 @@ export interface LinkSocketHandlers {
   onData(chunk: Uint8Array): void;
   /** Called once, whichever side ended the connection. `error` says why, when it broke. */
   onClose(error?: string): void;
+  /** The writes that `isBlocked` reported as waiting have gone out. */
+  onDrain?(): void;
 }
 
 /** One connection over a Unix socket. */
@@ -11,6 +13,8 @@ export interface LinkSocket {
   start(handlers: LinkSocketHandlers): void;
   /** Does nothing on a closed socket. */
   write(data: Uint8Array): void;
+  /** Whether written data still waits to go out; `onDrain` follows. */
+  isBlocked(): boolean;
   close(): void;
 }
 
