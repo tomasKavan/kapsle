@@ -1,8 +1,19 @@
-import type { Clock, DriverId, InstanceKind, Manifest, ModuleDescriptor } from '@kapsle/module-sdk';
+import type {
+  Clock,
+  DriverId,
+  InstanceKind,
+  Manifest,
+  ManifestEntry,
+  ModuleDescriptor,
+} from '@kapsle/module-sdk';
 
+import { createWorkerHandle } from './create-worker-handle.js';
+import { HostedRunner } from './hosted-runner.js';
 import type { LinkDeps } from './link-net.js';
+import { linkUnixNet } from './link-unix-net.js';
 import type { LogSinks } from './log-sinks.js';
 import type { Placement } from './placement.js';
+import type { SpawnMessage } from './runner-messages.js';
 import type { Runner } from './runner.js';
 import type { WorkerHandle } from './worker-handle.js';
 
@@ -47,7 +58,44 @@ export function createRunnerFactory(
   options: RunnerFactoryOptions,
   deps: RunnerDeps = {},
 ): RunnerFactory {
-  throw new Error(
-    `NotImplemented: createRunnerFactory(${options.runtimeDir}, ${typeof deps.host})`,
-  );
+  const { runtimeDir, clock, sinks } = options;
+  const host = deps.host ?? createWorkerHandle;
+  const net = deps.net ?? linkUnixNet;
+  return {
+    spawn: <Config>(
+      descriptor: ModuleDescriptor<Config>,
+      kind: InstanceKind,
+      id: string,
+      type: string,
+      placement: Placement,
+      links: readonly DriverId[],
+      manifest: Manifest,
+    ) =>
+      new HostedRunner<Config>({
+        descriptor,
+        placement,
+        handle: host(placement),
+        clock,
+        sinks,
+        net,
+        spawn: {
+          kind,
+          type,
+          id,
+          links: [...links],
+          manifest: plainManifest(manifest),
+          runtimeDir,
+        },
+      }),
+  };
+}
+
+/** A `Manifest` as it crosses, see `spawnMessage`. */
+function plainManifest({ kinds, plugins }: Manifest): SpawnMessage['manifest'] {
+  const copy = (entries: ReadonlyMap<string, ManifestEntry>) =>
+    [...entries].map(([name, entry]): [string, ManifestEntry] => [name, { ...entry }]);
+  return {
+    kinds: copy(kinds),
+    plugins: [...plugins].map(([kind, ids]) => [kind, copy(ids)]),
+  };
 }
