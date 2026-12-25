@@ -165,6 +165,14 @@ class TableDriverKit implements DriverKit {
     this.#attached = true;
   }
 
+  remote(): never {
+    throw new Error('NotImplemented: DriverKit.remote');
+  }
+
+  remoteDevice(): never {
+    throw new Error('NotImplemented: DriverKit.remoteDevice');
+  }
+
   defineGroup(id: GroupId, group: GroupEntry): void {
     const problem = this.#groups.problem(id, group);
     if (problem !== undefined) this.#fatal(problem);

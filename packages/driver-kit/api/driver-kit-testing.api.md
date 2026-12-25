@@ -4,6 +4,7 @@
 
 ```ts
 
+import type { Address } from '@kapsle/module-sdk';
 import type { BindHandlers } from '@kapsle/module-sdk';
 import { BindOptions } from '@kapsle/module-sdk';
 import type { BoundDevice } from '@kapsle/module-sdk';
@@ -22,6 +23,8 @@ import { MethodType } from '@kapsle/module-sdk';
 import type { OptionalEndpointType } from '@kapsle/module-sdk';
 import type { Peer } from '@kapsle/module-sdk/testing';
 import { ReadingType } from '@kapsle/module-sdk';
+import type { RemoteDevice } from '@kapsle/module-sdk';
+import type { RemoteEndpoint } from '@kapsle/module-sdk';
 import type { Request as Request_2 } from '@kapsle/module-sdk';
 import { Tail } from '@kapsle/module-sdk';
 import type { Value } from '@kapsle/client';
