@@ -372,14 +372,16 @@ describe('Runner: calls out of order', () => {
       await logged(method);
 
       const stopped = runner.stop();
-      const state = watch(stopped);
-      await vi.waitFor(async () => {
-        await clock.advance(millis(100));
-        expect(state()).not.toBe('pending');
-        expect(outcome()).not.toBe('pending');
-      });
+      // the delay of the mock holds drain and stop too
+      await logged('drain');
+      await clock.advance(millis(1_000));
+      await logged('stop');
+      await clock.advance(millis(1_000));
 
       await expect(stopped).resolves.toBeUndefined();
+      await vi.waitFor(() => {
+        expect(outcome()).not.toBe('pending');
+      });
       expect(runner.state).toBe('stopped');
       expect(handle.terminated).toBe(true);
       expect(count('stop')).toBe(1);
@@ -680,17 +682,14 @@ describe('Runner: context and links', () => {
       const open = () => net.links.filter((link) => !link.connecting.closed);
       const call = async () => {
         const configured = api.configure(knobs);
-        const outcome = watch(configured);
+        watch(configured);
         await api.logged('configure');
         // the link is up while the instance is still configuring
         await vi.waitFor(async () => {
           await clock.advance(millis(100));
           expect(open()).toHaveLength(1);
         });
-        await vi.waitFor(async () => {
-          await clock.advance(millis(100));
-          expect(outcome()).not.toBe('pending');
-        });
+        await clock.advance(millis(1_000));
         await configured;
         const started = api.runner.start();
         watch(started);
@@ -714,11 +713,13 @@ describe('Runner: context and links', () => {
           await configured;
         }
         const started = api.runner.start();
-        await vi.waitFor(async () => {
-          await clock.advance(millis(100));
-          expect(api.runner.state).toBe('running');
+        // a failed configure() never got to start()
+        await vi.waitFor(() => {
+          expect(api.count('start')).toBe(method === 'start' ? 2 : 1);
         });
+        await clock.advance(millis(1_000));
         await started;
+        expect(api.runner.state).toBe('running');
       };
       await retry();
       await vi.waitFor(async () => {
