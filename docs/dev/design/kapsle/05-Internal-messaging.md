@@ -284,6 +284,8 @@ An api's `drivers:` may hold `'*'`: every driver in the merged config (02 §4) e
 ```ts
 // @kapsle/module-sdk
 interface InstanceContext {
+  readonly id: DriverId | ApiId;        // the instance's own id — its key under `drivers:` or `apis:`
+  readonly type: string;                // its `type`; a driver's `driverTypeName` (§5)
   readonly log: Logger;                 // 07 §3
   readonly clock: Clock;                // 07 §4
   readonly calendar: CalendarClock;     // 07 §4.1.1 — wall-clock dates, never durations
@@ -489,7 +491,8 @@ interface FakeContext extends InstanceContext {
   readonly plugins: FakePluginRegistry            // 04 §11
   readonly fatal: readonly string[]               // every `reportFatal(detail)`
 }
-function fakeContext(opts?: { start?: Date | string; plugins?: FakePluginRegistry }): FakeContext   // no `plugins` ⇒ empty
+function fakeContext(opts?: { start?: Date | string; plugins?: FakePluginRegistry; id?: DriverId; type?: string }): FakeContext
+// no `plugins` ⇒ empty; `id` is 'self' and `type` is 'fake' unless given
 
 type PeerHandler = (req: Request) => Promise<Response>;
 type Listen = (listener: (tail: Tail, value: Value) => void) => () => void;   // returns: stop listening
