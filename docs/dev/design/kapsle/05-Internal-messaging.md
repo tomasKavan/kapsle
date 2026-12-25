@@ -329,14 +329,14 @@ The rule for who listens and who connects is the same as §9's declaration rule:
 
 `readyToStop` needs no separate signal: it is `drain()`'s own promise resolving, and `main` already awaits it (02 §6, §8). `health` is ordinary event traffic on the reserved `$health` address (§3) — a business signal for whoever subscribes, not something `main` consumes. Only genuine escalation to `main` needed a new primitive: `ctx.reportFatal(detail)` (§10), fire-and-forget, for the case 07 §3.6 already names — "the instance cannot continue" — discovered after `start()` has already resolved, with no other call in flight to reject.
 
-A module that never calls `reportFatal` isn't unsafe, just uncovered by its own choice. If something throws uncaught, the `worker_thread`/`child_process` hosting it (01 §3) simply dies, and `main`'s runner finds out the same way it finds out about anything else it didn't ask for: the `'error'`/`'exit'` listener it attached at spawn (02 §8). A crash and an explicit `reportFatal` end at the same cleanup, `onInstanceLost` below — `reportFatal` just gets one extra, best-effort step first, since the code calling it is, by definition, still alive enough to be asked nicely. Neither path is retried automatically; same stance 02 §7 already takes for a `start()` that rejected during commit. A `configure()` or `start()` that rejects or overruns its 30 s (02 §8) ends the same way: that instance `failed`, every other one goes on.
+A module that never calls `reportFatal` isn't unsafe, just uncovered by its own choice. If something throws uncaught, the `worker_thread`/`child_process` hosting it (01 §3) simply dies, and `main`'s runner finds out the same way it finds out about anything else it didn't ask for: the `'error'`/`'exit'` listener it attached at spawn (02 §8). A crash and an explicit `reportFatal` end at the same cleanup, `onInstanceLost` below — `reportFatal` just gets one extra, best-effort step first, since the code calling it is, by definition, still alive enough to be asked nicely. Neither path is retried automatically; same stance 02 §7 already takes for a `start()` that rejected during commit. A `configure()` or `start()` that rejects or overruns its 30 s (02 §8) ends the same way: that instance `failed`, its links closed and no longer listened on, every other one goes on. Unlike after a crash, its thread or process stays (02 §8).
 
 Pseudocode below, not a literal API — it exists to make the ordering unambiguous. `Runner`, `ModuleDescriptor`, `ModuleInstance`, `DriverId` and `computeReloadPlan` are 02's/03's own defined types; the rest (`Instance`, `ConfigById`, `runners`, `registry`, `wireContext`, `closeLinks`/`openLinks`, `env`, `onInstanceLost`, and so on) are this sketch's own scratch names, not new surface.
 
 ```ts
 // main, cold start (02 §7 step 6) — two barriers, kv configured ahead of the first
 async function startAll(instances: Instance[]): Promise<void> {
-  const runners = instances.map(i => runnerFactory.spawn(i.descriptor, i.id, i.run, i.links));
+  const runners = instances.map(i => runnerFactory.spawn(i.descriptor, i.kind, i.id, i.run, i.links));
   const kv = instances.findIndex(i => i.id === 'kv');                            // always present — 02 §5
   await settle(runners[kv].configure(instances[kv].config), runners[kv]);
   await Promise.all(runners.map((r, i) => i === kv ? undefined : settle(r.configure(instances[i].config), r)));   // barrier 1
@@ -347,9 +347,9 @@ async function startAll(instances: Instance[]): Promise<void> {
 
 // RunnerFactory.spawn — starts the hosting environment and, up front, the one thing
 // that lets main learn about a crash it didn't ask for (02 §8).
-function spawn(descriptor, id, placement, links): Runner {
+function spawn(descriptor, kind, id, placement, links): Runner {
   const env = placement === 'worker_thread' ? new Worker(bootstrapPath) : fork(bootstrapPath);
-  const runner = new Runner(id, placement, env, links);
+  const runner = new Runner(kind, id, placement, env, links);
   env.on('error', () => onInstanceLost(runner, 'crashed'));
   env.on('exit', (code) => { if (code !== 0) onInstanceLost(runner, 'crashed'); });
   return runner;
@@ -367,8 +367,12 @@ async function configure(this: Runner, config: Config): Promise<void> {
 async function stop(this: Runner): Promise<void> {
   if (this.state === 'stopped' || this.state === 'stopping') return;   // idempotent
   this.state = 'stopping';
-  await this.instance.drain();    // "ready to stop" IS this resolving
-  await this.instance.stop();
+  const graceful = async () => {
+    await this.instance.drain();  // "ready to stop" IS this resolving
+    await this.instance.stop();
+  };
+  // drain and stop have 3 s each (02 §8); an overrun abandons the rest, so a hung drain skips stop
+  if (await overran(graceful)) { await this.env.terminate(); log.warn('stop overran', { instanceId: this.id }); }
   closeLinks(this.links);
   this.state = 'stopped';
 }
@@ -386,7 +390,7 @@ async function reload(newConfig: ConfigById): Promise<void> {
 
   await Promise.all([
     ...[...plan.added, ...plan.replaced].map(async id => {
-      const r = runnerFactory.spawn(descriptorOf(id), id, runOf(id), plan.links[id]);
+      const r = runnerFactory.spawn(descriptorOf(id), kindOf(id), id, runOf(id), plan.links[id]);
       await r.configure(newConfig[id]);
       await r.start();
       runners[id] = r;
@@ -420,7 +424,7 @@ async function commitReload(this: Runner, nextConfig: Config, nextLinks: DriverI
 // Shared tail for a dead instance, whichever way it died. Never retried automatically.
 async function onInstanceLost(runner: Runner, reason: 'crashed' | 'reported-fatal'): Promise<void> {
   closeLinks(runner.links);       // every dependent's connection drops — link_down, then reconnect-with-backoff (§11)
-  unlinkStaleSocket(runner.id);   // so a respawned instance can bind the same path again
+  if (runner.kind === 'driver') unlinkStaleSocket(runner.id);   // only drivers listen; frees the path for a respawn
   runner.state = 'failed';        // distinct from a clean 'stopped' — 02 §8's existing state set
   log.fatal(`instance lost (${reason})`, { instanceId: runner.id });
 }
