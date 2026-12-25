@@ -28,6 +28,8 @@ The current stage is the issue field `Stage` ([`05-Planning`](05-Planning.md) §
 
 The Tester writes tests from the design and the stubs, never from an implementation: tests written from code mirror the code.
 
+A harness declared in a contract suite is part of the test ([`03-Testing`](03-Testing.md) §1.1.7): after `tests` starts, only the Tester changes it.
+
 Docs ship in the PR of the code they describe.
 
 ### 1.2. Size
