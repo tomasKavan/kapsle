@@ -187,4 +187,104 @@ describe('watchDevice()', () => {
     expect(check).toHaveBeenCalledTimes(1);
     expect(onResult).toHaveBeenCalledTimes(1);
   });
+
+  it('[09 §8] is false while the tail is listed, whatever check says', async () => {
+    const source = new FixtureSource([ref('DI.01')]);
+    source.unreachable(['DI.01']);
+    const { onResult } = await watch(source);
+
+    source.change({ 'DI.01': ref('DI.01', 'DI', 'still fine') });
+    source.restart();
+    source.change({ 'DI.02': ref('DI.02') });
+    await setImmediate();
+
+    expect(onResult.mock.calls).toEqual([[false]]);
+  });
+
+  it('[09 §6] is true again once the tail leaves the list', async () => {
+    const source = new FixtureSource([ref('DI.01')]);
+    const { onResult } = await watch(source);
+
+    source.unreachable(['DI.01']);
+    await setImmediate();
+    source.unreachable([]);
+    await setImmediate();
+
+    expect(onResult.mock.calls).toEqual([[true], [false], [true]]);
+  });
+
+  it('[09 §6] a list change that does not flip the result calls nothing', async () => {
+    const source = new FixtureSource([ref('DI.01')]);
+    const { onResult } = await watch(source);
+
+    source.unreachable(['DI.02']);
+    await setImmediate();
+    expect(onResult.mock.calls).toEqual([[true]]);
+
+    source.unreachable(['DI.01']);
+    await setImmediate();
+    expect(onResult.mock.calls).toEqual([[true], [false]]);
+
+    source.unreachable(['DI.01', 'DI.02']);
+    // The check fails too, so leaving the list does not flip the result.
+    source.change({ 'DI.01': ref('DI.01', 'DI', 'bad') });
+    await setImmediate();
+    source.unreachable([]);
+    source.unreachable(['DI.01']);
+    await setImmediate();
+
+    expect(onResult.mock.calls).toEqual([[true], [false]]);
+  });
+
+  it('[09 §6] calls onResult first only after the list, when introspection answers first', async () => {
+    const source = new FixtureSource([ref('DI.01')]);
+    source.holdList();
+    const { onResult } = await watch(source);
+
+    expect(onResult).not.toHaveBeenCalled();
+    source.releaseList();
+    await setImmediate();
+
+    expect(onResult.mock.calls).toEqual([[true]]);
+  });
+
+  it('[09 §6] calls onResult first only after introspection, when the list answers first', async () => {
+    const source = new FixtureSource([ref('DI.01')]);
+    source.unreachable(['DI.01']);
+    source.holdNextGet();
+    const { onResult } = await watch(source);
+
+    expect(onResult).not.toHaveBeenCalled();
+    source.release();
+    await setImmediate();
+
+    expect(onResult.mock.calls).toEqual([[false]]);
+  });
+
+  it('[09 §6] works with a source that answers [] once (driver without $unreachable)', async () => {
+    // The fake sends the list once, and again only when `unreachable()` is called.
+    const source = new FixtureSource([ref('DI.01')]);
+    const { onResult } = await watch(source);
+
+    expect(source.unreachableWatchers).toBe(1);
+    source.change({ 'DI.01': null });
+    await setImmediate();
+    source.change({ 'DI.01': ref('DI.01') }, { kinds: { DI } });
+    await setImmediate();
+
+    expect(onResult.mock.calls).toEqual([[true], [false], [true]]);
+  });
+
+  it('[09 §6] unsubscribe also stops watchUnreachable', async () => {
+    const source = new FixtureSource([ref('DI.01')]);
+    const { onResult, stop } = await watch(source);
+    expect(source.unreachableWatchers).toBe(1);
+
+    stop();
+    source.unreachable(['DI.01']);
+    await setImmediate();
+
+    expect(source.unreachableWatchers).toBe(0);
+    expect(onResult.mock.calls).toEqual([[true]]);
+  });
 });

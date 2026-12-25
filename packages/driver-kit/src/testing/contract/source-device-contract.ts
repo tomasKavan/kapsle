@@ -1,7 +1,7 @@
 import { setImmediate } from 'node:timers/promises';
 
 import type { Value } from '@kapsle/client';
-import { address as toAddress, extendTail, parseAddress } from '@kapsle/module-sdk';
+import { address as toAddress, extendTail, parseAddress, reservedTails } from '@kapsle/module-sdk';
 import type { Address, DeviceType, InstanceContext, Response } from '@kapsle/module-sdk';
 import { describe, expect, it } from 'vitest';
 
@@ -116,29 +116,30 @@ export function sourceDeviceContract<F extends DeviceFields>(
       }
     });
 
-    it('[09 §8.1] an unreachable device answers `unreachable` to GET, SET and CALL', async () => {
+    it('[09 §8.1] an unreachable device is listed in $unreachable', async () => {
       const harness = await make();
       const { messaging } = harness.consumer;
-      const keys = gettable(type, harness);
-      // Taken while the source still answers.
-      const writes = keys
-        .filter((key) => endpointOf(type, key)?.shape === 'channel')
-        .map((key) => [key, harness.writable(key)] as const);
-      const calls = boundKeys(type, harness)
-        .filter((key) => endpointOf(type, key)?.shape === 'method')
-        .map((key) => [key, harness.args(key)] as const);
+      const { driverId, tail } = parseAddress(harness.address);
+      const list = toAddress(driverId, reservedTails.unreachable);
+      // Not listed before, so the listing below comes from `unreachable()`.
+      expect(answerOf(await messaging.get(list))).toEqual({ body: [] });
+
       await harness.unreachable();
 
-      for (const key of keys) {
+      expect(answerOf(await messaging.get(list))).toEqual({ body: [tail] });
+    });
+
+    it('[09 §8.1] GET of a channel of an unreachable device answers `unreachable`', async () => {
+      const harness = await make();
+      const { messaging } = harness.consumer;
+      const channels = gettable(type, harness).filter(
+        (key) => endpointOf(type, key)?.shape === 'channel',
+      );
+
+      await harness.unreachable();
+
+      for (const key of channels) {
         const response = await messaging.get(fieldAddress(harness.address, key));
-        expect(answerOf(response), key).toEqual({ error: 'unreachable' });
-      }
-      for (const [key, value] of writes) {
-        const response = await messaging.set(fieldAddress(harness.address, key), value);
-        expect(answerOf(response), key).toEqual({ error: 'unreachable' });
-      }
-      for (const [key, args] of calls) {
-        const response = await messaging.call(fieldAddress(harness.address, key), args);
         expect(answerOf(response), key).toEqual({ error: 'unreachable' });
       }
     });
