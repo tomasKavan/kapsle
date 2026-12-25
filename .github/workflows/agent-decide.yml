@@ -1,0 +1,136 @@
+# The Decider: a released Design issue, or a Task with `needs-human` (06-Pipeline.md §8).
+# The Project manager starts it by setting the label `deciding`. For a design PR the Controller
+# reviews it, and approval plus green CI merge it.
+name: agent-decide
+# Read by the observer page (scripts/observe).
+run-name: 'decide #${{ github.event.issue.number }} ${{ github.event.issue.title }}'
+
+on:
+  issues:
+    types: [labeled]
+
+permissions:
+  contents: read
+
+env:
+  GITHUB_REPOSITORY: ${{ github.repository }}
+  ISSUE: ${{ github.event.issue.number }}
+  DECIDER_MODE: ${{ vars.DECIDER_MODE }}
+
+jobs:
+  decide:
+    name: decide
+    # 07-CI.md §4: the pause, and only events caused by the maintainer or an App.
+    if: >
+      vars.AGENTS_PAUSED != 'true' &&
+      github.event.label.name == 'deciding' &&
+      contains(fromJSON('["tomasKavan","kapsle-agent[bot]","kapsle-controller[bot]"]'), github.actor)
+    # Job level, so a skipped run does not take the group and replace a waiting one.
+    concurrency:
+      group: agent-${{ github.event.issue.number }}
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      id-token: write
+    outputs:
+      review: ${{ steps.job.outputs.review }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          fetch-depth: 0
+      - uses: actions/create-github-app-token@d72941d797fd3113feb6b93fd0dec494b13a2547 # v1.12.0
+        id: app
+        with:
+          app-id: ${{ vars.AGENT_CLIENT_ID }}
+          private-key: ${{ secrets.AGENT_PRIVATE_KEY }}
+      - name: The gate, and which roles this run needs
+        id: job
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+        run: node scripts/pm/run.mjs decide-job "$ISSUE" >> "$GITHUB_OUTPUT"
+      - uses: ./.github/actions/agent-run
+        if: steps.job.outputs.decide == 'true'
+        with:
+          role: Decider
+          issue: ${{ github.event.issue.number }}
+          token: ${{ steps.app.outputs.token }}
+          app-slug: ${{ steps.app.outputs.app-slug }}
+          oauth-token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          model: ${{ vars.DECIDER_MODEL || 'claude-opus-5-6' }}
+          effort: ${{ vars.DECIDER_EFFORT || 'high' }}
+
+  review:
+    name: review
+    needs: decide
+    if: needs.decide.outputs.review == 'true'
+    concurrency:
+      group: agent-${{ github.event.issue.number }}
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/create-github-app-token@d72941d797fd3113feb6b93fd0dec494b13a2547 # v1.12.0
+        id: agent
+        with:
+          app-id: ${{ vars.AGENT_CLIENT_ID }}
+          private-key: ${{ secrets.AGENT_PRIVATE_KEY }}
+      - uses: actions/create-github-app-token@d72941d797fd3113feb6b93fd0dec494b13a2547 # v1.12.0
+        id: controller
+        with:
+          app-id: ${{ vars.CONTROLLER_CLIENT_ID }}
+          private-key: ${{ secrets.CONTROLLER_PRIVATE_KEY }}
+      - name: The design PR, if the Decider made one
+        id: pr
+        env:
+          GH_TOKEN: ${{ steps.agent.outputs.token }}
+        run: |
+          number=$(node scripts/pm/run.mjs design-pr "$ISSUE")
+          echo "number=$number" >> "$GITHUB_OUTPUT"
+          if [ -n "$number" ]; then gh pr ready "$number" || true; fi
+      - uses: ./.github/actions/agent-run
+        if: steps.pr.outputs.number != ''
+        with:
+          role: Controller
+          issue: ${{ github.event.issue.number }}
+          pr: ${{ steps.pr.outputs.number }}
+          token: ${{ steps.controller.outputs.token }}
+          app-slug: ${{ steps.controller.outputs.app-slug }}
+          oauth-token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          max-turns: '40'
+      - name: Merge once CI is green, when the Controller approved
+        if: steps.pr.outputs.number != ''
+        env:
+          GH_TOKEN: ${{ steps.agent.outputs.token }}
+          PR: ${{ steps.pr.outputs.number }}
+        run: |
+          decision=$(gh pr view "$PR" --json reviewDecision --jq .reviewDecision)
+          echo "review decision: $decision"
+          if [ "$decision" = APPROVED ]; then gh pr merge "$PR" --auto --squash; fi
+          gh issue edit "$ISSUE" --remove-label deciding || true
+
+  # Whatever the run left without a result goes to the maintainer, also when a job failed.
+  settle:
+    name: settle
+    needs: [decide, review]
+    if: always() && needs.decide.result != 'skipped'
+    # No concurrency group: only one job can wait in one, and this one would replace the stage
+    # job that the Decider's answer has just queued.
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/create-github-app-token@d72941d797fd3113feb6b93fd0dec494b13a2547 # v1.12.0
+        id: app
+        with:
+          app-id: ${{ vars.AGENT_CLIENT_ID }}
+          private-key: ${{ secrets.AGENT_PRIVATE_KEY }}
+      - name: Settle
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+        run: node scripts/pm/run.mjs settle "$ISSUE"

@@ -6,11 +6,12 @@ import { toIssue } from '../pm/github.mjs';
 
 /** Only these may tell the page why a step is stuck (AGENTS.md, general rule 9). */
 export const TRUSTED = ['tomasKavan', 'kapsle-agent[bot]', 'kapsle-controller[bot]'];
-export const WORKFLOWS = ['agent-plan', 'agent-stage', 'agent-review'];
+export const WORKFLOWS = ['agent-plan', 'agent-stage', 'agent-review', 'agent-decide'];
 export const COLUMNS = ['queue', ...STAGES];
 
 const labelsOf = (raw) => raw.labels.map((l) => (typeof l === 'string' ? l : l.name));
-const isStuck = (labels) => labels.includes('needs-human') || labels.includes('needs-spec');
+const STUCK = ['needs-human', 'needs-spec', 'for-maintainer'];
+const isStuck = (labels) => STUCK.some((l) => labels.includes(l));
 
 /** Which issues are worth a request for their comments. */
 export function needsComments(raw) {
@@ -58,11 +59,11 @@ export function agentRuns(runs, issues) {
     .map((r) => {
       const { stage, issue } = parseRunTitle(r, byTitle);
       const role =
-        r.name === 'agent-plan'
-          ? 'Planner'
-          : r.name === 'agent-review'
-            ? 'Controller'
-            : (ROLE_OF[stage] ?? null);
+        { 'agent-plan': 'Planner', 'agent-review': 'Controller', 'agent-decide': 'Decider' }[
+          r.name
+        ] ??
+        ROLE_OF[stage] ??
+        null;
       const running = r.status !== 'completed';
       return {
         role,
@@ -135,10 +136,16 @@ export function buildModel({ raws, blockedBy, comments, pulls, runs, prRuns }) {
 
   const waiting = [];
   for (const i of issues.filter((x) => x.state === 'open')) {
-    if (isStuck(i.labels)) {
-      const kind = i.labels.includes('needs-human') ? 'needs-human' : 'needs-spec';
+    // `needs-human` on a Task waits for the Decider (06-Pipeline §8), elsewhere for him
+    const kind = i.labels.includes('for-maintainer')
+      ? 'for-maintainer'
+      : i.type !== 'Task' && i.labels.includes('needs-human')
+        ? 'needs-human'
+        : null;
+    if (kind) {
       waiting.push({ kind, issue: i, stage: stageOf(i), pr: prOf(i.number, pulls, prRuns) });
-    } else if (i.type === 'Design') {
+    } else if (i.type === 'Design' && i.devProcess !== 'Released for agents') {
+      // a released Design is the Decider's
       const blocks = issues.filter((x) => x.state === 'open' && x.blockedBy.includes(i.number));
       const parent = ix.byNumber.get(i.parent);
       // A released Feature is not planned until its Designs are closed (05-Planning §6).
@@ -152,7 +159,7 @@ export function buildModel({ raws, blockedBy, comments, pulls, runs, prRuns }) {
       }
     }
   }
-  const order = ['needs-human', 'needs-spec', 'phase', 'design'];
+  const order = ['for-maintainer', 'needs-human', 'phase', 'design'];
   waiting.sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind));
 
   const leafTasks = (i) =>

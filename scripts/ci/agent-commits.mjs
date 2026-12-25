@@ -26,6 +26,10 @@ const isMeasured = (f) => /^(fixtures|(packages\/[^/]+\/)?tests\/fixtures)\/capt
 const ROLE_RULES = {
   Coder: { may: (f) => !f.startsWith('docs/'), rule: 'the Coder changes nothing under docs/' },
   Writer: { may: (f) => f.startsWith('docs/user/'), rule: 'the Writer changes only docs/user/' },
+  Decider: {
+    may: (f) => f.startsWith('docs/dev/design/') && !f.startsWith('docs/dev/design/basics/'),
+    rule: 'the Decider changes only docs/dev/design/, not basics/',
+  },
   Tester: {
     may: (f) =>
       !isMeasured(f) && (isTest(f) || isContractSuite(f) || isTestsDir(f) || isFixture(f)),
