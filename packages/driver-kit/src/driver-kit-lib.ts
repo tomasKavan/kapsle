@@ -1,4 +1,4 @@
-import type {
+import {
   address,
   covers,
   deadlineFrom,
@@ -6,7 +6,6 @@ import type {
   extendTail,
   followIntrospection,
   getMany,
-  InstanceContext,
   isDeviceRef,
   isDriverKitChange,
   isDriverKitIntrospection,
@@ -20,13 +19,15 @@ import type {
   signalFor,
   tail,
   watchDevice,
+  type InstanceContext,
 } from '@kapsle/module-sdk';
 
-import type { DomainRefusal } from './domain-refusal.js';
+import { createDriverKit } from './create-driver-kit.js';
+import { DomainRefusal } from './domain-refusal.js';
 import type { DriverKit } from './driver-kit.js';
-import type { getReturnFields } from './get-return-fields.js';
-import type { RejectedPayload } from './rejected-payload.js';
-import type { SourceUnreachable } from './source-unreachable.js';
+import { getReturnFields } from './get-return-fields.js';
+import { RejectedPayload } from './rejected-payload.js';
+import { SourceUnreachable } from './source-unreachable.js';
 
 /** The `driverKit` namespace of the driver kit: all a plugin calls or throws (09 §2). */
 export interface DriverKitLib {
@@ -66,84 +67,30 @@ export interface DriverKitLib {
   readonly getMany: typeof getMany;
 }
 
-function notImplemented(member: keyof DriverKitLib): never {
-  throw new Error(`NotImplemented: driverKit.${member}`);
-}
-
 export const driverKit: DriverKitLib = Object.freeze({
-  get create() {
-    return notImplemented('create');
-  },
-  get RejectedPayload() {
-    return notImplemented('RejectedPayload');
-  },
-  get SourceUnreachable() {
-    return notImplemented('SourceUnreachable');
-  },
-  get DomainRefusal() {
-    return notImplemented('DomainRefusal');
-  },
-  get getReturnFields() {
-    return notImplemented('getReturnFields');
-  },
-  get isDriverKitIntrospection() {
-    return notImplemented('isDriverKitIntrospection');
-  },
-  get isDriverKitChange() {
-    return notImplemented('isDriverKitChange');
-  },
-  get isDeviceRef() {
-    return notImplemented('isDeviceRef');
-  },
-  get isFieldEntry() {
-    return notImplemented('isFieldEntry');
-  },
-  get matchesDeviceType() {
-    return notImplemented('matchesDeviceType');
-  },
-  get followIntrospection() {
-    return notImplemented('followIntrospection');
-  },
-  get watchDevice() {
-    return notImplemented('watchDevice');
-  },
-  get driverId() {
-    return notImplemented('driverId');
-  },
-  get tail() {
-    return notImplemented('tail');
-  },
-  get extendTail() {
-    return notImplemented('extendTail');
-  },
-  get address() {
-    return notImplemented('address');
-  },
-  get parseAddress() {
-    return notImplemented('parseAddress');
-  },
-  get covers() {
-    return notImplemented('covers');
-  },
-  get reservedTails() {
-    return notImplemented('reservedTails');
-  },
-  get millis() {
-    return notImplemented('millis');
-  },
-  get deadlineFrom() {
-    return notImplemented('deadlineFrom');
-  },
-  get remaining() {
-    return notImplemented('remaining');
-  },
-  get signalFor() {
-    return notImplemented('signalFor');
-  },
-  get scheduleRepeating() {
-    return notImplemented('scheduleRepeating');
-  },
-  get getMany() {
-    return notImplemented('getMany');
-  },
+  create: createDriverKit,
+  RejectedPayload,
+  SourceUnreachable,
+  DomainRefusal,
+  getReturnFields,
+  isDriverKitIntrospection,
+  isDriverKitChange,
+  isDeviceRef,
+  isFieldEntry,
+  matchesDeviceType,
+  followIntrospection,
+  watchDevice,
+  driverId,
+  tail,
+  extendTail,
+  address,
+  parseAddress,
+  covers,
+  reservedTails,
+  millis,
+  deadlineFrom,
+  remaining,
+  signalFor,
+  scheduleRepeating,
+  getMany,
 });

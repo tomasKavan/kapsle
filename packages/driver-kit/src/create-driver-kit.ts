@@ -5,6 +5,8 @@ import {
   driverId,
   isDeviceType,
   messageId,
+  remote,
+  remoteDevice,
   reservedTails,
   type Address,
   type BindOptions,
@@ -16,6 +18,8 @@ import {
   type GroupEntry,
   type GroupId,
   type InstanceContext,
+  type RemoteDevice,
+  type RemoteEndpoint,
   type Request,
   type Tail,
   type ValueSchema,
@@ -165,12 +169,15 @@ class TableDriverKit implements DriverKit {
     this.#attached = true;
   }
 
-  remote(): never {
-    throw new Error('NotImplemented: DriverKit.remote');
+  remote<E extends EndpointType<unknown, unknown, string>>(
+    address: Address,
+    field: E,
+  ): RemoteEndpoint<E> {
+    return remote(this.#ctx, address, field);
   }
 
-  remoteDevice(): never {
-    throw new Error('NotImplemented: DriverKit.remoteDevice');
+  remoteDevice<F extends DeviceFields>(address: Address, type: DeviceType<F>): RemoteDevice<F> {
+    return remoteDevice(this.#ctx, address, type);
   }
 
   defineGroup(id: GroupId, group: GroupEntry): void {
