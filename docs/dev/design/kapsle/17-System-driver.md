@@ -159,7 +159,7 @@ drivers:
           parse: none                    # default for a file — pino for the built-in kapsle source
 ```
 
-- **`kapsle`** is built in and always first: the daemon's own log (07 §3.3) — `main.logging.file` — parsed as pino. When `main.logging.file` is not set there is no `kapsle` source and `log` answers `source-not-found` for it. A configured source may not use the id `kapsle`.
+- **`kapsle`** is built in and always first: the daemon's own log (07 §3.3), parsed as pino. Its path is `ctx.daemonLogFile()` (05 §10), asked at every `log` and `$refs` call, so it follows a reload. When `main.logging.file` is not set there is no `kapsle` source: `$refs` does not list it and `log` answers `source-not-found` for it. A configured source may not use the id `kapsle`.
 - **`parse`:** `pino` reads each line as 07 §3.5's fields; `none` keeps the raw line as `text`. A line that does not parse as pino is kept raw, never dropped.
 - **Sources are a ref type**, `system.logSource` (09 §3.13): `CALL SYS:$refs { type: 'system.logSource' }` lists them for a picker, with their ids as labels.
 
@@ -205,7 +205,8 @@ a bus:
   without `since`/`before` the last `limit` lines; `before` pages back to the start, where `older` is
   absent; `minLevel` and `instanceId` filter before `limit` counts; a pino line yields level, instance,
   correlation and fields, a malformed one stays raw; `kapsle` exists
-  without config and cannot be redefined; `system.logSource` lists every source.
+  without config of this driver while `ctx.daemonLogFile()` gives a path, follows a changed path, is
+  `source-not-found` without one, and cannot be redefined; `system.logSource` lists every source.
 - Permissions: assert no test double for `child_process.exec`/`spawn` is ever invoked by this
   package — a standing guard, not a one-off assertion.
 

@@ -292,9 +292,12 @@ interface InstanceContext {
   readonly calendar: CalendarClock;     // 07 §4.1.1 — wall-clock dates, never durations
   readonly messaging: MessagingHandle;  // §4
   readonly plugins: PluginRegistry;     // 04 §6.2 — this placement's own; built once from the plugin manifest, at spawn
+  daemonLogFile(): string | undefined;  // `main.logging.file` as it is now (07 §3.3); undefined when not set
   reportFatal(detail: string): void;    // fire-and-forget — never awaited, never throws — §12
 }
 ```
+
+`ctx.daemonLogFile()` can change while the instance runs, with no `reload` of it: `main` sends the path with `runner.setDaemonLogFile` (02 §8), after the spawn and again when a reload changes `main.logging.file` (02 §7.1). A module asks each time and never keeps the answer. 17 §7.1 is its user.
 
 `ctx.messaging` is the same object, same shape, for the life of the instance — never replaced, only mutated underneath by the runner as links come and go. This follows straight from 02 §6: `createInstance(ctx)` receives `ctx` exactly once, synchronously, and no later call receives it again, so whatever `ctx.messaging` is has to survive every reload without changing identity. `ctx.plugins` is the same object for the same reason, though for a different one underneath: it isn't mutated across a reload at all — the plugin manifest it was built from (04 §6.1, 02 §8) is assembled once, at startup, and never changes, so there is nothing for a reload to update. A driver rarely calls it directly; a driver built on `driver-kit` or `hw-modbus-kit` uses that kit's own encapsulation instead (`resolveDeviceKind`, `resolveBinder`, `resolveHandshake` — 09 §3.6, 12 §8/§10), each a thin wrapper over `ctx.plugins.resolve(kind, id)`.
 
@@ -469,6 +472,7 @@ Tier 1 (unit; `basics/03-Testing.md`), split by where the code actually lives.
 - Call progress (§7.2): `getProgress()` reads back the default `{progress: 0}` before a fixture handler ever calls `reportProgress`; a `reportProgress` call updates both a subsequent `getProgress()` poll and fires an `Event` to an existing `subscribe`r on `$getCallProgress.<id>`, through the same coalescing buffer as §7.1; `getProgress()` (poll or subscribe) answers `unknown-address` once the matching `Response` has been sent; no subscription to `$getCallProgress.<id>` survives past that point — assert it's actually gone from the provider's bookkeeping, not just silent.
 - The two-phase startup barrier (§10): no instance's `start()` fires before every instance's `configure()` has resolved.
 - Reload's link diff (§10): closes exactly what changed and nothing else.
+- `daemonLogFile()` (§10): `undefined` without `main.logging.file`; after a reload that changes only that key, a running instance reads the new path and its `reload` is not called.
 - `reportFatal` (above): a fixture instance calling it gets a bounded attempt at `instance.stop()` first (assert the mock's `stop` was actually invoked, within the deadline), then ends its runner in `failed` — same outcome as a crash, one extra step first.
 
 **Fakes** (`module-sdk/testing`, `basics/03-Testing.md` §1.1.6). Every module test starts from one call:
@@ -492,8 +496,8 @@ interface FakeContext extends InstanceContext {
   readonly plugins: FakePluginRegistry            // 04 §11
   readonly fatal: readonly string[]               // every `reportFatal(detail)`
 }
-function fakeContext(opts?: { start?: Date | string; plugins?: FakePluginRegistry; id?: DriverId; type?: string }): FakeContext
-// no `plugins` ⇒ empty; `id` is 'self' and `type` is 'fake' unless given
+function fakeContext(opts?: { start?: Date | string; plugins?: FakePluginRegistry; id?: DriverId; type?: string; daemonLogFile?: () => string | undefined }): FakeContext
+// no `plugins` ⇒ empty; `id` is 'self' and `type` is 'fake' unless given; no `daemonLogFile` ⇒ it returns undefined
 
 type PeerHandler = (req: Request) => Promise<Response>;
 type Listen = (listener: (tail: Tail, value: Value) => void) => () => void;   // returns: stop listening
