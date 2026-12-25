@@ -129,6 +129,7 @@ export function createWorkerHandle(placement: Placement): WorkerHandle;
 
 // @public
 export interface Daemon {
+    reload(): Promise<DaemonReload>;
     stop(): Promise<void>;
 }
 
@@ -142,6 +143,12 @@ export interface DaemonOptions extends AssemblePluginsInput {
     readonly configDir: string;
     // (undocumented)
     readonly runtime: RuntimeDirOptions;
+}
+
+// @public
+export interface DaemonReload {
+    readonly issues: readonly Issue[];
+    readonly ok: boolean;
 }
 
 // @public

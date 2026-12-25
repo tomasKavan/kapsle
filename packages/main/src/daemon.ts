@@ -4,6 +4,7 @@ import type { Issue, Logger, Manifest } from '@kapsle/module-sdk';
 
 import { assemblePlugins, type AssemblePluginsInput } from './assemble-plugins.js';
 import { checkInstances } from './check-instances.js';
+import { reloadDaemon, type DaemonReload } from './daemon-reload.js';
 import { hostKits } from './host-kits.js';
 import { KV, linkInstances, type LinkedInstance } from './link-instances.js';
 import { createLogSinks, type LogSinks, type LogSinksDeps } from './log-sinks.js';
@@ -35,6 +36,12 @@ export interface DaemonDeps extends LogSinksDeps {
 
 /** A started daemon. */
 export interface Daemon {
+  /**
+   * Reads the files again and applies the difference: steps 2–5 of 02 §7, then prepare and commit
+   * (02 §7.1). Resolves once every commit has settled. A config that fails a check is a value, not
+   * a rejection.
+   */
+  reload(): Promise<DaemonReload>;
   /**
    * Stops the apis, then the drivers, then `kv` (02 §8), failed instances too. Resolves when all
    * have stopped and the log is written out.
@@ -130,7 +137,7 @@ async function boot(
     await sinks.close();
   };
   let stopped: Promise<void> | undefined;
-  return { ok: true, daemon: { stop: () => (stopped ??= shutDown()) } };
+  return { ok: true, daemon: { reload: reloadDaemon, stop: () => (stopped ??= shutDown()) } };
 }
 
 type LoadedConfig =
