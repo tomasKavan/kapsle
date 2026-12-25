@@ -21,6 +21,7 @@ import {
   type PlainEntry,
   type SpawnMessage,
 } from './runner-messages.js';
+import { systemCalendar } from './system-calendar.js';
 
 /** The bootstrap's end of the channel to its runner. */
 export interface BootstrapPort {
@@ -68,8 +69,7 @@ export function runBootstrap(port: BootstrapPort, deps: BootstrapDeps = {}): Boo
 function host(spawned: SpawnMessage, port: BootstrapPort, deps: BootstrapDeps): Host {
   const { kind, type, id, runtimeDir } = spawned;
   const clock = deps.clock ?? new SystemClock();
-  // eslint-disable-next-line no-restricted-syntax -- 07 §4.1.1: this is the system `CalendarClock`
-  const calendar = deps.calendar ?? { now: () => new Date() };
+  const calendar = deps.calendar ?? systemCalendar;
   const before = deps.before ?? (() => Promise.resolve());
   const plugins = createPluginRegistry(manifestOf(spawned.manifest), hostKits);
   const log = createInstanceLogger((message) => {
