@@ -145,12 +145,17 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           fetch-depth: 0
+      # The event's base SHA can be stale after a rebase (#275), so take it from the checkout.
+      - name: Resolve the PR base
+        run: |
+          base=$(git merge-base "origin/${{ github.base_ref }}" "${{ github.event.pull_request.head.sha }}")
+          echo "BASE=$base" >> "$GITHUB_ENV"
       - uses: ./.github/actions/setup
       # The squash commit takes the PR title, so the title is linted as well as every commit.
       - run: echo "$PR_TITLE" | npx commitlint
       - run: >
           npx commitlint
-          --from ${{ github.event.pull_request.base.sha }}
+          --from "$BASE"
           --to ${{ github.event.pull_request.head.sha }}
 
   pr-body:
@@ -163,9 +168,14 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           fetch-depth: 0
+      # The event's base SHA can be stale after a rebase (#275), so take it from the checkout.
+      - name: Resolve the PR base
+        run: |
+          base=$(git merge-base "origin/${{ github.base_ref }}" "${{ github.event.pull_request.head.sha }}")
+          echo "BASE=$base" >> "$GITHUB_ENV"
       - name: Check the PR body (04-Git.md §2.2)
         run: |
-          CHANGED_FILES="$(git diff --name-only ${{ github.event.pull_request.base.sha }} ${{ github.event.pull_request.head.sha }})" \
+          CHANGED_FILES="$(git diff --name-only "$BASE" ${{ github.event.pull_request.head.sha }})" \
             node scripts/ci/pr-body.mjs
 
   role-paths:
@@ -176,9 +186,14 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           fetch-depth: 0
+      # The event's base SHA can be stale after a rebase (#275), so take it from the checkout.
+      - name: Resolve the PR base
+        run: |
+          base=$(git merge-base "origin/${{ github.base_ref }}" "${{ github.event.pull_request.head.sha }}")
+          echo "BASE=$base" >> "$GITHUB_ENV"
       - run: >
           node scripts/ci/agent-commits.mjs role-paths
-          ${{ github.event.pull_request.base.sha }} ${{ github.event.pull_request.head.sha }}
+          "$BASE" ${{ github.event.pull_request.head.sha }}
 
   tests-untouched:
     name: tests-untouched
@@ -188,9 +203,14 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           fetch-depth: 0
+      # The event's base SHA can be stale after a rebase (#275), so take it from the checkout.
+      - name: Resolve the PR base
+        run: |
+          base=$(git merge-base "origin/${{ github.base_ref }}" "${{ github.event.pull_request.head.sha }}")
+          echo "BASE=$base" >> "$GITHUB_ENV"
       - run: >
           node scripts/ci/agent-commits.mjs tests-untouched
-          ${{ github.event.pull_request.base.sha }} ${{ github.event.pull_request.head.sha }}
+          "$BASE" ${{ github.event.pull_request.head.sha }}
 
   dependencies:
     name: dependencies
@@ -202,9 +222,14 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           fetch-depth: 0
+      # The event's base SHA can be stale after a rebase (#275), so take it from the checkout.
+      - name: Resolve the PR base
+        run: |
+          base=$(git merge-base "origin/${{ github.base_ref }}" "${{ github.event.pull_request.head.sha }}")
+          echo "BASE=$base" >> "$GITHUB_ENV"
       - run: >
           node scripts/ci/dependencies.mjs
-          ${{ github.event.pull_request.base.sha }} ${{ github.event.pull_request.head.sha }}
+          "$BASE" ${{ github.event.pull_request.head.sha }}
 
   # 06-Pipeline.md §3. The report is made from `dist/`, so the packages are built first.
   api-freeze:
@@ -220,6 +245,12 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           fetch-depth: 0
+      # The event's base SHA can be stale after a rebase (#275), so take it from the checkout.
+      - name: Resolve the PR base
+        if: github.event_name == 'pull_request'
+        run: |
+          base=$(git merge-base "origin/${{ github.base_ref }}" "${{ github.event.pull_request.head.sha }}")
+          echo "BASE=$base" >> "$GITHUB_ENV"
       - uses: ./.github/actions/setup
       - run: npm run build
       - name: API reports match the code
@@ -228,7 +259,7 @@ jobs:
         if: github.event_name == 'pull_request'
         run: >
           node scripts/ci/api-freeze.mjs rule
-          ${{ github.event.pull_request.base.sha }} ${{ github.event.pull_request.head.sha }}
+          "$BASE" ${{ github.event.pull_request.head.sha }}
 
   # 06-Pipeline.md §2. Without a Task closed by the PR that has a `Design:` line, only the check that
   # every cited section exists runs.
