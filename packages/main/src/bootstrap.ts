@@ -1,4 +1,4 @@
-import { createPluginRegistry, driverId, SystemClock } from '@kapsle/module-sdk';
+import { apiId, createPluginRegistry, driverId, SystemClock } from '@kapsle/module-sdk';
 import type {
   CalendarClock,
   Clock,
@@ -128,6 +128,8 @@ function host(spawned: SpawnMessage, port: BootstrapPort, deps: BootstrapDeps): 
     if (module !== undefined) return module;
     const descriptor = await plugins.resolve<ModuleDescriptor<unknown>>(kind, type);
     const ctx: InstanceContext = Object.freeze({
+      id: kind === 'driver' ? driverId(id) : apiId(id),
+      type,
       log,
       clock,
       calendar,

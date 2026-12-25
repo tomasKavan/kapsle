@@ -56,6 +56,8 @@ interface MockEvent {
   readonly instance: string;
   readonly config?: Value;
   readonly ctx?: Value;
+  readonly id?: string;
+  readonly type?: string;
 }
 
 let dir: string;
@@ -584,6 +586,19 @@ describe('Runner: context and links', () => {
       plugins: { en: 'Module OK' },
       reportFatal: 'function',
     });
+  });
+
+  it.each([
+    ['a driver', 'driver', 'ext1'],
+    ['an api', 'api', 'ws'],
+  ] as const)("[05 §10] %s's ctx.id is its key, ctx.type its type", async (_, kind, id) => {
+    const { configure, events } = spawn({ kind, id });
+
+    await configure({ identity: true });
+
+    expect(events().filter(({ event }) => event === 'identity')).toMatchObject([
+      { id, type: 'module-ok' },
+    ]);
   });
 
   it('[05 §10] createInstance runs once; the instance keeps its ctx over a retry', async () => {

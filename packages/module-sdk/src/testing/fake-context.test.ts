@@ -61,6 +61,20 @@ describe('fakeContext', () => {
     expect(empty.loads).toEqual([]);
   });
 
+  it("[05 §13] without id and type, ctx.id is 'self' and ctx.type is 'fake'", () => {
+    const ctx = fakeContext();
+
+    expect(ctx.id).toBe('self');
+    expect(ctx.type).toBe('fake');
+  });
+
+  it('[05 §13] ctx has the given id and type', () => {
+    const ctx = fakeContext({ id: driverId('onboard'), type: 'unipi.onboard' });
+
+    expect(ctx.id).toBe('onboard');
+    expect(ctx.type).toBe('unipi.onboard');
+  });
+
   it("[05 §13] id is the module's driver id; without, 'self'", async () => {
     const cases = [
       { ctx: fakeContext(), id: 'self' },

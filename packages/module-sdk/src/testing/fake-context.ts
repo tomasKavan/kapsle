@@ -1,4 +1,4 @@
-import type { DriverId } from '../driver-id.js';
+import { driverId, type DriverId } from '../driver-id.js';
 import type { InstanceContext } from '../instance-context.js';
 import { FakeCalendarClock } from './fake-calendar-clock.js';
 import { FakeClock } from './fake-clock.js';
@@ -22,21 +22,25 @@ export interface FakeContext extends InstanceContext {
  * What every module test starts from (05 §13).
  *
  * @param opts `start` sets the calendar; without `plugins` the registry is empty; `id` is the
- *   module's driver id, `'self'` by default
+ *   module's driver id, `'self'` by default; `type` is `'fake'` by default
  */
 export function fakeContext(opts?: {
   start?: Date | string;
   plugins?: FakePluginRegistry;
   id?: DriverId;
+  type?: string;
 }): FakeContext {
   const clock = new FakeClock();
   const fatal: string[] = [];
+  const id = opts?.id ?? driverId('self');
   return {
+    id,
+    type: opts?.type ?? 'fake',
     log: new FakeLogger(),
     clock,
     // A fixed default, so that no test depends on the day it runs.
     calendar: new FakeCalendarClock(opts?.start ?? new Date(0), clock),
-    messaging: new FakeMessaging(clock, opts?.id),
+    messaging: new FakeMessaging(clock, id),
     plugins: opts?.plugins ?? new FakePluginRegistry(),
     fatal,
     reportFatal: (detail) => {

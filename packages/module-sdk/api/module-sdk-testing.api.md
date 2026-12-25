@@ -48,6 +48,7 @@ export function fakeContext(opts?: {
     start?: Date | string;
     plugins?: FakePluginRegistry;
     id?: DriverId;
+    type?: string;
 }): FakeContext;
 
 // @public
