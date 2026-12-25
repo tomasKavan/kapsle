@@ -21,6 +21,7 @@ import {
   type ValueSchema,
 } from '@kapsle/module-sdk';
 
+import type { TableChange } from './change-log.js';
 import type { DeviceFields } from './device-fields.js';
 import type { DeviceHandlers } from './device-handlers.js';
 import { DeviceTable, fieldTail, type Field } from './device-table.js';
@@ -28,6 +29,7 @@ import { dispatch } from './dispatch.js';
 import type { DriverKit } from './driver-kit.js';
 import { FieldSlot, type AnyHandlers, type Operation } from './field-slot.js';
 import { Groups } from './groups.js';
+import { Introspection } from './introspect.js';
 import type { RefFailure } from './ref-failure.js';
 import type { RefType } from './ref-type.js';
 import { RefTypes } from './ref-types.js';
@@ -50,10 +52,12 @@ class TableDriverKit implements DriverKit {
   readonly #refs = new RefTypes();
   /** Emits per handle, so that a slower read never follows a newer value. */
   readonly #emits = new WeakMap<BoundEndpoint<unknown>, number>();
+  readonly #introspection: Introspection;
   #attached = false;
 
   constructor(ctx: InstanceContext) {
     this.#ctx = ctx;
+    this.#introspection = new Introspection(ctx, this.#table, this.#groups);
   }
 
   bindDevice<F extends DeviceFields>(
@@ -92,13 +96,16 @@ class TableDriverKit implements DriverKit {
       ...(group === undefined ? {} : { group }),
       fields: Object.fromEntries(fields.map((field) => [field.key, field.handle])),
     };
-    this.#table.add(type, device, fields);
+    const first = this.#table.add(type, device, fields);
+    this.#changed({ tails: [tail], groups: [], kinds: first ? [type.kind] : [] });
     if (this.#attached) for (const field of fields) this.#announce(field);
     return device;
   }
 
   unbindDevice(tail: Tail): void {
+    if (this.#table.get(tail) === undefined) return;
     if (this.#table.remove(tail)) this.#emitUnreachable();
+    this.#changed({ tails: [tail], groups: [], kinds: [] });
   }
 
   setReachable(tails: readonly Tail[], reachable: boolean): void {
@@ -151,7 +158,9 @@ class TableDriverKit implements DriverKit {
   }
 
   attach(): void {
-    this.#ctx.messaging.onRequest((req) => dispatch(this.#ctx, this.#table, this.#refs, req));
+    this.#ctx.messaging.onRequest((req) =>
+      dispatch(this.#ctx, this.#table, this.#refs, this.#introspection, req),
+    );
     this.#ctx.messaging.onSubscribe((pattern) => this.#table.expand(pattern));
     this.#attached = true;
   }
@@ -160,11 +169,13 @@ class TableDriverKit implements DriverKit {
     const problem = this.#groups.problem(id, group);
     if (problem !== undefined) this.#fatal(problem);
     this.#groups.define(id, group);
+    this.#changed({ tails: [], groups: [id], kinds: [] });
   }
 
   removeGroup(id: GroupId): void {
-    this.#groups.remove(id);
-    this.#table.ungroup(id);
+    const groups = this.#groups.remove(id);
+    if (groups.length === 0) return;
+    this.#changed({ tails: this.#table.ungroup(id), groups, kinds: [] });
   }
 
   registerRefType(type: string, ref: RefType): void {
@@ -214,6 +225,11 @@ class TableDriverKit implements DriverKit {
     const count = (this.#emits.get(handle) ?? 0) + 1;
     this.#emits.set(handle, count);
     return count;
+  }
+
+  /** Nobody can follow the table before `attach()`; the generation counts from the start. */
+  #changed(change: TableChange): void {
+    this.#introspection.changed(change, this.#attached);
   }
 
   #emitUnreachable(): void {

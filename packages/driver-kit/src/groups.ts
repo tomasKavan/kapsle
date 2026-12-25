@@ -8,6 +8,14 @@ export class Groups {
     return this.#entries.has(id);
   }
 
+  get(id: GroupId): GroupEntry | undefined {
+    return this.#entries.get(id);
+  }
+
+  all(): readonly (readonly [GroupId, GroupEntry])[] {
+    return [...this.#entries];
+  }
+
   /** Why `id` may not be defined with this entry. */
   problem(id: GroupId, { parent }: GroupEntry): string | undefined {
     if (parent === undefined) return undefined;
@@ -23,14 +31,21 @@ export class Groups {
     this.#entries.set(id, entry);
   }
 
-  /** Its child groups lose their parent. */
-  remove(id: GroupId): void {
-    this.#entries.delete(id);
+  /**
+   * Its child groups lose their parent.
+   *
+   * @returns the groups that changed, `id` first; none when `id` is not defined
+   */
+  remove(id: GroupId): readonly GroupId[] {
+    if (!this.#entries.delete(id)) return [];
+    const changed = [id];
     for (const [child, entry] of this.#entries) {
       if (entry.parent !== id) continue;
       const orphan: { -readonly [K in keyof GroupEntry]: GroupEntry[K] } = { ...entry };
       delete orphan.parent;
       this.#entries.set(child, orphan);
+      changed.push(child);
     }
+    return changed;
   }
 }
