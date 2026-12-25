@@ -93,6 +93,18 @@ export function countFromHistory({ reviews, commits, runs, stage, since }) {
   return { rejections, ciFixPushes };
 }
 
+/**
+ * The repository is public: anyone can comment, and anyone can open a PR from a fork that says
+ * `Closes #N`. Only the Apps speak for the pipeline, and only a branch here is a step's PR.
+ */
+const APPS = ['kapsle-agent[bot]', 'kapsle-controller[bot]'];
+const fromApp = (comment) => APPS.includes(comment.user?.login);
+
+const openPulls = async (api) =>
+  (await api.list('/pulls?state=open')).filter(
+    (p) => p.head.repo?.full_name?.toLowerCase() === api.repo.toLowerCase(),
+  );
+
 const prOf = (issue, pulls) =>
   pulls.find((p) => new RegExp(`\\bCloses #${issue}\\b`, 'i').test(p.body ?? ''));
 
@@ -127,8 +139,8 @@ const STATUS_MARK = '<!-- pm-status -->';
 
 /** The status comment of a Task, kept by the Project manager. */
 export async function findStatus(api, issue) {
-  const comment = (await api.list(`/issues/${issue}/comments`)).find((c) =>
-    c.body.startsWith(STATUS_MARK),
+  const comment = (await api.list(`/issues/${issue}/comments`)).find(
+    (c) => fromApp(c) && c.body.startsWith(STATUS_MARK),
   );
   return { id: comment?.id ?? null, status: comment ? parseStatus(comment.body) : null };
 }
@@ -189,7 +201,7 @@ export async function loadSnapshot(api) {
 async function addClocks(api, issues) {
   const working = issues.filter((i) => i.type === 'Task' && i.state === 'open' && i.stage);
   if (working.length === 0) return;
-  const pulls = await api.list('/pulls?state=open');
+  const pulls = await openPulls(api);
   for (const t of working) {
     const { status } = await findStatus(api, t.number);
     const st = status ?? emptyStatus();
@@ -240,7 +252,7 @@ export async function execute(api, a, issues) {
     case 'resetCounters': {
       const { id, status } = await findStatus(api, n);
       const st = { ...emptyStatus(), stage: status?.stage ?? null, since: now() };
-      const { rejections } = await historyOf(api, n, await api.list('/pulls?state=open'), st);
+      const { rejections } = await historyOf(api, n, await openPulls(api), st);
       await saveStatus(api, n, id, { ...st, base: { rejections } });
       return `#${n}: counters reset`;
     }
@@ -308,7 +320,8 @@ const PHASE_MARK = '<!-- pm-phase -->';
 /** Comment the merged PRs of a finished Phase, once. The maintainer closes the Phase. */
 async function listPhase(api, phase, issues) {
   const comments = await api.list(`/issues/${phase}/comments`);
-  if (comments.some((c) => c.body.startsWith(PHASE_MARK))) return `#${phase}: list already posted`;
+  if (comments.some((c) => fromApp(c) && c.body.startsWith(PHASE_MARK)))
+    return `#${phase}: list already posted`;
   const below = new Set([phase]);
   for (let grew = true; grew;) {
     grew = false;
