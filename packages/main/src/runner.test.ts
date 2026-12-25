@@ -1218,4 +1218,84 @@ describe('Runner: reload', () => {
       expect(values()).toMatchObject([{ value: 'initial' }, { value: 'changed' }]);
     });
   });
+
+  /** Holds the stop that `prepareReload` makes of an instance with neither hook. */
+  async function retiring() {
+    const instance = await running();
+    instance.handle.hang('stop');
+    const next = instance.decoded({ name: 'b' });
+    const prepared = instance.runner.prepareReload(next, []);
+    const outcome = watch(prepared);
+    await instance.logged('drain:done');
+    return { ...instance, next, prepared, outcome };
+  }
+
+  it('[02 §8] stop() while prepareReload stops the instance waits; commitReload then rejects', async () => {
+    const { runner, next, outcome, count } = await retiring();
+    const hosts = handles.length;
+
+    const stopping = runner.stop();
+    const stopped = watch(stopping);
+    await clock.advance(millis(2_999));
+    expect(stopped()).toBe('pending');
+    expect(runner.state).toBe('stopping');
+    await clock.advance(millis(1));
+    await stopping;
+    await vi.waitFor(() => {
+      expect(outcome()).not.toBe('pending');
+    });
+
+    await expect(runner.commitReload(next, [])).rejects.toThrow();
+    expect(runner.state).toBe('stopped');
+    expect(handles).toHaveLength(hosts);
+    expect(count('configure')).toBe(1);
+  });
+
+  it('[05 §12] a crash while prepareReload stops the instance is no lost instance', async () => {
+    const { runner, handle, next, prepared, count } = await retiring();
+
+    handle.crash();
+    await prepared;
+    expect(entries('fatal')).toEqual([]);
+    await runner.commitReload(next, []);
+
+    expect(runner.state).toBe('running');
+    expect(count('configure:done')).toBe(2);
+    const probe = await dependent();
+    await probe.becomes(true);
+  });
+
+  it('[02 §7.1] an instance whose configure() failed is not reloaded in place', async () => {
+    const knobs = { hooks: 'both' };
+    const { runner, configure, decoded, count } = spawn();
+    await expect(configure({ ...knobs, failAt: 'configure' })).rejects.toThrow();
+    const next = decoded({ ...knobs, name: 'b' });
+
+    await expect(runner.prepareReload(next, [])).rejects.toThrow();
+    await expect(runner.commitReload(next, [])).rejects.toThrow();
+
+    expect(count('prepareReload')).toBe(0);
+    expect(count('reload')).toBe(0);
+    expect(runner.state).toBe('failed');
+  });
+
+  it('[05 §12] links changed while they are closed connect only once it listens again', async () => {
+    await running();
+    await running({ id: 'ext2' });
+    const api = spawn({ kind: 'api', id: 'ws', links: [EXT1] });
+    await api.configure({ failAt: 'start', failCount: 1 });
+    await expect(api.runner.start()).rejects.toThrow();
+    await vi.waitFor(() => {
+      expect(open(EXT1)).toHaveLength(0);
+    });
+
+    await api.runner.relink([EXT1, EXT2], 'commit');
+    await clock.advance(millis(60_000));
+    expect(open(EXT1)).toHaveLength(0);
+    expect(open(EXT2)).toHaveLength(0);
+    await api.runner.start();
+
+    await connected(EXT1, 1);
+    await connected(EXT2, 1);
+  });
 });

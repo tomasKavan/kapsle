@@ -647,6 +647,29 @@ describe('reload: prepare and commit', () => {
     expect(since.of('driver', 'PLC')).toEqual([]);
   });
 
+  it('[02 §7.1] a spawn that throws in commit is logged; the siblings commit', async () => {
+    const daemon = await started(BASE);
+    scripts.set('driver NEW', () => {
+      throw new Error('NEW cannot spawn');
+    });
+    const drivers = { ...CHANGED.drivers, NEW: ok('new'), MORE: ok('more') };
+    const config = { drivers, apis: { ws: WS } };
+    const first = mark();
+
+    await applied(daemon, config);
+
+    expect(first.of('driver', 'MORE')).toEqual(['configure', 'start']);
+    expect(first.of('driver', 'PLC')).toEqual(['prepareReload', 'commitReload']);
+    expect(errorLines()).toContainEqual(expect.stringContaining('NEW cannot spawn'));
+
+    // it did not come up, so the next reload retries it (02 §10.7)
+    scripts.clear();
+    const second = mark();
+    await applied(daemon, config);
+    expect(second.spawned()).toEqual(['driver NEW']);
+    expect(second.calls()).toEqual(['configure driver NEW', 'start driver NEW']);
+  });
+
   it('[02 §7.1] the new config is current even when a commit failed', async () => {
     const daemon = await started(BASE);
     scripts.set('driver NEW', (runner) => {
@@ -776,6 +799,16 @@ describe('reload: main', () => {
     await applied(daemon, { main: { logging: { level: 'debug', file } }, ...BASE });
 
     await expect(logged(daemon, file)).resolves.toContain('a debug line after the reload');
+  });
+
+  it('[02 §7.1] a removed main.logging goes back to the defaults at once', async () => {
+    const file = join(root, 'kapsle.log');
+    const daemon = await started({ main: { logging: { level: 'debug', file } }, ...BASE });
+
+    await applied(daemon, BASE);
+
+    await expect(logged(daemon, file)).resolves.not.toContain('a debug line after the reload');
+    expect(stdout).not.toContain('a debug line after the reload');
   });
 
   it('[02 §7.1] a rejected reload leaves main.logging as it was', async () => {
