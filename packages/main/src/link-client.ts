@@ -59,6 +59,11 @@ export interface LinkClient extends Pick<
   disconnect(): void;
   /** Connects the links again after `disconnect`; does nothing without one. */
   connect(): void;
+  /**
+   * Replaces the declared links: closes the dropped ones and connects the new ones, or leaves that
+   * to `connect` after a `disconnect`. A kept link is not touched.
+   */
+  setLinks(drivers: readonly DriverId[]): void;
 }
 
 export interface LinkClientOptions {
@@ -98,6 +103,7 @@ export function createLinkClient(options: LinkClientOptions, deps: LinkDeps = {}
   const wanted = new Map<Address, Wanted>();
   const listeners = new Set<(driver: DriverId, up: boolean) => void>();
   const failures = createRepeatCounter();
+  let declared = new Set(options.links);
 
   const request = (method: Method, to: Address, extra: Extra = {}): Promise<Response> => {
     const { driverId, tail } = parseAddress(to);
@@ -246,7 +252,12 @@ export function createLinkClient(options: LinkClientOptions, deps: LinkDeps = {}
   const connectAll = (): void => {
     if (connected) return;
     connected = true;
-    for (const driver of new Set(options.links)) connect(driver);
+    for (const driver of declared) connect(driver);
+  };
+  const closeLink = (link: Link): void => {
+    link.up = false;
+    link.connector.close();
+    dropPending(link);
   };
   /** Closes every link; returns the drivers whose link was up. */
   const closeAll = (): DriverId[] => {
@@ -254,9 +265,7 @@ export function createLinkClient(options: LinkClientOptions, deps: LinkDeps = {}
     const lost: DriverId[] = [];
     for (const [driver, link] of links) {
       if (link.up) lost.push(driver);
-      link.up = false;
-      link.connector.close();
-      dropPending(link);
+      closeLink(link);
     }
     return lost;
   };
@@ -305,5 +314,19 @@ export function createLinkClient(options: LinkClientOptions, deps: LinkDeps = {}
       for (const driver of closeAll()) linkChanged(driver, false);
     },
     connect: connectAll,
+    setLinks(drivers) {
+      declared = new Set(drivers);
+      for (const [driver, link] of links) {
+        if (declared.has(driver)) continue;
+        links.delete(driver);
+        closeLink(link);
+        // Also for a link that was down: it is gone from `links()` (05 §4).
+        linkChanged(driver, false);
+      }
+      if (!connected) return;
+      for (const driver of declared) {
+        if (!links.has(driver)) connect(driver);
+      }
+    },
   };
 }

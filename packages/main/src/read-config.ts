@@ -49,13 +49,20 @@ type FileContent =
  *
  * A missing dynamic file and an empty file read as `{}`.
  */
-export async function readConfig(files: ConfigFiles): Promise<ReadConfig> {
+export function readConfig(files: ConfigFiles): Promise<ReadConfig> {
+  return readConfigFiles(files);
+}
+
+/** `readConfig`, with `dynamicConfig` in place of the static file's key: a reload keeps startup's. */
+export async function readConfigFiles(
+  files: ConfigFiles,
+  dynamicConfig?: boolean,
+): Promise<ReadConfig> {
   const file = await readContent(files.staticFile, 'static');
   if (!file.ok) return Object.freeze({ ok: false, issues: Object.freeze([file.issue]) });
 
-  const dynamic: DynamicContent = withDynamicConfig.safeParse(file.content).success
-    ? await readDynamic(files.dynamicFile)
-    : { state: 'off' };
+  const wanted = dynamicConfig ?? withDynamicConfig.safeParse(file.content).success;
+  const dynamic: DynamicContent = wanted ? await readDynamic(files.dynamicFile) : { state: 'off' };
   const contents = { staticContent: file.content, dynamic: Object.freeze(dynamic) };
   return Object.freeze({ ok: true, contents: Object.freeze(contents) });
 }
