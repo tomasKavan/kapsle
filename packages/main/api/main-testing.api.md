@@ -4,6 +4,10 @@
 
 ```ts
 
+import type { CalendarClock } from '@kapsle/module-sdk';
+import type { Clock } from '@kapsle/module-sdk';
+import type { Value } from '@kapsle/module-sdk';
+
 // @public
 export class FakeLinkNet implements LinkNet {
     constructor(options?: {
@@ -61,6 +65,33 @@ export class FakeRuntimeDirFs implements RuntimeDirFs {
     // (undocumented)
     stat(path: string): Promise<PathStat>;
     readonly uid: number;
+}
+
+// @public
+export class FakeWorkerHandle implements WorkerHandle {
+    constructor(options?: FakeWorkerHandleOptions);
+    crash(error?: Error): void;
+    hang(method: 'configure' | 'start' | 'drain' | 'stop'): void;
+    // (undocumented)
+    onError(cb: (e: Error) => void): void;
+    // (undocumented)
+    onExit(cb: (code: number) => void): void;
+    // (undocumented)
+    onMessage(cb: (msg: Value) => void): void;
+    // (undocumented)
+    postMessage(msg: Value): void;
+    get sent(): readonly Value[];
+    // (undocumented)
+    terminate(): Promise<void>;
+    get terminated(): boolean;
+}
+
+// @public
+export interface FakeWorkerHandleOptions extends LinkDeps {
+    // (undocumented)
+    readonly calendar?: CalendarClock;
+    // (undocumented)
+    readonly clock?: Clock;
 }
 
 // @public

@@ -55,6 +55,10 @@ export interface LinkClient extends Pick<
 > {
   /** Ends every retry and wait, and closes the links. */
   close(): void;
+  /** As `close`, but `onLink` hears of each link that was up, and `connect` may follow. */
+  disconnect(): void;
+  /** Connects the links again after `disconnect`; does nothing without one. */
+  connect(): void;
 }
 
 export interface LinkClientOptions {
@@ -238,7 +242,25 @@ export function createLinkClient(options: LinkClientOptions, deps: LinkDeps = {}
     links.set(driver, link);
   };
 
-  for (const driver of new Set(options.links)) connect(driver);
+  let connected = false;
+  const connectAll = (): void => {
+    if (connected) return;
+    connected = true;
+    for (const driver of new Set(options.links)) connect(driver);
+  };
+  /** Closes every link; returns the drivers whose link was up. */
+  const closeAll = (): DriverId[] => {
+    connected = false;
+    const lost: DriverId[] = [];
+    for (const [driver, link] of links) {
+      if (link.up) lost.push(driver);
+      link.up = false;
+      link.connector.close();
+      dropPending(link);
+    }
+    return lost;
+  };
+  connectAll();
 
   return {
     get: (to, deadline, given) => request('GET', to, { deadline, options: given }),
@@ -277,11 +299,11 @@ export function createLinkClient(options: LinkClientOptions, deps: LinkDeps = {}
       };
     },
     close() {
-      for (const link of links.values()) {
-        link.up = false;
-        link.connector.close();
-        dropPending(link);
-      }
+      closeAll();
     },
+    disconnect() {
+      for (const driver of closeAll()) linkChanged(driver, false);
+    },
+    connect: connectAll,
   };
 }

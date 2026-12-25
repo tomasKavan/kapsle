@@ -37,24 +37,44 @@ export interface Dispatcher {
 }
 
 /**
+ * A `Dispatcher` whose links can go and come back, while `messaging` and all the module gave it
+ * stay (05 §12).
+ */
+export interface SuspendableDispatcher extends Dispatcher {
+  /** Stops listening and closes every link, until `resume`. */
+  suspend(): Promise<void>;
+  /** Listens and connects again. Does nothing when not suspended. */
+  resume(): Promise<void>;
+}
+
+/**
  * Binds the socket of a driver and starts to connect the links (05 §11). Resolves once the socket
  * listens; it does not wait for the links to come up.
  */
-export async function createDispatcher(
+export function createDispatcher(
   options: DispatcherOptions,
   deps: LinkDeps = {},
 ): Promise<Dispatcher> {
+  return createSuspendableDispatcher(options, deps);
+}
+
+/** As `createDispatcher`, for the bootstrap of an instance. */
+export async function createSuspendableDispatcher(
+  options: DispatcherOptions,
+  deps: LinkDeps = {},
+): Promise<SuspendableDispatcher> {
   const { instanceId, instanceType, runtimeDir, clock, log } = options;
   // An api is never dialled, so nothing reaches its server and its `emit` reaches nobody (05 §4).
   const id = driverId(instanceId);
   const server = createRequestServer({ instanceId: id, clock, log });
-  const listener =
+  const listen = async () =>
     instanceType === 'driver'
       ? await createLinkListener(
           { path: linkSocketPath(runtimeDir, id), log, accept: (peer) => server.accept(peer) },
           deps,
         )
       : undefined;
+  let listener = await listen();
   const client = createLinkClient(options, deps);
 
   return {
@@ -78,6 +98,15 @@ export async function createDispatcher(
       // The links first, so nothing that ends below is still sent.
       await listener?.close();
       server.close();
+    },
+    async suspend() {
+      client.disconnect();
+      await listener?.close();
+      listener = undefined;
+    },
+    async resume() {
+      listener ??= await listen();
+      client.connect();
     },
   };
 }
