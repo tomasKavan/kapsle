@@ -434,6 +434,8 @@ export async function execute(api, a, issues) {
   const issue = issues.find((i) => i.number === n);
   switch (a.type) {
     case 'setStage':
+      // A start at `scout` is a new start: `needs-spec` clears `Stage` and leaves the old clock.
+      if (a.stage === 'scout') await stopClock(api, n);
       await api.post(`/issues/${n}/issue-field-values`, {
         issue_field_values: [{ field_id: FIELD.stage, value: a.stage }],
       });
