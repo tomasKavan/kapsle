@@ -155,7 +155,7 @@ The Inspector's own data — not config, not readings — through the `inspector
 - **user** needs `session.state.auth` (30 §9.1). Without an auth extension it is refused: `{ kind: 'inspector', code: 'no-user' }`. Only shared is served.
 - **SUBSCRIBE** keeps two tabs in step: a SET is published to every session subscribed to that address — for user data, only that user's sessions.
 - **Settings** from the gear menu are user data under `settings.*` with an auth extension, and stay in the browser's `localStorage` without one (34-02-01 §9).
-- A value is any `Value`, at most 64 KiB; keys match `[a-z0-9._-]{1,64}`; one user has at most 64 keys and 256 KiB in total (10 §3). User data and config drafts (34-04-04) live in this namespace and are in the backup (03 §5.3).
+- A value is any `Value`, at most 64 KiB; keys match `[a-z0-9._-]{1,64}`; one user has at most 64 keys and 256 KiB in total. The extension checks these limits before it writes (10 §3); a SET over one is refused with `{ kind: 'inspector', code: 'limit-exceeded' }`. User data and config drafts (34-04-04) live in this namespace and are in the backup (03 §5.3).
 
 ## 6. Safety
 
