@@ -297,7 +297,7 @@ interface InstanceContext {
 }
 ```
 
-`ctx.daemonLogFile()` can change while the instance runs, with no `reload` of it: `main` gives the path at spawn, and sends the new one to every running instance over the runner's channel (02 §8) when a reload changes `main.logging.file` (02 §7.1). A module asks each time and never keeps the answer. 17 §7.1 is its user.
+`ctx.daemonLogFile()` can change while the instance runs, with no `reload` of it: `main` sends the path with `runner.setDaemonLogFile` (02 §8), after the spawn and again when a reload changes `main.logging.file` (02 §7.1). A module asks each time and never keeps the answer. 17 §7.1 is its user.
 
 `ctx.messaging` is the same object, same shape, for the life of the instance — never replaced, only mutated underneath by the runner as links come and go. This follows straight from 02 §6: `createInstance(ctx)` receives `ctx` exactly once, synchronously, and no later call receives it again, so whatever `ctx.messaging` is has to survive every reload without changing identity. `ctx.plugins` is the same object for the same reason, though for a different one underneath: it isn't mutated across a reload at all — the plugin manifest it was built from (04 §6.1, 02 §8) is assembled once, at startup, and never changes, so there is nothing for a reload to update. A driver rarely calls it directly; a driver built on `driver-kit` or `hw-modbus-kit` uses that kit's own encapsulation instead (`resolveDeviceKind`, `resolveBinder`, `resolveHandshake` — 09 §3.6, 12 §8/§10), each a thin wrapper over `ctx.plugins.resolve(kind, id)`.
 
