@@ -3,6 +3,7 @@ import {
   messageId,
   reservedTails,
   tail as toTail,
+  Values,
   type Codec,
   type InstanceContext,
   type Request,
@@ -14,6 +15,7 @@ import {
 import type { DeviceTable, Field } from './device-table.js';
 import { DomainRefusal } from './domain-refusal.js';
 import { getReturnFields } from './get-return-fields.js';
+import { isMembers, type RefTypes } from './ref-types.js';
 import { RejectedPayload } from './rejected-payload.js';
 import type { ReturnFields } from './return-fields.js';
 import { SourceUnreachable } from './source-unreachable.js';
@@ -32,15 +34,22 @@ const failed = (kind: Exclude<ResponseError['kind'], 'domain-error'>, detail: st
 
 const done = (body: Value): Outcome => ({ ok: true, body });
 
+/** What `CALL $refs` takes (09 §3.13). */
+const refsArgs = Values.struct({
+  type: Values.string(),
+  filter: Values.optional(Values.json()),
+});
+
 /** The answer to one request against the bound devices (09 §3.6, §3.7). Never rejects. */
 export async function dispatch(
   ctx: InstanceContext,
   table: DeviceTable,
+  refs: RefTypes,
   req: Request,
 ): Promise<Response> {
   let outcome: Outcome;
   try {
-    outcome = await route(ctx, table, req);
+    outcome = await route(ctx, table, refs, req);
   } catch (error) {
     outcome = thrown(ctx, req, error);
   }
@@ -57,7 +66,12 @@ function thrown(ctx: InstanceContext, req: Request, error: unknown): Outcome {
   return failed('internal-error', 'the handler failed');
 }
 
-async function route(ctx: InstanceContext, table: DeviceTable, req: Request): Promise<Outcome> {
+async function route(
+  ctx: InstanceContext,
+  table: DeviceTable,
+  refs: RefTypes,
+  req: Request,
+): Promise<Outcome> {
   // A handler's `address` is the bare tail (05 §4).
   const at = toTail(req.address);
   if (req.method !== 'GET' && req.method !== 'SET') {
@@ -78,6 +92,7 @@ async function route(ctx: InstanceContext, table: DeviceTable, req: Request): Pr
     case 'SET':
       return set(ctx, table, at, returnFields, req);
     case 'CALL':
+      if (at === reservedTails.refs) return listRefs(refs, req);
       if (field === undefined) return unknown(at);
       return call(ctx, field, req);
     // The messaging layer answers these itself (05 §4).
@@ -216,6 +231,21 @@ async function set(
     thrown(ctx, req, error),
   );
   return read.ok ? read : failed('timeout', 'written, but a sibling could not be read');
+}
+
+async function listRefs(refs: RefTypes, req: Request): Promise<Outcome> {
+  const { payload } = req;
+  if (!accepts(refsArgs.codec, payload) || !isMembers(payload)) {
+    return failed('bad-payload', 'the payload is refused');
+  }
+  const { type } = refsArgs.codec.decode(payload);
+  const ref = refs.get(type);
+  if (ref === undefined) return failed('bad-payload', `unknown ref type ${type}`);
+  // The filter goes to `list` as it came: any wire value.
+  const choices = await ref.list(payload['filter']);
+  return done(
+    choices.map(({ id, label, path }) => ({ id, label, ...(path === undefined ? {} : { path }) })),
+  );
 }
 
 function accepts(codec: Codec<unknown>, payload: Value | undefined): payload is Value {
