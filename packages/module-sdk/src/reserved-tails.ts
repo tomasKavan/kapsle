@@ -7,6 +7,7 @@ export const reservedTails: {
   readonly subscriptions: Tail;
   readonly health: Tail;
   readonly refs: Tail;
+  readonly unreachable: Tail;
   /** Exists only while the `CALL` with this id is in flight (05 §7.2). */
   getCallProgress(callId: MessageId): Tail;
 } = {
@@ -14,6 +15,7 @@ export const reservedTails: {
   subscriptions: tail('$subscriptions'),
   health: tail('$health'),
   refs: tail('$refs'),
+  unreachable: tail('$unreachable'),
   getCallProgress(callId: MessageId): Tail {
     return tail('$getCallProgress', callId);
   },

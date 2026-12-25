@@ -462,6 +462,7 @@ export interface IntrospectionChangeBase {
 export interface IntrospectionSource {
     get(since?: Generation): Promise<IntrospectAnswer>;
     watch(onAnswer: (a: IntrospectAnswer) => void): () => void;
+    watchUnreachable(onList: (tails: readonly Tail[]) => void): () => void;
 }
 
 // @public
@@ -849,6 +850,7 @@ export const reservedTails: {
     readonly subscriptions: Tail;
     readonly health: Tail;
     readonly refs: Tail;
+    readonly unreachable: Tail;
     getCallProgress(callId: MessageId): Tail;
 };
 

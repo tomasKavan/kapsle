@@ -63,4 +63,9 @@ export interface DriverKit {
   defineGroup(id: GroupId, group: GroupEntry): void;
   /** Its devices and child groups become ungrouped. */
   removeGroup(id: GroupId): void;
+  /**
+   * Lists the device tails the driver can't reach now, served on `$unreachable` (09 §3.15).
+   * A tail that is no bound device is ignored.
+   */
+  setReachable(tails: readonly Tail[], reachable: boolean): void;
 }

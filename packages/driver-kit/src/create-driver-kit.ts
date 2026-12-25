@@ -201,6 +201,10 @@ class TableDriverKit implements DriverKit {
     });
   }
 
+  setReachable(): void {
+    throw new Error('NotImplemented');
+  }
+
   /** The `GET` driver-kit makes of a handler itself. A driver is not told its own id. */
   #ownGet(tail: Tail): Request {
     const address: string = tail;
