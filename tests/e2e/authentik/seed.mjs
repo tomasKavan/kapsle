@@ -1,4 +1,4 @@
-/* global process, console, fetch, AbortSignal -- Node's */
+/* global process, fetch, AbortSignal -- Node's */
 // Seeds a fresh authentik over its API and captures what `IdpClient` will read (30-Auth-and-ACL §15.1).
 // usage: AUTHENTIK_BOOTSTRAP_TOKEN=… node seed.mjs <output-dir>
 import { mkdir, writeFile } from 'node:fs/promises';
@@ -10,9 +10,9 @@ const admin = process.env.AUTHENTIK_BOOTSTRAP_TOKEN;
 const out = process.argv[2];
 if (!admin || !out) throw new Error('need AUTHENTIK_BOOTSTRAP_TOKEN and an output directory');
 
-async function call(path, { token = admin, body } = {}) {
+async function call(path, { token = admin, body, method } = {}) {
   const res = await fetch(base + path, {
-    method: body === undefined ? 'GET' : 'POST',
+    method: method ?? (body === undefined ? 'GET' : 'POST'),
     headers: {
       ...(token && { authorization: `Bearer ${token}` }),
       ...(body !== undefined && { 'content-type': 'application/json' }),
@@ -72,12 +72,12 @@ const provider = await api('/providers/oauth2/', {
 });
 await api('/core/applications/', { name: 'kapsle', slug: 'kapsle', provider: provider.pk });
 
-// The world. The PIN is made up; it is here to see who can read it (30 §4.3).
+// The world. PIN and hash are made up; the node account must see the hash only (30 §4.2).
 const anna = await api('/core/users/', {
   username: 'anna',
   name: 'Anna',
   is_active: true,
-  attributes: { kapsle: { pin: '000000' } },
+  attributes: { kapsle: { pin: '000000', pinHash: '$argon2id$made-up' } },
 });
 await api('/core/users/', { username: 'bob', name: 'Bob', is_active: false });
 
@@ -86,7 +86,7 @@ const resident = await api('/core/groups/', {
   name: 'resident',
   attributes: grants('operate', 'zone:common'),
 });
-await api('/core/groups/', {
+const tenant = await api('/core/groups/', {
   name: 'tenant:flat3',
   parents: [resident.pk],
   users: [anna.pk],
@@ -114,6 +114,52 @@ await api('/core/tokens/', {
 });
 const { key: apiToken } = await api('/core/tokens/kapsle-node/view_key/');
 
+// Hide the clear PIN from whoever lacks the permission, which the node account does (30 §4.2).
+const settings = await api('/admin/settings/');
+await call('/api/v3/admin/settings/', {
+  method: 'PATCH',
+  body: { flags: { ...settings.flags, rbac_custom_permissions: true } },
+});
+await api('/rbac/custom_permissions/', {
+  codename: 'custom_kapsle_read_pin',
+  name: 'Can read the kapsle PIN',
+  model: 'authentik_core.user',
+});
+for (const [kind, path] of [
+  ['users', 'attributes.kapsle.pin'],
+  ['groups', 'users_obj.attributes.kapsle.pin'],
+]) {
+  await api('/rbac/permission_checks/', {
+    name: `kapsle-pin-${kind}`,
+    endpoints: ['list', 'retrieve', 'update', 'partial_update'].map((v) => `core/${kind}:${v}`),
+    expression: [
+      'def hidden_fields(request, obj):',
+      '    if request.user.has_perm("authentik_core.custom_kapsle_read_pin"):',
+      '        return set()',
+      `    return {"${path}"}`,
+    ].join('\n'),
+  });
+}
+
+// A check does not always hold at once: wait for several clean rounds in a row.
+const hasPin = (body) => JSON.stringify(body).includes('"pin":');
+const reads = [
+  '/api/v3/core/users/?page_size=100',
+  `/api/v3/core/users/${anna.pk}/`,
+  '/api/v3/core/groups/?page_size=100',
+  `/api/v3/core/groups/${tenant.pk}/`,
+];
+let cleanRounds = 0;
+await waitFor(
+  'the PIN to be hidden from the node account',
+  async () => {
+    const bodies = await Promise.all(reads.map((path) => call(path, { token: apiToken })));
+    cleanRounds = bodies.some(hasPin) ? 0 : cleanRounds + 1;
+    return cleanRounds >= 5 ? true : undefined;
+  },
+  120_000,
+);
+
 // Capture, with only what a node has.
 const discovery = await waitFor('discovery', () =>
   call('/application/o/kapsle/.well-known/openid-configuration', { token: null }),
@@ -124,6 +170,7 @@ const captured = {
   users: await call('/api/v3/core/users/?page_size=100', { token: apiToken }),
   groups: await call('/api/v3/core/groups/?page_size=100', { token: apiToken }),
 };
+if (hasPin(captured)) throw new Error('a captured answer holds the PIN');
 await mkdir(out, { recursive: true });
 for (const [name, body] of Object.entries(captured)) {
   await writeFile(join(out, `${name}.json`), `${JSON.stringify(body, null, 2)}\n`);
@@ -134,6 +181,6 @@ for (const name of ['anna', 'bob']) {
   if (!seen.includes(name)) throw new Error(`the node account does not see ${name}`);
 }
 if (captured.groups.results.length < 3) throw new Error('the node account does not see the groups');
-if (captured.users.results.find((u) => u.username === 'anna')?.attributes?.kapsle?.pin) {
-  console.log('::warning::the node account can read kapsle.pin, against 30-Auth-and-ACL §4.3');
+if (!JSON.stringify(captured.users).includes('"pinHash":')) {
+  throw new Error('the node account does not see pinHash');
 }
