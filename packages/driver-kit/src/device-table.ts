@@ -68,11 +68,14 @@ export class DeviceTable {
     return undefined;
   }
 
-  add(type: DeviceType<DeviceFields>, device: BoundDevice, fields: readonly Field[]): void {
+  /** Whether this is the first device of its kind ever bound. */
+  add(type: DeviceType<DeviceFields>, device: BoundDevice, fields: readonly Field[]): boolean {
+    const first = !this.#kinds.has(type.kind);
     this.#kinds.set(type.kind, type);
     const byKey = new Map(fields.map((field) => [field.key, field]));
     this.#entries.set(device.tail, { type, device, fields: byKey });
     for (const field of fields) this.#fields.set(field.handle.tail, field);
+    return first;
   }
 
   /** Whether the list of unreachable devices changed with it. */
@@ -111,6 +114,11 @@ export class DeviceTable {
     return [...this.#entries.values()].map((entry) => entry.device);
   }
 
+  /** The `DeviceType` of a kind that was ever bound. */
+  kind(name: string): DeviceType<DeviceFields> | undefined {
+    return this.#kinds.get(name);
+  }
+
   /** The bound fields of the device at `at`, by their key. */
   fieldsOf(at: Tail): ReadonlyMap<string, Field> | undefined {
     return this.#entries.get(at)?.fields;
@@ -136,12 +144,16 @@ export class DeviceTable {
     return [pattern];
   }
 
-  ungroup(group: GroupId): void {
+  /** @returns the tails of the devices that were in `group` */
+  ungroup(group: GroupId): readonly Tail[] {
+    const tails: Tail[] = [];
     for (const entry of this.#entries.values()) {
       if (entry.device.group !== group) continue;
       const ungrouped: { -readonly [K in keyof BoundDevice]: BoundDevice[K] } = { ...entry.device };
       delete ungrouped.group;
       entry.device = ungrouped;
+      tails.push(ungrouped.tail);
     }
+    return tails;
   }
 }

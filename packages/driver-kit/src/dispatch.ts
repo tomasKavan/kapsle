@@ -77,6 +77,11 @@ async function route(
 ): Promise<Outcome> {
   // A handler's `address` is the bare tail (05 §4).
   const at = toTail(req.address);
+  // Refused before any handler runs, so that a refused request changes nothing (09 §3.10).
+  const introspects = req.method === 'GET' && at === reservedTails.introspect;
+  if (req.options?.['since'] !== undefined && !introspects) {
+    return failed('bad-payload', `since is valid only on GET ${reservedTails.introspect}`);
+  }
   if (req.method !== 'GET' && req.method !== 'SET') {
     if (req.options?.['returnFields'] !== undefined) {
       return failed('bad-payload', `returnFields is not valid on ${req.method}`);
