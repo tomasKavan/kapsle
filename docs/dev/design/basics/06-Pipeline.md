@@ -2,7 +2,7 @@
 
 How a design becomes merged code when agents do the work. Roles are in [`AGENTS.md`](/AGENTS.md), issues and their hierarchy in [`05-Planning.md`](05-Planning.md), git rules in [`04-Git.md`](04-Git.md), CI in [`07-CI.md`](07-CI.md), tests in [`03-Testing.md`](03-Testing.md).
 
-The maintainer takes part only where §6 says so.
+The maintainer takes part only where §6 says so; the Decider (§8) answers the rest.
 
 ## 1. A step
 
@@ -124,16 +124,16 @@ A stage that runs 4 hours without a new stage, a PR or a report gets `needs-huma
 **Recommendation:** A — 33 §6 starts timers before the write
 ```
 
-The maintainer decides and removes `needs-human`. The Project manager then starts the same stage again and resets its counters.
+The Decider (§8) or the maintainer decides and removes `needs-human`. The Project manager then starts the same stage again, resets its counters and removes `for-maintainer`.
 
 ## 5. `needs-spec`
 
 The design is unclear or incomplete, and the case cannot be decided by an example solved elsewhere. Before raising it the agent searches the other design docs and the merged code for such an example and cites what it found. If nothing decides the case, the agent:
 
-1. creates a Design issue, a sub-issue of the Task's Feature and assigned to the maintainer, with the section, the exact doubt and the options;
+1. creates a Design issue, a sub-issue of the Task's Feature, `Released for agents`, with the section, the exact doubt and the options;
 2. makes the Task blocked by it, clears `Stage` and sets `needs-spec`.
 
-The maintainer closes the Design issue by editing the design. The Project manager then removes `needs-spec`; the Task is ready again and starts at `scout`, so the matrix follows the new design.
+The Design issue is closed by a change of the design: the Decider's (§8) or the maintainer's. The Project manager then removes `needs-spec`; the Task is ready again and starts at `scout`, so the matrix follows the new design.
 
 An agent never settles a design question by itself, and never codes something substantial that the design does not hold.
 
@@ -141,11 +141,12 @@ An agent never settles a design question by itself, and never codes something su
 
 The Controller's approval and green CI merge a PR. The maintainer is needed only when:
 
-- a step has `needs-human` (§4),
-- a Design issue is open: `needs-spec` (§5) or the design of a Feature,
+- an issue has `for-maintainer` (§8),
+- a Feature or Bug has `needs-human`,
+- a Design issue is `Manual`,
 - a phase ends: its Phase issue ([`05-Planning`](05-Planning.md) §4) lists the merged PRs, and the maintainer closes it.
 
-PRs of the maintainer (Design issues, Manual Tasks) are not reviewed by an agent; he merges them himself.
+PRs of the maintainer are not reviewed by an agent; he merges them himself.
 
 ## 7. Review
 
@@ -166,3 +167,69 @@ CI ([`07-CI`](07-CI.md)) runs first. The Controller judges what CI cannot, again
 | xi | Acceptance: every criterion of the Task has evidence in the PR body; the Definition of done (§1.3) holds |
 
 The decision is one of: `approve`; `reject` naming the stage to return to and the reasons; `ask` (at most 3 questions, §4). A `reject` sets `Stage` to the named stage; an `ask` adds `needs-human`; an `approve` lets CI merge.
+
+## 8. Decider
+
+### 8.1. What it takes
+
+```text
+decidable(i) = i open && released(i) && no for-maintainer
+            && (    i.type == Design && every i.blockedBy is closed as completed
+                 || i.type == Task with needs-human )
+```
+
+The Project manager adds `deciding` and starts the Decider, on one issue at a time: the one that blocks the most open issues, then the lowest number. A `deciding` label older than 4 hours is replaced by `for-maintainer`.
+
+### 8.2. A Task with `needs-human`
+
+The Decider reads the report (§4), the PR and the run logs, comments, and acts on one verdict:
+
+| Verdict | When | Then |
+|---|---|---|
+| `retry` | the cause is outside the Task: timeout, turn limit, rate limit, runner | remove `needs-human` |
+| `answer` | the design or a solved example decides it | the comment holds the decision; remove `needs-human` |
+| `spec` | design gap | §5: Design issue, blocked-by, clear `Stage`, add `needs-spec`, then remove `needs-human` |
+| `human` | §8.3 | add `for-maintainer` |
+
+A Task gets one `retry` or `answer`: removing `needs-human` resets the counters (§4). When it stops again, the only verdict is `human`.
+
+```markdown
+**[Decider]** answer
+Stuck on: `[33 §7]` red after 6 fixes
+Decision: A — the retry timer starts before the write, as 33 §6 says
+```
+
+### 8.3. Left to the maintainer
+
+```text
+new concept, package or dependency
+changing or removing a frozen API (§3) or the wire format
+a change of a Feature's goal or acceptance
+security: who may do what, secrets
+how hardware is actuated
+no clear winner between the options
+needs access agents lack: workflow files, secrets, repository settings, hardware
+a change of basics/ or AGENTS.md
+```
+
+The Decider never lowers a limit or a gate, or changes a test to make it pass. The hand-over mentions the maintainer and has the form of §4, with options and a recommendation.
+
+### 8.4. A Design issue
+
+```text
+Decider      branch design/<n>-<slug>, PR under docs/dev/design/** with `Closes #<n>`
+Controller   approve | reject
+CI           squash-merge once approved and all checks green
+```
+
+The PR body follows 04-Git §2.2; `What` lists each decision:
+
+```markdown
+**Q:** who binds a link socket?  **Chose:** main, over the driver — 02 §7 gives main the link's lifetime
+```
+
+The Controller checks: the issue's question is answered; no contradiction with other docs; no more than the question needs; nothing from §8.3; docs rules of §7 `x`. After a reject the Decider works on it again; 2 rejections add `for-maintainer`. An approved design PR behind `main` is rebased by the Project manager and reviewed again.
+
+### 8.5. Trial mode
+
+`DECIDER_MODE` is `advise` or `decide`; unset is `advise`. In `advise` the Decider only comments what it would do and adds `for-maintainer`. The maintainer switches to `decide` after 5 cases he agrees with.

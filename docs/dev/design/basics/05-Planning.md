@@ -10,7 +10,7 @@ Nothing here depends on a GitHub Project: the Actions token cannot write to a us
 |---|---|---|---|---|
 | Phase | A run of Features that ends in something you can look at (§4) | maintainer | none | all its Features are closed and the maintainer has looked |
 | Feature | A larger set of functionality, one step of the milestone | maintainer | none | all its sub-issues are closed |
-| Design | The design of one Feature, in `docs/dev/design/`. Every Feature has at least one | maintainer; an agent for `needs-spec` (06-Pipeline §5) | `design/<n>-<slug>`, PR under `docs/dev/design/**` | the design is merged — or at once, when it already exists |
+| Design | The design of one Feature, in `docs/dev/design/`. Every Feature has at least one. Written by the maintainer, or by the Decider when released (06-Pipeline §8) | maintainer; an agent for `needs-spec` (06-Pipeline §5) | `design/<n>-<slug>`, PR under `docs/dev/design/**` | the design is merged — or at once, when it already exists |
 | Task | A development step. Usually fully agentic | Planner, or the maintainer | leaf: `<type>/<n>-<slug>`, one PR | leaf: PR merged · parent: all children closed |
 | Bug | A malfunction. No milestone | anyone | none | all its Tasks are closed |
 
@@ -67,9 +67,10 @@ A **phase** is a Phase issue: a run of Features that ends in something you can s
 
 ### 5.1. `Dev process`
 
-An issue field on Feature, Task and Bug, with the values `Manual` and `Released for agents`. Empty means `Manual`. The Project manager and the Planner never touch an issue that is not released.
+An issue field on Feature, Task, Bug and Design, with the values `Manual` and `Released for agents`. Empty means `Manual`. The Project manager and the Planner never touch an issue that is not released.
 
 - The maintainer sets `Released for agents` on a Feature or Bug. That is the one gate.
+- An agent creates a Design issue for `needs-spec` with `Released for agents`. A Design issue the maintainer creates stays `Manual` until he releases it.
 - The Planner creates every Task with `Released for agents`. A Task the maintainer writes himself stays `Manual` until he releases it.
 - Setting a Feature, Bug or parent Task back to `Manual` stops everything below it.
 
@@ -94,11 +95,12 @@ Labels carry what types, fields and relations do not.
 |---|---|
 | `area/` | a workspace package name (`modbus-kit`, `driver-kit`, `api-ws`, …), `ci`, `docs` |
 | `risk/` | `high` (actuates hardware, or touches addressing or transport), `normal` |
-| `state` | `needs-spec`, `needs-human`, `needs-split` |
+| `state` | `needs-spec`, `needs-human`, `needs-split`, `for-maintainer` |
+| `deciding` | set by the Project manager when it starts the Decider on the issue; the Decider removes it as its last act |
 | `planning` | set by the Project manager when it starts the Planner on the issue; the Planner removes it as its last act |
 | other | `upstream-regression` |
 
-`needs-human` waits for the maintainer ([`06-Pipeline`](06-Pipeline.md) §4), `needs-spec` for its Design issue ([`06-Pipeline`](06-Pipeline.md) §5), `needs-split` for the Planner (§6). They are independent of `Stage`.
+`needs-human` waits for the Decider ([`06-Pipeline`](06-Pipeline.md) §8), `for-maintainer` for the maintainer, `needs-spec` for its Design issue ([`06-Pipeline`](06-Pipeline.md) §5), `needs-split` for the Planner (§6). They are independent of `Stage`. On a Feature or Bug, `needs-human` waits for the maintainer.
 
 ### 5.4. Releasing a Feature or Bug
 
@@ -120,6 +122,8 @@ Exceptions:
 maintainer   Phase, Feature, Design, sometimes Tasks · releases the Feature · closes a Phase · reads escalations
 PM           Project manager: a script, no model. Readiness, first `Stage`, status comments,
              limit counters, closing containers except a Phase, phase lists; starts the Planner
+             and the Decider
+Decider      agent: writes released Designs, answers `needs-human` (06-Pipeline §8)
 Planner      agent: plans a Feature into Tasks, splits a Task, triages a Bug
 Tester, Coder, Writer, Controller    work one leaf Task (06-Pipeline §1.1)
 ```
@@ -166,7 +170,9 @@ open  not released                    the maintainer's backlog
 open  released, blocked               waiting
 open  released, no stage              ready; the Project manager starts it
 open  Stage = scout … review         in progress, one stage at a time
-open  needs-human | needs-spec        stuck, waiting for the maintainer
+open  needs-human                     stuck, waiting for the Decider
+open  for-maintainer                  stuck, waiting for the maintainer
+open  needs-spec                      waiting for its Design issue
 closed completed                      merged
 closed not planned                    dropped; blocked Tasks get needs-human
 ```
@@ -200,7 +206,7 @@ Escalations use the form of 06-Pipeline §4.
 
 ```bash
 gh issue list -S 'milestone:"M4 Core Implementation" type:Feature is:open'   # what is left
-gh issue list -S 'label:needs-human is:open'                                # what waits for the maintainer
+gh issue list -S 'label:for-maintainer is:open'                             # what waits for the maintainer
 gh issue view 42 --comments                                                 # status comment and reports of a Task
 ```
 
