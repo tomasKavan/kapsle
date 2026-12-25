@@ -129,6 +129,7 @@ sourceDeviceContract(pump, (): SourceDeviceHarness<Fields> => {
     args: () => null,
     unreachable: () => {
       down = true;
+      kit.setReachable([tail('p')], false);
       return Promise.resolve();
     },
   };
@@ -197,6 +198,7 @@ sourceDeviceContract(fixtureTypes.cmd, () => {
   kit.attach();
   return methodHarness<typeof cmd.fields>(linkedTo(ctx), [], 'go', () => {
     down = true;
+    kit.setReachable([tail('p')], false);
   });
 });
 
@@ -225,5 +227,6 @@ sourceDeviceContract(port, () => {
   kit.attach();
   return methodHarness<typeof port.fields>(linkedTo(ctx), ['flash'], 7, () => {
     down = true;
+    kit.setReachable([tail('p')], false);
   });
 });

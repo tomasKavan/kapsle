@@ -9,6 +9,7 @@ describe('[05 §3] reserved tails', () => {
     ['subscriptions', '$subscriptions'],
     ['health', '$health'],
     ['refs', '$refs'],
+    ['unreachable', '$unreachable'],
   ] as const)('[05 §3] %s is %s', (name, expected) => {
     expect(reservedTails[name]).toBe(expected);
   });

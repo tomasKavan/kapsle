@@ -4,6 +4,7 @@ import {
   driverId,
   isDeviceType,
   messageId,
+  reservedTails,
   type Address,
   type BindOptions,
   type BoundDevice,
@@ -91,7 +92,17 @@ class TableDriverKit implements DriverKit {
   }
 
   unbindDevice(tail: Tail): void {
-    this.#table.remove(tail);
+    if (this.#table.remove(tail)) this.#emitUnreachable();
+  }
+
+  setReachable(tails: readonly Tail[], reachable: boolean): void {
+    const changed = this.#table.setReachable(tails, reachable);
+    if (changed.length === 0) return;
+    this.#emitUnreachable();
+    if (!reachable || !this.#attached) return;
+    for (const tail of changed) {
+      for (const field of this.#table.fieldsOf(tail)?.values() ?? []) this.#announce(field);
+    }
   }
 
   resolveDeviceKind<T extends DeviceType<DeviceFields> = DeviceType<DeviceFields>>(
@@ -165,7 +176,7 @@ class TableDriverKit implements DriverKit {
       const endpoint = 'optional' in field ? field.type : field;
       const slot = new FieldSlot(endpoint.shape, given);
       if (!slot.fits()) this.#fatal(`tail ${tail}: a handler does not fit a ${slot.shape}`);
-      return [{ key, type: endpoint, handle: this.#handle(tail, endpoint), slot }];
+      return [{ key, device, type: endpoint, handle: this.#handle(tail, endpoint), slot }];
     });
   }
 
@@ -174,20 +185,34 @@ class TableDriverKit implements DriverKit {
       tail,
       emit: (value) => {
         // A method has no value to push; the handle of an unbound device is silent.
-        if (type.shape === 'method' || this.#table.fieldOf(handle) === undefined) return;
-        this.#emits.set(handle, (this.#emits.get(handle) ?? 0) + 1);
+        const field = this.#table.fieldOf(handle);
+        if (type.shape === 'method' || field === undefined || this.#table.silenced(field)) return;
+        this.#countEmit(handle);
         this.#ctx.messaging.emit(tail, type.codec.encode(value));
       },
     };
     return handle;
   }
 
-  /** Emits the current value of a field bound after `attach()` (09 §7). */
-  #announce({ type, handle, slot }: Field): void {
+  #countEmit(handle: BoundEndpoint<unknown>): number {
+    const count = (this.#emits.get(handle) ?? 0) + 1;
+    this.#emits.set(handle, count);
+    return count;
+  }
+
+  #emitUnreachable(): void {
+    this.#ctx.messaging.emit(reservedTails.unreachable, this.#table.unreachable());
+  }
+
+  /** Emits the current value of a field newly bound or reachable again (09 §3.15, §7). */
+  #announce(field: Field): void {
+    const { type, handle, slot } = field;
     if (type.shape === 'method' || !type.subscribe) return;
-    const before = this.#emits.get(handle);
+    // Counted as an emit, so that a read still in flight from before is dropped.
+    const before = this.#countEmit(handle);
     const current = async (): Promise<void> => {
       if (slot.onGet === undefined || this.#table.fieldOf(handle) === undefined) return;
+      if (this.#table.silenced(field)) return;
       const value = await slot.onGet(this.#ownGet(handle.tail));
       if (this.#emits.get(handle) === before) handle.emit(value);
     };

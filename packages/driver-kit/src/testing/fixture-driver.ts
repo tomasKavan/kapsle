@@ -48,7 +48,9 @@ export class FixtureDriver {
     isDeviceType(type, type.kind);
     const { plugins } = this.#ctx;
     if (!plugins.has('device', type.kind)) plugins.add('device', type.kind, type);
-    const source = new MemoryDevice<F>();
+    const source = new MemoryDevice<F>((reachable) => {
+      this.kit.setReachable([tail], reachable);
+    });
     const given = new Map(Object.entries(initial));
     const handlers = Object.entries(type.fields).flatMap(([key, field]) => {
       if ('optional' in field && !given.has(key)) return [];

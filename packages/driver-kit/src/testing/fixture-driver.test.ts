@@ -194,20 +194,29 @@ describe('FixtureDriver', () => {
     });
   });
 
-  it('[09 §8.1] unreachable() makes GET, SET and CALL answer unreachable until turned off', async () => {
-    const { other, source } = bootValve();
+  it('[09 §8.1] unreachable() lists the device; GET, SET and CALL answer unreachable', async () => {
+    const { driver, other, source } = bootValve();
+    const input = driver.bind(tail('d'), fixtureTypes.di, { '@': true });
     const unreachable = { error: 'unreachable' };
+    const list = async () => answer(await other.messaging.get(at('$unreachable')));
 
     source.unreachable();
+    expect(await list()).toEqual({ body: ['v'] });
     expect(answer(await other.messaging.get(at('v')))).toEqual(unreachable);
     expect(answer(await other.messaging.set(at('v.since'), 9))).toEqual(unreachable);
     expect(answer(await other.messaging.call(at('v.run'), 1))).toEqual(unreachable);
 
     source.unreachable(false);
+    expect(await list()).toEqual({ body: [] });
     expect(answer(await other.messaging.get(at('v')))).toEqual({ body: { open: false } });
     expect(answer(await other.messaging.set(at('v.since'), 9))).toEqual({ body: 9 });
     source.callResult('run', { ok: true, result: { en: 'done' } });
     expect(answer(await other.messaging.call(at('v.run'), 1))).toEqual({ body: { en: 'done' } });
+
+    // A reading of a fixture device does not answer either.
+    input.unreachable();
+    expect(await list()).toEqual({ body: ['d'] });
+    expect(answer(await other.messaging.get(at('d')))).toEqual(unreachable);
   });
 
   it('[09 §8.1] unbind() makes the address unknown', async () => {

@@ -15,6 +15,8 @@ import type { FieldSlot } from './field-slot.js';
 /** A bound field with what types and answers it. */
 export interface Field {
   readonly key: string;
+  /** The tail of its device. */
+  readonly device: Tail;
   readonly type: EndpointType<unknown, unknown, string>;
   readonly handle: BoundEndpoint<unknown>;
   readonly slot: FieldSlot;
@@ -36,6 +38,8 @@ export function fieldTail(device: Tail, key: string): Tail {
 export class DeviceTable {
   readonly #entries = new Map<Tail, Entry>();
   readonly #fields = new Map<Tail, Field>();
+  /** The tails of the devices the driver can't reach (09 §3.15). */
+  readonly #unreachable = new Set<Tail>();
   // Kept over unbind: one kind is one object for the life of the process.
   readonly #kinds = new Map<string, DeviceType<DeviceFields>>();
 
@@ -71,11 +75,32 @@ export class DeviceTable {
     for (const field of fields) this.#fields.set(field.handle.tail, field);
   }
 
-  remove(at: Tail): void {
+  /** Whether the list of unreachable devices changed with it. */
+  remove(at: Tail): boolean {
     const entry = this.#entries.get(at);
-    if (entry === undefined) return;
+    if (entry === undefined) return false;
     for (const { handle } of entry.fields.values()) this.#fields.delete(handle.tail);
     this.#entries.delete(at);
+    return this.#unreachable.delete(at);
+  }
+
+  /** The devices of `tails` that changed; a tail that is no bound device is ignored. */
+  setReachable(tails: readonly Tail[], reachable: boolean): readonly Tail[] {
+    return tails.filter((at) => {
+      if (!this.#entries.has(at) || this.#unreachable.has(at) !== reachable) return false;
+      if (reachable) this.#unreachable.delete(at);
+      else this.#unreachable.add(at);
+      return true;
+    });
+  }
+
+  unreachable(): readonly Tail[] {
+    return [...this.#unreachable];
+  }
+
+  /** A channel of an unreachable device has no current value to give (09 §3.15). */
+  silenced({ type, device }: Field): boolean {
+    return type.shape === 'channel' && this.#unreachable.has(device);
   }
 
   get(at: Tail): BoundDevice | undefined {

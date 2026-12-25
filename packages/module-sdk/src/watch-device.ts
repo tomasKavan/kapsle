@@ -8,7 +8,9 @@ import { toValue } from './to-value.js';
 
 /**
  * Runs `check` on the device at `tail` whenever the driver's table changes it (09 §6).
- * `onResult` gets the first result, then only a result that differs from the last one.
+ * The result is false while `$unreachable` lists `tail`, whatever `check` says.
+ * `onResult` gets the first result once both the table and the list have answered,
+ * then only a result that differs from the last one.
  * Returns the function that unsubscribes.
  */
 export function watchDevice(
@@ -19,18 +21,28 @@ export function watchDevice(
 ): () => void {
   let ref: DeviceRef | null = null;
   let kind: KindEntry | undefined;
+  /** What `check` said last; undefined until the table has answered. */
+  let checked: boolean | undefined;
+  /** Whether `tail` is listed; undefined until the list has answered. */
+  let listed: boolean | undefined;
   let result: boolean | undefined;
   /** Counts the answers about `tail`: a `get` overtaken by one is dropped. */
   let touched = 0;
   let stopped = false;
 
+  const report = (): void => {
+    if (stopped || checked === undefined || listed === undefined) return;
+    const ok = checked && !listed;
+    if (ok === result) return;
+    result = ok;
+    onResult(ok);
+  };
+
   const run = (nextRef: DeviceRef | null, nextKind: KindEntry | undefined): void => {
     ref = nextRef;
     kind = nextKind;
-    const ok = check(ref, kind);
-    if (stopped || ok === result) return;
-    result = ok;
-    onResult(ok);
+    checked = check(ref, kind);
+    report();
   };
 
   // An answer that is no driver-kit table has no device at `tail`.
@@ -87,8 +99,14 @@ export function watchDevice(
 
   const unfollow = followIntrospection(source, onAnswer);
 
+  const unwatchList = source.watchUnreachable((tails) => {
+    listed = tails.includes(tail);
+    report();
+  });
+
   return () => {
     stopped = true;
     unfollow();
+    unwatchList();
   };
 }

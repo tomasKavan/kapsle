@@ -37,6 +37,7 @@ interface Entry {
 /**
  * A scripted `IntrospectionSource` of one driver: `change` moves the table and tells the watchers,
  * or does not (a dropped change). `get(since)` answers the merged change (09 §3.10).
+ * `unreachable` moves the `$unreachable` list (09 §3.15).
  */
 export class FixtureSource implements IntrospectionSource {
   /** `watch`, `get` and `unwatch`, in the order they happened. */
@@ -49,6 +50,10 @@ export class FixtureSource implements IntrospectionSource {
   #epoch = 'e1';
   #held: (() => void) | undefined;
   #hold = false;
+  readonly #listWatchers = new Set<(tails: readonly Tail[]) => void>();
+  #list: readonly Tail[] = [];
+  #heldLists: (() => void)[] = [];
+  #holdList = false;
 
   constructor(devices: readonly DeviceRef[] = [], kinds: Record<string, KindEntry> = { DI }) {
     for (const device of devices) this.#devices.set(device.tail, device);
@@ -61,6 +66,10 @@ export class FixtureSource implements IntrospectionSource {
 
   get watchers(): number {
     return this.#watchers.size;
+  }
+
+  get unreachableWatchers(): number {
+    return this.#listWatchers.size;
   }
 
   full(): DriverKitIntrospection {
@@ -107,6 +116,34 @@ export class FixtureSource implements IntrospectionSource {
       this.log.push('unwatch');
       this.#watchers.delete(onAnswer);
     };
+  }
+
+  /** A new watcher gets the list in a microtask, or on `releaseList()` after `holdList()`. */
+  watchUnreachable(onList: (tails: readonly Tail[]) => void): () => void {
+    this.#listWatchers.add(onList);
+    const first = (): void => {
+      if (this.#listWatchers.has(onList)) onList(this.#list);
+    };
+    if (this.#holdList) this.#heldLists.push(first);
+    else queueMicrotask(first);
+    return () => {
+      this.#listWatchers.delete(onList);
+    };
+  }
+
+  holdList(): void {
+    this.#holdList = true;
+  }
+
+  releaseList(): void {
+    this.#holdList = false;
+    for (const first of this.#heldLists.splice(0)) first();
+  }
+
+  /** Sets the whole list and tells the watchers. */
+  unreachable(tails: readonly string[]): void {
+    this.#list = tails.map((name) => tail(name));
+    for (const watcher of this.#listWatchers) watcher(this.#list);
   }
 
   /** Binds (a `DeviceRef`) or unbinds (`null`) tails; `kinds` are the ones first bound here. */

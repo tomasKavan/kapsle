@@ -53,6 +53,7 @@ export interface DriverKit {
     onSet<T, TSet>(ep: BoundEndpoint<T>, fn: (value: TSet, req: Request_2) => TSet | Promise<TSet>): void;
     removeGroup(id: GroupId): void;
     resolveDeviceKind<T extends DeviceType<DeviceFields> = DeviceType<DeviceFields>>(kind: string): Promise<T>;
+    setReachable(tails: readonly Tail[], reachable: boolean): void;
     unbindDevice(tail: Tail): void;
 }
 
