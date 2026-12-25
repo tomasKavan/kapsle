@@ -4,26 +4,49 @@
 
 ```ts
 
+import type { Address } from '@kapsle/module-sdk';
+import { address } from '@kapsle/module-sdk';
 import type { BindHandlers } from '@kapsle/module-sdk';
 import type { BindOptions } from '@kapsle/module-sdk';
 import type { BoundDevice } from '@kapsle/module-sdk';
 import type { BoundEndpoint } from '@kapsle/module-sdk';
 import type { CallOutcome } from '@kapsle/module-sdk';
 import type { ChannelType } from '@kapsle/module-sdk';
+import { covers } from '@kapsle/module-sdk';
+import { deadlineFrom } from '@kapsle/module-sdk';
 import type { DeviceType } from '@kapsle/module-sdk';
+import { driverId } from '@kapsle/module-sdk';
 import type { EndpointType } from '@kapsle/module-sdk';
+import { extendTail } from '@kapsle/module-sdk';
+import { followIntrospection } from '@kapsle/module-sdk';
+import { getMany } from '@kapsle/module-sdk';
 import type { GroupEntry } from '@kapsle/module-sdk';
 import type { GroupId } from '@kapsle/module-sdk';
 import { InstanceContext } from '@kapsle/module-sdk';
+import { isDeviceRef } from '@kapsle/module-sdk';
+import { isDriverKitChange } from '@kapsle/module-sdk';
+import { isDriverKitIntrospection } from '@kapsle/module-sdk';
+import { isFieldEntry } from '@kapsle/module-sdk';
 import type { Issue } from '@kapsle/client';
 import type { LocalizedText } from '@kapsle/client';
+import { matchesDeviceType } from '@kapsle/module-sdk';
 import type { MethodType } from '@kapsle/module-sdk';
+import { millis } from '@kapsle/module-sdk';
 import type { OptionalEndpointType } from '@kapsle/module-sdk';
+import { parseAddress } from '@kapsle/module-sdk';
 import type { ReadingType } from '@kapsle/module-sdk';
+import { remaining } from '@kapsle/module-sdk';
+import type { RemoteDevice } from '@kapsle/module-sdk';
+import type { RemoteEndpoint } from '@kapsle/module-sdk';
 import type { Request as Request_2 } from '@kapsle/module-sdk';
+import { reservedTails } from '@kapsle/module-sdk';
+import { scheduleRepeating } from '@kapsle/module-sdk';
+import { signalFor } from '@kapsle/module-sdk';
 import type { Tail } from '@kapsle/module-sdk';
+import { tail } from '@kapsle/module-sdk';
 import type { Value } from '@kapsle/client';
 import type { ValueSchema } from '@kapsle/module-sdk';
+import { watchDevice } from '@kapsle/module-sdk';
 
 // @public
 export function createDriverKit(ctx: InstanceContext): DriverKit;
@@ -57,10 +80,69 @@ export interface DriverKit {
     onGet<T>(ep: BoundEndpoint<T>, fn: (req: Request_2) => T | Promise<T>): void;
     onSet<T, TSet>(ep: BoundEndpoint<T>, fn: (value: TSet, req: Request_2) => TSet | Promise<TSet>): void;
     registerRefType(type: string, ref: RefType): void;
+    remote<E extends EndpointType<unknown, unknown, string>>(address: Address, field: E): RemoteEndpoint<E>;
+    remoteDevice<F extends DeviceFields>(address: Address, type: DeviceType<F>): RemoteDevice<F>;
     removeGroup(id: GroupId): void;
     resolveDeviceKind<T extends DeviceType<DeviceFields> = DeviceType<DeviceFields>>(kind: string): Promise<T>;
     setReachable(tails: readonly Tail[], reachable: boolean): void;
     unbindDevice(tail: Tail): void;
+}
+
+// @public (undocumented)
+export const driverKit: DriverKitLib;
+
+// @public
+export interface DriverKitLib {
+    // (undocumented)
+    readonly address: typeof address;
+    // (undocumented)
+    readonly covers: typeof covers;
+    // (undocumented)
+    create(ctx: InstanceContext): DriverKit;
+    // (undocumented)
+    readonly deadlineFrom: typeof deadlineFrom;
+    // (undocumented)
+    readonly DomainRefusal: typeof DomainRefusal;
+    // (undocumented)
+    readonly driverId: typeof driverId;
+    // (undocumented)
+    readonly extendTail: typeof extendTail;
+    // (undocumented)
+    readonly followIntrospection: typeof followIntrospection;
+    // (undocumented)
+    readonly getMany: typeof getMany;
+    // (undocumented)
+    readonly getReturnFields: typeof getReturnFields;
+    // (undocumented)
+    readonly isDeviceRef: typeof isDeviceRef;
+    // (undocumented)
+    readonly isDriverKitChange: typeof isDriverKitChange;
+    // (undocumented)
+    readonly isDriverKitIntrospection: typeof isDriverKitIntrospection;
+    // (undocumented)
+    readonly isFieldEntry: typeof isFieldEntry;
+    // (undocumented)
+    readonly matchesDeviceType: typeof matchesDeviceType;
+    // (undocumented)
+    readonly millis: typeof millis;
+    // (undocumented)
+    readonly parseAddress: typeof parseAddress;
+    // (undocumented)
+    readonly RejectedPayload: typeof RejectedPayload;
+    // (undocumented)
+    readonly remaining: typeof remaining;
+    // (undocumented)
+    readonly reservedTails: typeof reservedTails;
+    // (undocumented)
+    readonly scheduleRepeating: typeof scheduleRepeating;
+    // (undocumented)
+    readonly signalFor: typeof signalFor;
+    // (undocumented)
+    readonly SourceUnreachable: typeof SourceUnreachable;
+    // (undocumented)
+    readonly tail: typeof tail;
+    // (undocumented)
+    readonly watchDevice: typeof watchDevice;
 }
 
 // @public

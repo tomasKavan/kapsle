@@ -1,12 +1,16 @@
 import type { Value } from '@kapsle/client';
 import type {
+  Address,
   BindOptions,
   BoundDevice,
   BoundEndpoint,
   CallOutcome,
   DeviceType,
+  EndpointType,
   GroupEntry,
   GroupId,
+  RemoteDevice,
+  RemoteEndpoint,
   Request,
   Tail,
   ValueSchema,
@@ -63,6 +67,13 @@ export interface DriverKit {
    * the devices wanted at startup are bound.
    */
   attach(): void;
+  /** `remote(ctx, address, field)` with the `ctx` of this driver (09 §3.11). */
+  remote<E extends EndpointType<unknown, unknown, string>>(
+    address: Address,
+    field: E,
+  ): RemoteEndpoint<E>;
+  /** `remoteDevice(ctx, address, type)` with the `ctx` of this driver (09 §3.11). */
+  remoteDevice<F extends DeviceFields>(address: Address, type: DeviceType<F>): RemoteDevice<F>;
   /** Defines or changes a group; a third level or an unknown parent is fatal (09 §3.8). */
   defineGroup(id: GroupId, group: GroupEntry): void;
   /** Its devices and child groups become ungrouped. */
