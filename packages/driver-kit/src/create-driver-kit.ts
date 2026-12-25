@@ -28,6 +28,7 @@ import { dispatch } from './dispatch.js';
 import type { DriverKit } from './driver-kit.js';
 import { FieldSlot, type AnyHandlers, type Operation } from './field-slot.js';
 import { Groups } from './groups.js';
+import { Introspection } from './introspect.js';
 import type { RefFailure } from './ref-failure.js';
 import type { RefType } from './ref-type.js';
 import { RefTypes } from './ref-types.js';
@@ -50,10 +51,12 @@ class TableDriverKit implements DriverKit {
   readonly #refs = new RefTypes();
   /** Emits per handle, so that a slower read never follows a newer value. */
   readonly #emits = new WeakMap<BoundEndpoint<unknown>, number>();
+  readonly #introspection: Introspection;
   #attached = false;
 
   constructor(ctx: InstanceContext) {
     this.#ctx = ctx;
+    this.#introspection = new Introspection(ctx, this.#table, this.#groups);
   }
 
   bindDevice<F extends DeviceFields>(
@@ -151,7 +154,9 @@ class TableDriverKit implements DriverKit {
   }
 
   attach(): void {
-    this.#ctx.messaging.onRequest((req) => dispatch(this.#ctx, this.#table, this.#refs, req));
+    this.#ctx.messaging.onRequest((req) =>
+      dispatch(this.#ctx, this.#table, this.#refs, this.#introspection, req),
+    );
     this.#ctx.messaging.onSubscribe((pattern) => this.#table.expand(pattern));
     this.#attached = true;
   }

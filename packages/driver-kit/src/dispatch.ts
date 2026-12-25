@@ -15,6 +15,7 @@ import {
 import type { DeviceTable, Field } from './device-table.js';
 import { DomainRefusal } from './domain-refusal.js';
 import { getReturnFields } from './get-return-fields.js';
+import type { Introspection } from './introspect.js';
 import { isMembers, type RefTypes } from './ref-types.js';
 import { RejectedPayload } from './rejected-payload.js';
 import type { ReturnFields } from './return-fields.js';
@@ -45,11 +46,12 @@ export async function dispatch(
   ctx: InstanceContext,
   table: DeviceTable,
   refs: RefTypes,
+  introspection: Introspection,
   req: Request,
 ): Promise<Response> {
   let outcome: Outcome;
   try {
-    outcome = await route(ctx, table, refs, req);
+    outcome = await route(ctx, table, refs, introspection, req);
   } catch (error) {
     outcome = thrown(ctx, req, error);
   }
@@ -70,6 +72,7 @@ async function route(
   ctx: InstanceContext,
   table: DeviceTable,
   refs: RefTypes,
+  introspection: Introspection,
   req: Request,
 ): Promise<Outcome> {
   // A handler's `address` is the bare tail (05 §4).
@@ -85,6 +88,7 @@ async function route(
   switch (req.method) {
     case 'GET': {
       if (returnFields !== undefined) return getFields(ctx, table, at, returnFields, req);
+      if (at === reservedTails.introspect) return done(introspection.answer(req));
       if (at === reservedTails.unreachable) return done(table.unreachable());
       if (field === undefined) return unknown(at);
       return get(ctx, table, field, req);
