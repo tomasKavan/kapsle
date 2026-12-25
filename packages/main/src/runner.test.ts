@@ -1,0 +1,703 @@
+import { readFileSync } from 'node:fs';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { setImmediate } from 'node:timers/promises';
+import { fileURLToPath } from 'node:url';
+import {
+  address,
+  apiId,
+  assembleManifest,
+  createPluginRegistry,
+  driverId,
+  millis,
+  tail,
+  type DriverId,
+  type InstanceKind,
+  type Manifest,
+  type ModuleDescriptor,
+  type Value,
+} from '@kapsle/module-sdk';
+import { FakeClock, FakeLogger } from '@kapsle/module-sdk/testing';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { createDispatcher, type Dispatcher } from './dispatcher.js';
+import { linkSocketPath } from './link-socket-path.js';
+import type { LogMessage } from './log-message.js';
+import type { LogSource } from './log-sinks.js';
+import { createRunnerFactory, type RunnerFactory } from './runner-factory.js';
+import { FakeLinkNet } from './testing/fake-link-net.js';
+import { FakeWorkerHandle } from './testing/fake-worker-handle.js';
+
+const MODULES = fileURLToPath(new URL('../tests/fixtures/modules/', import.meta.url));
+const RUNTIME_DIR = '/run/kapsle';
+const EXT1 = driverId('ext1');
+const SOCKET = linkSocketPath(RUNTIME_DIR, EXT1);
+
+let manifest: Manifest;
+let descriptor: ModuleDescriptor<unknown>;
+
+beforeAll(async () => {
+  ({ manifest } = await assembleManifest({
+    roots: [{ source: 'builtin', path: MODULES }],
+    disabled: [],
+    kapsleVersion: '1.4.0',
+  }));
+  const registry = createPluginRegistry(manifest, {
+    driver: { driverKit: {}, modbus: {}, line: {} },
+    api: { ws: {} },
+  });
+  descriptor = await registry.resolve<ModuleDescriptor<unknown>>('driver', 'module-ok');
+});
+
+/** One line of the mock's lifecycle log. */
+interface MockEvent {
+  readonly event: string;
+  readonly instance: string;
+  readonly config?: Value;
+  readonly ctx?: Value;
+}
+
+let dir: string;
+let net: FakeLinkNet;
+let clock: FakeClock;
+let log: FakeLogger;
+let written: { source: LogSource; message: LogMessage }[];
+let handles: FakeWorkerHandle[];
+let dispatchers: Dispatcher[];
+let factory: RunnerFactory;
+let spawned = 0;
+
+beforeEach(async () => {
+  dir = await mkdtemp(join(tmpdir(), 'kapsle-runner-'));
+  net = new FakeLinkNet({ joined: true });
+  clock = new FakeClock();
+  log = new FakeLogger();
+  written = [];
+  handles = [];
+  dispatchers = [];
+  factory = createRunnerFactory(
+    {
+      runtimeDir: RUNTIME_DIR,
+      clock,
+      sinks: {
+        log,
+        write: (source, message) => {
+          written.push({ source, message });
+        },
+      },
+    },
+    {
+      net,
+      host: () => {
+        const handle = new FakeWorkerHandle({ net, clock });
+        handles.push(handle);
+        return handle;
+      },
+    },
+  );
+});
+
+afterEach(async () => {
+  for (const dispatcher of dispatchers) await dispatcher.close();
+  for (const handle of handles) await handle.terminate();
+  await rm(dir, { recursive: true, force: true });
+});
+
+function isMockEvent(x: unknown): x is MockEvent {
+  return typeof x === 'object' && x !== null && 'event' in x && 'instance' in x;
+}
+
+interface SpawnOptions {
+  readonly kind?: InstanceKind;
+  readonly id?: string;
+  readonly links?: readonly DriverId[];
+}
+
+/** Spawns `module-ok`, by default as the driver `ext1`. */
+function spawn({ kind = 'driver', id = 'ext1', links = [] }: SpawnOptions = {}) {
+  const runner = factory.spawn(descriptor, kind, id, 'module-ok', 'worker_thread', links, manifest);
+  const handle = handles.at(-1);
+  if (handle === undefined) throw new Error('spawn asked for no host');
+  spawned += 1;
+  const file = join(dir, `events-${String(spawned)}`);
+
+  const events = (): MockEvent[] => {
+    let text: string;
+    try {
+      text = readFileSync(file, 'utf8');
+    } catch {
+      return [];
+    }
+    return text
+      .split('\n')
+      .filter((line) => line !== '')
+      .map((line): unknown => JSON.parse(line))
+      .filter(isMockEvent);
+  };
+  const names = () => events().map(({ event }) => event);
+
+  return {
+    runner,
+    handle,
+    events,
+    names,
+    count: (event: string) => names().filter((name) => name === event).length,
+    logged: (event: string) =>
+      vi.waitFor(() => {
+        expect(names()).toContain(event);
+      }),
+    configure: (knobs: Record<string, Value> = {}) =>
+      runner.configure(descriptor.config.codec.decode({ name: 'a', events: file, ...knobs })),
+  };
+}
+
+async function running(options?: SpawnOptions, knobs?: Record<string, Value>) {
+  const instance = spawn(options);
+  await instance.configure(knobs);
+  await instance.runner.start();
+  return instance;
+}
+
+/** How `promise` stands. */
+function watch(promise: Promise<unknown>): () => 'pending' | 'resolved' | 'rejected' {
+  let state: 'pending' | 'resolved' | 'rejected' = 'pending';
+  promise.then(
+    () => {
+      state = 'resolved';
+    },
+    () => {
+      state = 'rejected';
+    },
+  );
+  return () => state;
+}
+
+/** Makes a call and returns once its message has left the runner. */
+async function posted(handle: FakeWorkerHandle, call: () => Promise<void>) {
+  const before = handle.sent.length;
+  const promise = call();
+  const state = watch(promise);
+  await vi.waitFor(() => {
+    expect(handle.sent.length).toBeGreaterThan(before);
+  });
+  await setImmediate();
+  return { promise, state };
+}
+
+/** A dependent of `ext1`, in the test's own hands. */
+async function dependent() {
+  const dispatcher = await createDispatcher(
+    {
+      instanceId: apiId('probe'),
+      instanceType: 'api',
+      runtimeDir: RUNTIME_DIR,
+      links: [EXT1],
+      clock,
+      log: new FakeLogger(),
+    },
+    { net },
+  );
+  dispatchers.push(dispatcher);
+  const up = () => dispatcher.messaging.links().some((link) => link.up);
+  /** Moves the clock until the link is `wanted`, past the retry delays. */
+  const becomes = (wanted: boolean) =>
+    vi.waitFor(async () => {
+      await clock.advance(millis(100));
+      expect(up()).toBe(wanted);
+    });
+  return { messaging: dispatcher.messaging, up, becomes };
+}
+
+const listens = () => net.calls.filter(({ kind, path }) => kind === 'listen' && path === SOCKET);
+const entries = (level: string) => log.entries.filter((entry) => entry.level === level);
+
+describe('Runner: lifecycle', () => {
+  it('[02 §8] the runner carries kind, id and placement from spawn', () => {
+    const { runner } = spawn({ kind: 'api', id: 'ws' });
+
+    expect(runner).toMatchObject({ kind: 'api', id: 'ws', placement: 'worker_thread' });
+  });
+
+  it('[02 §8] state: not-started, not-started after configure, running, stopped', async () => {
+    const { runner, configure } = spawn();
+    expect(runner.state).toBe('not-started');
+    await configure();
+    expect(runner.state).toBe('not-started');
+    await runner.start();
+    expect(runner.state).toBe('running');
+    await runner.stop();
+    expect(runner.state).toBe('stopped');
+  });
+
+  it('[02 §10.6] configure() and start() are two calls, in that order', async () => {
+    const { runner, configure, names } = spawn();
+
+    await configure();
+    expect(names()).toEqual(['configure', 'configure:done']);
+    await runner.start();
+    expect(names()).toEqual(['configure', 'configure:done', 'start', 'start:done']);
+  });
+
+  it('[02 §10.6] a rejected configure rejects configure(), state failed', async () => {
+    const { runner, configure } = spawn();
+
+    await expect(configure({ failAt: 'configure' })).rejects.toThrow('mock configure failure');
+    expect(runner.state).toBe('failed');
+  });
+
+  it('[02 §10.6] a rejected start rejects start(), state failed', async () => {
+    const { runner, configure } = spawn();
+    await configure({ failAt: 'start' });
+
+    await expect(runner.start()).rejects.toThrow('mock start failure');
+    expect(runner.state).toBe('failed');
+  });
+
+  it('[02 §10.6] start() while running is a no-op', async () => {
+    const { runner, count } = await running();
+
+    await runner.start();
+
+    expect(count('start')).toBe(1);
+    expect(runner.state).toBe('running');
+  });
+
+  it('[02 §10.6] a second stop() does not call instance.stop() again', async () => {
+    const { runner, count } = await running();
+
+    await runner.stop();
+    await runner.stop();
+
+    expect(count('stop')).toBe(1);
+    expect(runner.state).toBe('stopped');
+  });
+
+  it('[02 §8] stop() runs drain, then stop', async () => {
+    const { runner, names } = await running();
+
+    await runner.stop();
+
+    expect(names().slice(-4)).toEqual(['drain', 'drain:done', 'stop', 'stop:done']);
+  });
+
+  it('[02 §8] stop() while stopping resolves; instance.stop() runs once', async () => {
+    const { runner, configure, logged, count } = spawn();
+    const configured = configure({ delayMs: 1_000 });
+    await logged('configure');
+    await clock.advance(millis(1_000));
+    await configured;
+    const started = runner.start();
+    await logged('start');
+    await clock.advance(millis(1_000));
+    await started;
+
+    const first = runner.stop();
+    await logged('drain');
+    expect(runner.state).toBe('stopping');
+    await runner.stop();
+    await clock.advance(millis(1_000));
+    await logged('stop');
+    await clock.advance(millis(1_000));
+    await first;
+
+    expect(count('stop')).toBe(1);
+  });
+
+  it('[02 §8] a retried start() uses the same instance', async () => {
+    const { runner, configure, events, count } = spawn();
+    await configure({ failAt: 'start', failCount: 1 });
+    await expect(runner.start()).rejects.toThrow();
+
+    await runner.start();
+
+    expect(runner.state).toBe('running');
+    expect(count('start')).toBe(2);
+    expect(new Set(events().map(({ instance }) => instance)).size).toBe(1);
+  });
+
+  it.each(['configure', 'start'] as const)(
+    '[02 §8] after a failed %s the thread stays; stop() still works',
+    async (method) => {
+      const { runner, handle, configure, count } = spawn();
+      const call = async () => {
+        await configure({ failAt: method });
+        await runner.start();
+      };
+      await expect(call()).rejects.toThrow();
+      expect(handle.terminated).toBe(false);
+
+      await runner.stop();
+
+      expect(count('stop')).toBe(1);
+      expect(runner.state).toBe('stopped');
+    },
+  );
+
+  it('[02 §8] the config crosses at configure, not spawn, as plain data and is decoded', async () => {
+    const { handle, configure, events } = spawn();
+    const atSpawn = handle.sent.length;
+
+    await configure({ name: 'Kotelna', key: 'AQID' });
+
+    expect(events()[0]?.config).toEqual({ name: 'Kotelna', port: 502, key: [1, 2, 3] });
+    const later = handle.sent.slice(atSpawn);
+    // plain data: the bytes of `key` cross as the body has them
+    expect(JSON.stringify(later)).toContain('"key":"AQID"');
+    expect(JSON.stringify(handle.sent.slice(0, atSpawn))).not.toContain('Kotelna');
+  });
+});
+
+describe('Runner: time limits', () => {
+  it('[02 §8] configure() over 30 s rejects, failed; not before 30 s', async () => {
+    const { runner, handle, configure } = spawn();
+    handle.hang('configure');
+    const { promise, state } = await posted(handle, () => configure());
+
+    await clock.advance(millis(29_999));
+    expect(state()).toBe('pending');
+    await clock.advance(millis(1));
+
+    await expect(promise).rejects.toThrow();
+    expect(runner.state).toBe('failed');
+  });
+
+  it('[02 §8] start() over 30 s rejects, failed; not before 30 s', async () => {
+    const { runner, handle, configure } = spawn();
+    await configure();
+    handle.hang('start');
+    const { promise, state } = await posted(handle, () => runner.start());
+
+    await clock.advance(millis(29_999));
+    expect(state()).toBe('pending');
+    await clock.advance(millis(1));
+
+    await expect(promise).rejects.toThrow();
+    expect(runner.state).toBe('failed');
+  });
+
+  it('[02 §8] drain and stop have 3 s each: both just under 3 s end without a warn', async () => {
+    const { runner, configure, logged, count } = spawn();
+    const configured = configure({ delayMs: 2_999 });
+    await logged('configure');
+    await clock.advance(millis(2_999));
+    await configured;
+    const started = runner.start();
+    await logged('start');
+    await clock.advance(millis(2_999));
+    await started;
+
+    const stopped = runner.stop();
+    await logged('drain');
+    await clock.advance(millis(2_999));
+    await logged('stop');
+    await clock.advance(millis(2_999));
+    await stopped;
+
+    expect(count('stop:done')).toBe(1);
+    expect(runner.state).toBe('stopped');
+    expect(entries('warn')).toEqual([]);
+  });
+
+  it.each(['drain', 'stop'] as const)(
+    '[02 §10.6] a hung %s(): stop() resolves, stopped, one warn, terminated',
+    async (method) => {
+      const { runner, handle, count } = await running();
+      handle.hang(method);
+      const { promise, state } = await posted(handle, () => runner.stop());
+
+      await clock.advance(millis(2_999));
+      expect(state()).toBe('pending');
+      expect(handle.terminated).toBe(false);
+      await clock.advance(millis(1));
+      await promise;
+
+      expect(runner.state).toBe('stopped');
+      expect(handle.terminated).toBe(true);
+      expect(entries('warn')).toMatchObject([{ fields: { instanceId: 'ext1' } }]);
+      // after a hung drain(), instance.stop() is not called; a hung stop() logs nothing here
+      expect(count('stop')).toBe(0);
+    },
+  );
+});
+
+describe('Runner: context and links', () => {
+  it('[02 §10.6] a driver and an api with one id: each bootstrap gets its own kind', async () => {
+    const driver = spawn({ kind: 'driver', id: 'ws' });
+    const api = spawn({ kind: 'api', id: 'ws' });
+
+    await driver.configure();
+    await api.configure();
+
+    expect(driver.handle.sent[0]).toMatchObject({ kind: 'driver', type: 'module-ok', id: 'ws' });
+    expect(api.handle.sent[0]).toMatchObject({ kind: 'api', type: 'module-ok', id: 'ws' });
+    const path = linkSocketPath(RUNTIME_DIR, driverId('ws'));
+    expect(net.calls.filter((call) => call.kind === 'listen')).toEqual([{ kind: 'listen', path }]);
+  });
+
+  it('[05 §10] ctx has log, clock, calendar, messaging, plugins and reportFatal', async () => {
+    const { configure, events } = spawn();
+
+    await configure();
+
+    expect(events()[0]?.ctx).toEqual({
+      log: 'function',
+      clock: 'number',
+      calendar: true,
+      messaging: 'function',
+      plugins: { en: 'Module OK' },
+      reportFatal: 'function',
+    });
+  });
+
+  it('[05 §10] createInstance runs once; the instance keeps its ctx over a retry', async () => {
+    const { configure, events } = spawn();
+    await expect(configure({ failAt: 'configure', failCount: 1 })).rejects.toThrow();
+    const probe = await dependent();
+
+    await configure({ failAt: 'configure', failCount: 1 });
+
+    expect(new Set(events().map(({ instance }) => instance)).size).toBe(1);
+    // the handle the instance got from createInstance is the one that listens again
+    await probe.becomes(true);
+    await expect(probe.messaging.get(address(EXT1, tail('info')))).resolves.toMatchObject({
+      ok: true,
+      body: { instance: events()[0]?.instance },
+    });
+  });
+
+  it('[05 §10] a driver listens before configure() resolves; an api does not listen', async () => {
+    const driver = spawn();
+    const configured = driver.configure({ delayMs: 1_000 });
+    await driver.logged('configure');
+    expect(listens()).toHaveLength(1);
+    await clock.advance(millis(1_000));
+    await configured;
+
+    await spawn({ kind: 'api', id: 'ws' }).configure();
+
+    expect(net.calls.filter((call) => call.kind === 'listen')).toHaveLength(1);
+  });
+
+  it('[05 §10] the links given to spawn are connected', async () => {
+    await running();
+
+    await running({ kind: 'api', id: 'ws', links: [EXT1] });
+
+    await vi.waitFor(async () => {
+      await clock.advance(millis(100));
+      expect(net.links.filter((link) => link.path === SOCKET)).toHaveLength(1);
+    });
+  });
+
+  it('[05 §10] ctx.log reaches the log of main with the id of the instance', async () => {
+    const { configure } = spawn();
+
+    await configure({ name: 'Kotelna' });
+
+    await vi.waitFor(() => {
+      expect(written.filter(({ message }) => message.msg === 'mock configure')).toMatchObject([
+        {
+          source: { instanceId: 'ext1', placement: 'worker_thread' },
+          message: { level: 'info', fields: { name: 'Kotelna' } },
+        },
+      ]);
+    });
+  });
+
+  it.each(['configure', 'start'] as const)(
+    '[05 §12] a failed %s of a driver stops listening; a retry listens again',
+    async (method) => {
+      const { runner, configure } = spawn();
+      const knobs = { failAt: method, failCount: 1 };
+      const probe = await dependent();
+      const call = async () => {
+        await configure(knobs);
+        await runner.start();
+      };
+
+      await expect(call()).rejects.toThrow();
+      await probe.becomes(false);
+      const before = listens().length;
+      await expect(probe.messaging.get(address(EXT1, tail('info')))).resolves.toMatchObject({
+        ok: false,
+        kind: 'link-down',
+      });
+
+      if (method === 'configure') await configure(knobs);
+      await runner.start();
+
+      expect(listens()).toHaveLength(before + 1);
+      await probe.becomes(true);
+    },
+  );
+
+  it.each(['configure', 'start'] as const)(
+    '[05 §12] a failed %s closes the links of the instance; a retry opens them again',
+    async (method) => {
+      await running();
+      const api = spawn({ kind: 'api', id: 'ws', links: [EXT1] });
+      const knobs = { failAt: method, failCount: 1, delayMs: 1_000 };
+      const open = () => net.links.filter((link) => !link.connecting.closed);
+      const call = async () => {
+        const configured = api.configure(knobs);
+        const outcome = watch(configured);
+        await api.logged('configure');
+        // the link is up while the instance is still configuring
+        await vi.waitFor(async () => {
+          await clock.advance(millis(100));
+          expect(open()).toHaveLength(1);
+        });
+        await vi.waitFor(async () => {
+          await clock.advance(millis(100));
+          expect(outcome()).not.toBe('pending');
+        });
+        await configured;
+        const started = api.runner.start();
+        watch(started);
+        await api.logged('start');
+        await clock.advance(millis(1_000));
+        await started;
+      };
+
+      await expect(call()).rejects.toThrow();
+      await vi.waitFor(() => {
+        expect(open()).toHaveLength(0);
+      });
+
+      const retry = async () => {
+        if (method === 'configure') {
+          const configured = api.configure(knobs);
+          await vi.waitFor(() => {
+            expect(api.count('configure')).toBe(2);
+          });
+          await clock.advance(millis(1_000));
+          await configured;
+        }
+        const started = api.runner.start();
+        await vi.waitFor(async () => {
+          await clock.advance(millis(100));
+          expect(api.runner.state).toBe('running');
+        });
+        await started;
+      };
+      await retry();
+      await vi.waitFor(async () => {
+        await clock.advance(millis(100));
+        expect(open()).toHaveLength(1);
+      });
+    },
+  );
+});
+
+describe('Runner: fatal and crash', () => {
+  /** A running driver that was asked to call `ctx.reportFatal`. */
+  async function fatal(hang?: 'stop') {
+    const instance = await running();
+    const probe = await dependent();
+    await probe.becomes(true);
+    if (hang !== undefined) instance.handle.hang(hang);
+    void probe.messaging.call(address(EXT1, tail('fatal'))).then(() => undefined);
+    return { ...instance, probe };
+  }
+
+  it('[05 §13] reportFatal: instance.stop() first, then terminated, failed', async () => {
+    const { runner, handle, count, probe } = await fatal();
+
+    await vi.waitFor(() => {
+      expect(runner.state).toBe('failed');
+    });
+
+    expect(count('stop')).toBe(1);
+    expect(handle.terminated).toBe(true);
+    await probe.becomes(false);
+    expect(entries('fatal')).toMatchObject([{ fields: { instanceId: 'ext1' } }]);
+  });
+
+  it('[05 §12] reportFatal with a hung stop(): terminated after 2 s, failed', async () => {
+    const { runner, handle } = await fatal('stop');
+    // let the call and reportFatal cross without moving the clock
+    for (let turn = 0; turn < 50; turn += 1) await setImmediate();
+    await clock.advance(millis(1_999));
+    expect(handle.terminated).toBe(false);
+    await clock.advance(millis(1));
+
+    await vi.waitFor(() => {
+      expect(handle.terminated).toBe(true);
+      expect(runner.state).toBe('failed');
+    });
+  });
+
+  it('[05 §12] a crash of a driver: failed, links closed, socket removed, one fatal log', async () => {
+    const { runner, handle } = await running();
+    const probe = await dependent();
+    await probe.becomes(true);
+    const calls = net.calls.length;
+
+    handle.crash();
+
+    await vi.waitFor(() => {
+      expect(runner.state).toBe('failed');
+      expect(net.calls.slice(calls)).toContainEqual({ kind: 'remove', path: SOCKET });
+    });
+    await probe.becomes(false);
+    expect(entries('fatal')).toMatchObject([{ fields: { instanceId: 'ext1' } }]);
+  });
+
+  it('[05 §12] a crash of an api: failed, links closed, no socket to remove', async () => {
+    await running();
+    const api = await running({ kind: 'api', id: 'ws', links: [EXT1] });
+    await vi.waitFor(async () => {
+      await clock.advance(millis(100));
+      expect(net.links).toHaveLength(1);
+    });
+    const calls = net.calls.length;
+
+    api.handle.crash();
+
+    await vi.waitFor(() => {
+      expect(api.runner.state).toBe('failed');
+      expect(net.links[0]?.connecting.closed).toBe(true);
+    });
+    expect(net.calls.slice(calls).filter((call) => call.kind === 'remove')).toEqual([]);
+    expect(entries('fatal')).toMatchObject([{ fields: { instanceId: 'ws' } }]);
+  });
+
+  it.each(['configure', 'start'] as const)(
+    '[05 §12] a crash during %s: the call rejects, failed',
+    async (method) => {
+      const { runner, handle, configure } = spawn();
+      if (method === 'start') await configure();
+      handle.hang(method);
+      const { promise } = await posted(handle, () =>
+        method === 'configure' ? configure() : runner.start(),
+      );
+
+      handle.crash();
+
+      await expect(promise).rejects.toThrow();
+      expect(runner.state).toBe('failed');
+    },
+  );
+
+  it('[02 §8] stop() on a crashed runner resolves', async () => {
+    const { runner, handle } = await running();
+    handle.crash();
+    await vi.waitFor(() => {
+      expect(runner.state).toBe('failed');
+    });
+
+    await expect(runner.stop()).resolves.toBeUndefined();
+  });
+
+  it('[05 §12] the exit of a requested stop() does not mark the runner failed', async () => {
+    const { runner, handle } = await running();
+
+    await runner.stop();
+    await handle.terminate();
+    await setImmediate();
+
+    expect(runner.state).toBe('stopped');
+    expect(entries('fatal')).toEqual([]);
+  });
+});
