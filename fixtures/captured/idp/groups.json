@@ -2,16 +2,16 @@
   "pagination": {
     "next": 0,
     "previous": 0,
-    "count": 5,
+    "count": 6,
     "current": 1,
     "total_pages": 1,
     "start_index": 1,
-    "end_index": 5
+    "end_index": 6
   },
   "results": [
     {
-      "pk": "b99c4c1f-fb50-4a40-9bd3-00c46e04f032",
-      "num_pk": 24671,
+      "pk": "54dc92f3-0292-4c89-a059-22111a714f0a",
+      "num_pk": 11280,
       "name": "authentik Admins",
       "is_superuser": true,
       "parents": [],
@@ -28,7 +28,7 @@
           "last_login": null,
           "email": "admin@example.invalid",
           "attributes": {},
-          "uid": "659e8024c25c2744d4599914d497df54cde9e1f22226234c60d199370f03ece5"
+          "uid": "5a7aa40bde5fc6925576f2eb21d7e0c723182fea68d523b5e4579192d81d1e9f"
         }
       ],
       "attributes": {},
@@ -39,8 +39,33 @@
       "children_obj": null
     },
     {
-      "pk": "2bdf1535-8b72-4376-8bc9-5a8e0a176f56",
-      "num_pk": 58315,
+      "pk": "eef1bb01-4805-4164-8192-3431d56d8396",
+      "num_pk": 31761,
+      "name": "authentik Agent-Users",
+      "is_superuser": false,
+      "parents": [],
+      "parents_obj": null,
+      "users": [],
+      "users_obj": [],
+      "attributes": {
+        "notes": "A group with an auto-generated role that allows its members to create agent users.\n"
+      },
+      "roles": [
+        "0b50f5a0-2b46-4916-aa7d-bd78b1e73c22"
+      ],
+      "roles_obj": [
+        {
+          "pk": "0b50f5a0-2b46-4916-aa7d-bd78b1e73c22",
+          "name": "authentik Agent-Users"
+        }
+      ],
+      "inherited_roles_obj": null,
+      "children": [],
+      "children_obj": null
+    },
+    {
+      "pk": "d779dec6-5e3b-4f3d-ab2e-5d8dd5efb683",
+      "num_pk": 28641,
       "name": "authentik Read-only",
       "is_superuser": false,
       "parents": [],
@@ -51,11 +76,11 @@
         "notes": "A group with an auto-generated role that allows read-only permissions on all objects.\n"
       },
       "roles": [
-        "6a7a2554-68be-432d-a0c5-baa5c3a90d82"
+        "fdad7783-5978-423f-b211-6dfcd42de487"
       ],
       "roles_obj": [
         {
-          "pk": "6a7a2554-68be-432d-a0c5-baa5c3a90d82",
+          "pk": "fdad7783-5978-423f-b211-6dfcd42de487",
           "name": "authentik Read-only"
         }
       ],
@@ -64,8 +89,8 @@
       "children_obj": null
     },
     {
-      "pk": "22a4cd60-81a0-4ad1-8820-6e0031059827",
-      "num_pk": 46049,
+      "pk": "05c754f7-b8b3-4658-82c1-88d7b5aa9f7b",
+      "num_pk": 76811,
       "name": "broken",
       "is_superuser": false,
       "parents": [],
@@ -90,8 +115,8 @@
       "children_obj": null
     },
     {
-      "pk": "f8d03c22-3bf2-4d66-b3a5-40fe8a41b17b",
-      "num_pk": 33072,
+      "pk": "9d8e2f86-89ac-4ef6-983d-fa592e6eeff0",
+      "num_pk": 20942,
       "name": "resident",
       "is_superuser": false,
       "parents": [],
@@ -113,17 +138,17 @@
       "roles_obj": [],
       "inherited_roles_obj": null,
       "children": [
-        "3b4e97cc-a826-4cc9-aac0-fa4390208bca"
+        "91d17ed1-b6a1-47b1-b2b0-04ebae7a38e6"
       ],
       "children_obj": null
     },
     {
-      "pk": "3b4e97cc-a826-4cc9-aac0-fa4390208bca",
-      "num_pk": 78832,
+      "pk": "91d17ed1-b6a1-47b1-b2b0-04ebae7a38e6",
+      "num_pk": 19382,
       "name": "tenant:flat3",
       "is_superuser": false,
       "parents": [
-        "f8d03c22-3bf2-4d66-b3a5-40fe8a41b17b"
+        "9d8e2f86-89ac-4ef6-983d-fa592e6eeff0"
       ],
       "parents_obj": null,
       "users": [
@@ -139,10 +164,10 @@
           "email": "",
           "attributes": {
             "kapsle": {
-              "pin": "000000"
+              "pinHash": "$argon2id$made-up"
             }
           },
-          "uid": "7770947b3edddaca65a98e5943c036a1a5037817d3c73822c50827e8498a4339"
+          "uid": "7e03f17ed8631e9e5fff65bafb2144ec04c390b01358cc35ef785bc6810e1510"
         }
       ],
       "attributes": {
