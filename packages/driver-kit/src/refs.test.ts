@@ -175,6 +175,23 @@ describe('refs: checkRefs', () => {
     expect(failures).toEqual([unresolved(['input', 'source'], 'gone')]);
   });
 
+  it('[09 §8] a ref in a record union variant: the tag is not read as an entry (§3.13)', async () => {
+    // the tag's value, `many`, is no source
+    const { kit } = withSource(indexed('a'));
+    const type = Values.struct({
+      input: Values.union('mode', {
+        many: Values.record(source()),
+        off: Values.struct({}),
+      }),
+    });
+
+    const failures = await kit.checkRefs(type.schema, {
+      input: { mode: 'many', left: 'a', right: 'gone' },
+    });
+
+    expect(failures).toEqual([unresolved(['input', 'right'], 'gone')]);
+  });
+
   it('[09 §8] has() gets the id and the filter of the schema; list() not called', async () => {
     const ref = indexed('a', 'b');
     const { kit } = withSource(ref);
@@ -277,12 +294,38 @@ describe('refs: checkRefs', () => {
     expect(await kit.checkRefs(type.schema, { main: 'a' })).toEqual([unresolved(['main'], 'a')]);
   });
 
-  it('[09 §8] a schema naming an unregistered type makes checkRefs() reject', async () => {
-    const { kit } = withSource(indexed('a'));
-    const type = Values.struct({ main: source(), room });
-    // the registered type alone is fine
-    expect(await kit.checkRefs(source().schema, 'a')).toEqual([]);
+  it.each([
+    ['the value holds such a ref', Values.struct({ main: source(), room }), { room: 'hall' }],
+    ['the member is omitted', Values.struct({ main: source(), room: Values.optional(room) }), {}],
+    [
+      'the array is empty',
+      Values.struct({ main: source(), room: Values.array(room) }),
+      { room: [] },
+    ],
+    [
+      'the record is empty',
+      Values.struct({ main: source(), room: Values.record(room) }),
+      { room: {} },
+    ],
+    [
+      'another union variant is chosen',
+      Values.struct({
+        main: source(),
+        room: Values.union('mode', {
+          picked: Values.struct({ room }),
+          none: Values.struct({}),
+        }),
+      }),
+      { room: { mode: 'none' } },
+    ],
+  ])(
+    '[09 §8] a schema naming an unregistered type makes checkRefs() reject: %s',
+    async (_case, type, rest) => {
+      const { kit } = withSource(indexed('a'));
+      // the registered type alone is fine
+      expect(await kit.checkRefs(source().schema, 'a')).toEqual([]);
 
-    await expect(kit.checkRefs(type.schema, { main: 'a', room: 'hall' })).rejects.toThrow();
-  });
+      await expect(kit.checkRefs(type.schema, { main: 'a', ...rest })).rejects.toThrow();
+    },
+  );
 });
