@@ -72,6 +72,7 @@ WS  /ws                  same origin as the page — 33 §2
 
 - **Subscribe what is on screen.** Leaving a view unsubscribes it. Backpressure and coalescing are the server's (33 §6.3).
 - **A driver down in `$links`** freezes its values on screen (stale style) and shows a banner; up again, the fresh reads (33 §6.2) replace them.
+- **A device in `$unreachable`** (09 §3.15; subscribed with `$introspect`) shows an unreachable badge, its values in stale style.
 - **Introspection changes** (09 §6) update an open view in place; a removed device shows as gone, not as an error.
 - **Connection lost:** a "disconnected" banner, every control disabled, reconnect with backoff 1, 2, 5, 10, 30 s, then resubscribe. A config apply that touches the SPA's own api follows 03 §7.
 - **After a restart the page reloads itself** when `build` in the new hello differs from the one it was loaded with, so it never runs old plugin files (34-02-03 §7).

@@ -151,11 +151,11 @@ export const MixerModule = device('ism8i.mixerModule', {
 
 | Situation | Result |
 |---|---|
-| no session | every device but `link` not reachable; values keep their last state |
-| a session starts | `link.connected` true; the library sends one read-all if nothing comes within 60 s (design/libs 01 §5.2) |
+| no session | every device but `link` unreachable (09 §3.15); readings keep their last value |
+| a session starts | `link.connected` true, the devices reachable again; the library sends one read-all if nothing comes within 60 s (design/libs 01 §5.2) |
 | keepalive (DP 767) not seen within 5 min of a session | warning `noKeepalive` — firmware below 1.9? (§7); liveness falls back to the library's silence check |
 | no keepalive for 120 s | the library closes the session; the ISM connects again |
-| `stale` from the library (silence) | every device but `link` stale (09 §6) ⇒ not reachable for its consumers (19 §5.2) |
+| `stale` from the library (silence) | every device but `link` unreachable (09 §3.15) until the next frame |
 | a new connection | replaces the old session (design/libs 01 §6); values stay and are refreshed |
 
 **A value that jumps.** A temperature that moves by more than 20 K from its last value is held back once: it is taken when the next report confirms it, or after 10 min. One warning per hold. This is the "jump to zero" seen in the field (research/19 §4); the filter is the driver's, not the library's (design/libs 01 §1).
@@ -224,7 +224,7 @@ Tier 1 (basics/03), `FakeClock`, a `FakeIsm8Server` (§10.1) fed with datapoints
 
 - Binding from config; fatal cases of §2; fields absent until reported.
 - Field ↔ datapoint for every field of §3, by the library's keys; enums both ways.
-- Liveness: no session, keepalive close, `noKeepalive` warning, `stale` ⇒ devices stale, replacement keeps values.
+- Liveness: no session, keepalive close, `noKeepalive` warning, `stale` ⇒ devices unreachable, replacement keeps values.
 - Jump filter: held once, taken on confirmation or after 10 min.
 - `SET`: echo answer, field unchanged until reported; equal value not sent; `bad-payload`, `unreachable`, `rateLimited` by interval and by budget; counts survive a restart through KV.
 - `temperature-from-ism8i-outdoor`: value, absent ⇒ not reachable.

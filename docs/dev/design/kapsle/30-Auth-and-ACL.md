@@ -253,6 +253,7 @@ allowed = privilege(session, address) >= markOrDefault(element)        // 09 §3
 | `afterIntrospect` | drops devices below `view`, and fields below their `read` |
 | `onPush` | drops values and introspection changes for what the session may no longer see |
 
+- **`$unreachable`** (09 §3.15): `afterRequest` and `onPush` cut the list to devices the session may `view`.
 - **Grants change** (`driver-auth`'s `changes`): the session's grants are replaced; subscriptions now below `view` end.
 - **On loss:** of `driver-auth` — sessions keep their grants, new connections are refused; of a home driver — its last hierarchy copy stays, and a session opened before the first copy arrives resolves no `zone:`.
 
@@ -507,7 +508,7 @@ A call relayed for a user — Petr unlocks a `DoorLock` imported from `garden`: 
 
 Tier 1 (basics/03), with a `FakeClock`, a `FakeIdp` (§15.1), fixture grants and a fixture hierarchy — no socket, no running IdP:
 
-- **Check:** a tenant of flat 3 lists only flat 3 and common devices; SET on another flat is `forbidden`; moving a device out of the zone (`hierarchyRev`) ends its subscription; `device:` and `node:` grants for another node grant nothing here.
+- **Check:** a tenant of flat 3 lists only flat 3 and common devices; SET on another flat is `forbidden`; moving a device out of the zone (`hierarchyRev`) ends its subscription; `device:` and `node:` grants for another node grant nothing here; `$unreachable` names only devices the session may `view`.
 - **Sync:** a malformed grant is skipped with an issue and the group's other grants apply; an unknown `v` skips the attribute; a clear PIN in an answer is dropped and raises an issue; the disabled flag wins over a sync.
 - **Proof:** a nonce used twice, for another address or other arguments, or after `exp` is refused; `ack` passes only within 5 min of `uv`; a PIN call runs as the PIN's user with their grants; failures add delay.
 - **Password proof:** passes for the session's own user; wrong password adds delay; refused for a `client:` session and in `site` mode.

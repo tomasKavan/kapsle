@@ -173,7 +173,7 @@ What 05 already does underneath, and what the api adds:
 | driver crashes | calls in flight answer `link-down` (§8); subscriptions stay in the want-list (§7.1) | `onLink(d, false)` → tells its clients `d` is down |
 | driver back | want-list replayed, `Seq` restarts (§7.1); `followIntrospection` gets `full` with a new `epoch` (§6) | `onLink(d, true)` → `GET` each subscribed address, sends the values |
 | reload with a new endpoint table | `$introspect` change (§6) | updates its projection; tails that vanished end their client subscriptions |
-| device `unreachable` | the driver answers `unreachable` | relays it; never an old value |
+| device `unreachable` | the driver lists it in `$unreachable`; a `GET` of its channel answers `unreachable` (09 §3.15) | relays both; never an old value of a channel |
 | the api itself restarts | client connections drop | clients reconnect and subscribe again (`client` does it) |
 
 `onLink(d, true)` fires after the want-list replay is sent, so the `GET`s see the subscriptions in place.
@@ -262,6 +262,7 @@ const sourceOf = (ctx, d) => ({
   get: since => ctx.messaging.introspect(d, since).then(bodyOrThrow),
   watch: on => (ctx.messaging.subscribe(address(d, tail('$introspect')), e => on(e.value)),
                () => ctx.messaging.unsubscribe(address(d, tail('$introspect')))),
+  watchUnreachable: on => …,   // the same on $unreachable
 })
 ```
 

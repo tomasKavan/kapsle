@@ -233,7 +233,7 @@ What ws-kit does with a request after the `beforeRequest` hooks (§7):
 | call progress | `<driver>:$getCallProgress.<client id>` becomes the internal id (05 §7.2) |
 | response | `afterRequest` hooks in reverse order; errors as 29 §8 |
 
-`options` (09 §3.7's `returnFields`, `since`) and `$refs` (09 §3.13) are relayed as they are.
+`options` (09 §3.7's `returnFields`, `since`) and `$refs` (09 §3.13) are relayed as they are. `<driver>:$unreachable` (09 §3.15) is relayed for `GET` and `SUBSCRIBE`, its list cut by the ACL (30 §5.3).
 
 - **The ACL covers everything a client can see or ask for** (30 §5.3): a wildcard address or `returnFields: '*'` yields only the devices and fields the session may read; a reserved tail (`$…`) is reachable only as 29 §6 lists; a response body is filtered by `afterRequest` like an introspection. When a session's grants grow, nothing is pushed: the client reconnects, or subscribes again, to see more.
 - **A driver not built on driver-kit** — its introspection `type` is not `driver-kit` (09 §4) — is ignored: not relayed, not in `$links`, logged once when it links. ws-kit reads nothing of its introspection past `type`.
@@ -458,7 +458,7 @@ const WsApiConfig = Values.struct({
 Tier 1 (basics/03), with fixture drivers (09 §8.1), a fixture extension and a `FakeWireClient` (§13.1) — no socket:
 
 - **Connection:** no hello in 10 s → 4408 (`FakeClock`); wrong `v` → `unsupported`, 4426; a request before the server hello → 4400; extensions run in list order and a `WsRefusal` stops the next ones.
-- **Relay:** `timeoutMs` clamped; `kv`, a private link, a driver outside driver-kit (absent from `$links` too) and an `inClients: 'forbidden'` field → `unknown-address`; a duplicate `id` refused; call progress by the client's id.
+- **Relay:** `timeoutMs` clamped; `kv`, a private link, a driver outside driver-kit (absent from `$links` too) and an `inClients: 'forbidden'` field → `unknown-address`; a duplicate `id` refused; call progress by the client's id; `$unreachable` is relayed for `GET` and `SUBSCRIBE`.
 - **Hooks:** onion order; a throwing `beforeRequest` → `internal-error` with a ref; `onPush` returning `null` drops the event.
 - **Extension addresses:** an undeclared `$ext.…` address or method → `unknown-address`; a pattern outside the extension's prefix, an overlap or a repeated extension id fails `start`; `SUBSCRIBE` → a read through `onApiRequest`, then `publish` reaches only the sessions it selects; `ctx.kv` keys land under `ext.<id>.`.
 
