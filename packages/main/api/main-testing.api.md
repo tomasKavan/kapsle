@@ -6,12 +6,16 @@
 
 // @public
 export class FakeLinkNet implements LinkNet {
+    constructor(options?: {
+        readonly joined?: boolean;
+    });
     get calls(): readonly LinkNetCall[];
     // (undocumented)
     connect(path: string): Promise<LinkConnectResult>;
     dial(path: string): FakeLinkSocket;
     failAccept(path: string, detail: string): void;
     leaveSocketFile(path: string): void;
+    get links(): readonly JoinedLink[];
     // (undocumented)
     listen(path: string, onConnection: (socket: LinkSocket) => void, onError?: (detail: string) => void): Promise<LinkServer>;
     // (undocumented)
@@ -27,15 +31,20 @@ export class FakeLinkNet implements LinkNet {
 // @public
 export class FakeLinkSocket implements LinkSocket {
     constructor(path: string);
+    block(): void;
     // (undocumented)
     close(): void;
     get closed(): boolean;
     drop(error?: string): void;
     // (undocumented)
+    isBlocked(): boolean;
+    join(other: FakeLinkSocket): void;
+    // (undocumented)
     readonly path: string;
     receive(chunk: Uint8Array): void;
     // (undocumented)
     start(handlers: LinkSocketHandlers): void;
+    unblock(): void;
     // (undocumented)
     write(data: Uint8Array): void;
     get written(): readonly Uint8Array[];
@@ -52,6 +61,16 @@ export class FakeRuntimeDirFs implements RuntimeDirFs {
     // (undocumented)
     stat(path: string): Promise<PathStat>;
     readonly uid: number;
+}
+
+// @public
+export interface JoinedLink {
+    // (undocumented)
+    readonly accepting: FakeLinkSocket;
+    // (undocumented)
+    readonly connecting: FakeLinkSocket;
+    // (undocumented)
+    readonly path: string;
 }
 
 // @public

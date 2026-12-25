@@ -75,9 +75,16 @@ function linkSocket(socket: Socket): LinkSocket {
       socket.on('data', (chunk: Buffer) => {
         started.onData(chunk);
       });
+      socket.on('drain', () => {
+        started.onDrain?.();
+      });
     },
     write(data) {
       if (socket.writable) socket.write(data);
+    },
+    isBlocked() {
+      // Only a write that filled the buffer is followed by `drain`.
+      return !closed && socket.writableNeedDrain;
     },
     close() {
       socket.destroy();

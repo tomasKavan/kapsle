@@ -15,6 +15,8 @@ export interface LinkPeer {
   readonly hello: LinkHello;
   /** `false` when the link is closed: nothing was sent. */
   send(envelope: LinkEnvelope): boolean;
+  /** See `LinkSocket.isBlocked`. */
+  isBlocked(): boolean;
   close(): void;
 }
 
@@ -23,6 +25,8 @@ export interface LinkPeerHandlers {
   onEnvelope(envelope: LinkEnvelope): void;
   /** Called once, whichever side ended the link. */
   onClose(): void;
+  /** See `LinkSocketHandlers.onDrain`. */
+  onDrain?(): void;
 }
 
 /** Options of `createLinkListener`. */
@@ -99,6 +103,9 @@ function serve(
         socket.write(encodeFrame(envelope));
         return true;
       },
+      isBlocked() {
+        return !closed && socket.isBlocked();
+      },
       close,
     });
   const receive = (value: unknown): boolean => {
@@ -125,6 +132,9 @@ function serve(
       if (badJson && !closed) report('bad-json');
       close();
     }),
+    onDrain() {
+      if (!closed) handlers?.onDrain?.();
+    },
     onClose(error) {
       if (error !== undefined) report('socket-error', error);
       closed = true;
