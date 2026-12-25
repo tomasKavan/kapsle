@@ -64,6 +64,8 @@ let clock: FakeClock;
 let log: FakeLogger;
 let written: { source: LogSource; message: LogMessage }[];
 let handles: FakeWorkerHandle[];
+/** What each runner listens with; calling one plays a message of the instance's side. */
+let receivers: ((msg: Value) => void)[];
 let dispatchers: Dispatcher[];
 let factory: RunnerFactory;
 let spawned = 0;
@@ -75,6 +77,7 @@ beforeEach(async () => {
   log = new FakeLogger();
   written = [];
   handles = [];
+  receivers = [];
   dispatchers = [];
   factory = createRunnerFactory(
     {
@@ -92,6 +95,11 @@ beforeEach(async () => {
       host: () => {
         const handle = new FakeWorkerHandle({ net, clock });
         handles.push(handle);
+        const onMessage = handle.onMessage.bind(handle);
+        handle.onMessage = (cb) => {
+          receivers.push(cb);
+          onMessage(cb);
+        };
         return handle;
       },
     },
@@ -348,6 +356,74 @@ describe('Runner: lifecycle', () => {
   });
 });
 
+describe('Runner: calls out of order', () => {
+  it.each(['configure', 'start'] as const)(
+    '[02 §8] stop() during a running %s(): resolves, stopped; the call settles',
+    async (method) => {
+      const { runner, handle, configure, logged, count } = spawn();
+      const knobs = { delayMs: 1_000 };
+      if (method === 'start') {
+        const configured = configure(knobs);
+        await logged('configure');
+        await clock.advance(millis(1_000));
+        await configured;
+      }
+      const outcome = watch(method === 'configure' ? configure(knobs) : runner.start());
+      await logged(method);
+
+      const stopped = runner.stop();
+      const state = watch(stopped);
+      await vi.waitFor(async () => {
+        await clock.advance(millis(100));
+        expect(state()).not.toBe('pending');
+        expect(outcome()).not.toBe('pending');
+      });
+
+      await expect(stopped).resolves.toBeUndefined();
+      expect(runner.state).toBe('stopped');
+      expect(handle.terminated).toBe(true);
+      expect(count('stop')).toBe(1);
+    },
+  );
+
+  it.each(['configure', 'start'] as const)(
+    '[02 §8] %s() after stop() rejects; the instance is not called, stopped',
+    async (method) => {
+      const { runner, configure, names } = await running();
+      await runner.stop();
+      const before = names();
+
+      await expect(method === 'configure' ? configure() : runner.start()).rejects.toThrow();
+
+      expect(names()).toEqual(before);
+      expect(runner.state).toBe('stopped');
+    },
+  );
+
+  it('[02 §8] start() before configure() rejects; instance.start() is not called', async () => {
+    const { runner, configure, count } = spawn();
+
+    await expect(runner.start()).rejects.toThrow();
+    expect(count('start')).toBe(0);
+
+    await configure();
+    await runner.start();
+    expect(runner.state).toBe('running');
+  });
+
+  it('[02 §8] an unknown message of an instance is logged and ignored', async () => {
+    const { runner } = await running();
+    const before = log.entries.length;
+
+    receivers.at(-1)?.({ op: 'no-such-op' });
+
+    expect(log.entries).toHaveLength(before + 1);
+    expect(runner.state).toBe('running');
+    await runner.stop();
+    expect(runner.state).toBe('stopped');
+  });
+});
+
 describe('Runner: time limits', () => {
   it('[02 §8] configure() over 30 s rejects, failed; not before 30 s', async () => {
     const { runner, handle, configure } = spawn();
@@ -505,6 +581,69 @@ describe('Runner: context and links', () => {
     });
   });
 
+  it('[05 §10] ctx.log carries the error of a line to the log of main', async () => {
+    const { configure } = spawn();
+
+    await expect(configure({ failAt: 'configure' })).rejects.toThrow();
+
+    await vi.waitFor(() => {
+      expect(written.filter(({ message }) => message.level === 'error')).toMatchObject([
+        {
+          source: { instanceId: 'ext1' },
+          message: { msg: 'mock failed', err: { message: 'mock configure failure' } },
+        },
+      ]);
+    });
+  });
+
+  it.each(['configure', 'start'] as const)(
+    '[05 §12] an overrun %s() of a driver stops listening',
+    async (method) => {
+      const { runner, handle, configure } = spawn();
+      if (method === 'start') await configure();
+      handle.hang(method);
+      const { promise } = await posted(handle, () =>
+        method === 'configure' ? configure() : runner.start(),
+      );
+      const probe = await dependent();
+      await probe.becomes(true);
+
+      await clock.advance(millis(30_000));
+
+      await expect(promise).rejects.toThrow();
+      await probe.becomes(false);
+      await expect(probe.messaging.get(address(EXT1, tail('info')))).resolves.toMatchObject({
+        ok: false,
+        error: { kind: 'link-down' },
+      });
+    },
+  );
+
+  it.each(['configure', 'start'] as const)(
+    '[05 §12] an overrun %s() closes the links of the instance',
+    async (method) => {
+      await running();
+      const api = spawn({ kind: 'api', id: 'ws', links: [EXT1] });
+      if (method === 'start') await api.configure();
+      api.handle.hang(method);
+      const { promise } = await posted(api.handle, () =>
+        method === 'configure' ? api.configure() : api.runner.start(),
+      );
+      const open = () => net.links.filter((link) => !link.connecting.closed);
+      await vi.waitFor(async () => {
+        await clock.advance(millis(100));
+        expect(open()).toHaveLength(1);
+      });
+
+      await clock.advance(millis(30_000));
+
+      await expect(promise).rejects.toThrow();
+      await vi.waitFor(() => {
+        expect(open()).toHaveLength(0);
+      });
+    },
+  );
+
   it.each(['configure', 'start'] as const)(
     '[05 §12] a failed %s of a driver stops listening; a retry listens again',
     async (method) => {
@@ -521,7 +660,7 @@ describe('Runner: context and links', () => {
       const before = listens().length;
       await expect(probe.messaging.get(address(EXT1, tail('info')))).resolves.toMatchObject({
         ok: false,
-        kind: 'link-down',
+        error: { kind: 'link-down' },
       });
 
       if (method === 'configure') await configure(knobs);
@@ -626,6 +765,62 @@ describe('Runner: fatal and crash', () => {
       expect(handle.terminated).toBe(true);
       expect(runner.state).toBe('failed');
     });
+  });
+
+  it('[05 §12] a second reportFatal: instance.stop() once, one fatal log', async () => {
+    const { runner, configure, logged, count } = spawn();
+    const configured = configure({ delayMs: 1_000 });
+    await logged('configure');
+    await clock.advance(millis(1_000));
+    await configured;
+    const started = runner.start();
+    await logged('start');
+    await clock.advance(millis(1_000));
+    await started;
+    const probe = await dependent();
+    await probe.becomes(true);
+    const report = () => probe.messaging.call(address(EXT1, tail('fatal')));
+    await report();
+    await logged('stop');
+
+    // the instance is still stopping and reports again
+    await report();
+    for (let turn = 0; turn < 50; turn += 1) await setImmediate();
+    await clock.advance(millis(1_000));
+
+    await vi.waitFor(() => {
+      expect(runner.state).toBe('failed');
+    });
+    expect(count('stop')).toBe(1);
+    expect(entries('fatal')).toHaveLength(1);
+  });
+
+  it('[05 §12] reportFatal while stopping: stop() resolves, stopped, one stop()', async () => {
+    const { runner, handle, count } = await running({}, { fatalAt: 'drain' });
+
+    await expect(runner.stop()).resolves.toBeUndefined();
+
+    expect(runner.state).toBe('stopped');
+    expect(handle.terminated).toBe(true);
+    expect(count('stop')).toBe(1);
+  });
+
+  it('[05 §12] a crash during stop(): resolves, stopped, socket removed', async () => {
+    const { runner, handle } = await running();
+    const probe = await dependent();
+    await probe.becomes(true);
+    handle.hang('drain');
+    const { promise } = await posted(handle, () => runner.stop());
+    const calls = net.calls.length;
+
+    handle.crash();
+
+    await expect(promise).resolves.toBeUndefined();
+    expect(runner.state).toBe('stopped');
+    await vi.waitFor(() => {
+      expect(net.calls.slice(calls)).toContainEqual({ kind: 'remove', path: SOCKET });
+    });
+    await probe.becomes(false);
   });
 
   it('[05 §12] a crash of a driver: failed, links closed, socket removed, one fatal log', async () => {

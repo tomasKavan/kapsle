@@ -11,7 +11,8 @@ const never = () => new Promise(() => {});
 /**
  * Appends one JSON line per lifecycle call to the file `events`. `failAt` rejects that method,
  * `failCount` times (absent: always). `delayMs` delays every method on `ctx.clock`. `hangAt` never
- * answers. As a driver it serves the tails `info`, `emit`, `fatal` and any value by `GET`.
+ * answers. `fatalAt` calls `ctx.reportFatal` in that method. As a driver it serves the tails
+ * `info`, `emit`, `fatal` and any value by `GET`.
  */
 function mockInstance(ctx) {
   const instance = randomUUID();
@@ -27,11 +28,14 @@ function mockInstance(ctx) {
 
   const run = async (method, extra) => {
     record(method, extra);
+    if (config.fatalAt === method) ctx.reportFatal('mock fatal');
     if (config.hangAt === method) await never();
     if (config.delayMs !== undefined) await ctx.clock.sleep(config.delayMs);
     if (config.failAt === method && failed < (config.failCount ?? Infinity)) {
       failed += 1;
-      throw new Error(`mock ${method} failure`);
+      const error = new Error(`mock ${method} failure`);
+      ctx.log.error('mock failed', error);
+      throw error;
     }
     record(`${method}:done`);
   };
@@ -100,6 +104,7 @@ export default ({ Values }) => ({
     failCount: Values.optional(Values.uint16()),
     delayMs: Values.optional(Values.uint32()),
     hangAt: Values.optional(Values.string({ enumValues: ['drain', 'stop'] })),
+    fatalAt: Values.optional(Values.string({ enumValues: ['drain'] })),
   }),
   rules: (config) => [
     ...(config.name === 'forbidden' ? [broken('name-forbidden', ['name'])] : []),
