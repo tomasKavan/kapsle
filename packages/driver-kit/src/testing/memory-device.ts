@@ -27,6 +27,12 @@ export class MemoryDevice<F extends DeviceFields> implements FixtureDevice<F> {
   readonly #values = new Map<string, Value>();
   readonly #outcomes = new Map<string, CallOutcome<Value, string>>();
   #down = false;
+  readonly #setReachable: (reachable: boolean) => void;
+
+  /** `setReachable` tells the kit about the device of this source. */
+  constructor(setReachable: (reachable: boolean) => void) {
+    this.#setReachable = setReachable;
+  }
 
   /** The handlers of the field `key`, which starts with `initial`. */
   handlers(key: string, type: Endpoint, initial: Value | undefined): AnyHandlers {
@@ -88,6 +94,7 @@ export class MemoryDevice<F extends DeviceFields> implements FixtureDevice<F> {
 
   unreachable(on = true): void {
     this.#down = on;
+    this.#setReachable(!on);
   }
 
   #reach(): void {

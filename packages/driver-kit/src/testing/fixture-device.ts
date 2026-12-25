@@ -17,6 +17,9 @@ export interface FixtureDevice<F extends DeviceFields> {
   readonly calls: readonly { readonly field: string; readonly payload: Value }[];
   /** What the next `CALL` of the method `field` answers. */
   callResult(field: string, outcome: CallOutcome<Value, string>): void;
-  /** `GET`, `SET` and `CALL` answer `unreachable` while `on`, which is `true` by default. */
+  /**
+   * While `on`, which is `true` by default, the device is listed in `$unreachable` and `GET`, `SET`
+   * and `CALL` answer `unreachable`.
+   */
   unreachable(on?: boolean): void;
 }

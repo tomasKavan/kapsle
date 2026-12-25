@@ -1,6 +1,7 @@
 import type { Value } from '@kapsle/client';
 import {
   messageId,
+  reservedTails,
   tail as toTail,
   type Codec,
   type InstanceContext,
@@ -70,8 +71,9 @@ async function route(ctx: InstanceContext, table: DeviceTable, req: Request): Pr
   switch (req.method) {
     case 'GET': {
       if (returnFields !== undefined) return getFields(ctx, table, at, returnFields, req);
+      if (at === reservedTails.unreachable) return done(table.unreachable());
       if (field === undefined) return unknown(at);
-      return get(ctx, field, req);
+      return get(ctx, table, field, req);
     }
     case 'SET':
       return set(ctx, table, at, returnFields, req);
@@ -97,9 +99,15 @@ function unwired(ctx: InstanceContext, field: Field, req: Request): Outcome {
   return failed('internal-error', detail);
 }
 
-async function get(ctx: InstanceContext, field: Field, req: Request): Promise<Outcome> {
+async function get(
+  ctx: InstanceContext,
+  table: DeviceTable,
+  field: Field,
+  req: Request,
+): Promise<Outcome> {
   const { type, slot } = field;
   if (type.shape === 'method') return unsupported(field, req);
+  if (table.silenced(field)) return failed('unreachable', 'the device is unreachable');
   if (slot.onGet === undefined) return unwired(ctx, field, req);
   return done(type.codec.encode(await slot.onGet(req)));
 }
@@ -137,6 +145,7 @@ function named(
 /** The record of `fields`; `written` is what `'@'` answers when it was just set. */
 async function record(
   ctx: InstanceContext,
+  table: DeviceTable,
   fields: readonly Named[],
   req: Request,
   written?: Value,
@@ -144,7 +153,7 @@ async function record(
   const answers = await Promise.all(
     fields.map(async ([key, field]) => {
       const outcome =
-        key === '@' && written !== undefined ? done(written) : await get(ctx, field, req);
+        key === '@' && written !== undefined ? done(written) : await get(ctx, table, field, req);
       return [key, outcome] as const;
     }),
   );
@@ -164,7 +173,7 @@ async function getFields(
   req: Request,
 ): Promise<Outcome> {
   const fields = named(table, at, returnFields);
-  return 'ok' in fields ? fields : record(ctx, fields, req);
+  return 'ok' in fields ? fields : record(ctx, table, fields, req);
 }
 
 /** Writes `'@'` only; with `returnFields` its siblings are read back (09 §3.7). */
@@ -203,7 +212,7 @@ async function set(
   if (fields === undefined) return done(written);
 
   // `thrown` logs a handler bug; its answer is replaced below, as the write was sent (09 §3.7).
-  const read = await record(ctx, fields, req, written).catch((error: unknown) =>
+  const read = await record(ctx, table, fields, req, written).catch((error: unknown) =>
     thrown(ctx, req, error),
   );
   return read.ok ? read : failed('timeout', 'written, but a sibling could not be read');
