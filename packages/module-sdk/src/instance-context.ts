@@ -1,11 +1,17 @@
+import type { ApiId } from './api-id.js';
 import type { CalendarClock } from './calendar-clock.js';
 import type { Clock } from './clock.js';
+import type { DriverId } from './driver-id.js';
 import type { Logger } from './logger.js';
 import type { MessagingHandle } from './messaging-handle.js';
 import type { PluginRegistry } from './plugin-registry.js';
 
 /** What `createInstance` receives, once, for the life of the instance (05 §10). */
 export interface InstanceContext {
+  /** The instance's own id: its key under `drivers:` or `apis:`. */
+  readonly id: DriverId | ApiId;
+  /** The instance's `type`; a driver's `driverTypeName` (05 §5). */
+  readonly type: string;
   readonly log: Logger;
   readonly clock: Clock;
   /** Wall-clock dates, never durations. */

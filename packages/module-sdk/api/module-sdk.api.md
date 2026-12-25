@@ -417,6 +417,7 @@ export interface InstanceContext {
     readonly calendar: CalendarClock;
     // (undocumented)
     readonly clock: Clock;
+    readonly id: DriverId | ApiId;
     // (undocumented)
     readonly log: Logger;
     // (undocumented)
@@ -424,6 +425,7 @@ export interface InstanceContext {
     // (undocumented)
     readonly plugins: PluginRegistry;
     reportFatal(detail: string): void;
+    readonly type: string;
 }
 
 // @public
