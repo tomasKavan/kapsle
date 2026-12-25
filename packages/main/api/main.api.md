@@ -128,6 +128,44 @@ export function createRunnerFactory(options: RunnerFactoryOptions, deps?: Runner
 export function createWorkerHandle(placement: Placement): WorkerHandle;
 
 // @public
+export interface Daemon {
+    stop(): Promise<void>;
+}
+
+// @public
+export interface DaemonDeps extends LogSinksDeps {
+    readonly createRunnerFactory?: (options: RunnerFactoryOptions) => RunnerFactory;
+}
+
+// @public
+export interface DaemonOptions extends AssemblePluginsInput {
+    readonly configDir: string;
+    // (undocumented)
+    readonly runtime: RuntimeDirOptions;
+}
+
+// @public
+export type DaemonStart = {
+    readonly ok: true;
+    readonly daemon: Daemon;
+}
+/** A static or built-in entry, or the static file itself, has an issue (02 §7). */
+| {
+    readonly ok: false;
+    readonly kind: 'config';
+    readonly issues: readonly Issue[];
+}
+/** The runtime directory is refused (basics/01 §3.2). */
+| {
+    readonly ok: false;
+    readonly kind: 'runtime-dir';
+    readonly path: string;
+    readonly reason: Extract<RuntimeDirResult, {
+        ok: false;
+    }>['kind'];
+};
+
+// @public
 export interface Dispatcher {
     close(): Promise<void>;
     readonly messaging: MessagingHandle;
@@ -595,6 +633,9 @@ export interface Skeleton {
     readonly main: MainConfig;
     readonly revision: number;
 }
+
+// @public
+export function startDaemon(options: DaemonOptions, deps?: DaemonDeps): Promise<DaemonStart>;
 
 // @public
 export type WireRequest = Omit<Request_2, 'deadline'> & {

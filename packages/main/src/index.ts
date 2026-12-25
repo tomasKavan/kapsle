@@ -94,3 +94,10 @@ export {
   type RuntimeDirResult,
   type RuntimeMode,
 } from './runtime-dir.js';
+export {
+  startDaemon,
+  type Daemon,
+  type DaemonDeps,
+  type DaemonOptions,
+  type DaemonStart,
+} from './daemon.js';
