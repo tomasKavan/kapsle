@@ -4,7 +4,12 @@ import type { InstanceKind, Issue, Logger, PluginRegistry, Value } from '@kapsle
 import type { LinkedInstance } from './link-instances.js';
 import type { MainConfig } from './main-config.js';
 import { isMapping } from './mapping.js';
-import { computeReloadPlan, type InstanceKey, type ReloadConfig } from './reload-plan.js';
+import {
+  computeReloadPlan,
+  type InstanceKey,
+  type ReloadConfig,
+  type ReloadPlan,
+} from './reload-plan.js';
 import { ruleIssue } from './rule-issue.js';
 import type { Runner } from './runner.js';
 
@@ -82,11 +87,13 @@ export async function reloadDaemon(
     const message = '`dynamicConfig` takes effect at the next restart of the daemon';
     issues.push(ruleIssue(['main', 'dynamicConfig'], 'restart-needed', message));
   }
+  // before anything changes: an `isConfigEqual` that throws leaves all as it was
+  const plan = planOf(daemon, next, steps.registry);
   await steps.applyLogging(next.main);
   steps.report(issues, true);
   // current from here on, whatever happens to an instance
   daemon.config = next;
-  await apply(daemon, before, next, steps);
+  await apply(daemon, plan, next, steps);
   return { ok: true, issues };
 }
 
@@ -128,20 +135,28 @@ function targetsOf({ drivers, apis }: ReloadConfig): ReadonlyMap<InstanceKey, Ta
   ]);
 }
 
-/** Prepare for every instance, then commit (02 §7.1, 05 §10). Failures are logged. */
-async function apply(
-  { runners }: RunningDaemon,
-  before: CheckedFiles,
+/** An instance with no runner counts as failed: it is spawned again. */
+function planOf(
+  { config, runners }: RunningDaemon,
   next: CheckedFiles,
-  steps: ReloadSteps,
-): Promise<void> {
+  registry: PluginRegistry,
+): ReloadPlan {
   const failed = new Set(
-    [...targetsOf(before).keys()].filter((key) => {
+    [...targetsOf(config).keys()].filter((key) => {
       const runner = runners.get(key);
       return runner === undefined || runner.state === 'failed';
     }),
   );
-  const plan = computeReloadPlan(before, next, steps.registry, failed);
+  return computeReloadPlan(config, next, registry, failed);
+}
+
+/** Prepare for every instance, then commit (02 §7.1, 05 §10). Failures are logged. */
+async function apply(
+  { runners }: RunningDaemon,
+  plan: ReloadPlan,
+  next: CheckedFiles,
+  steps: ReloadSteps,
+): Promise<void> {
   const targets = targetsOf(next);
 
   const logFailure = (what: string, error: unknown, kind: InstanceKind, id: string): void => {

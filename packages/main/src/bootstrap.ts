@@ -188,14 +188,16 @@ function host(spawned: SpawnMessage, port: BootstrapPort, deps: BootstrapDeps): 
     await instance.start();
   };
 
-  /** Returns whether the instance has no `reload` and so has to be stopped instead (02 §6). */
+  /** Returns whether the instance has no `reload` and so is to be stopped after this (02 §6). */
   const prepareReload = async (body: Value, next: readonly string[]): Promise<boolean> => {
     if (configured === undefined) throw new Error('not configured');
     const { instance, descriptor } = configured;
-    if (instance.reload === undefined) return true;
+    const retire = instance.reload === undefined;
+    // With neither hook it is stopped outright, its links still open (02 §7.1).
+    if (retire && instance.prepareReload === undefined) return true;
     await relink(next, 'prepare');
     await instance.prepareReload?.(descriptor.config.codec.decode(body));
-    return false;
+    return retire;
   };
 
   const reload = async (body: Value, next: readonly string[]): Promise<void> => {
