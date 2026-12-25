@@ -241,7 +241,7 @@ Startup is one sequence, run once, in order:
    Two value types, each owning exactly its own keys — the head `main`'s, the body the module's — never one merged one. `main` never sees what is inside `body` beyond its issues. In a dynamic entry, a `sensitive` member holds a secret ref; `main` puts the stored value in its place before this step (03). For a driver, its declared links come from that parsed `config` itself — `module.declaredLinks?.(config)` (05 §9) — never from a key `main` reads directly, the way an api's `drivers` list already was; a nested plugin's `declaredLinks` join them (04 §8). Two checks are `main`'s, because a module's `rules` never sees its id (§5): an entry `kv` with a `type` other than `kv-store`, and a `kv-store` under another id without `path`.
 
 5. **Resolve cross-instance concerns** no single module can see on its own (§9) — merging the two files (§4), where an id in both is an issue on the dynamic entry; expanding every api's `'*'` (05 §9); adding the `kv` default and its implicit links (§5); assembling the full `instanceId → DriverId[]` link topology from every api's `drivers` and every driver's `declaredLinks`, and validating it (05 §9): every referenced id exists in `drivers:` or is `main` (03), and a cycle is fatal.
-6. **Spawn, configure, start — three passes, not one.** For every instance: `runnerFactory.spawn(module, id, type, run, links, manifest)` — `manifest` is the whole plugin manifest from step 1, identical for every instance (04 §6.1, §6). Once every instance is spawned: `runner.configure(config)` for every instance, awaiting all of them. Only once every instance is configured: `runner.start()` for every instance (§8, 05 §10). The `main` driver is always one of them, and the bootstrap api one more when `main.bootstrap.enabled` is not `off`; neither is an entry in either file (03). `kv` is always one too (§5), and its `configure` resolves before any other instance's begins.
+6. **Spawn, configure, start — three passes, not one.** For every instance: `runnerFactory.spawn(module, kind, id, type, run, links, manifest)` — `manifest` is the whole plugin manifest from step 1, identical for every instance (04 §6.1, §6). Once every instance is spawned: `runner.configure(config)` for every instance, awaiting all of them. Only once every instance is configured: `runner.start()` for every instance (§8, 05 §10). The `main` driver is always one of them, and the bootstrap api one more when `main.bootstrap.enabled` is not `off`; neither is an entry in either file (03). `kv` is always one too (§5), and its `configure` resolves before any other instance's begins.
 
    **A `configure()` or `start()` that rejects, or does not resolve within its time limit (§8), marks that instance `failed` and the daemon goes on with every other one.** A link to a failed driver stays down (05 §11), as if it had crashed. The instance stays failed until the next reload or an explicit restart. This applies to static and dynamic entries alike: a missing plugin is an issue of the check (above), a failing instance is a runtime state.
 
@@ -299,6 +299,7 @@ type Placement = 'worker_thread' | 'child_process';
 type RunnerState = 'not-started' | 'running' | 'stopping' | 'stopped' | 'failed';
 
 interface Runner<Config> {
+  readonly kind: 'driver' | 'api';
   readonly id: string;
   readonly placement: Placement;
   readonly state: RunnerState;
@@ -319,6 +320,7 @@ interface Runner<Config> {
 interface RunnerFactory {
   spawn<Config>(
     descriptor: ModuleDescriptor<Config>,
+    kind: 'driver' | 'api',  // a driver and an api may share an id (10), so `id` alone does not say which
     id: string,
     type: string,            // the instance's `type` — 05 §10's InstanceContext surfaces it as driverTypeName
     placement: Placement,
@@ -332,7 +334,10 @@ What `spawn` actually does is the one place placement matters — and now that o
 
 `spawn` starts the hosting environment — a `worker_threads.Worker` for `worker_thread`, a forked process for `child_process` — running a small bootstrap, code living in `main`'s own package, never the module's, and attaches an `'error'`/`'exit'` listener to it (05 §12 — this is how `main` finds out about a crash it didn't ask for). The bootstrap receives `{ kind, type, id, links, manifest }` over `postMessage` (worker) or the fork's IPC channel (child process) — the module still a manifest entry, not yet resolved — resolves `(kind, type)` to its `ModuleDescriptor` through its own `PluginRegistry` (04 §6.2, the same mechanism, running inside the worker/child, built from `manifest`), wires its own `ctx` — including `ctx.plugins`, that same `PluginRegistry` (05 §10) — from `links` and `manifest` (a driver's bootstrap binds its listening socket, 05 §11), and constructs the `ModuleInstance` there. Every subsequent `Runner` method sends a message and awaits the matching reply; The checked body and the lifecycle results cross as plain data (§6), first at `configure`, never at `spawn`; the bootstrap decodes the body to `Config` before calling the instance. Only the underlying transport differs between the two — `postMessage` versus the fork's IPC — the bootstrap and resolution step are otherwise identical.
 
-**Time limits.** `configure()` and `start()` get 30 s each, `drain()` and `stop()` get 3 s each. An instance that overruns is `failed` (start-up) or is terminated (stop). Awaiting something async that never returns is therefore a bounded failure, not a hang.
+**Time limits.** `configure()` and `start()` get 30 s each, `drain()` and `stop()` get 3 s each. Awaiting something async that never returns is therefore a bounded failure, not a hang.
+
+- A `configure()` or `start()` that overruns ends like a rejected one: the runner is `failed`.
+- A `drain()` or `stop()` that overruns gets the thread or process terminated. `stop()` resolves, the state is `stopped` and a `warn` is logged: the stop was asked for and nothing retries it. After a hung `drain()`, `instance.stop()` is not called.
 
 **What may happen when.** `configure()` reads and validates the instance's own config and prepares what only it owns; it never waits for another driver. Anything that needs a peer — a link, another driver's address, a device on the wire — happens in `start()`, under its deadline. A missing peer makes the driver `degraded` and it retries; it is not fatal. Example: the DALI driver's `configure()` checks its `transport`; its `start()` reads gear from the kv store and answers `degraded` while the kv store is not yet up.
 
@@ -340,7 +345,7 @@ What `spawn` actually does is the one place placement matters — and now that o
 
 `main` sequences every instance's `configure` before any instance's `start` (§7, 05 §10) — the runner itself no longer chains the two, that ordering is main's own barrier now. `stop()` sequences `instance.drain()` → `instance.stop()`: drain tells the instance to stop taking on new work so anything in flight can finish, then stop releases the underlying resources. This sequencing happens inside the bootstrap, not as separate round-trips.
 
-The runner tracks its own state per instance (`RunnerState`), which is what makes `start()` and `stop()` idempotent: a second `stop()` on an already-stopped or stopping runner resolves without calling `instance.stop()` again; `start()` while already running is a no-op. A `configure()` or `start()` that rejects leaves the instance and its underlying thread/process exactly as they are — the runner neither stops nor discards them — so a later retry or an explicit `stop()` can still be issued against the same instance. Whether the instance is actually safe to retry from a partially-completed lifecycle is the module's own responsibility (§7).
+The runner tracks its own state per instance (`RunnerState`), which is what makes `start()` and `stop()` idempotent: a second `stop()` on an already-stopped or stopping runner resolves without calling `instance.stop()` again; `start()` while already running is a no-op. A `configure()` or `start()` that rejects leaves the instance and its underlying thread/process as they are — the runner neither stops nor discards them — so a later retry or an explicit `stop()` can still be issued against the same instance. Its links are the exception: the bootstrap closes them and stops listening, so dependents see the link down (05 §12). A retried `configure()` or `start()` listens again. Whether the instance is actually safe to retry from a partially-completed lifecycle is the module's own responsibility (§7).
 
 A `Runner`'s calls to its instance, and everything the instance sends onward to other drivers or apis once running, all travel as the same kind of envelope, whatever carries it underneath — an in-process call, `postMessage`, IPC. What that envelope actually contains — a request, a response, an event — is 05's; this file only needs that a `Runner`'s methods cross *some* channel, and that the channel is opaque to `main`.
 
@@ -407,6 +412,8 @@ Against `module-ok` and a `FakeWorkerHandle` (§10.9):
 
 - `configure()` then `start()` are two separate calls now (§8); graceful and errored runs (mock rejecting at either step) are each asserted via the lifecycle log / the rejection surfacing through the matching call.
 - Idempotency: a second `stop()` doesn't re-invoke `instance.stop()`; `start()` while running is a no-op — assert via the mock's own call count.
+- A driver and an api with the same id: each bootstrap gets its own `kind`.
+- A hung `drain()`, and a hung `stop()`: `stop()` resolves, state `stopped`, one `warn`, `terminated` is true. After a hung `drain()`, `instance.stop()` is not called.
 
 ### 10.7. Reload
 
@@ -429,7 +436,7 @@ Real `worker_thread` and `child_process`, `module-ok` in both placements:
 
 - `spawn` constructs the instance via a real `Worker`/child (assert a pid/threadId, or that non-cloneable data fails to cross, as proof it's genuinely out-of-process — both placements guarantee this now, with no in-process case left to compare against).
 - `stop()` sequences `drain → stop`; assert the underlying thread/process actually exits.
-- Cleanup after a failed `start()`: the thread/process is still alive, and a retried `start()` completes against the same instance, not a re-spawn.
+- Cleanup after a failed `start()`: the thread/process is still alive, and a retried `start()` completes against the same instance, not a re-spawn. A dependent sees the link down after the failure and up after the retry.
 
 ### 10.9. Fakes
 
@@ -460,9 +467,9 @@ The messages and the bootstrap are the real ones; only the thread or process is 
 
 ```ts
 class FakeRunnerFactory implements RunnerFactory {
-  readonly spawned: readonly { id: string; type: string; placement: Placement; links: readonly DriverId[] }[]
-  readonly calls: readonly { id: string; method: string; args: readonly Value[] }[]   // every runner's calls, in one order
-  runner(id: string): FakeRunner
+  readonly spawned: readonly { kind: 'driver' | 'api'; id: string; type: string; placement: Placement; links: readonly DriverId[] }[]
+  readonly calls: readonly { kind: 'driver' | 'api'; id: string; method: string; args: readonly Value[] }[]   // every runner's calls, in one order
+  runner(kind: 'driver' | 'api', id: string): FakeRunner
 }
 interface FakeRunner<Config = Value> extends Runner<Config> {
   readonly calls: readonly { method: 'configure' | 'start' | 'prepareReload' | 'commitReload' | 'relink' | 'stop'; args: readonly Value[] }[]   // in order
