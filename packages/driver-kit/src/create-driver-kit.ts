@@ -26,6 +26,7 @@ import { dispatch } from './dispatch.js';
 import type { DriverKit } from './driver-kit.js';
 import { FieldSlot, type AnyHandlers, type Operation } from './field-slot.js';
 import { Groups } from './groups.js';
+import type { RefFailure } from './ref-failure.js';
 import { SourceUnreachable } from './source-unreachable.js';
 
 /** A `DriverKit` with an empty table, for the driver instance of `ctx`. */
@@ -159,6 +160,14 @@ class TableDriverKit implements DriverKit {
   removeGroup(id: GroupId): void {
     this.#groups.remove(id);
     this.#table.ungroup(id);
+  }
+
+  registerRefType(): void {
+    throw new Error('NotImplemented: registerRefType');
+  }
+
+  checkRefs(): Promise<readonly RefFailure[]> {
+    return Promise.reject(new Error('NotImplemented: checkRefs'));
   }
 
   #newFields(

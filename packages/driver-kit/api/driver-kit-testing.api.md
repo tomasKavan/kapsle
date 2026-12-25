@@ -16,6 +16,7 @@ import type { EndpointType } from '@kapsle/module-sdk';
 import type { FakeContext } from '@kapsle/module-sdk/testing';
 import type { GroupEntry } from '@kapsle/module-sdk';
 import type { GroupId } from '@kapsle/module-sdk';
+import type { Issue } from '@kapsle/client';
 import type { LocalizedText } from '@kapsle/client';
 import { MethodType } from '@kapsle/module-sdk';
 import type { OptionalEndpointType } from '@kapsle/module-sdk';
@@ -24,6 +25,7 @@ import { ReadingType } from '@kapsle/module-sdk';
 import type { Request as Request_2 } from '@kapsle/module-sdk';
 import { Tail } from '@kapsle/module-sdk';
 import type { Value } from '@kapsle/client';
+import type { ValueSchema } from '@kapsle/module-sdk';
 
 // @public
 export interface FixtureDevice<F extends DeviceFields> {

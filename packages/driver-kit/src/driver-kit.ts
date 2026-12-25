@@ -1,3 +1,4 @@
+import type { Value } from '@kapsle/client';
 import type {
   BindOptions,
   BoundDevice,
@@ -8,10 +9,13 @@ import type {
   GroupId,
   Request,
   Tail,
+  ValueSchema,
 } from '@kapsle/module-sdk';
 
 import type { DeviceFields } from './device-fields.js';
 import type { DeviceHandlers } from './device-handlers.js';
+import type { RefFailure } from './ref-failure.js';
+import type { RefType } from './ref-type.js';
 
 /** The device table of one driver instance (09 §3.6, §3.8). */
 export interface DriverKit {
@@ -68,4 +72,13 @@ export interface DriverKit {
    * A tail that is no bound device is ignored.
    */
   setReachable(tails: readonly Tail[], reachable: boolean): void;
+  /** Adds a ref type, which `CALL $refs` then lists; a duplicate `type` is fatal (09 §3.13). */
+  registerRefType(type: string, ref: RefType): void;
+  /**
+   * Looks up every `ref` that `schema` marks in `value`; empty when all of them resolve
+   * (09 §3.13). The shape of `value` is the codec's to check, before this call.
+   *
+   * @throws (rejects) when `schema` names a ref type that is not registered
+   */
+  checkRefs(schema: ValueSchema, value: Value): Promise<readonly RefFailure[]>;
 }
