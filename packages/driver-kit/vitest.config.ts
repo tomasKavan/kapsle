@@ -8,5 +8,10 @@ export default defineProject({
     name: 'driver-kit',
     include: ['src/**/*.test.ts', 'tests/{integration,golden}/**/*.test.ts'],
     passWithNoTests: true,
+    typecheck: {
+      enabled: true,
+      include: ['src/**/*.test-d.ts'],
+      tsconfig: './tsconfig.typecheck.json',
+    },
   },
 });

@@ -1,0 +1,19 @@
+{
+  // For vitest `typecheck` only. CI tests without a build, so the workspace packages resolve to
+  // the source, not to `dist/` — the same as the alias in vitest.config.ts.
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "composite": false,
+    "incremental": false,
+    "tsBuildInfoFile": null,
+    "rootDir": "..",
+    "paths": {
+      "@kapsle/client": ["../client/src/index.ts"],
+      "@kapsle/module-sdk": ["../module-sdk/src/index.ts"],
+      "@kapsle/module-sdk/testing": ["../module-sdk/src/testing/index.ts"]
+    }
+  },
+  "include": ["src/**/*.ts"],
+  "references": []
+}
