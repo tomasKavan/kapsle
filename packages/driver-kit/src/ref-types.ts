@@ -77,6 +77,24 @@ function* refsIn(schema: ValueSchema, value: Value, path: Path): Generator<Found
   }
 }
 
+/** Every ref type `schema` names, whether or not a value holds such a ref. */
+function typesNamed(schema: ValueSchema): readonly string[] {
+  switch (schema.type) {
+    case 'primitive':
+      return schema.ref === undefined ? [] : [schema.ref.type];
+    case 'array':
+      return typesNamed(schema.items);
+    case 'record':
+      return typesNamed(schema.values);
+    case 'struct':
+      return Object.values(schema.fields).flatMap(typesNamed);
+    case 'union':
+      return Object.values(schema.variants).flatMap(typesNamed);
+    case 'void':
+      return [];
+  }
+}
+
 /** The ref types of one driver instance (09 §3.13). */
 export class RefTypes {
   readonly #types = new Map<string, RefType>();
@@ -94,18 +112,24 @@ export class RefTypes {
     return this.#types.get(type);
   }
 
+  #registered(type: string): RefType {
+    const ref = this.#types.get(type);
+    if (ref === undefined) throw new Error(`ref type ${type}: not registered`);
+    return ref;
+  }
+
   /**
    * The refs of `value` that name no object.
    *
-   * @throws when a ref in `value` is of a type nobody registered
+   * @throws (rejects) when `schema` names a ref type that is not registered
    */
   async check(schema: ValueSchema, value: Value): Promise<readonly RefFailure[]> {
     // All types are looked up first, so no `list()` is left running when one is missing.
-    const refs = [...refsIn(schema, value, [])].map((found) => {
-      const ref = this.#types.get(found.type);
-      if (ref === undefined) throw new Error(`ref type ${found.type}: not registered`);
-      return { ...found, ref };
-    });
+    for (const type of typesNamed(schema)) this.#registered(type);
+    const refs = [...refsIn(schema, value, [])].map((found) => ({
+      ...found,
+      ref: this.#registered(found.type),
+    }));
     // Objects change at runtime, so what `list()` answered is kept for this check only.
     const listed: Listed[] = [];
     const exists = async ({ id, type, filter, ref }: (typeof refs)[number]): Promise<boolean> => {
