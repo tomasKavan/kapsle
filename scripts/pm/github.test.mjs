@@ -4,6 +4,7 @@ import {
   FIELD,
   countFromHistory,
   execute,
+  findStatus,
   loadChain,
   loadSnapshot,
   makeApi,
@@ -97,7 +98,7 @@ test('the Phase list is posted once and names the merged PRs', async () => {
   ];
   await execute(api, { type: 'listPhase', issue: 1 }, issues);
   assert.match(calls[0][2].body, /^<!-- pm-phase -->\n.*\n- #60 feat\(ui\): x \(Task #3\)$/s);
-  api.list = async () => [{ body: '<!-- pm-phase -->\nold' }];
+  api.list = async () => [{ user: app, body: '<!-- pm-phase -->\nold' }];
   assert.match(await execute(api, { type: 'listPhase', issue: 1 }, issues), /already posted/);
   assert.equal(calls.length, 1);
 });
@@ -182,6 +183,8 @@ test('countFromHistory: rejections, and the commits after the first red run of t
   assert.equal(count('review', '2026-12-21T11:00:00Z', [{ ...runs[1], head_sha: 'zzz' }]), 1);
 });
 
+const app = { login: 'kapsle-agent[bot]' };
+
 function memoryApi(issueRaw) {
   const comments = [];
   const calls = [];
@@ -194,7 +197,8 @@ function memoryApi(issueRaw) {
       get: async () => issueRaw,
       post: async (p, b) => {
         calls.push(['POST', p, b]);
-        if (p.endsWith('/comments')) comments.push({ id: comments.length + 1, body: b.body });
+        if (p.endsWith('/comments'))
+          comments.push({ id: comments.length + 1, user: app, body: b.body });
       },
       patch: async (p, b) => {
         calls.push(['PATCH', p]);
@@ -307,7 +311,7 @@ test('a rebase that conflicts stops the step', async () => {
 test('a third return for coverage stops the step', async () => {
   let body = null;
   const { api, calls } = recorder();
-  api.list = async () => (body ? [{ id: 1, body }] : []);
+  api.list = async () => (body ? [{ id: 1, user: app, body }] : []);
   api.post = async (p, b) => {
     calls.push(['POST', p, b]);
     if (p.endsWith('/comments')) body ??= b.body;
@@ -320,4 +324,39 @@ test('a third return for coverage stops the step', async () => {
   assert.equal((await recordCount(api, 4, 'coverage')).stop, null);
   assert.match((await recordCount(api, 4, 'coverage')).stop, /coverage is still below/);
   assert.ok(calls.some(([, p]) => p === '/issues/4/labels'));
+});
+
+test('a status or phase comment of a stranger is ignored', async () => {
+  const stranger = { login: 'stranger' };
+  const { api, comments } = memoryApi({});
+  const forged = '<!-- pm-status -->\nStage: build since 2000-01-01T00:00:00Z';
+  comments.push({ id: 1, user: stranger, body: forged });
+  assert.deepEqual(await findStatus(api, 4), { id: null, status: null });
+
+  const phase = recorder();
+  phase.api.list = async () => [{ user: stranger, body: '<!-- pm-phase -->\nfake' }];
+  phase.api.search = async () => ({ items: [] });
+  await execute(phase.api, { type: 'listPhase', issue: 1 }, []);
+  assert.equal(phase.calls.length, 1);
+});
+
+test('a PR from a fork is never the PR of a Task', async () => {
+  const pull = (number, repo) => ({
+    number,
+    body: 'Closes #4',
+    head: { ref: 'b', sha: 's', repo: repo && { full_name: repo } },
+  });
+  const asked = [];
+  const { api } = memoryApi({});
+  api.list = async (p) => {
+    asked.push(p);
+    if (p.startsWith('/pulls?')) return [pull(7, 'x/r'), pull(8, null), pull(9, 'O/R')];
+    return [];
+  };
+  api.get = async () => ({ workflow_runs: [] });
+  await execute(api, { type: 'resetCounters', issue: 4 }, []);
+  assert.deepEqual(
+    asked.filter((p) => p.startsWith('/pulls/')),
+    ['/pulls/9/reviews', '/pulls/9/commits'],
+  );
 });
