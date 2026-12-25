@@ -11,34 +11,34 @@
   "results": [
     {
       "pk": 2,
-      "username": "ak-outpost-cc68a39c323047898e7a67a1eaf5b895",
+      "username": "ak-outpost-a6a31a0aa87d4fa6a0d8054c04e9f8c5",
       "name": "Outpost authentik Embedded Outpost Service-Account",
       "is_active": true,
       "last_login": null,
-      "date_joined": "2026-12-24T11:28:20.472110Z",
+      "date_joined": "2026-12-25T09:18:38.874509Z",
       "is_superuser": false,
       "groups": [],
       "groups_obj": [],
       "roles": [
-        "064e0f83-290b-4170-926c-e5a7bf37d7c3"
+        "87b988a5-c859-44be-b6ba-c2c3429edd56"
       ],
       "roles_obj": [
         {
-          "pk": "064e0f83-290b-4170-926c-e5a7bf37d7c3",
+          "pk": "87b988a5-c859-44be-b6ba-c2c3429edd56",
           "name": "ak-managed-role--user-2"
         }
       ],
       "email": "",
       "avatar": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI2NHB4IiBoZWlnaHQ9IjY0cHgiIHZpZXdCb3g9IjAgMCA2NCA2NCIgdmVyc2lvbj0iMS4xIj48cmVjdCBmaWxsPSIjNDA0NjM3IiBjeD0iMzIiIGN5PSIzMiIgd2lkdGg9IjY0IiBoZWlnaHQ9IjY0IiByPSIzMiIvPjx0ZXh0IHg9IjUwJSIgeT0iNTAlIiBzdHlsZT0iY29sb3I6ICNmZmY7IGxpbmUtaGVpZ2h0OiAxOyBmb250LWZhbWlseTogJ1JlZEhhdFRleHQnLCdPdmVycGFzcycsb3ZlcnBhc3MsaGVsdmV0aWNhLGFyaWFsLHNhbnMtc2VyaWY7ICIgZmlsbD0iI2ZmZiIgYWxpZ25tZW50LWJhc2VsaW5lPSJtaWRkbGUiIGRvbWluYW50LWJhc2VsaW5lPSJtaWRkbGUiIHRleHQtYW5jaG9yPSJtaWRkbGUiIGZvbnQtc2l6ZT0iMjgiIGZvbnQtd2VpZ2h0PSI0MDAiIGR5PSIuMWVtIj5PUzwvdGV4dD48L3N2Zz4=",
       "attributes": {},
-      "uid": "ff634b24c4660080a5d7e06a71fd54b2d34244117325188ab086a751704491e1",
+      "uid": "ce220cc0eddf22638287cd639772855387dbe0f4d4b190251db9836a84cb1da6",
       "path": "goauthentik.io/outposts",
       "type": "internal_service_account",
-      "uuid": "14f08ba7-8c85-4807-bfb9-01ff46d83a2e",
-      "password_change_date": "2026-12-24T11:28:20.472110Z",
+      "uuid": "8cbc4ed6-e3b3-4749-9caf-a7cc6f7daa79",
+      "password_change_date": "2026-12-25T09:18:38.874509Z",
       "password_locked": false,
       "password_device": null,
-      "last_updated": "2026-12-24T11:28:20.485932Z"
+      "last_updated": "2026-12-25T09:18:38.884391Z"
     },
     {
       "pk": 4,
@@ -46,15 +46,15 @@
       "name": "authentik Default Admin",
       "is_active": true,
       "last_login": null,
-      "date_joined": "2026-12-24T11:28:21.035568Z",
+      "date_joined": "2026-12-25T09:18:39.368359Z",
       "is_superuser": true,
       "groups": [
-        "b99c4c1f-fb50-4a40-9bd3-00c46e04f032"
+        "54dc92f3-0292-4c89-a059-22111a714f0a"
       ],
       "groups_obj": [
         {
-          "pk": "b99c4c1f-fb50-4a40-9bd3-00c46e04f032",
-          "num_pk": 24671,
+          "pk": "54dc92f3-0292-4c89-a059-22111a714f0a",
+          "num_pk": 11280,
           "name": "authentik Admins",
           "is_superuser": true,
           "attributes": {}
@@ -65,14 +65,14 @@
       "email": "admin@example.invalid",
       "avatar": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI2NHB4IiBoZWlnaHQ9IjY0cHgiIHZpZXdCb3g9IjAgMCA2NCA2NCIgdmVyc2lvbj0iMS4xIj48cmVjdCBmaWxsPSIjMzc3YjM3IiBjeD0iMzIiIGN5PSIzMiIgd2lkdGg9IjY0IiBoZWlnaHQ9IjY0IiByPSIzMiIvPjx0ZXh0IHg9IjUwJSIgeT0iNTAlIiBzdHlsZT0iY29sb3I6ICNmZmY7IGxpbmUtaGVpZ2h0OiAxOyBmb250LWZhbWlseTogJ1JlZEhhdFRleHQnLCdPdmVycGFzcycsb3ZlcnBhc3MsaGVsdmV0aWNhLGFyaWFsLHNhbnMtc2VyaWY7ICIgZmlsbD0iI2ZmZiIgYWxpZ25tZW50LWJhc2VsaW5lPSJtaWRkbGUiIGRvbWluYW50LWJhc2VsaW5lPSJtaWRkbGUiIHRleHQtYW5jaG9yPSJtaWRkbGUiIGZvbnQtc2l6ZT0iMjgiIGZvbnQtd2VpZ2h0PSI0MDAiIGR5PSIuMWVtIj5BQTwvdGV4dD48L3N2Zz4=",
       "attributes": {},
-      "uid": "659e8024c25c2744d4599914d497df54cde9e1f22226234c60d199370f03ece5",
+      "uid": "5a7aa40bde5fc6925576f2eb21d7e0c723182fea68d523b5e4579192d81d1e9f",
       "path": "users",
       "type": "internal",
-      "uuid": "033be6b4-3c8c-4a2e-98d6-8d5d79d30eca",
-      "password_change_date": "2026-12-24T11:28:21.253678Z",
+      "uuid": "5b8bf5db-e6be-4642-a704-582d8c2925b2",
+      "password_change_date": "2026-12-25T09:18:39.594929Z",
       "password_locked": false,
       "password_device": 2,
-      "last_updated": "2026-12-24T11:28:21.256893Z"
+      "last_updated": "2026-12-25T09:18:39.597981Z"
     },
     {
       "pk": 5,
@@ -80,15 +80,15 @@
       "name": "Anna",
       "is_active": true,
       "last_login": null,
-      "date_joined": "2026-12-24T11:28:36.058957Z",
+      "date_joined": "2026-12-25T09:18:56.320354Z",
       "is_superuser": false,
       "groups": [
-        "3b4e97cc-a826-4cc9-aac0-fa4390208bca"
+        "91d17ed1-b6a1-47b1-b2b0-04ebae7a38e6"
       ],
       "groups_obj": [
         {
-          "pk": "3b4e97cc-a826-4cc9-aac0-fa4390208bca",
-          "num_pk": 78832,
+          "pk": "91d17ed1-b6a1-47b1-b2b0-04ebae7a38e6",
+          "num_pk": 19382,
           "name": "tenant:flat3",
           "is_superuser": false,
           "attributes": {
@@ -110,17 +110,17 @@
       "avatar": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI2NHB4IiBoZWlnaHQ9IjY0cHgiIHZpZXdCb3g9IjAgMCA2NCA2NCIgdmVyc2lvbj0iMS4xIj48cmVjdCBmaWxsPSIjMzczN2E1IiBjeD0iMzIiIGN5PSIzMiIgd2lkdGg9IjY0IiBoZWlnaHQ9IjY0IiByPSIzMiIvPjx0ZXh0IHg9IjUwJSIgeT0iNTAlIiBzdHlsZT0iY29sb3I6ICNmZmY7IGxpbmUtaGVpZ2h0OiAxOyBmb250LWZhbWlseTogJ1JlZEhhdFRleHQnLCdPdmVycGFzcycsb3ZlcnBhc3MsaGVsdmV0aWNhLGFyaWFsLHNhbnMtc2VyaWY7ICIgZmlsbD0iI2ZmZiIgYWxpZ25tZW50LWJhc2VsaW5lPSJtaWRkbGUiIGRvbWluYW50LWJhc2VsaW5lPSJtaWRkbGUiIHRleHQtYW5jaG9yPSJtaWRkbGUiIGZvbnQtc2l6ZT0iMjgiIGZvbnQtd2VpZ2h0PSI0MDAiIGR5PSIuMWVtIj5BTjwvdGV4dD48L3N2Zz4=",
       "attributes": {
         "kapsle": {
-          "pin": "000000"
+          "pinHash": "$argon2id$made-up"
         }
       },
-      "uid": "7770947b3edddaca65a98e5943c036a1a5037817d3c73822c50827e8498a4339",
+      "uid": "7e03f17ed8631e9e5fff65bafb2144ec04c390b01358cc35ef785bc6810e1510",
       "path": "users",
       "type": "internal",
-      "uuid": "dbfbfa2d-7ab7-4525-af8a-2f526ff59716",
-      "password_change_date": "2026-12-24T11:28:36.058957Z",
+      "uuid": "2806452e-0ee7-4de9-a8c8-77b2c70ab7d1",
+      "password_change_date": "2026-12-25T09:18:56.320354Z",
       "password_locked": false,
       "password_device": null,
-      "last_updated": "2026-12-24T11:28:36.059235Z"
+      "last_updated": "2026-12-25T09:18:56.320551Z"
     },
     {
       "pk": 6,
@@ -128,7 +128,7 @@
       "name": "Bob",
       "is_active": false,
       "last_login": null,
-      "date_joined": "2026-12-24T11:28:36.224751Z",
+      "date_joined": "2026-12-25T09:18:56.426767Z",
       "is_superuser": false,
       "groups": [],
       "groups_obj": [],
@@ -137,14 +137,14 @@
       "email": "",
       "avatar": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI2NHB4IiBoZWlnaHQ9IjY0cHgiIHZpZXdCb3g9IjAgMCA2NCA2NCIgdmVyc2lvbj0iMS4xIj48cmVjdCBmaWxsPSIjYzhjODM3IiBjeD0iMzIiIGN5PSIzMiIgd2lkdGg9IjY0IiBoZWlnaHQ9IjY0IiByPSIzMiIvPjx0ZXh0IHg9IjUwJSIgeT0iNTAlIiBzdHlsZT0iY29sb3I6ICNmZmY7IGxpbmUtaGVpZ2h0OiAxOyBmb250LWZhbWlseTogJ1JlZEhhdFRleHQnLCdPdmVycGFzcycsb3ZlcnBhc3MsaGVsdmV0aWNhLGFyaWFsLHNhbnMtc2VyaWY7ICIgZmlsbD0iI2ZmZiIgYWxpZ25tZW50LWJhc2VsaW5lPSJtaWRkbGUiIGRvbWluYW50LWJhc2VsaW5lPSJtaWRkbGUiIHRleHQtYW5jaG9yPSJtaWRkbGUiIGZvbnQtc2l6ZT0iMjgiIGZvbnQtd2VpZ2h0PSI0MDAiIGR5PSIuMWVtIj5CTzwvdGV4dD48L3N2Zz4=",
       "attributes": {},
-      "uid": "bf944f2ee373567e4b25c0354e3fc9a3893eeb01c4fe172deba36531d6f8ef99",
+      "uid": "d240aec843bfd363421c8eea3eb75afc83c681d736f7195e4c755e44c4119ae5",
       "path": "users",
       "type": "internal",
-      "uuid": "744da062-b98a-403f-a652-09b0ca10494a",
-      "password_change_date": "2026-12-24T11:28:36.224751Z",
+      "uuid": "12a79edc-0d01-4944-9cf7-5d6be61810ec",
+      "password_change_date": "2026-12-25T09:18:56.426767Z",
       "password_locked": false,
       "password_device": null,
-      "last_updated": "2026-12-24T11:28:36.224945Z"
+      "last_updated": "2026-12-25T09:18:56.427087Z"
     },
     {
       "pk": 7,
@@ -152,30 +152,30 @@
       "name": "kapsle node",
       "is_active": true,
       "last_login": null,
-      "date_joined": "2026-12-24T11:28:36.660214Z",
+      "date_joined": "2026-12-25T09:18:56.763762Z",
       "is_superuser": false,
       "groups": [],
       "groups_obj": [],
       "roles": [
-        "9cb536bd-2eff-40a4-8c76-f3a3a6bbc939"
+        "c0004a93-6cac-4b4e-a17d-f31a59301c11"
       ],
       "roles_obj": [
         {
-          "pk": "9cb536bd-2eff-40a4-8c76-f3a3a6bbc939",
+          "pk": "c0004a93-6cac-4b4e-a17d-f31a59301c11",
           "name": "kapsle-node"
         }
       ],
       "email": "",
       "avatar": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI2NHB4IiBoZWlnaHQ9IjY0cHgiIHZpZXdCb3g9IjAgMCA2NCA2NCIgdmVyc2lvbj0iMS4xIj48cmVjdCBmaWxsPSIjNmYzZmM4IiBjeD0iMzIiIGN5PSIzMiIgd2lkdGg9IjY0IiBoZWlnaHQ9IjY0IiByPSIzMiIvPjx0ZXh0IHg9IjUwJSIgeT0iNTAlIiBzdHlsZT0iY29sb3I6ICNmZmY7IGxpbmUtaGVpZ2h0OiAxOyBmb250LWZhbWlseTogJ1JlZEhhdFRleHQnLCdPdmVycGFzcycsb3ZlcnBhc3MsaGVsdmV0aWNhLGFyaWFsLHNhbnMtc2VyaWY7ICIgZmlsbD0iI2ZmZiIgYWxpZ25tZW50LWJhc2VsaW5lPSJtaWRkbGUiIGRvbWluYW50LWJhc2VsaW5lPSJtaWRkbGUiIHRleHQtYW5jaG9yPSJtaWRkbGUiIGZvbnQtc2l6ZT0iMjgiIGZvbnQtd2VpZ2h0PSI0MDAiIGR5PSIuMWVtIj5LTjwvdGV4dD48L3N2Zz4=",
       "attributes": {},
-      "uid": "ba4cccbe1b6feb2d38663c89a03d246776fc776cbba0d9f870ca75f8cb9c1352",
+      "uid": "6c6cd00a2b9ebc17d2b86eafdfab010252c129f27982eff0044eb95b2d1ed5ea",
       "path": "users",
       "type": "service_account",
-      "uuid": "f2610ab9-a187-46b6-aa8f-6c946a66a720",
-      "password_change_date": "2026-12-24T11:28:36.660214Z",
+      "uuid": "81e88022-2a60-40a2-9748-6789143732e8",
+      "password_change_date": "2026-12-25T09:18:56.763762Z",
       "password_locked": false,
       "password_device": null,
-      "last_updated": "2026-12-24T11:28:36.660459Z"
+      "last_updated": "2026-12-25T09:18:56.763983Z"
     }
   ],
   "autocomplete": {
