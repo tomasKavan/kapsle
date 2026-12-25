@@ -12,7 +12,7 @@ const never = () => new Promise(() => {});
  * Appends one JSON line per lifecycle call to the file `events`. `failAt` rejects that method,
  * `failCount` times (absent: always). `delayMs` delays every method on `ctx.clock`. `hangAt` never
  * answers. `fatalAt` calls `ctx.reportFatal` in that method. As a driver it serves the tails
- * `info`, `emit`, `fatal` and any value by `GET`.
+ * `info`, `emit`, `fatal` and any value by `GET`. `identity` records `ctx.id` and `ctx.type`.
  */
 function mockInstance(ctx) {
   const instance = randomUUID();
@@ -66,6 +66,7 @@ function mockInstance(ctx) {
       ctx.messaging.onRequest(answer);
       ctx.log.info('mock configure', { name: config.name });
       const own = await ctx.plugins.resolve('driver', 'module-ok');
+      if (config.identity) record('identity', { id: ctx.id, type: ctx.type });
       await run('configure', {
         config: {
           name: config.name,
@@ -105,6 +106,7 @@ export default ({ Values }) => ({
     delayMs: Values.optional(Values.uint32()),
     hangAt: Values.optional(Values.string({ enumValues: ['drain', 'stop'] })),
     fatalAt: Values.optional(Values.string({ enumValues: ['drain'] })),
+    identity: Values.optional(Values.bool()),
   }),
   rules: (config) => [
     ...(config.name === 'forbidden' ? [broken('name-forbidden', ['name'])] : []),

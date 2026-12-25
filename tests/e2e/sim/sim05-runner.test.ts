@@ -126,7 +126,7 @@ async function world(ctx: E2eContext, placement: Placement) {
     if (host === undefined) throw new Error('spawn asked for no host');
     onTestFinished(() => host.handle.terminate());
     const file = path.join(ctx.dir, `events-${String(hosts.length)}`);
-    const names = (): string[] => {
+    const events = (): object[] => {
       let text: string;
       try {
         text = readFileSync(file, 'utf8');
@@ -137,11 +137,14 @@ async function world(ctx: E2eContext, placement: Placement) {
         .split('\n')
         .filter((line) => line !== '')
         .map((line): unknown => JSON.parse(line))
-        .map((entry) => (isObject(entry) && 'event' in entry ? String(entry.event) : ''));
+        .filter(isObject);
     };
+    const names = (): string[] =>
+      events().map((entry) => ('event' in entry ? String(entry.event) : ''));
     return {
       runner,
       host,
+      events,
       names,
       count: (event: string) => names().filter((name) => name === event).length,
       configure: (knobs: Record<string, Value> = {}) =>
@@ -306,6 +309,26 @@ e2e(config, (test) => {
 
         expect((await stat(socket)).isSocket()).toBe(true);
         expect((await probe.info()).instance).toBeDefined();
+      },
+    );
+
+    test(
+      `[05 §10] ctx.id and ctx.type are the instance's own (${placement})`,
+      TIMEOUT,
+      async ({ ctx }) => {
+        const { spawn } = await world(ctx, placement);
+        for (const [kind, id] of [
+          ['driver', EXT1],
+          ['api', 'ws'],
+        ] as const) {
+          const instance = spawn(kind, id);
+
+          await instance.configure({ identity: true });
+
+          expect(instance.events()).toContainEqual(
+            expect.objectContaining({ event: 'identity', id, type: 'module-ok' }),
+          );
+        }
       },
     );
 
