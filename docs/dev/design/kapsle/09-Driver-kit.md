@@ -326,6 +326,7 @@ interface DriverKit {
   removeGroup(id: GroupId): void;                                                             // §3.8 — its devices and child groups become ungrouped
   registerRefType(type: string, ref: RefType): void;                                          // §3.13 — a duplicate type is fatal
   checkRefs(schema: ValueSchema, value: Value): Promise<readonly RefFailure[]>;               // §3.13 — empty ⇒ every ref resolves
+  setReachable(tails: readonly Tail[], reachable: boolean): void;                             // §3.15
 }
 ```
 
@@ -621,6 +622,24 @@ const SensorHumidity = (({ device, polled, Values }) => device('sensor.humidity'
 })) satisfies DevicePlugin<any>;
 ```
 
+### 3.15. Reachability — devices that don't answer
+
+A driver tells driver-kit which of its devices it can't reach now. Driver-kit serves them on `$unreachable` (05 §3), always as the whole list.
+
+```ts
+kit.setReachable(['2.ro.01', '2.ai.01'], false);   // the unit stopped answering
+// GET ext1:$unreachable  → ['2.ro.01', '2.ai.01']
+// GET ext1:2.ro.01       → unreachable                                      (channel)
+// GET ext1:2.ai.01       → { value: 3.2, polled: { …, stale: true } }       (reading)
+kit.setReachable(['2.ro.01', '2.ai.01'], true);    // the list is [], current values are emitted again
+```
+
+- Tails are device tails. A bound device starts reachable; `unbindDevice` takes it off the list; a tail that is no bound device is ignored.
+- A call that changes nothing emits nothing.
+- While a device is listed, a `GET` of its `channel` field answers `unreachable` without calling `onGet`, and `emit` on that field sends nothing. A `reading` answers as the driver answers it. `SET` and `CALL` reach the handler as always.
+- On `setReachable(…, true)` the current value of each subscribeable field is emitted, as for a new binding (§7).
+- Following the list is optional. A consumer that doesn't keeps a channel's last value.
+
 ## 4. Introspection payload
 
 `driver-kit` is what fills in the rest of both forms — `IntrospectionBase` (05 §5) and `IntrospectionChangeBase` (05 §6) — once `type: 'driver-kit'` is on them. `driverId` and `driverTypeName` are `ctx.id` and `ctx.type` (05 §10):
@@ -768,6 +787,7 @@ A field of `type` is checked against the field of the same name in `kind`:
 interface IntrospectionSource {
   get(since?: Generation): Promise<IntrospectAnswer>;           // GET $introspect, options.since
   watch(onAnswer: (a: IntrospectAnswer) => void): () => void;   // SUBSCRIBE $introspect; returns unsubscribe
+  watchUnreachable(onList: (tails: readonly Tail[]) => void): () => void;   // SUBSCRIBE $unreachable; a driver without it ⇒ [] once
 }
 
 function followIntrospection(
@@ -787,7 +807,9 @@ function watchDevice(
 
 `watchDevice` is built on `followIntrospection` and keeps only its own tail's `DeviceRef` and that ref's `KindEntry`. It re-runs `check` only for an answer that touches `tail` — a `full`, or a `change` naming it — never for every change. A `change` that re-binds `tail` to a kind it doesn't hold and doesn't carry makes it call `get()` for a `full`.
 
-A driver's own `IntrospectionSource` is a handful of lines over `ctx.messaging.introspect`/`subscribe('$introspect', ...)` (05 §4); nothing here constructs that adapter — there's no reason to name it as its own type.
+`watchDevice` also follows `watchUnreachable` (§3.15): while `tail` is listed the result is `false`, whatever `check` says. `onResult` is first called when both have answered.
+
+A driver's own `IntrospectionSource` is a handful of lines over `ctx.messaging.introspect`/`subscribe` of `$introspect` and `$unreachable` (05 §4); nothing here constructs that adapter — there's no reason to name it as its own type.
 
 ## 7. Wildcards — one family of endpoints, one subscription
 
@@ -819,7 +841,8 @@ Tier 1 (unit; `basics/03-Testing.md`), against `driver-kit`'s own fixtures — a
 - `isDriverKitIntrospection`/`isDriverKitChange`/`isDeviceRef`/`isFieldEntry`/`matchesDeviceType` (§5): each guard rejects a malformed or foreign-shaped body without throwing; `isDriverKitIntrospection` rejects a `DeviceRef` whose `kind` is missing from `kinds`; `matchesDeviceType` flags a ref whose `kind` matches but whose kind's field `schema` doesn't, one whose `kind` disagrees outright, and one listing a field the type requires in `unbound`; it matches a schema that differs only in the texts for people and rejects another `unit`, a struct member named `label` included in the comparison; an `optional()` field that is missing or `unbound` matches, one with another schema does not; our `subscribe` without the other side's does not match, the reverse does.
 - The `driverKit` namespace (§2): a fixture plugin that imports no `@kapsle/*` at runtime throws each of the three errors from its kit, and the dispatcher answers as for a built-in.
 - `followIntrospection` (§6): delivers a `full` first, then each `change` in order; against a fixture source that drops a change, it calls `get(since)` and delivers the merged `change`; after a fixture restart (new epoch), it delivers a `full`.
-- `watchDevice` (§6): calls `onResult` once, immediately; again exactly once when a later answer flips `check`'s result; never re-runs `check` for a `change` that doesn't name its tail.
+- `watchDevice` (§6): calls `onResult` once, immediately; again exactly once when a later answer flips `check`'s result; never re-runs `check` for a `change` that doesn't name its tail; `false` while its tail is in `$unreachable`.
+- Reachability (§3.15): `$unreachable` answers and emits the whole list; a repeated call emits nothing; `unbindDevice` removes the tail; a listed device's channel `GET` answers `unreachable` without calling `onGet`, its reading still answers, a `SET` reaches the handler; back to reachable emits the current values.
 - Refs (§3.13): `$refs` answers `list(filter)`; an unknown type is `bad-payload`; `checkRefs` reports every unresolved ref inside nested structs and arrays, each with its `path`, and nothing for a valid value; with `has` omitted it falls back to `list`, called once per type and filter; registering one type twice is fatal.
 
 ### 8.1. Fakes
@@ -844,7 +867,7 @@ interface FixtureDevice<F> {
   readonly sets: readonly { field: string; value: Value }[]      // every SET a consumer sent
   readonly calls: readonly { field: string; payload: Value }[]   // every CALL
   callResult(field: string, outcome: CallOutcome<Value, string>): void   // what the next CALL of that method answers
-  unreachable(on = true): void                                   // GET, SET and CALL answer `unreachable` (`SourceUnreachable`, §3.6)
+  unreachable(on = true): void                                   // listed in `$unreachable`; GET, SET and CALL answer `unreachable`
 }
 
 const ctx = fakeContext()
@@ -861,7 +884,7 @@ expect(valve.sets).toEqual([{ field: '@', value: true }])
 
 `fixtureTypes` is a handful of `DeviceType`s: `di` (a boolean `reading`), `ro` (a boolean `channel`), `temp` (a numeric `reading`), `cmd` (a `method`), `text` (a `reading` of `LocalizedText`, for 32). `bind` takes any real `DeviceType` too, so a source device wears the type its real driver's device wears.
 
-`FixtureDriver` is real code on fake data, so it has no contract suite. A source device is a stand-in for a real driver's device, and that is checked: `sourceDeviceContract(type, make)`, per `DeviceType` that other drivers consume. A GET answers the current value; a SET answers the written value and emits it; an unreachable device answers `unreachable`; an optional field left unbound is absent. It runs against a `FixtureDevice` and, in the owning driver's package, against its real device. Example: `driver-onboard`'s `unipi.ro` on a `FakeModbusTransport`. Both Tier 1.
+`FixtureDriver` is real code on fake data, so it has no contract suite. A source device is a stand-in for a real driver's device, and that is checked: `sourceDeviceContract(type, make)`, per `DeviceType` that other drivers consume. A GET answers the current value; a SET answers the written value and emits it; an unreachable device is listed in `$unreachable` and a GET of its channel answers `unreachable`; an optional field left unbound is absent. It runs against a `FixtureDevice` and, in the owning driver's package, against its real device. Example: `driver-onboard`'s `unipi.ro` on a `FakeModbusTransport`. Both Tier 1.
 
 **`FakeRemoteLink`** implements `RemoteLink` (§3.12) over an in-memory second PLC.
 

@@ -299,6 +299,8 @@ Block `i` of `n` starts `i × (shortest rate ÷ n)` after the loop starts, so th
 
 **Before the first scan** a `get` has no value: `ScanCache.get` returns `undefined` and the endpoint answers `unreachable` (09 §3.4), never a made-up `0`. After a successful `SET` the cache is patched, so a read right after a write shows the new state without waiting for the next scan.
 
+**Reachability** (09 §3.15). `bindDefinition()` marks every device it binds unreachable; the unit's first successful read after `markReady()` marks them reachable. After each block the scan loop reads `tx.health(unitId)` (11): `offline` ⇒ the unit's devices are unreachable, until the next successful read. Each change goes out before that block's `onChange`. `typeInfo` is never listed.
+
 `stale` is deliberately **not** "older than N seconds" — it's "the most recent scan attempt for this block failed, or none has ever succeeded." A block that scans successfully once and is then never touched again (a driver bug, say) reports `stale: false` forever; that's a gap to know about, not one this file closes.
 
 ## 10. Handshake
@@ -438,6 +440,7 @@ Tier 1, against a fixture `ResolvedDefinition` and a `FakeModbusTransport` (11 �
 - Schema-walk roundtrip: a struct with a nested struct field, and a union whose active variant is picked from a live `mode` register, both decode and encode correctly; a union field path that doesn't match the current variant is never fabricated.
 - `polled` synthesis: a `reading`-shaped fixture kind built with `polled()` never sees `polled` as a YAML key; a fixture `channel` (or `setSchema`) declaring a `polled` member is fatal at `bindDevice()` time, before `attach()`.
 - Stale-after-failure: a block's first scan succeeds, then a later scan attempt fails — the next `onGet`'s `polled.stale` is `true`, while `polled.readAt` still reports the last *successful* snapshot's time, never the failed attempt's. This is the case §9's `stale = lastScanAt === null` design would have missed.
+- Reachability (§9): bound devices are unreachable until the first successful read; a unit going `offline` lists all its devices but `typeInfo`, one failed block of an online unit lists none; a successful read clears the list.
 - Write-prefers-coil: a fixture value declaring both `holdingReg` and `coil` writes only through the coil on `SET`, asserted against the fixture transport's own call log — the register is never touched.
 - Channel restriction: a mode `onSet` naming a variant excluded by that channel's own `options[].channels` answers `bad-payload` via `RejectedPayload`, never reaches the transport.
 - Handshake dispatch: `handshake: none` never issues a wire call, asserted against the fixture transport's own call log, and skips the firmware check along with identity; a `handshake` name that is no plugin is fatal before any wire traffic; a fixture `modbus-handshake` plugin resolves and runs.

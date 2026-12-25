@@ -167,7 +167,7 @@ export const Info = device('airgenio.info', {
 
 - `*` marks a register 2VV lists as needing a software reset after a change (research/16 §2).
 - `temps`, `heaters`, `energy`: a member is present only when `info.fitted` has it and the unit reports a value; a sensor fault (§5.3) makes its member absent.
-- `level` and `setpoint` keep their last value while `stale`.
+- `level` and `setpoint` keep their last value when a read fails; a unit that stops answering is unreachable (12 §9).
 
 ## 5. Behaviour
 
@@ -217,7 +217,7 @@ The panel and the 2VV app write the same SHARE registers as this driver (researc
 
 | Failure | Result |
 |---|---|
-| Unit not answering | every reading `stale`; a SET answers `unreachable`; the home device not `reachable` (21-12 §3.4) |
+| Unit not answering | every device in `$unreachable` (09 §3.15), every reading `stale`; a SET answers `unreachable`; the home device not `reachable` (21-12 §3.4) |
 | Raw Relay Driver or link down | as not answering; 11 §4, §4.1 |
 | Modbus exception | the SET's answer carries it (11 §5) |
 | Echo differs | `domain-error` `notTaken`; the next `control` read shows what the unit holds |

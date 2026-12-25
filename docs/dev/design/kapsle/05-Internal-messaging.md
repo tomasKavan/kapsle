@@ -86,15 +86,16 @@ await getMany(ctx.messaging, ['onboard:0.di1', 'dali:1.level']);
 
 ## 3. Addressing
 
-`<driverId>:<tail>` (01 §6), case-sensitive. What a tail means is the issuing driver's. This layer fixes two things: `.` separates its segments, and a `*` segment belongs to subscription patterns (§7). Five tails are reserved at the messaging layer, outside any driver's own grammar:
+`<driverId>:<tail>` (01 §6), case-sensitive. What a tail means is the issuing driver's. This layer fixes two things: `.` separates its segments, and a `*` segment belongs to subscription patterns (§7). Six tails are reserved at the messaging layer, outside any driver's own grammar:
 
 - `$introspect` — `GET` returns the driver's introspection payload (01 §6, §5); also `SUBSCRIBE`-able — §6.
 - `$subscriptions` — `GET` returns the caller's own active subscriptions on that driver.
 - `$health` — a driver `emit`s here whenever its own reachability or degradation state changes; its value is the same shape for every driver: `{ state: 'ok' | 'degraded' | 'offline', since: Date, detail?: string }` (`since` is the calendar time of the last change of `state`, 07 §4.1.1; `detail` is a short human text). It is consumed like any other address, by `subscribe` (§4); the Inspector reads it for every instance. `main` never inspects it — a driver's degradation is a business signal for whoever subscribes, not something `main` supervises (§12 covers what `main` actually reacts to).
+- `$unreachable` — `GET` returns the tails of the driver's devices it can't reach now; also `SUBSCRIBE`-able, each event the whole list — 09 §3.15.
 - `$refs` — `CALL` lists the objects of one ref type the driver accepts as ids — 09 §3.13.
 - `$getCallProgress.<id>` — parameterized by a `CALL` `Request`'s own `MessageId`, not a fixed string; exists only while that call is in flight. Both `GET`-able and `subscribe`-able — §7.2.
 
-`$subscriptions` and `$getCallProgress.<id>` are handled by this layer alone, identically for every driver — no driver's own `onRequest` ever sees a request against either, and no driver code is involved in answering one. `$introspect`'s, `$refs`' and `$health`'s own *address* is reserved the same way, but their *content* is the driver's: a driver answers `$introspect` and `$refs` and emits to `$health` exactly like any other address (§4, §5), by hand or through whatever library it leans on to do it for it — a library such as driver-kit (08) is one example, never a requirement this file imposes. There is no `$ping`: liveness is a property of the transport (§11), never a message a module sees.
+`$subscriptions` and `$getCallProgress.<id>` are handled by this layer alone, identically for every driver — no driver's own `onRequest` ever sees a request against either, and no driver code is involved in answering one. `$introspect`'s, `$unreachable`'s, `$refs`' and `$health`'s own *address* is reserved the same way, but their *content* is the driver's: a driver answers `$introspect`, `$unreachable` and `$refs` and emits to `$health` exactly like any other address (§4, §5), by hand or through whatever library it leans on to do it for it — a library such as driver-kit (08) is one example, never a requirement this file imposes. There is no `$ping`: liveness is a property of the transport (§11), never a message a module sees.
 
 ## 4. Handling — `onRequest`
 

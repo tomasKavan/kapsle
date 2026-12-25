@@ -405,6 +405,8 @@ remote:  peer link up  &&  the remote device's own `reachable`
 
 For `local`, each bound device runs one `watchDevice` (09 §6) per bound source, with `check = (ref, kind) => ref !== null && kind !== undefined && role.types.some(t => matchesDeviceType(ref, kind, t))` (09 §5). This also covers a source driver reloaded with a table that no longer matches — a source that disappears or changes shape makes the device unreachable rather than broken, and it recovers on its own when a matching table returns.
 
+`watchDevice` is also `false` while the source is in its driver's `$unreachable` (09 §3.15). A home device reports this in `reachable`; the home driver lists nothing in `$unreachable`.
+
 A `local` device with no roles has no source to check: it is always `reachable`.
 
 A role with `reachable: false` is one the device must keep working without — a `WindowCovering`'s wind source (21-06 §3.4): losing it is the template's to handle, never a reason to stop answering.

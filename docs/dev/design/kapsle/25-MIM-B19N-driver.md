@@ -187,7 +187,7 @@ The driver keeps, per field, the last value it wrote and when. A read value that
   | module and outdoor | FC3 PDU 0 … 2; FC3 PDU 4 … 8 | `outdoorMs` |
 
 - **Writes first.** A write waits only for the request in flight; the read after a write goes next.
-- **Stale.** A field not refreshed within three of its periods marks its device stale (09 §6), which folds into the home device's `reachable` (19 §5.2).
+- **Silent fields.** A field not refreshed within three of its periods makes its device unreachable (09 §3.15), which folds into the home device's `reachable` (19 §5.2). "Not reachable" below is the same list.
 - **Budget.** One indoor unit ≈ 0.09 s for its block and 0.03 s for its extras, plus gaps (research/18 §6). This flat's six units take ≈ 1 s of line time per 10 s; the house's ~18 units, all flats together, ≈ 3–4 s per round.
 
 ## 5. Start and extras
@@ -312,7 +312,7 @@ The hardware items are settled on the rig (§8).
 
 Tier 1 (basics/03), `FakeClock`, a `FakeModbusTransport` (11 §9.1) holding a MIM's memory:
 
-- Polling: order and periods, one request in flight per MIM, `gapMs` after each response, writes first, the read 1 s after a write; stale after three periods.
+- Polling: order and periods, one request in flight per MIM, `gapMs` after each response, writes first, the read 1 s after a write; unreachable after three periods.
 - Start: tracking, then ready only at bits 0–2 = 7; a unit not ready not reachable.
 - Extras: registered at start, after the MIM comes back, after tracking clears, on `reregister`; all zeros ⇒ registered again; FC16 failing ⇒ fields unbound, `failed`.
 - `SET`: model checks and `bad-payload`; WindFree while heating refused; equal value not sent; setpoint rounded; `nasaWrites` gating; `unreachable`.

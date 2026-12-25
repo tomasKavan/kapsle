@@ -194,7 +194,7 @@ Because `owserver` already decoded the value, there is no per-chip driver code a
 
 **`owserver` unreachable**, at `configure()` or discovered later: the driver reports `degraded`, with a one-line diagnostic naming the endpoint it couldn't reach — never a startup crash, and never a silent retry with nothing surfaced. Discovery and the scan loop both keep retrying in the background.
 
-**An adopted device that stops answering** stays bound. Every one of its enabled endpoints answers `unreachable`/`stale` (05 §8) — the same vocabulary every other driver already uses for "the wire didn't answer" — and it is re-probed on the normal schedule. Nothing about a quiet bus ever unbinds a device; only `remove` does that (§5). This is what makes "exposed by default" and "what a disappeared sensor reads as" — both open in the original memo — into ordinary, already-existing behavior rather than something bespoke.
+**An adopted device that stops answering** stays bound, and the driver marks it unreachable (09 §3.15). Every one of its enabled endpoints answers `unreachable`/`stale` (05 §8) — the same vocabulary every other driver already uses for "the wire didn't answer" — and it is re-probed on the normal schedule. Nothing about a quiet bus ever unbinds a device; only `remove` does that (§5). This is what makes "exposed by default" and "what a disappeared sensor reads as" — both open in the original memo — into ordinary, already-existing behavior rather than something bespoke.
 
 ## 9. Packaging
 
