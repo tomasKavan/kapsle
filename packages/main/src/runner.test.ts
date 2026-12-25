@@ -1054,13 +1054,23 @@ describe('Runner: reload', () => {
     expect(runner.state).toBe('running');
   });
 
-  it('[02 §6] prepareReload without reload: stopped, a fresh instance in commit', async () => {
+  it('[02 §6] prepareReload without reload: the hook, then stopped, fresh in commit', async () => {
     const knobs = { hooks: 'prepare' };
-    const { runner, decoded, count, events } = await running({}, knobs);
+    const instance = await running({}, knobs);
+    const { runner, decoded, names, count, events } = instance;
+    const before = names().length;
     const next = decoded({ ...knobs, name: 'b' });
 
     await runner.prepareReload(next, []);
-    expect(count('stop:done')).toBe(1);
+    expect(names().slice(before)).toEqual([
+      'prepareReload',
+      'prepareReload:done',
+      'drain',
+      'drain:done',
+      'stop',
+      'stop:done',
+    ]);
+    expect(last(instance, 'prepareReload')?.config).toMatchObject({ name: 'b' });
     await runner.commitReload(next, []);
 
     expect(count('reload')).toBe(0);
