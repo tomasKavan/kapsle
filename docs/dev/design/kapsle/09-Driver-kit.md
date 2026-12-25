@@ -325,7 +325,7 @@ interface DriverKit {
   defineGroup(id: GroupId, group: GroupEntry): void;                                          // §3.8 — a parent's parent, or an unknown parent, is fatal
   removeGroup(id: GroupId): void;                                                             // §3.8 — its devices and child groups become ungrouped
   registerRefType(type: string, ref: RefType): void;                                          // §3.13 — a duplicate type is fatal
-  checkRefs(schema: ValueSchema, value: Value): readonly { path: string; detail: string }[];  // §3.13 — empty ⇒ every ref resolves
+  checkRefs(schema: ValueSchema, value: Value): Promise<readonly RefFailure[]>;               // §3.13 — empty ⇒ every ref resolves
 }
 ```
 
@@ -577,6 +577,7 @@ interface RefType {
   list(filter: Value | undefined): Promise<readonly RefChoice[]>;
   has?(id: string | number, filter: Value | undefined): boolean;   // omitted ⇒ id is in list(filter)
 }
+interface RefFailure { readonly path: Issue['path']; readonly detail: string }   // path as in `Issue` (06 §5)
 
 kit.registerRefType('onewire.candidate', {
   list: async () => candidates.map(c => ({ id: c.romId, label: `${c.family} · ${c.adopted ? 'adopted' : 'new'}` })),
@@ -584,7 +585,14 @@ kit.registerRefType('onewire.candidate', {
 ```
 
 - **Listing.** driver-kit answers `CALL <driverId>:$refs { type, filter? } → RefChoice[]` (05 §3) from `list`. An unknown `type` is `bad-payload`.
-- **Validation** is two steps. The codec checks shape only — `validate` is stateless. Then `kit.checkRefs(schema, value)` walks the schema and calls `has` for every `ref` it meets, returning the failures; the handler answers them — `bad-payload`, or its own domain error (19 §8's `invalid-sources`).
+- **Validation** is two steps. The codec checks shape only — `validate` is stateless. Then `await kit.checkRefs(schema, value)` walks the schema and calls `has` for every `ref` it meets — without `has` it calls `list`, once per type and filter. It returns the failures; the handler answers them — `bad-payload`, or its own domain error (19 §8's `invalid-sources`).
+- **A failure's `path`** is the member names and array indexes down to the ref; a union member's sit at the union's own path, as in `checkValue` (06 §5).
+
+```ts
+await kit.checkRefs(schema, { sources: { button: ['ext1:DI.01', 'ext1:DI.99'] } })
+// → [ { path: ['sources', 'button', 1], detail: "unknown home.source 'ext1:DI.99'" } ]
+```
+
 - A stored id whose object later disappears is the consumer's business (20 §8's `device-removed`), never the schema's.
 
 ```
@@ -615,7 +623,7 @@ const SensorHumidity = (({ device, polled, Values }) => device('sensor.humidity'
 
 ## 4. Introspection payload
 
-`driver-kit` is what fills in the rest of both forms — `IntrospectionBase` (05 §5) and `IntrospectionChangeBase` (05 §6) — once `type: 'driver-kit'` is on them:
+`driver-kit` is what fills in the rest of both forms — `IntrospectionBase` (05 §5) and `IntrospectionChangeBase` (05 §6) — once `type: 'driver-kit'` is on them. `driverId` and `driverTypeName` are `ctx.id` and `ctx.type` (05 §10):
 
 ```ts
 // @kapsle/module-sdk
@@ -812,7 +820,7 @@ Tier 1 (unit; `basics/03-Testing.md`), against `driver-kit`'s own fixtures — a
 - The `driverKit` namespace (§2): a fixture plugin that imports no `@kapsle/*` at runtime throws each of the three errors from its kit, and the dispatcher answers as for a built-in.
 - `followIntrospection` (§6): delivers a `full` first, then each `change` in order; against a fixture source that drops a change, it calls `get(since)` and delivers the merged `change`; after a fixture restart (new epoch), it delivers a `full`.
 - `watchDevice` (§6): calls `onResult` once, immediately; again exactly once when a later answer flips `check`'s result; never re-runs `check` for a `change` that doesn't name its tail.
-- Refs (§3.13): `$refs` answers `list(filter)`; an unknown type is `bad-payload`; `checkRefs` reports every unresolved ref inside nested structs and arrays, and nothing for a valid value; with `has` omitted it falls back to `list`; registering one type twice is fatal.
+- Refs (§3.13): `$refs` answers `list(filter)`; an unknown type is `bad-payload`; `checkRefs` reports every unresolved ref inside nested structs and arrays, each with its `path`, and nothing for a valid value; with `has` omitted it falls back to `list`, called once per type and filter; registering one type twice is fatal.
 
 ### 8.1. Fakes
 
