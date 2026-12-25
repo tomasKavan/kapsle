@@ -207,6 +207,12 @@ async function world(ctx: E2eContext) {
         stopped = true;
         return result.daemon.stop();
       },
+      /** Writes the static file and reloads; the config has to be accepted. */
+      reload: async (yaml: string): Promise<void> => {
+        await writeFile(path.join(configDir, 'config.yaml'), yaml);
+        const reloaded = await result.daemon.reload();
+        expect(reloaded.ok, `${JSON.stringify(reloaded.issues)}\n${log}`).toBe(true);
+      },
     };
     onTestFinished(() => (stopped ? undefined : daemon.stop()));
     return daemon;
@@ -466,6 +472,128 @@ e2e(config, (test) => {
       expect(links['links']).toContainEqual({ driver: 'GONE', up: false });
       await seen({ event: 'info', name: 'look', target: 'PLC', ok: true });
       expect(up('look', 'GONE')).toBe(false);
+    },
+  );
+
+  /** The `up` of every `link` event of `name` for `driver`, in order. */
+  const changes = (log: readonly Entry[], name: string, driver: string): unknown[] =>
+    log
+      .filter((e) => e.event === 'link' && e.name === name && e['driver'] === driver)
+      .map((e) => e['up']);
+
+  test(
+    '[05 §13] a link added by a reload connects; the listening driver is not touched',
+    TIMEOUT,
+    async ({ ctx }) => {
+      const { start, instance, entries, seen } = await world(ctx);
+      const drivers = 'drivers:\n' + instance('A', 'ok') + instance('B', 'ok');
+      const look = (links: string[]) => 'apis:\n' + instance('look', 'probe', { drivers: links });
+      const daemon = await start(drivers + look(['A']));
+      await seen({ event: 'link', name: 'look', driver: 'A', up: true });
+      await seen({ event: 'start:done', name: 'B' });
+      const ofB = () => entries().filter((e) => e.name === 'B');
+      const before = ofB();
+
+      await daemon.reload(drivers + look(['A', 'B']));
+
+      await seen({ event: 'link', name: 'look', driver: 'B', up: true });
+      expect(ofB()).toEqual(before);
+    },
+  );
+
+  test(
+    '[05 §13] an unchanged link keeps its connection over an in-place reload',
+    TIMEOUT,
+    async ({ ctx }) => {
+      const { start, instance, entries, seen } = await world(ctx);
+      const config = (marker: string, links: string[]) =>
+        'drivers:\n' +
+        instance('A', 'ok', { hooks: 'both', marker }) +
+        instance('B', 'ok') +
+        'apis:\n' +
+        instance('look', 'probe', { drivers: links });
+      const daemon = await start(config('1', ['A']));
+      await seen({ event: 'link', name: 'look', driver: 'A', up: true });
+
+      await daemon.reload(config('2', ['A']));
+      await seen({ event: 'reload:done', name: 'A' });
+      // a later link that is up: a drop of the first one would be recorded by now
+      await daemon.reload(config('2', ['A', 'B']));
+      await seen({ event: 'link', name: 'look', driver: 'B', up: true });
+
+      expect(changes(entries(), 'look', 'A')).toEqual([true]);
+    },
+  );
+
+  test(
+    '[05 §10] a removed link goes down; the dependents of a replaced driver reconnect',
+    TIMEOUT,
+    async ({ ctx }) => {
+      const { start, instance, entries, seen } = await world(ctx);
+      const config = (run: string, links: string[]) =>
+        'drivers:\n' +
+        instance('A', 'ok', { run }) +
+        instance('B', 'ok') +
+        'apis:\n' +
+        instance('look', 'probe', { drivers: links });
+      const daemon = await start(config('worker_thread', ['A', 'B']));
+      await seen({ event: 'link', name: 'look', driver: 'A', up: true });
+      await seen({ event: 'link', name: 'look', driver: 'B', up: true });
+
+      await daemon.reload(config('worker_thread', ['A']));
+      await seen({ event: 'link', name: 'look', driver: 'B', up: false });
+      expect(changes(entries(), 'look', 'A')).toEqual([true]);
+
+      // `run` changes, so A is stopped and spawned again (02 §7.1)
+      await daemon.reload(config('child_process', ['A']));
+
+      await vi.waitFor(() => {
+        expect(changes(entries(), 'look', 'A')).toEqual([true, false, true]);
+      }, WAIT);
+    },
+  );
+
+  for (const run of ['worker_thread', 'child_process'] as const) {
+    test(
+      `[02 §8] an in-place reload keeps the thread or process (${run})`,
+      TIMEOUT,
+      async ({ ctx }) => {
+        const { start, instance, seen } = await world(ctx);
+        const config = (marker: string) =>
+          'drivers:\n' + instance('A', 'ok', { run, hooks: 'both', marker });
+        const daemon = await start(config('1'));
+        const before = await seen({ event: 'start', name: 'A' });
+
+        await daemon.reload(config('2'));
+
+        const after = await seen({ event: 'reload:done', name: 'A' });
+        expect([after['instance'], after['pid'], after['threadId']]).toEqual([
+          before['instance'],
+          before['pid'],
+          before['threadId'],
+        ]);
+      },
+    );
+  }
+
+  test(
+    "[02 §7.1] a driver added under a '*' api is linked without a reload of the api",
+    TIMEOUT,
+    async ({ ctx }) => {
+      const { start, instance, entries, seen } = await world(ctx);
+      const apis = 'apis:\n' + instance('look', 'probe', { drivers: ['*'] });
+      const daemon = await start('drivers:\n' + instance('A', 'ok') + apis);
+      await seen({ event: 'link', name: 'look', driver: 'A', up: true });
+
+      await daemon.reload('drivers:\n' + instance('A', 'ok') + instance('B', 'ok') + apis);
+
+      await seen({ event: 'link', name: 'look', driver: 'B', up: true });
+      const ofApi = entries()
+        .filter((e) => e.name === 'look')
+        .map((e) => e.event);
+      expect(ofApi).not.toContain('reload');
+      expect(ofApi).not.toContain('stop');
+      expect(changes(entries(), 'look', 'A')).toEqual([true]);
     },
   );
 });

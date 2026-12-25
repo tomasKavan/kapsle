@@ -1,16 +1,24 @@
 import { join } from 'node:path';
 import { createPluginRegistry, SystemClock } from '@kapsle/module-sdk';
-import type { Issue, Logger, Manifest } from '@kapsle/module-sdk';
+import type { Issue, Logger, PluginRegistry } from '@kapsle/module-sdk';
 
 import { assemblePlugins, type AssemblePluginsInput } from './assemble-plugins.js';
 import { checkInstances } from './check-instances.js';
+import {
+  reloadDaemon,
+  type CheckedFiles,
+  type DaemonReload,
+  type RunningDaemon,
+  type Spawned,
+} from './daemon-reload.js';
 import { hostKits } from './host-kits.js';
 import { KV, linkInstances, type LinkedInstance } from './link-instances.js';
 import { createLogSinks, type LogSinks, type LogSinksDeps } from './log-sinks.js';
-import type { LoggingConfig } from './main-config.js';
+import type { LoggingConfig, MainConfig } from './main-config.js';
 import { mergeConfig } from './merge-config.js';
 import { promoteGeneration } from './promote-generation.js';
-import { readConfig } from './read-config.js';
+import { readConfigFiles } from './read-config.js';
+import type { InstanceKey } from './reload-plan.js';
 import {
   createRunnerFactory,
   type RunnerFactory,
@@ -35,6 +43,12 @@ export interface DaemonDeps extends LogSinksDeps {
 
 /** A started daemon. */
 export interface Daemon {
+  /**
+   * Reads the files again and applies the difference: steps 2–5 of 02 §7, then prepare and commit
+   * (02 §7.1). Resolves once every commit has settled. A config that fails a check is a value, not
+   * a rejection.
+   */
+  reload(): Promise<DaemonReload>;
   /**
    * Stops the apis, then the drivers, then `kv` (02 §8), failed instances too. Resolves when all
    * have stopped and the log is written out.
@@ -80,20 +94,32 @@ export async function startDaemon(
   }
 }
 
-/** An instance that has its runner. */
-interface Spawned {
-  readonly runner: Runner<unknown>;
-  readonly config: unknown;
-}
-
 async function boot(
   options: DaemonOptions,
   deps: DaemonDeps,
   sinks: LogSinks,
 ): Promise<DaemonStart> {
   const { log } = sinks;
-  const config = await loadConfig(options, sinks);
+  const warn: Logger['warn'] = (msg, fields) => {
+    log.warn(msg, fields);
+  };
+  // step 1, once: a reload keeps this manifest (02 §7.1)
+  await promoteGeneration({ stateDir: options.stateDir, log, calendar: systemCalendar });
+  const assembly = await assemblePlugins(options);
+  logIssues(assembly.issues, warn);
+  for (const pkg of assembly.packages) {
+    if (pkg.status === 'active' || pkg.status === 'disabled') continue;
+    log.warn('plugin package not loaded', { package: pkg.name, reason: pkg.detail });
+  }
+  const registry = createPluginRegistry(assembly.manifest, hostKits);
+  const config = await checkFiles(options, registry, log, {
+    onChecked: async ({ logging }) => {
+      if (logging !== undefined) await applyLogging(sinks, logging);
+    },
+  });
   if (!config.ok) return { ok: false, kind: 'config', issues: config.issues };
+  // what is left out of the dynamic file (02 §7)
+  logIssues(config.issues, warn);
 
   const runtime = await prepareRuntimeDir(options.runtime);
   if (!runtime.ok) {
@@ -107,81 +133,131 @@ async function boot(
     clock: new SystemClock(),
     sinks,
   });
-  const spawn = (
+  const spawn = (kind: 'driver' | 'api', id: string, instance: LinkedInstance): Spawned => {
+    const { module, type, run, links, config: decoded } = instance;
+    const runner = factory.spawn(module, kind, id, type, run, links, assembly.manifest);
+    return { runner, config: decoded };
+  };
+  const spawnAll = (
     kind: 'driver' | 'api',
     entries: Readonly<Record<string, LinkedInstance>>,
-  ): Spawned[] =>
-    Object.entries(entries).map(([id, { module, type, run, links, config: decoded }]) => ({
-      runner: factory.spawn(module, kind, id, type, run, links, config.manifest),
-      config: decoded,
-    }));
-  const drivers = spawn('driver', config.drivers);
-  const apis = spawn('api', config.apis);
-  await bringUp([...drivers, ...apis], log);
+  ): [InstanceKey, Spawned][] =>
+    Object.entries(entries).map(([id, instance]) => [`${kind}s.${id}`, spawn(kind, id, instance)]);
+  const spawned = [...spawnAll('driver', config.drivers), ...spawnAll('api', config.apis)];
+  await bringUp(
+    spawned.map(([, instance]) => instance),
+    log,
+  );
+
+  const running: RunningDaemon = {
+    dynamicConfig: config.main.dynamicConfig,
+    config,
+    runners: new Map(spawned.map(([key, { runner }]) => [key, runner])),
+  };
+  const reload = (): Promise<DaemonReload> =>
+    reloadDaemon(running, {
+      registry,
+      log,
+      checkFiles: (dynamicConfig) => checkFiles(options, registry, log, { dynamicConfig }),
+      report: (issues, accepted) => {
+        logIssues(issues, accepted ? warn : errorLine(log));
+      },
+      // without the key the settings are again those of before the config was read (07 §3.3.1)
+      applyLogging: ({ logging }) =>
+        applyLogging(sinks, logging ?? { level: 'info', pretty: false }),
+      spawn,
+      bringUp: (instances) => bringUp(instances, log),
+    });
 
   const shutDown = async (): Promise<void> => {
+    const runners = [...running.runners.values()];
     // apis, then drivers, `kv` last (02 §8)
-    await stopAll(apis, log);
     await stopAll(
-      drivers.filter((instance) => !isKv(instance)),
+      runners.filter(({ kind }) => kind === 'api'),
       log,
     );
-    await stopAll(drivers.filter(isKv), log);
+    await stopAll(
+      runners.filter((runner) => runner.kind === 'driver' && !isKv(runner)),
+      log,
+    );
+    await stopAll(runners.filter(isKv), log);
     await sinks.close();
   };
-  let stopped: Promise<void> | undefined;
-  return { ok: true, daemon: { stop: () => (stopped ??= shutDown()) } };
+  return { ok: true, daemon: serialized(reload, shutDown) };
 }
 
-type LoadedConfig =
-  | {
-      readonly ok: true;
-      readonly manifest: Manifest;
-      readonly drivers: Readonly<Record<string, LinkedInstance>>;
-      readonly apis: Readonly<Record<string, LinkedInstance>>;
-    }
+/** A reload and the stop never interleave: each waits for the calls before it. */
+function serialized(reload: () => Promise<DaemonReload>, stop: () => Promise<void>): Daemon {
+  let last: Promise<unknown> = Promise.resolve();
+  let stopped: Promise<void> | undefined;
+  const settled = (): void => undefined;
+  return {
+    reload: () => {
+      if (stopped !== undefined) return Promise.reject(new Error('the daemon is stopping'));
+      const result = last.then(reload);
+      last = result.then(settled, settled);
+      return result;
+    },
+    stop: () => (stopped ??= last.then(stop)),
+  };
+}
+
+type CheckedConfig =
+  | ({ readonly ok: true } & CheckedFiles)
   | { readonly ok: false; readonly issues: readonly Issue[] };
 
-/** Steps 1–5 of 02 §7. Logs every issue, and applies `main.logging` after step 4. */
-async function loadConfig(options: DaemonOptions, sinks: LogSinks): Promise<LoadedConfig> {
-  const { log } = sinks;
-  const { stateDir, configDir } = options;
-  const failed = (issues: readonly Issue[]): LoadedConfig => {
-    logIssues(issues, (msg, fields) => {
-      log.error(msg, undefined, fields);
-    });
+/**
+ * Steps 2–5 of 02 §7. Logs the issues of a failed check; those of an accepted one are the caller's.
+ *
+ * `dynamicConfig` replaces the static file's key. `onChecked` runs after step 4.
+ */
+async function checkFiles(
+  { stateDir, configDir }: DaemonOptions,
+  registry: PluginRegistry,
+  log: Logger,
+  {
+    dynamicConfig,
+    onChecked,
+  }: {
+    readonly dynamicConfig?: boolean;
+    readonly onChecked?: (main: MainConfig) => Promise<void>;
+  },
+): Promise<CheckedConfig> {
+  const failed = (issues: readonly Issue[]): CheckedConfig => {
+    logIssues(issues, errorLine(log));
     return { ok: false, issues };
   };
-  const warn: Logger['warn'] = (msg, fields) => {
-    log.warn(msg, fields);
-  };
 
-  await promoteGeneration({ stateDir, log, calendar: systemCalendar });
-  const assembly = await assemblePlugins(options);
-  logIssues(assembly.issues, warn);
-  for (const pkg of assembly.packages) {
-    if (pkg.status === 'active' || pkg.status === 'disabled') continue;
-    log.warn('plugin package not loaded', { package: pkg.name, reason: pkg.detail });
-  }
-
-  const read = await readConfig({
+  const files = {
     staticFile: join(configDir, 'config.yaml'),
     dynamicFile: join(stateDir, 'config.dynamic.yaml'),
-  });
+  };
+  const read = await readConfigFiles(files, dynamicConfig);
   if (!read.ok) return failed(read.issues);
   const merged = mergeConfig(read.contents);
   if (!merged.ok) return failed(merged.issues);
-  const registry = createPluginRegistry(assembly.manifest, hostKits);
   const checked = await checkInstances({ config: merged, registry, log });
   if (!checked.ok) return failed(checked.issues);
-  if (merged.main.logging !== undefined) await applyLogging(sinks, merged.main.logging);
+  await onChecked?.(merged.main);
 
   const linked = linkInstances(checked);
   if (!linked.ok) return failed(linked.issues);
-  // what is left out of the dynamic file (02 §7)
-  logIssues(linked.issues, warn);
-  return { ok: true, manifest: assembly.manifest, drivers: linked.drivers, apis: linked.apis };
+  const { dynamic } = read.contents;
+  return {
+    ok: true,
+    main: merged.main,
+    drivers: linked.drivers,
+    apis: linked.apis,
+    issues: linked.issues,
+    dynamic: dynamic.state === 'read' ? dynamic.content : undefined,
+  };
 }
+
+const errorLine =
+  (log: Logger): Logger['warn'] =>
+  (msg, fields) => {
+    log.error(msg, undefined, fields);
+  };
 
 function logIssues(issues: readonly Issue[], write: Logger['warn']): void {
   for (const { path, code, rule, message } of issues) {
@@ -204,7 +280,7 @@ async function applyLogging(sinks: LogSinks, { file, ...settings }: LoggingConfi
   }
 }
 
-const isKv = ({ runner }: Spawned): boolean => runner.kind === 'driver' && runner.id === KV;
+const isKv = ({ kind, id }: Runner<unknown>): boolean => kind === 'driver' && id === KV;
 
 /** The passes after the spawns (02 §7 step 6). An instance not configured is not started. */
 async function bringUp(instances: readonly Spawned[], log: Logger): Promise<void> {
@@ -225,8 +301,8 @@ async function bringUp(instances: readonly Spawned[], log: Logger): Promise<void
   const configure = (instance: Spawned): Promise<void> =>
     attempt(instance, 'configure', () => instance.runner.configure(instance.config));
 
-  for (const instance of instances.filter(isKv)) await configure(instance);
-  await Promise.all(instances.filter((instance) => !isKv(instance)).map(configure));
+  for (const instance of instances.filter(({ runner }) => isKv(runner))) await configure(instance);
+  await Promise.all(instances.filter(({ runner }) => !isKv(runner)).map(configure));
   await Promise.all(
     instances
       .filter((instance) => !failed.has(instance))
@@ -234,9 +310,9 @@ async function bringUp(instances: readonly Spawned[], log: Logger): Promise<void
   );
 }
 
-async function stopAll(instances: readonly Spawned[], log: Logger): Promise<void> {
+async function stopAll(runners: readonly Runner<unknown>[], log: Logger): Promise<void> {
   await Promise.all(
-    instances.map(async ({ runner }) => {
+    runners.map(async (runner) => {
       try {
         await runner.stop();
       } catch (error) {
