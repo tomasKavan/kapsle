@@ -6,6 +6,10 @@
 
 import type { CalendarClock } from '@kapsle/module-sdk';
 import type { Clock } from '@kapsle/module-sdk';
+import type { DriverId } from '@kapsle/module-sdk';
+import type { InstanceKind } from '@kapsle/module-sdk';
+import type { Manifest } from '@kapsle/module-sdk';
+import type { ModuleDescriptor } from '@kapsle/module-sdk';
 import type { Value } from '@kapsle/module-sdk';
 
 // @public
@@ -55,6 +59,35 @@ export class FakeLinkSocket implements LinkSocket {
 }
 
 // @public
+export interface FakeRunner<Config = Value> extends Runner<Config> {
+    readonly calls: readonly FakeRunnerCall[];
+    failAt(method: Exclude<FakeRunnerCall['method'], 'relink'>, error?: Error): void;
+    hold(method: Exclude<FakeRunnerCall['method'], 'relink'>): () => void;
+}
+
+// @public
+export interface FakeRunnerCall {
+    // (undocumented)
+    readonly args: readonly Value[];
+    // (undocumented)
+    readonly method: 'configure' | 'start' | 'prepareReload' | 'commitReload' | 'relink' | 'stop';
+}
+
+// @public
+export class FakeRunnerFactory implements RunnerFactory {
+    get calls(): readonly {
+        readonly kind: InstanceKind;
+        readonly id: string;
+        readonly method: string;
+        readonly args: readonly Value[];
+    }[];
+    runner(kind: InstanceKind, id: string): FakeRunner;
+    // (undocumented)
+    spawn<Config>(_descriptor: ModuleDescriptor<Config>, kind: InstanceKind, id: string, type: string, placement: Placement, links: readonly DriverId[]): Runner<Config>;
+    get spawned(): readonly FakeSpawn[];
+}
+
+// @public
 export class FakeRuntimeDirFs implements RuntimeDirFs {
     constructor(uid?: number);
     get calls(): readonly RuntimeDirFsCall[];
@@ -65,6 +98,20 @@ export class FakeRuntimeDirFs implements RuntimeDirFs {
     // (undocumented)
     stat(path: string): Promise<PathStat>;
     readonly uid: number;
+}
+
+// @public
+export interface FakeSpawn {
+    // (undocumented)
+    readonly id: string;
+    // (undocumented)
+    readonly kind: InstanceKind;
+    // (undocumented)
+    readonly links: readonly DriverId[];
+    // (undocumented)
+    readonly placement: Placement;
+    // (undocumented)
+    readonly type: string;
 }
 
 // @public
