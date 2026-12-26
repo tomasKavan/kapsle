@@ -54,8 +54,10 @@ const TIMED_OUT: Answer = {
 const FAILED: Answer = { ok: false, error: { kind: 'unreachable', detail: 'no device' } };
 
 const UPLOAD_LIMIT = { ok: false, error: { kind: 'ws', code: 'upload-limit' } };
+/** The id of the request, which `requests` has matched already (33 §3). */
+const RE: unknown = expect.any(String);
 /** The api answered; the driver saw nothing. */
-const REFUSED = { at: 'api', response: UPLOAD_LIMIT };
+const REFUSED = { at: 'api', response: { re: RE, ...UPLOAD_LIMIT } };
 const RELAYED = { at: 'driver' };
 
 type Sent =
