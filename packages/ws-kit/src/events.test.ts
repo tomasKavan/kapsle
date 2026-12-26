@@ -165,7 +165,8 @@ describe('events', () => {
     const home = house();
     const r = relayRig({ d1: home });
     const client = await r.open();
-    home.devices.r1.unreachable();
+    // not the fixture device's `unreachable()`: that fails readings too (09 §8.1, §3.15)
+    r.links.d1.driver.kit.setReachable([tail('r1')], false);
 
     await subscribe(r, client, 'd1:r1');
 
