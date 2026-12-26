@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   FIELD,
+  approvedHead,
   countFromHistory,
   decideJob,
   designPrNumber,
@@ -526,6 +527,23 @@ test('[06 §8.4] the job: a PR waiting for review needs the Controller only', as
   assert.deepEqual(await decideJob(again, 4, 'decide'), { decide: true, review: true });
   assert.deepEqual(await decideJob(at({}), 4, 'advise'), { decide: true, review: false });
   await assert.rejects(decideJob(at({ labels: [] }), 4, 'decide'), /no label deciding/);
+});
+
+test('[06 §1.1] only an approval of the current head merges a PR', async () => {
+  const review = (state, commit_id = 'abc', user = controller) => ({ state, commit_id, user });
+  const head = (...reviews) =>
+    approvedHead(
+      { repo: 'o/r', get: async () => ({ head: { sha: 'abc' } }), list: async () => reviews },
+      30,
+    );
+  assert.equal(await head(review('APPROVED')), 'abc');
+  assert.equal(await head(review('CHANGES_REQUESTED', 'old'), review('APPROVED')), 'abc');
+  assert.equal(await head(review('APPROVED'), review('COMMENTED')), 'abc');
+  assert.equal(await head(), null);
+  assert.equal(await head(review('APPROVED', 'old')), null);
+  assert.equal(await head(review('APPROVED'), review('CHANGES_REQUESTED')), null);
+  assert.equal(await head(review('DISMISSED')), null);
+  assert.equal(await head(review('APPROVED', 'abc', { login: 'stranger' })), null);
 });
 
 test('[06 §8] settle hands over what the agents left without a result', async () => {
