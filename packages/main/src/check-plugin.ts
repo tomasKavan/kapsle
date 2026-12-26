@@ -1,4 +1,4 @@
-import { checkValue } from '@kapsle/module-sdk';
+import { checkValue, schemaMembers } from '@kapsle/module-sdk';
 import type {
   Configurable,
   DriverId,
@@ -82,44 +82,6 @@ export async function loadPlugin(
   }
 }
 
-type Member = readonly [string | number, ValueSchema, Value];
-
-/** The members of `value` with their schemas; a shape that does not fit is `checkValue`'s issue. */
-function membersOf(schema: ValueSchema, value: Value): readonly Member[] {
-  switch (schema.type) {
-    case 'primitive':
-    case 'void':
-      return [];
-    case 'array':
-      return Array.isArray(value)
-        ? value.map((item: Value, index): Member => [index, schema.items, item])
-        : [];
-    case 'record':
-      return isMapping(value)
-        ? Object.entries(value).map(([key, member]): Member => [key, schema.values, member])
-        : [];
-    case 'struct':
-      if (!isMapping(value)) return [];
-      return Object.entries(schema.fields).flatMap(([name, field]): Member[] => {
-        const sent = Object.hasOwn(value, name) ? value[name] : undefined;
-        // a default is decoded like a sent value, so a ref in it is checked too
-        const fallback = field.type === 'void' ? undefined : field.default;
-        const member = sent === undefined ? fallback : sent;
-        return member === undefined ? [] : [[name, field, member]];
-      });
-    case 'union': {
-      if (!isMapping(value)) return [];
-      const tag = value[schema.tag];
-      const variant =
-        typeof tag === 'string' && Object.hasOwn(schema.variants, tag)
-          ? schema.variants[tag]
-          : undefined;
-      // the variant's members sit beside the tag, at the union's own path
-      return variant === undefined ? [] : membersOf(variant, value);
-    }
-  }
-}
-
 /** Every `Values.plugin` inside `value`. */
 async function checkRefs(
   schema: ValueSchema,
@@ -132,7 +94,7 @@ async function checkRefs(
     return checkRef(schema.plugin.kind, value, path, registry, decodable);
   }
   const found = nothing();
-  for (const [key, member, inner] of membersOf(schema, value)) {
+  for (const [key, member, inner] of schemaMembers(schema, value)) {
     add(found, await checkRefs(member, inner, [...path, key], registry, decodable));
   }
   return found;

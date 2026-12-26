@@ -4,8 +4,8 @@ import {
   type ApplyResult,
   type BoundEndpoint,
   type CallOutcome,
+  type ConfigReading,
   type ControlSnapshot,
-  type DynamicFile,
   type InstanceContext,
   type MainControl,
   type ModuleInstance,
@@ -14,6 +14,8 @@ import {
 } from '@kapsle/module-sdk';
 
 import type { Changeset } from './changeset.js';
+import { ConfigMethods, isReloading, type Validation, type WriteError } from './config-methods.js';
+import type { KeptFile } from './kept-file.js';
 import type { MainConfig } from './main-config.js';
 import type { MainMethod, MainReading } from './main-devices.js';
 import type { RevisionInfo } from './revision-info.js';
@@ -23,11 +25,6 @@ const TOO_LATE = { ok: false, kind: 'timeout', detail: 'not done by the deadline
 
 type Described = CallOutcome<PluginDescription, 'unknown-plugin' | 'load-failed'>;
 type Restarted = CallOutcome<void, 'unknown-instance'>;
-type Validation = Awaited<ReturnType<MainControl['validate']>>;
-
-function notImplemented(method: string): Promise<never> {
-  return Promise.reject(new Error(`NotImplemented: ${method}`));
-}
 
 /** The `main` driver (03 §2): an adapter over `ctx.mainControl`. */
 export class MainDriver implements ModuleInstance<MainConfig> {
@@ -57,7 +54,7 @@ export class MainDriver implements ModuleInstance<MainConfig> {
       await this.#bindReading('instances', (snapshot) => snapshot.instances),
     ];
     await this.#bindMethods(control);
-    await this.#bindConfigMethods();
+    await this.#bindConfigMethods(control);
   }
 
   start(): Promise<void> {
@@ -123,32 +120,31 @@ export class MainDriver implements ModuleInstance<MainConfig> {
   }
 
   /** Binds the config methods of 03 §2.4. */
-  async #bindConfigMethods(): Promise<void> {
+  async #bindConfigMethods(control: MainControl): Promise<void> {
     const validate: BoundEndpoint<Validation, 'static-config'> = await this.#bindMethod('validate');
-    const apply: BoundEndpoint<ApplyResult, 'static-config' | 'conflict' | 'busy'> =
-      await this.#bindMethod('apply');
+    const apply: BoundEndpoint<ApplyResult, WriteError> = await this.#bindMethod('apply');
     const revisions: BoundEndpoint<readonly RevisionInfo[], 'static-config'> =
       await this.#bindMethod('revisions');
-    const revision: BoundEndpoint<DynamicFile, 'static-config' | 'unknown-revision'> =
+    const revision: BoundEndpoint<KeptFile, 'static-config' | 'unknown-revision'> =
       await this.#bindMethod('revision');
-    const rollback: BoundEndpoint<
-      ApplyResult,
-      'static-config' | 'unknown-revision' | 'conflict' | 'busy'
-    > = await this.#bindMethod('rollback');
+    const rollback: BoundEndpoint<ApplyResult, WriteError | 'unknown-revision'> =
+      await this.#bindMethod('rollback');
 
-    this.#kit.onCall(validate, (args: Changeset) =>
-      notImplemented(`validate on revision ${String(args.baseRevision)}`),
+    const config = new ConfigMethods(this.#ctx, control, () => this.#configReading());
+    const byDeadline = <T>(req: Request, call: Promise<T>) =>
+      withinDeadline<T | typeof TOO_LATE>(this.#ctx.clock, req.deadline, call, TOO_LATE);
+    this.#kit.onCall(validate, (args: Changeset, req) => byDeadline(req, config.validate(args)));
+    this.#kit.onCall(apply, (args: Changeset, req) => byDeadline(req, config.apply(args)));
+    this.#kit.onCall(revisions, () => config.revisions());
+    this.#kit.onCall(revision, (args: { revision: number }) => config.revision(args.revision));
+    this.#kit.onCall(rollback, (args: { revision: number; baseRevision: number }, req) =>
+      byDeadline(req, config.rollback(args.revision, args.baseRevision)),
     );
-    this.#kit.onCall(apply, (args: Changeset) =>
-      notImplemented(`apply on revision ${String(args.baseRevision)}`),
-    );
-    this.#kit.onCall(revisions, () => notImplemented('revisions'));
-    this.#kit.onCall(revision, (args: { revision: number }) =>
-      notImplemented(`revision ${String(args.revision)}`),
-    );
-    this.#kit.onCall(rollback, (args: { revision: number; baseRevision: number }) =>
-      notImplemented(`rollback to ${String(args.revision)} on ${String(args.baseRevision)}`),
-    );
+  }
+
+  #configReading(): ConfigReading {
+    if (this.#snapshot === undefined) throw new Error('no snapshot for the config');
+    return this.#snapshot.config;
   }
 
   /** Binds the device `main.<name>`, a single method, at the tail `name`. */
@@ -203,8 +199,7 @@ export class MainDriver implements ModuleInstance<MainConfig> {
   }
 
   #reload(control: MainControl): Promise<CallOutcome<void, 'busy'>> {
-    const phase = this.#snapshot?.config.reload?.phase;
-    if (phase === 'prepare' || phase === 'commit') {
+    if (isReloading(this.#configReading())) {
       return Promise.resolve({
         ok: false,
         kind: 'domain-error',
