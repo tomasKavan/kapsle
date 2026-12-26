@@ -1,3 +1,5 @@
+import { covers as coversText } from '@kapsle/client';
+
 import type { Tail } from './address.js';
 
 /**
@@ -5,10 +7,5 @@ import type { Tail } from './address.js';
  * A `*` segment stands for any one segment, but never one starting with `$` (05 §7).
  */
 export function covers(pattern: Tail, tail: Tail): boolean {
-  const segments = tail.split('.');
-  return pattern.split('.').every((wanted, i) => {
-    const segment = segments[i];
-    if (segment === undefined) return false;
-    return wanted === '*' ? !segment.startsWith('$') : wanted === segment;
-  });
+  return coversText(pattern, tail);
 }

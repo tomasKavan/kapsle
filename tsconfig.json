@@ -32,6 +32,9 @@
       "path": "packages/client"
     },
     {
+      "path": "packages/client/tsconfig.contract.json"
+    },
+    {
       "path": "packages/ui"
     },
     {
