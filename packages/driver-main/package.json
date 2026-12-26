@@ -79,6 +79,36 @@
         "id": "main.restartDaemon",
         "path": "./dist/main-devices.js",
         "export": "restartDaemonDevice"
+      },
+      {
+        "kind": "device",
+        "id": "main.validate",
+        "path": "./dist/main-devices.js",
+        "export": "validateDevice"
+      },
+      {
+        "kind": "device",
+        "id": "main.apply",
+        "path": "./dist/main-devices.js",
+        "export": "applyDevice"
+      },
+      {
+        "kind": "device",
+        "id": "main.revisions",
+        "path": "./dist/main-devices.js",
+        "export": "revisionsDevice"
+      },
+      {
+        "kind": "device",
+        "id": "main.revision",
+        "path": "./dist/main-devices.js",
+        "export": "revisionDevice"
+      },
+      {
+        "kind": "device",
+        "id": "main.rollback",
+        "path": "./dist/main-devices.js",
+        "export": "rollbackDevice"
       }
     ]
   }

@@ -1,5 +1,12 @@
 import type { DevicePlugin, DeviceType, MethodType, ReadingType } from '@kapsle/module-sdk';
 
+import {
+  applyResultValue,
+  changesetValue,
+  dynamicFileValue,
+  revisionListValue,
+  validationValue,
+} from './config-method-values.js';
 import { configReadingValue } from './config-reading-value.js';
 import { instancesValue } from './instances-value.js';
 import { pluginDescriptionValue } from './plugin-description-value.js';
@@ -22,6 +29,72 @@ export type DescribeMethod = MainMethod<
 export type RestartMethod = MainMethod<void, { readonly key: string }, 'unknown-instance'>;
 export type ReloadMethod = MainMethod<void, void, 'busy'>;
 export type RestartDaemonMethod = MainMethod<void>;
+export type ValidateMethod = MainMethod<unknown, unknown, 'static-config'>;
+export type ApplyMethod = MainMethod<unknown, unknown, 'static-config' | 'conflict' | 'busy'>;
+export type RevisionsMethod = MainMethod<unknown, void, 'static-config'>;
+export type RevisionMethod = MainMethod<
+  unknown,
+  { readonly revision: number },
+  'static-config' | 'unknown-revision'
+>;
+export type RollbackMethod = MainMethod<
+  unknown,
+  { readonly revision: number; readonly baseRevision: number },
+  'static-config' | 'unknown-revision' | 'conflict' | 'busy'
+>;
+
+export const validateDevice: DevicePlugin<ValidateMethod['fields']> = ({ device, method }) =>
+  device('main.validate', {
+    '@': method('none', validationValue, changesetValue, {
+      errorKinds: ['static-config'],
+      access: { call: 'manage' },
+    }),
+  });
+
+export const applyDevice: DevicePlugin<ApplyMethod['fields']> = ({ device, method }) =>
+  device('main.apply', {
+    '@': method('mutates', applyResultValue, changesetValue, {
+      errorKinds: ['static-config', 'conflict', 'busy'],
+      access: { call: 'administer', proof: true },
+    }),
+  });
+
+export const revisionsDevice: DevicePlugin<RevisionsMethod['fields']> = ({ device, method }) =>
+  device('main.revisions', {
+    '@': method('none', revisionListValue, undefined, {
+      errorKinds: ['static-config'],
+      access: { call: 'manage' },
+    }),
+  });
+
+export const revisionDevice: DevicePlugin<RevisionMethod['fields']> = ({
+  device,
+  method,
+  Values,
+}) =>
+  device('main.revision', {
+    '@': method('none', dynamicFileValue, Values.struct({ revision: Values.uint32() }), {
+      errorKinds: ['static-config', 'unknown-revision'],
+      access: { call: 'manage' },
+    }),
+  });
+
+export const rollbackDevice: DevicePlugin<RollbackMethod['fields']> = ({
+  device,
+  method,
+  Values,
+}) =>
+  device('main.rollback', {
+    '@': method(
+      'mutates',
+      applyResultValue,
+      Values.struct({ revision: Values.uint32(), baseRevision: Values.uint32() }),
+      {
+        errorKinds: ['static-config', 'unknown-revision', 'conflict', 'busy'],
+        access: { call: 'administer', proof: true },
+      },
+    ),
+  });
 
 export const configDevice: DevicePlugin<MainReading<unknown>['fields']> = ({ device, reading }) =>
   device('main.config', { '@': reading(configReadingValue, { subscribe: true }) });

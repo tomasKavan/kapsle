@@ -1,9 +1,11 @@
 import { driverKit, type DriverKit } from '@kapsle/driver-kit';
 import {
   tail,
+  type ApplyResult,
   type BoundEndpoint,
   type CallOutcome,
   type ControlSnapshot,
+  type DynamicFile,
   type InstanceContext,
   type MainControl,
   type ModuleInstance,
@@ -11,14 +13,21 @@ import {
   type Request,
 } from '@kapsle/module-sdk';
 
+import type { Changeset } from './changeset.js';
 import type { MainConfig } from './main-config.js';
 import type { MainMethod, MainReading } from './main-devices.js';
+import type { RevisionInfo } from './revision-info.js';
 import { withinDeadline } from './within-deadline.js';
 
 const TOO_LATE = { ok: false, kind: 'timeout', detail: 'not done by the deadline' } as const;
 
 type Described = CallOutcome<PluginDescription, 'unknown-plugin' | 'load-failed'>;
 type Restarted = CallOutcome<void, 'unknown-instance'>;
+type Validation = Awaited<ReturnType<MainControl['validate']>>;
+
+function notImplemented(method: string): Promise<never> {
+  return Promise.reject(new Error(`NotImplemented: ${method}`));
+}
 
 /** The `main` driver (03 §2): an adapter over `ctx.mainControl`. */
 export class MainDriver implements ModuleInstance<MainConfig> {
@@ -48,6 +57,7 @@ export class MainDriver implements ModuleInstance<MainConfig> {
       await this.#bindReading('instances', (snapshot) => snapshot.instances),
     ];
     await this.#bindMethods(control);
+    await this.#bindConfigMethods();
   }
 
   start(): Promise<void> {
@@ -110,6 +120,35 @@ export class MainDriver implements ModuleInstance<MainConfig> {
       this.#unawaited('restartDaemon', control.restartDaemon());
       return Promise.resolve({ ok: true, result: undefined });
     });
+  }
+
+  /** Binds the config methods of 03 §2.4. */
+  async #bindConfigMethods(): Promise<void> {
+    const validate: BoundEndpoint<Validation, 'static-config'> = await this.#bindMethod('validate');
+    const apply: BoundEndpoint<ApplyResult, 'static-config' | 'conflict' | 'busy'> =
+      await this.#bindMethod('apply');
+    const revisions: BoundEndpoint<readonly RevisionInfo[], 'static-config'> =
+      await this.#bindMethod('revisions');
+    const revision: BoundEndpoint<DynamicFile, 'static-config' | 'unknown-revision'> =
+      await this.#bindMethod('revision');
+    const rollback: BoundEndpoint<
+      ApplyResult,
+      'static-config' | 'unknown-revision' | 'conflict' | 'busy'
+    > = await this.#bindMethod('rollback');
+
+    this.#kit.onCall(validate, (args: Changeset) =>
+      notImplemented(`validate on revision ${String(args.baseRevision)}`),
+    );
+    this.#kit.onCall(apply, (args: Changeset) =>
+      notImplemented(`apply on revision ${String(args.baseRevision)}`),
+    );
+    this.#kit.onCall(revisions, () => notImplemented('revisions'));
+    this.#kit.onCall(revision, (args: { revision: number }) =>
+      notImplemented(`revision ${String(args.revision)}`),
+    );
+    this.#kit.onCall(rollback, (args: { revision: number; baseRevision: number }) =>
+      notImplemented(`rollback to ${String(args.revision)} on ${String(args.baseRevision)}`),
+    );
   }
 
   /** Binds the device `main.<name>`, a single method, at the tail `name`. */

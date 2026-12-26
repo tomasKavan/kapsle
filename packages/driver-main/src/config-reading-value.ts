@@ -1,11 +1,6 @@
 import { Values, type ValueType } from '@kapsle/module-sdk';
 
-const issue = Values.struct({
-  path: Values.array(Values.json()),
-  code: Values.string(),
-  message: Values.text(),
-  rule: Values.optional(Values.string()),
-});
+import { issueValue } from './issue-value.js';
 
 const entryView = Values.struct({
   source: Values.string({ enumValues: ['static', 'dynamic'] }),
@@ -20,7 +15,7 @@ export const configReadingValue: ValueType<unknown> = Values.struct({
   revision: Values.uint32(),
   drivers: Values.record(entryView),
   apis: Values.record(entryView),
-  issues: Values.array(issue),
+  issues: Values.array(issueValue),
   reload: Values.optional(
     Values.struct({
       revision: Values.uint32(),
