@@ -48,7 +48,7 @@ type Entry = { type: string; run?: Placement; drivers?: readonly string[]; [body
 
 `module-sdk` declares `MainControl` and every type it uses, because `main` and `driver-main` may both import it and neither may import the other. `main` turns its own plan (02 §7.1) into this `ReloadPlan`.
 
-`main` validates, because only `main` sees the whole picture — both files, every module's value type, links, cycles. Before it does, the `main` driver resolves every `type` and every nested plugin (04 §8) in the candidate in its own worker (04 §6.2): a plugin that throws or hangs on import is an issue there and never reaches `main`, which imports only what that probe passed.
+`main` validates, because only `main` sees the whole picture — both files, every module's value type, links, cycles. Before it does, the `main` driver probes each entry the candidate adds or changes (§3.1): it resolves the `type` and every nested plugin (04 §8) in its own worker (04 §6.2). A plugin that throws or hangs on import is an issue there and never reaches `main`. An unchanged entry is not probed: `main` resolved it at the last start, reload or apply, and a process imports a plugin only once (04 §6.2).
 
 ### 2.3. Readings
 
@@ -109,7 +109,7 @@ type PackageInfo = {
 | `describe` | `none` | `{ kind, id }` | `PluginDescription` (04 §6.2) | `unknown-plugin`, `load-failed` |
 | `validate` | `none` | `Changeset` | `{ issues, plan }` | `static-config` |
 | `apply` | `mutates` | `Changeset` | `ApplyResult` | `static-config`, `conflict`, `busy` |
-| `revisions` | `none` | — | `{ revision, at: Date, changed: InstanceKey[] }[]` — `changed`: entries that differ from the revision before | `static-config` |
+| `revisions` | `none` | — | `{ revision, at: Date, changed: InstanceKey[] }[]`, newest first | `static-config` |
 | `revision` | `none` | `{ revision }` | `DynamicFile` of that revision — refs and `hidden` (§4), never a secret | `static-config`, `unknown-revision` |
 | `rollback` | `mutates` | `{ revision, baseRevision }` | `ApplyResult` | `unknown-revision`, and `apply`'s |
 | `restart` | `mutates` | `{ key }` | void | `unknown-instance` |
@@ -137,10 +137,11 @@ type ApplyResult =
 - **Access** (09 §3.2): `describe`, `validate`, `revisions` and `revision` need `manage`; `apply`, `rollback`, `restart` and `reload` need `administer`, and `apply` and `rollback` also `proof`. The readings keep the default `view`: they hold refs and `hidden` (§4), never a secret.
 - `set` replaces a whole entry, never merges into it (02 §4). A static id in `set` or `remove` is an issue.
 - Every entry the changeset adds or changes must be valid, and so must the cross-instance checks. A left-out entry the changeset does not touch stays left out (02 §7.1).
+- `revisions` reads the revision copies (§5.1). `at` is the copy's modification time. `changed` holds the entries added, changed or removed since the next older kept copy; without an older one it is `[]`, but revision 1 lists all its entries.
 - `restartDaemon` answers its caller first, then stops every instance (02 §8's stop order) and exits.
 - `restart` is 02 §7.1's explicit restart: the runner stops and starts the instance. `drivers.main` cannot be restarted this way (`unknown-instance`).
 - `reload` answers before it runs, like `apply` (§3.1). A rejected reload shows as `phase: 'rejected'`, its issues in `config.issues`.
-- `main`'s own cross-instance checks report `code: 'rule'` with these ids: `static-entry`, `reserved-id`, `reserved-type`, `id-collision`, `unknown-type`, `load-failed`, `unknown-link`, `cycle`, `bootstrap-needs-dynamic`, `restart-needed` (a changed `dynamicConfig`, 02 §7.1), `packages-need-lock` and `plugins-drift` (04 §9.5), `plugins-json-invalid` (04 §9.2).
+- `main`'s own cross-instance checks report `code: 'rule'` with these ids: `static-entry`, `reserved-id`, `reserved-type`, `id-collision`, `unknown-type`, `load-failed`, `unknown-link`, `cycle`, `bootstrap-needs-dynamic`, `restart-needed` (a changed `dynamicConfig`, 02 §7.1), `packages-need-lock` and `plugins-drift` (04 §9.5), `plugins-json-invalid` (04 §9.2). Two more, `busy` and `conflict`, only pass from `main` to the `main` driver (§3.1).
 
 ### 2.5. Packages
 
@@ -198,12 +199,29 @@ packages.pending → true
 apply(cs)
  1. another apply or a reload is running          → busy
  2. cs.baseRevision ≠ revision                    → conflict — two tabs, or a hand edit
- 3. candidate = dynamic + cs; types resolved in this worker (§2.2)
- 4. main: 02 §7 steps 3–5 on static ∪ candidate   → issues ⇒ { outcome: 'invalid' }, nothing touched
+ 3. candidate = dynamic + cs; types of added and changed entries resolved in this worker (§2.2)
+ 4. main: 1 and 2 again, then 02 §7 steps 3–5 on static ∪ candidate   → issues ⇒ { outcome: 'invalid' }, nothing touched
  5. main writes the files (§5.2)
  6. main answers { outcome: 'applied', revision, plan }
  7. main runs 02 §7.1's prepare and commit; progress in config.reload
 ```
+
+**The candidate** starts from the entries with `source: 'dynamic'` in the `config` reading; the driver never reads the dynamic file, which may hold plain values (§4). An entry is **changed** when it differs from the one in the reading. The reading does not show all the file has, so `main` completes the candidate from the file as it last read it:
+
+| In the file | In the candidate | Written |
+|---|---|---|
+| an entry | the same as in the reading | the file's entry, untouched |
+| an entry the reading does not show as dynamic: the static file has its id too, or it is no valid `Entry` (§2.2) | absent | the file's entry, untouched — only a hand edit removes it |
+| does not parse | — | the candidate alone |
+
+```yaml
+# static: drivers.PLC    dynamic: drivers.PLC (left out, id-collision), drivers.EXT
+# apply { apis: { set: { mqtt: … } } }: the driver sends EXT and mqtt, main writes PLC, EXT and mqtt
+```
+
+**A file that does not parse can be replaced**, because the UI has to be able to fix it (02 §7). Its reading has `revision: 0` and no dynamic entries. The last good ones are in the newest revision copy, so `rollback` brings them back. A new revision is always above the file's and every kept copy's.
+
+**`main` repeats checks 1 and 2**, because a `systemctl reload` may reach it before the driver knows. `ApplyResult` has no arm for them, so `main` answers `invalid` with the one issue `{ path: [], code: 'rule', rule: 'busy' }`, or `'conflict'`. The driver answers its caller with the error of that name (§2.4), never with the issue.
 
 **`apply` answers before the reload runs**, for two reasons:
 
@@ -230,7 +248,7 @@ A `start()` that fails in commit is accepted, not retried (02 §7.1): the revisi
 
 ### 3.3. Rollback
 
-`rollback` applies a kept revision's `drivers:` and `apis:` as the whole candidate, through §3.1. It makes a new revision; history is never rewritten. Its secret refs still resolve: a secret is kept while any kept revision refers to it (§5.2). A `hidden` in it takes the value the file has now (§4); where the file has none, the outcome is `invalid`.
+`rollback` applies a kept revision's `drivers:` and `apis:` as the whole candidate, through §3.1. An entry whose id the static file has now, or that is no valid `Entry`, is left out of the candidate, so it cannot block the rollback. A rollback makes a new revision; history is never rewritten. Its secret refs still resolve: a secret is kept while any kept revision refers to it (§5.2). A `hidden` in it takes the value the file has now (§4); where the file has none, the outcome is `invalid`.
 
 ## 4. Secrets
 
@@ -393,13 +411,15 @@ When a changeset touches the api the inspector (34 §3) is connected to:
 Tier 1 (unit; `basics/03-Testing.md`), against a `FakeMainControl` (§8.1), `FakeNpm` (04 §11) and a temp directory for the files:
 
 - Readings follow `snapshot`/`onChange`; a left-out entry shows `state: 'left-out'` with its issues.
-- `apply`: a stale `baseRevision` is `conflict`; a second apply while one runs is `busy`; `invalid` writes nothing; the answer precedes the first prepare.
+- `apply`: a stale `baseRevision` is `conflict`; a second apply while one runs is `busy`; `invalid` writes nothing; the answer precedes the first prepare. An `invalid` of `main` with the rule `busy` or `conflict` is that error for the caller.
+- The probe (§2.2): a left-out entry whose plugin throws, not changed, is in the candidate `main` gets and does not stop the apply; the same entry changed is an issue, and `main` is not asked. A rollback probes only what differs from the reading.
+- The candidate (§3.1): a dynamic entry whose id the static file also has, and one with no `type`, stay in the file after an apply of another entry; a file that does not parse is replaced by an apply and by a rollback, with a revision above the newest copy. A rollback to a revision with an id the static file has now sends no entry for that id.
 - A fixture plugin that throws on import: `describe` answers `load-failed`, its status in `packages` turns `load-failed`, and `FakeMainControl` never resolves it.
 - `usedBy` in `packages` follows the config: a dynamic entry's type puts its key in the package's list, a nested plugin too; `keptOutside` follows the kind; `hasPrevious` is false until a generation was replaced.
 - Packages (§2.5), against `FakeNpm` (04 §11): `installPackage` stages `next` and never writes `current`; a would-be `conflict` answers `not-active` and stages nothing; removing a package a static entry uses is `in-use`, one a dynamic entry uses is staged with `usedBy`; a built-in is `builtin`; a second install while one runs is `busy`; `discardStaged` and `rollbackPackages` move only `next`.
 - Package settings (§2.5): `packages.locked` and `declared` follow the snapshot; after an `onChange` with `locked: true` the next package write is `plugins-locked`; an install runs with the snapshot's `registry`, also after it changed; a package that conflicts with one in the built-in or system root answers `not-active`.
 - Write order (§5.2): stopped after each step, the files on disk read back consistent; the missing revision copy is written at startup.
-- Revisions: `revision` returns a kept revision's file with refs only and `unknown-revision` for a pruned one; `changed` lists the entries that differ from the revision before; pruning beyond `keepRevisions`; a secret survives while a kept revision refers to it; `rollback` makes a new revision.
+- Revisions: `revision` returns a kept revision's file with refs only and `unknown-revision` for a pruned one; `revisions` is newest first, with the copy's modification time as `at`; `changed` lists the entries added, changed and removed since the next older kept copy, `[]` for the oldest once older ones are pruned, all entries for revision 1; pruning beyond `keepRevisions`; a secret survives while a kept revision refers to it; `rollback` makes a new revision.
 - Secrets (§4): a ref keeps the value, a plain value gets a new ref, a left-out optional member is removed; a ref from another entry is `sensitive-missing`; no reading, issue or log line ever holds a stored value.
 - Values without a schema (§4): with an unknown `type`, a hand-edited entry shows its head and `hidden` members, a number too; an entry equal to the newest revision copy is shown as it is; a missing nested plugin hides only its `config`, an unknown field only itself. No reading, revision copy, issue or log line holds the value.
 - `hidden` sent back (§4): an apply of another entry leaves the value in the file; under another entry, another `type` or at a place the file has no value for, it is `sensitive-missing`; a rollback to a revision with `hidden` takes the file's value. Once the plugin is back, the password moves to the secrets file and the reading shows its ref.
