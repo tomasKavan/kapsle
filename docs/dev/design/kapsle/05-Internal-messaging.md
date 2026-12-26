@@ -298,6 +298,7 @@ interface InstanceContext {
   readonly plugins: PluginRegistry;     // 04 §6.2 — this placement's own; built once from the plugin manifest, at spawn
   readonly stateDir: string;            // the daemon's state directory (basics/01 §3.2); the same for every instance, fixed while the daemon runs
   daemonLogFile(): string | undefined;  // `main.logging.file` as it is now (07 §3.3); undefined when not set
+  readonly mainControl?: MainControl;   // the control channel to `main` (03 §2.2): the `main` driver only, absent for every other instance
   reportFatal(detail: string): void;    // fire-and-forget — never awaited, never throws — §12
 }
 ```
@@ -482,6 +483,7 @@ Tier 1 (unit; `basics/03-Testing.md`), split by where the code actually lives.
 - Reload's link diff (§10): closes exactly what changed and nothing else.
 - `stateDir` (§10): an instance reads the directory the daemon was started with, also a fresh one that `commitReload` starts.
 - `daemonLogFile()` (§10): `undefined` without `main.logging.file`; after a reload that changes only that key, a running instance reads the new path and its `reload` is not called.
+- `mainControl` (§10): set for the `main` driver; absent for every other driver and api.
 - `reportFatal` (above): a fixture instance calling it gets a bounded attempt at `instance.stop()` first (assert the mock's `stop` was actually invoked, within the deadline), then ends its runner in `failed` — same outcome as a crash, one extra step first.
 
 **Fakes** (`module-sdk/testing`, `basics/03-Testing.md` §1.1.6). Every module test starts from one call:
@@ -505,8 +507,8 @@ interface FakeContext extends InstanceContext {
   readonly plugins: FakePluginRegistry            // 04 §11
   readonly fatal: readonly string[]               // every `reportFatal(detail)`
 }
-function fakeContext(opts?: { start?: Date | string; plugins?: FakePluginRegistry; id?: DriverId; type?: string; stateDir?: string; daemonLogFile?: () => string | undefined }): FakeContext
-// no `plugins` ⇒ empty; `id` is 'self' and `type` is 'fake' unless given; no `daemonLogFile` ⇒ it returns undefined
+function fakeContext(opts?: { start?: Date | string; plugins?: FakePluginRegistry; id?: DriverId; type?: string; stateDir?: string; daemonLogFile?: () => string | undefined; mainControl?: MainControl }): FakeContext
+// no `plugins` ⇒ empty; `id` is 'self' and `type` is 'fake' unless given; no `daemonLogFile` ⇒ it returns undefined; no `mainControl` ⇒ absent
 // `stateDir` is '/nonexistent' unless given: a test that writes there gives a temp directory
 
 type PeerHandler = (req: Request) => Promise<Response>;

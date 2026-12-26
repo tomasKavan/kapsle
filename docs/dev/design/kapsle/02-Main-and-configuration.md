@@ -359,7 +359,7 @@ The runner tracks its own state per instance (`RunnerState`), which is what make
 
 A `Runner`'s calls to its instance, and everything the instance sends onward to other drivers or apis once running, all travel as the same kind of envelope, whatever carries it underneath — an in-process call, `postMessage`, IPC. What that envelope actually contains — a request, a response, an event — is 05's; this file only needs that a `Runner`'s methods cross *some* channel, and that the channel is opaque to `main`.
 
-The `main` driver's runner carries one channel more, to `main` itself (03). It is the only instance with one.
+The `main` driver's runner carries one channel more, to `main` itself: `ctx.mainControl` (03 §2.2). It is the only instance with one.
 
 ## 9. Resource reservation
 

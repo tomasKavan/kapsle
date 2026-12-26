@@ -19,7 +19,8 @@ It assumes 02 (config, merge §4, startup §7, reload §7.1), 04 (plugins, packa
 ### 2.2. The control channel
 
 ```ts
-// main ⇄ the main driver only, over its runner's channel (02 §8). Never an envelope, never to anyone else.
+// @kapsle/module-sdk — `ctx.mainControl` (05 §10), set for the main driver only
+// main ⇄ the main driver, over its runner's channel (02 §8). Never an envelope, never to anyone else.
 interface MainControl {
   snapshot(): ControlSnapshot;                                              // on start; then pushed by onChange
   onChange(cb: (s: ControlSnapshot) => void): void;                         // config, runner states, reload progress
@@ -30,10 +31,13 @@ interface MainControl {
   restartDaemon(): Promise<void>;                                           // stop every instance and exit — 04 §9.4
 }
 
+type ControlSnapshot = { config: ConfigReading; instances: readonly InstanceInfo[] };   // the readings `config` and `instances` of §2.3, ready to show: no secret in them (§4)
 type DynamicFile = { revision: number; drivers: Record<Id, Entry>; apis: Record<Id, Entry> };
 type InstanceKey = `drivers.${string}` | `apis.${string}`;   // as in config paths — a driver and an api may share an id (10 §2)
 type Entry = { type: string; run?: Placement; drivers?: readonly string[]; [body: string]: Value };   // head + body, 02 §7 step 3
 ```
+
+`module-sdk` declares `MainControl` and every type it uses, because `main` and `driver-main` may both import it and neither may import the other. `main` turns its own plan (02 §7.1) into this `ReloadPlan`.
 
 `main` validates, because only `main` sees the whole picture — both files, every module's value type, links, cycles. Before it does, the `main` driver resolves every `type` and every nested plugin (04 §8) in the candidate in its own worker (04 §6.2): a plugin that throws or hangs on import is an issue there and never reaches `main`, which imports only what that probe passed.
 
@@ -42,7 +46,7 @@ type Entry = { type: string; run?: Placement; drivers?: readonly string[]; [body
 Declared with `Values` (06); shown as TS for brevity. All four are subscribable.
 
 ```ts
-config: {
+config: {                                             // the type `ConfigReading`
   mode: 'static' | 'dynamic';
   revision: number;                                   // the dynamic file's; 0 without one
   drivers: Record<Id, EntryView>;
@@ -53,7 +57,7 @@ config: {
 type EntryView = {
   source: 'static' | 'dynamic';
   state: 'active' | 'left-out';                       // left-out — 02 §7
-  entry: Entry;                                       // as in the file; every sensitive value as a ref — §4
+  entry: Entry;                                       // as in the file; every sensitive value as a ref, a value no schema describes as `hidden` — §4
 };
 
 instances: readonly InstanceInfo[];
@@ -97,7 +101,7 @@ type PackageInfo = {
 | `validate` | `none` | `Changeset` | `{ issues, plan }` | `static-config` |
 | `apply` | `mutates` | `Changeset` | `ApplyResult` | `static-config`, `conflict`, `busy` |
 | `revisions` | `none` | — | `{ revision, at: Date, changed: InstanceKey[] }[]` — `changed`: entries that differ from the revision before | `static-config` |
-| `revision` | `none` | `{ revision }` | `DynamicFile` of that revision — refs only, never a secret | `static-config`, `unknown-revision` |
+| `revision` | `none` | `{ revision }` | `DynamicFile` of that revision — refs and `hidden` (§4), never a secret | `static-config`, `unknown-revision` |
 | `rollback` | `mutates` | `{ revision, baseRevision }` | `ApplyResult` | `unknown-revision`, and `apply`'s |
 | `restart` | `mutates` | `{ key }` | void | `unknown-instance` |
 | `reload` | `mutates` | — | void | `busy` |
@@ -121,7 +125,7 @@ type ApplyResult =
   | { outcome: 'invalid'; issues: readonly Issue[] };                  // nothing written, nothing touched
 ```
 
-- **Access** (09 §3.2): `describe`, `validate`, `revisions` and `revision` need `manage`; `apply`, `rollback`, `restart` and `reload` need `administer`, and `apply` and `rollback` also `proof`. The readings keep the default `view`: they hold refs, never a stored secret.
+- **Access** (09 §3.2): `describe`, `validate`, `revisions` and `revision` need `manage`; `apply`, `rollback`, `restart` and `reload` need `administer`, and `apply` and `rollback` also `proof`. The readings keep the default `view`: they hold refs and `hidden` (§4), never a secret.
 - `set` replaces a whole entry, never merges into it (02 §4). A static id in `set` or `remove` is an issue.
 - Every entry the changeset adds or changes must be valid, and so must the cross-instance checks. A left-out entry the changeset does not touch stays left out (02 §7.1).
 - `restartDaemon` answers its caller first, then stops every instance (02 §8's stop order) and exits.
@@ -215,7 +219,7 @@ A `start()` that fails in commit is accepted, not retried (02 §7.1): the revisi
 
 ### 3.3. Rollback
 
-`rollback` applies a kept revision's `drivers:` and `apis:` as the whole candidate, through §3.1. It makes a new revision; history is never rewritten. Its secret refs still resolve: a secret is kept while any kept revision refers to it (§5.2).
+`rollback` applies a kept revision's `drivers:` and `apis:` as the whole candidate, through §3.1. It makes a new revision; history is never rewritten. Its secret refs still resolve: a secret is kept while any kept revision refers to it (§5.2). A `hidden` in it takes the value the file has now (§4); where the file has none, the outcome is `invalid`.
 
 ## 4. Secrets
 
@@ -231,7 +235,7 @@ password: n3w-pa55                  # a new value — main stores it under a new
                                     # left out — removed (only if the member is optional)
 ```
 
-- **Storage.** Values live in the secrets file (§5.1), keyed by a random ref, each with the entry it belongs to. The dynamic file and every revision hold refs only.
+- **Storage.** Values live in the secrets file (§5.1), keyed by a random ref, each with the entry it belongs to. The dynamic file and every revision hold refs only; the one exception is a value no schema describes, below.
 
   ```yaml
   # /var/lib/kapsle/config.secrets.yaml — mode 0600
@@ -241,6 +245,25 @@ password: n3w-pa55                  # a new value — main stores it under a new
 - **A ref is valid only in its `owner` entry.** Anywhere else, or unknown, it is `sensitive-missing` (06 §5).
 - **Resolved late.** `main` puts the stored value in place of a ref only when it checks a body and hands `Config` to an instance (02 §7 step 4). The `main` driver never holds a stored value; a new one passes through it once, on its way to `main`.
 - **Static entries.** The human writes a value in the static file; the `config` reading shows `{ $secret: static }` instead.
+- **No schema, no value.** `main` cannot tell a password from a host name when no schema describes the member. In a dynamic entry it then shows `{ $secret: hidden }`, in the readings and in the revision copy; the file keeps what it has.
+
+  ```yaml
+  # the file: the plugin is not installed, the password was typed by hand
+  { type: acme.wm3f, host: 10.0.0.7, password: n3w-pa55 }
+  # the reading and the revision copy
+  { type: acme.wm3f, host: { $secret: hidden }, password: { $secret: hidden } }
+  ```
+
+  | Not described | Hidden |
+  |---|---|
+  | the entry's `type` does not resolve | every member of the body; the head stays |
+  | a nested plugin (04 §8) does not resolve | its `config` |
+  | an unknown field | that field |
+
+  - Each is hidden whole, as one `hidden`. A ref stays a ref.
+  - **An entry equal to the one in the newest revision copy is shown as it is**: `main` wrote it, so its secrets are refs already. Removing a plugin therefore hides nothing.
+  - **Sent back, `hidden` keeps what the file has**, so an apply of another entry changes nothing here. `main` puts the value in place before it checks. It is valid only at the same place of the same entry, with the same `type` (in a nested config, the same `use`); anywhere else, or where the file has no value, it is `sensitive-missing`.
+  - **Limit:** such a password stays in plain text in the dynamic file until the plugin is back — then it moves to the secrets file (§5.1) — or the entry is removed.
 - **Never logged** — not by `main`, not by the `main` driver, not in an issue's message.
 
 ## 5. Files
@@ -249,13 +272,13 @@ password: n3w-pa55                  # a new value — main stores it under a new
 
 ```
 /etc/kapsle/config.yaml                       static — by hand; the daemon never writes it
-/var/lib/kapsle/config.dynamic.yaml           dynamic — the current revision; refs only
-/var/lib/kapsle/config/revisions/000043.yaml  the last keepRevisions revisions; refs only
+/var/lib/kapsle/config.dynamic.yaml           dynamic — the current revision; refs only, except a value typed by hand that no schema describes (§4)
+/var/lib/kapsle/config/revisions/000043.yaml  the last keepRevisions revisions; refs and `hidden` (§4), never a secret
 /var/lib/kapsle/config.secrets.yaml           secrets, mode 0600
 ```
 
 - The dynamic file stores entries as the user set them — no filled-in defaults — so a changed default in a newer plugin version takes effect.
-- A hand edit is allowed. On the next reload `main` sees the file differs from what it last wrote, gives it a new revision and writes it back in §5.2's order — a plain value typed into a `sensitive` member moves to the secrets file on the way. A tab still holding the old `baseRevision` gets `conflict`.
+- A hand edit is allowed. On the next start or reload `main` compares the file with the newest revision copy, both with `hidden` for a value no schema describes (§4). If they differ, it gives the file a new revision and writes it back in §5.2's order — a plain value typed into a `sensitive` member moves to the secrets file on the way. A tab still holding the old `baseRevision` gets `conflict`.
 - The dynamic file starts with a comment saying it is written by kapsle and edited through the inspector.
 
 ### 5.2. Write order
@@ -263,8 +286,8 @@ password: n3w-pa55                  # a new value — main stores it under a new
 ```
 1. add new secrets                      config.secrets.yaml — tmp + fsync + rename
 2. the dynamic file                     tmp + fsync + rename
-3. the revision copy                    revisions/<n>.yaml
-4. drop revisions beyond keepRevisions, then secrets no kept revision refers to
+3. the revision copy                    revisions/<n>.yaml — with `hidden` values (§4)
+4. drop revisions beyond keepRevisions, then secrets that neither the dynamic file nor a kept revision refers to
 ```
 
 Each step is atomic by itself, so a copy taken between any two is consistent: every ref in the dynamic file exists in the secrets file — at worst there is one secret too many, or the newest revision copy is missing. After a crash between 2 and 3, `main` writes the missing copy at startup.
@@ -363,6 +386,9 @@ Tier 1 (unit; `basics/03-Testing.md`), against a `FakeMainControl` (§8.1), `Fak
 - Write order (§5.2): stopped after each step, the files on disk read back consistent; the missing revision copy is written at startup.
 - Revisions: `revision` returns a kept revision's file with refs only and `unknown-revision` for a pruned one; `changed` lists the entries that differ from the revision before; pruning beyond `keepRevisions`; a secret survives while a kept revision refers to it; `rollback` makes a new revision.
 - Secrets (§4): a ref keeps the value, a plain value gets a new ref, a left-out optional member is removed; a ref from another entry is `sensitive-missing`; no reading, issue or log line ever holds a stored value.
+- Values without a schema (§4): with an unknown `type`, a hand-edited entry shows its head and `hidden` members, a number too; an entry equal to the newest revision copy is shown as it is; a missing nested plugin hides only its `config`, an unknown field only itself. No reading, revision copy, issue or log line holds the value.
+- `hidden` sent back (§4): an apply of another entry leaves the value in the file; under another entry, another `type` or at a place the file has no value for, it is `sensitive-missing`; a rollback to a revision with `hidden` takes the file's value. Once the plugin is back, the password moves to the secrets file and the reading shows its ref.
+- A start with an unchanged file, also one with `hidden` values, makes no new revision (§5.1).
 - Static mode: every config write is `static-config`; readings, `describe`, `restart`, `reload` and `restartDaemon` work; package writes work unless locked.
 - Locked: every package write is `plugins-locked`, in static and dynamic mode alike; `inspectPackage` and `restartDaemon` work.
 - Bootstrap: `auto` opens and closes as `wsSeesMain` changes.
@@ -390,7 +416,7 @@ class FakeMainControl implements MainControl {
 
 `restart`, `reload` and `restartDaemon` resolve and are logged in `calls`. `validate` and `apply` with no reply set throw in the test.
 
-Scripted, so no contract suite: `MainControl` is typed and implemented once, in `main`, and `main`'s own tests meet the real one.
+Scripted, so no contract suite: `MainControl` has one implementation, in `main`, and `main`'s own tests meet the real one.
 
 The package operations of §2.5 run in `plugin-stage` (04 §9.3), which `driver-main` calls; its tests use `FakeNpm` from `plugin-stage/testing` (04 §11).
 
