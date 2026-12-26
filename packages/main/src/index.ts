@@ -47,6 +47,7 @@ export {
   type InstanceCheck,
 } from './check-instances.js';
 export { hostKits } from './host-kits.js';
+export type { Secret, Secrets } from './secrets.js';
 export { linkInstances, type InstanceLinks, type LinkedInstance } from './link-instances.js';
 export {
   computeReloadPlan,

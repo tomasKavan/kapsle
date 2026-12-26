@@ -13,6 +13,8 @@ import { deepFreeze } from './deep-freeze.js';
 import type { ApiEntry, DriverEntry } from './instance-entry.js';
 import type { EntrySource, MergedConfig } from './merge-config.js';
 import type { Placement } from './placement.js';
+import { resolveSecrets } from './resolve-secrets.js';
+import type { Secrets } from './secrets.js';
 
 /** An entry whose module accepts its body (02 §7 step 4). */
 export interface CheckedInstance {
@@ -20,7 +22,7 @@ export interface CheckedInstance {
   readonly run: Placement;
   readonly source: EntrySource;
   readonly module: ModuleDescriptor<unknown>;
-  /** As written: what crosses to the instance (02 §6). */
+  /** As written, each secret ref replaced by its value: what crosses to the instance (02 §6). */
   readonly body: Readonly<Record<string, Value>>;
   /** `body` decoded by `module.config`. */
   readonly config: unknown;
@@ -39,6 +41,8 @@ export interface CheckInstancesInput {
   readonly registry: PluginRegistry;
   /** Gets the resource warnings. */
   readonly log: Logger;
+  /** A ref with no value here for its entry is `sensitive-missing` (03 §4); left out, none has. */
+  readonly secrets?: Secrets;
 }
 
 /** `issues` are those of `config` and of this step. */
@@ -68,9 +72,9 @@ export type InstanceCheck =
  * - `rule` `load-failed`: the plugin cannot be used, the same paths
  */
 export async function checkInstances(input: CheckInstancesInput): Promise<InstanceCheck> {
-  const { config, registry, log } = input;
-  const drivers = await checkSection('drivers', config.drivers, registry);
-  const apis = await checkSection('apis', config.apis, registry);
+  const { config, registry, log, secrets = {} } = input;
+  const drivers = await checkSection('drivers', config.drivers, registry, secrets);
+  const apis = await checkSection('apis', config.apis, registry, secrets);
   const issues = deepFreeze([...config.issues, ...drivers.issues, ...apis.issues]);
   if (drivers.fatal || apis.fatal) return Object.freeze({ ok: false, issues });
 
@@ -92,13 +96,14 @@ async function checkSection(
   section: Section,
   entries: Readonly<Record<string, Entry>>,
   registry: PluginRegistry,
+  secrets: Secrets,
 ) {
   const accepted: [string, CheckedInstance][] = [];
   const leftOut: string[] = [];
   const issues: Issue[] = [];
   let fatal = false;
   for (const [id, entry] of Object.entries(entries)) {
-    const checked = await checkEntry(section, id, entry, registry);
+    const checked = await checkEntry(section, id, entry, registry, secrets);
     if (checked.ok) {
       accepted.push([id, checked.instance]);
     } else {
@@ -115,11 +120,12 @@ async function checkEntry(
   id: string,
   entry: Entry,
   registry: PluginRegistry,
+  secrets: Secrets,
 ): Promise<
   | { readonly ok: true; readonly instance: CheckedInstance }
   | { readonly ok: false; readonly issues: readonly Issue[] }
 > {
-  const { type, run, source, body } = entry;
+  const { type, run, source } = entry;
   const kind = section === 'apis' ? 'api' : 'driver';
   const at = [section, id];
   const loaded = await loadPlugin(registry, kind, type, [...at, 'type']);
@@ -127,12 +133,12 @@ async function checkEntry(
   const module = loaded.plugin;
   // the guard of the `driver` and `api` kinds has run, so this only narrows (02 §6)
   if (!isModuleDescriptor(module)) throw new Error(`${kind} ${type}: not a ModuleDescriptor`);
-  const { issues, config, declaredLinks, resources } = await checkPlugin(
-    module,
-    body,
-    at,
-    registry,
-  );
+  const { schema } = module.config;
+  const resolved = await resolveSecrets(`${kind}s.${id}`, schema, entry.body, secrets, registry);
+  const { body } = resolved;
+  const checked = await checkPlugin(module, body, at, registry, resolved.issues.length === 0);
+  const { config, declaredLinks, resources } = checked;
+  const issues = [...checked.issues, ...resolved.issues];
   if (issues.length > 0) return { ok: false, issues };
 
   const instance: CheckedInstance = Object.freeze({
