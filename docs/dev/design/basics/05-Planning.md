@@ -9,7 +9,7 @@ Nothing here depends on a GitHub Project: the Actions token cannot write to a us
 | Type | What | Created by | Branch and PR | Closed when |
 |---|---|---|---|---|
 | Phase | A run of Features that ends in something you can look at (§4) | maintainer | none | all its Features are closed and the maintainer has looked |
-| Feature | A larger set of functionality, one step of the milestone | maintainer | none | all its sub-issues are closed |
+| Feature | A larger set of functionality, one step of the milestone | maintainer | none | all its sub-issues are closed (§3) |
 | Design | The design of one Feature, in `docs/dev/design/`. Every Feature has at least one. Written by the maintainer, or by the Decider when released (06-Pipeline §8) | maintainer; an agent for `needs-spec` (06-Pipeline §5) | `design/<n>-<slug>`, PR under `docs/dev/design/**` | the design is merged — or at once, when it already exists |
 | Task | A development step. Usually fully agentic | Planner, or the maintainer | leaf: `<type>/<n>-<slug>`, one PR | leaf: PR merged · parent: all children closed |
 | Bug | A malfunction. No milestone | anyone | none | all its Tasks are closed |
@@ -44,7 +44,7 @@ Bug  Stale frame after reconnect             no milestone
 
 - Every PR targets `main`: one PR per leaf Task, squash, body ends with `Closes #<task>`.
 - No feature branches, no stacked PRs. A Task that depends on another branches from `main` after the other one merged.
-- **Closed means done.** A leaf is closed by its PR's merge, never earlier. A container is closed by the Project manager when its last child is closed; a Phase only by the maintainer.
+- **Closed means done.** A leaf is closed by its PR's merge, never earlier. A container is closed by the Project manager when its last child is closed and it has no `needs-planning`; a Phase only by the maintainer.
 - Close reasons: `completed` is done; `not planned` is dropped. When a blocker is dropped, the Tasks it blocked get `needs-human`.
 - Merged work that turns out wrong is a new Bug, never a reopened issue.
 - A Feature half done on `main` is harmless: nothing is released from `main` without a changeset (04-Git §3).
@@ -95,14 +95,14 @@ Labels carry what types, fields and relations do not.
 |---|---|
 | `area/` | a workspace package name (`modbus-kit`, `driver-kit`, `api-ws`, …), `ci`, `docs` |
 | `risk/` | `high` (actuates hardware, or touches addressing or transport), `normal` |
-| `state` | `needs-spec`, `needs-human`, `needs-split`, `for-maintainer` |
+| `state` | `needs-spec`, `needs-human`, `needs-planning`, `for-maintainer` |
 | `deciding` | set by the Project manager when it starts the Decider on the issue; the Decider removes it as its last act |
 | `needs-rig` | the change must be seen on hardware. Set by the Planner or the maintainer, kept after the Task closes, removed by a green rig run ([`test-rig/03`](../test-rig/03-Runs.md) §5). Blocks nothing |
 | `rig` | a Bug found by a rig run |
 | `planning` | set by the Project manager when it starts the Planner on the issue; the Planner removes it as its last act |
 | other | `upstream-regression` |
 
-`needs-human` waits for the Decider ([`06-Pipeline`](06-Pipeline.md) §8), `for-maintainer` for the maintainer, `needs-spec` for its Design issue ([`06-Pipeline`](06-Pipeline.md) §5), `needs-split` for the Planner (§6). They are independent of `Stage`. On a Feature or Bug, `needs-human` waits for the maintainer.
+`needs-human` waits for the Decider ([`06-Pipeline`](06-Pipeline.md) §8), `for-maintainer` for the maintainer, `needs-spec` for its Design issue ([`06-Pipeline`](06-Pipeline.md) §5), `needs-planning` for the Planner (§6). They are independent of `Stage`. On a Feature or Bug, `needs-human` waits for the maintainer.
 
 ### 5.4. Releasing a Feature or Bug
 
@@ -145,11 +145,26 @@ docs and sections it implements
 
 A Feature without these headings is `needs-human`.
 
-**Planning.** The Project manager starts the Planner for a Feature that is released, has a Design issue and every one closed, has no open blocking Feature, and **has no Task yet**. It sets `planning` on the issue first, so the Planner is not started twice. The Planner creates the Tasks, each `Released for agents`, with its blocked-by relations and the milestone copied from its parent, and posts the plan as one comment on the Feature: Tasks in order, one line each, and for each criterion of the Feature's Acceptance the Task that covers it.
+**Planning.** The label `needs-planning` on a Feature, Bug or Task is the only thing that starts the Planner.
 
-A Feature that already has Tasks is planned. The Planner does not run on it and adds no Task; the Project manager starts the Tasks that are ready. The maintainer may write some or all Tasks himself; then his plan stands.
+```text
+startPlanner(i) = i.open && needs-planning && no planning | needs-human
+                  && released(i) && every effectiveBlockers(i) is closed as completed
+                  && every Design sub-issue of i is closed as completed
+                  && (i is not a Feature || i has a Design sub-issue)
+```
 
-**Splitting.** The hierarchy grows only when the Tester reports a step too big with `needs-split` (06-Pipeline §1.2). The Project manager starts the Planner, which turns that Task into a parent with child Tasks (`Released for agents`, same milestone), within two levels, and removes `needs-split`.
+| Who sets `needs-planning` | When |
+|---|---|
+| maintainer | a new Feature (the issue template sets it) or Bug |
+| Tester | a Task is too big; it also clears `Stage` (06-Pipeline §1.2) |
+| any agent | it finds work that no Task covers, also from a design change; on the Feature, with a comment that says what is missing |
+
+The Project manager sets `planning` first, so the Planner is not started twice. The Planner adds only the Tasks that no Task, open or closed, covers. It creates them `Released for agents`, with their blocked-by relations and the milestone copied from the parent. On a Feature it posts the plan as one comment: the new Tasks in order, one line each, and for each criterion of the Feature's Acceptance the Task that covers it. When the plan is complete it removes `needs-planning`, then `planning`. When it waits for a Design it removes only `planning`.
+
+The maintainer who writes the whole plan himself does not set the label. To keep a Feature open, keep an open Manual Task under it.
+
+**Splitting.** The Planner turns a Task with `needs-planning` into a parent with child Tasks (`Released for agents`, same milestone), within two levels.
 
 A Task body, written by the Planner or the maintainer:
 
@@ -164,7 +179,7 @@ Acceptance:
 
 The Definition of done ([`06-Pipeline`](06-Pipeline.md) §1.3) applies to every Task; Acceptance lists only what is specific to this one.
 
-**Bug.** `Released` makes the Project manager start the Planner. It creates Tasks, the first one the regression test. If the design must change, it creates a Design sub-issue for the maintainer and waits. A bug without a reproduction is `needs-human`.
+**Bug.** The Planner creates the Tasks of a released Bug labelled `needs-planning`, the first one the regression test. If the design must change, it creates a Design sub-issue for the maintainer and waits. A bug without a reproduction is `needs-human`.
 
 A Bug labelled `rig` comes from a rig run, with an analysis and a recommendation. Its failed rig test is the reproduction. It waits for the maintainer like any other Bug. Its Tasks get `needs-rig`, and a simulator or unit test too when one can show the fault.
 

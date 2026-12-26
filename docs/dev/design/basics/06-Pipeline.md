@@ -34,7 +34,7 @@ Docs ship in the PR of the code they describe.
 
 ### 1.2. Size
 
-Split a step when its matrix has more than about 60 rows, or when its PR would pass about 1500 changed lines outside tests (04-Git §2.1). The Tester reports it in the `scout` stage: it adds `needs-split` and clears `Stage`. The Planner makes the step a parent Task with child Tasks ([`05-Planning`](05-Planning.md) §6).
+Split a step when its matrix has more than about 60 rows, or when its PR would pass about 1500 changed lines outside tests (04-Git §2.1). The Tester reports it in the `scout` stage: it adds `needs-planning` and clears `Stage`. The Planner makes the step a parent Task with child Tasks ([`05-Planning`](05-Planning.md) §6).
 
 ### 1.3. Definition of done
 
