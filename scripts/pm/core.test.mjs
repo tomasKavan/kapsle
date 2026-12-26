@@ -138,6 +138,18 @@ test('a Task labelled needs-planning starts the Planner and is not ready', () =>
   assert.deepEqual(plan(t(['needs-planning', 'planning'])), []);
 });
 
+test('no Task starts while its Feature is planned; a running stage goes on', () => {
+  const issues = (stage) => [
+    issue(1, 'Feature', toPlan),
+    issue(2, 'Design', { parent: 1, ...done }),
+    issue(3, 'Task', { parent: 1 }),
+    issue(4, 'Task', { parent: 3, stage }),
+  ];
+  assert.equal(ready(issues(null)[3], index(issues(null))), false);
+  assert.deepEqual(plan(issues(null)), [{ type: 'startPlanner', issue: 1 }]);
+  assert.deepEqual(plan(issues('build')).at(-1), { type: 'trackStage', issue: 4, stage: 'build' });
+});
+
 test('the Planner waits for an open blocking Feature; a Bug needs no Design', () => {
   const issues = [
     issue(1, 'Feature', toPlan),
