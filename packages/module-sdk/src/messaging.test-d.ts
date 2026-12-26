@@ -1,4 +1,9 @@
-import type { Value as ClientValue } from '@kapsle/client';
+import type {
+  ErrorKind as ClientErrorKind,
+  Method as ClientMethod,
+  ResponseError as ClientResponseError,
+  Value as ClientValue,
+} from '@kapsle/client';
 import { describe, expectTypeOf, it } from 'vitest';
 
 import type {
@@ -11,6 +16,7 @@ import type {
   IntrospectionBase,
   IntrospectionChangeBase,
   MessageId,
+  Method,
   Response,
   ResponseError,
   Seq,
@@ -39,6 +45,12 @@ describe('messaging: types', () => {
 
   it('[05 §2] Value is the one of @kapsle/client', () => {
     expectTypeOf<Value>().toEqualTypeOf<ClientValue>();
+  });
+
+  it("[06 §1] Method, ErrorKind and ResponseError are @kapsle/client's", () => {
+    expectTypeOf<Method>().toEqualTypeOf<ClientMethod>();
+    expectTypeOf<ErrorKind>().toEqualTypeOf<ClientErrorKind>();
+    expectTypeOf<ResponseError>().toEqualTypeOf<ClientResponseError>();
   });
 
   it('[05 §4] awaiting a CallHandle gives a Response', () => {
