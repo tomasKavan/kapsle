@@ -119,7 +119,7 @@ The tool is installed with Debian packages onto [Unipi Base OS](https://kb.unipi
 #### 3.3.1. `kapsle`
 
 Package lives in [`/packages/main`](/packages/main/README.md). It contains:
-- the npm package `kapsle`, installed at build time from the tarball published to npm for the same version, under `/usr/lib/kapsle/lib/node_modules/kapsle/`, with `/usr/bin/kapsle` pointing to its `bin`;
+- the npm package `kapsle`, installed at build time from the tarball of the same version, the one that is then published to npm, under `/usr/lib/kapsle/lib/node_modules/kapsle/`, with `/usr/bin/kapsle` pointing to its `bin`;
 - the systemd service, the `kapsle` user and the directories (§3.5);
 - `/etc/kapsle/config.yaml` as a conffile — dpkg keeps what the admin changed — holding what a first start needs:
   ```yaml

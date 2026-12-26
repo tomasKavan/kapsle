@@ -24,6 +24,12 @@ gh workflow run rig.yml -R tomasKavan/kapsle-rig -f ref=fix/87-stale-frame -f su
 
 `ref` is a commit or a branch of `kapsle`. One run at a time.
 
+| `suite` | Runs |
+|---|---|
+| `full` | `rig01`–`rig15` |
+| `soak` | the long run ([`02-Library`](02-Library.md) §4.4); the job needs a time limit of its own, the default is 6 hours |
+| file names | these files, after `rig01` |
+
 ## 3. Jobs
 
 ```text
@@ -49,7 +55,7 @@ report   GitHub-hosted   §4
 |---|---|---|---|
 | full run of a commit on `main`, green | `success` | removed, §5 | no |
 | full run of a commit on `main`, red | `failure` | stays | yes, §6 |
-| part of the suite, or another branch | none | stays | only when the commit is on `main` |
+| part of the suite, `soak`, or another branch | none | stays | only when the commit is on `main` |
 | rig broken | none | stays | no; the run is red |
 
 ## 5. `needs-rig`
@@ -100,8 +106,11 @@ A) … · B) …  — A, because …
 `release` publishes only a commit whose status `rig` is `success` ([`07-CI`](../basics/07-CI.md) §1).
 
 ```text
-release commit on main → full rig run → green → tag v* → publish
+release commit on main → build → full run → soak → by hand → tag v* → publish the same files
 ```
+
+- **What is published is what the rig tested:** the same files, checked by their checksums, never a second build. How they get there is #166.
+- The status covers the full run. Soak and the checks by hand ([`02-Library`](02-Library.md) §4.4–§4.5) are the maintainer's to confirm before he tags. A fix after the soak repeats the full run; he decides about the soak.
 
 If the rig itself is broken, the maintainer may set the status by hand and says why:
 
