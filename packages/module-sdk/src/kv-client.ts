@@ -1,6 +1,9 @@
 import type { Value } from '@kapsle/client';
+import { z } from 'zod';
 
-import type { DriverId } from './driver-id.js';
+import { address, tail } from './address.js';
+import { bodyOf } from './body-of.js';
+import { driverId, type DriverId } from './driver-id.js';
 import type { KvOp } from './kv-op.js';
 import type { MessagingHandle } from './messaging-handle.js';
 
@@ -21,6 +24,31 @@ export interface KvClient {
 }
 
 /** A client of the kv-store `driver`, `kv` by default, which the instance links (10 §4). */
-export function kvClient(messaging: MessagingHandle, driver?: DriverId): KvClient {
-  throw new Error('NotImplemented', { cause: [messaging, driver] });
+export function kvClient(messaging: MessagingHandle, driver: DriverId = driverId('kv')): KvClient {
+  const send = (method: string, args?: Value) =>
+    messaging.call(address(driver, tail(method)), args);
+  const request = async (method: string, args?: Value): Promise<Value> =>
+    bodyOf(await send(method, args));
+
+  return {
+    get: async (key) => {
+      const response = await send('get', { key });
+      const missing =
+        !response.ok &&
+        response.error.kind === 'domain-error' &&
+        response.error.domainErrorKind === 'key-not-found';
+      return missing ? undefined : bodyOf(response);
+    },
+    has: async (key) => z.boolean().parse(await request('has', { key })),
+    set: async (key, value, options) => {
+      await request('set', { ...options, key, value });
+    },
+    delete: async (key) => {
+      await request('delete', { key });
+    },
+    list: async () => z.array(z.string()).parse(await request('list')),
+    batch: async (ops) => {
+      await request('batch', { ops });
+    },
+  };
 }
