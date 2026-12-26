@@ -75,12 +75,20 @@ const SystemLoad = Values.struct({
 | `ram` | `MemTotal` | `MemAvailable` | total − free |
 | `storage`, as `df` | `blocks` | `bavail`, what a normal user can still write | `blocks` − `bfree` |
 
+`statfs` counts blocks of `bsize` bytes: kB = blocks × `bsize` / 1024, rounded down.
+
 ```text
-MemTotal 1000, MemFree 100, MemAvailable 600  → freeKb 600, usedKb 400: the page cache is not used memory
-blocks 1000, bfree 300, bavail 250 (1 kB each) → freeKb 250, usedKb 700: 50 kB are reserved for root
+MemTotal 1000, MemFree 100, MemAvailable 600   → totalKb 1000, freeKb 600, usedKb 400: the page cache is not used memory
+bsize 4096, blocks 1000, bfree 300, bavail 250 → totalKb 4000, freeKb 1000, usedKb 2800: 200 kB are reserved for root
 ```
 
 A mount whose `statfs` fails or takes over 2 s (§1) is left out of that scan; the others stay.
+
+**A hanging `statfs` is bounded.** The 2 s end the waiting, not the call: it keeps one of the 4 libuv pool threads that all file reads of the process share, also those of other workers. So:
+
+- mounts are asked one after another, in the order of `/proc/mounts`;
+- a mount whose earlier call has not returned is not asked again, and is left out until it returns;
+- while 2 calls hang, no further mount is asked: that scan keeps the mounts already read, the next ones give an empty `storage`. `cpu` and `ram` are read as always.
 
 `subscribe: true`, refreshed by an ordinary `scheduleRepeating` scan (07 §5.2) every 5 s, `overrunPolicy:
 'skip'` — a late CPU/RAM read next tick is harmless, the same reasoning 08 §4 gives for any read-only
@@ -215,7 +223,8 @@ a bus:
   a dpkg status db) into the exact struct shapes above; a malformed fixture is a parse failure, never
   a crash. `fs.statfs` and `os.networkInterfaces()` are injected and faked (basics/03 §1.1.6).
 - `load`: used and free of RAM and storage as in the examples of §4; a mount whose `statfs` fails or
-  hangs is left out, the others stay.
+  hangs is left out, the others stay. Over several scans a hanging mount is asked once, and again after
+  its call returns; with 2 hanging no further mount is asked, and `cpu` and `ram` still update.
 - `network`: an interface that is down is listed with `up: false` and no addresses; `lo` is up.
 - `load` and `network` have a value after `start` without waiting for a tick, then are read every 5 s.
 - `processes` against a fixture `/proc`-shaped directory tree — never the real one.
