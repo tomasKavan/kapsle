@@ -10,6 +10,7 @@ import type {
 } from '@kapsle/client';
 import { millis } from '@kapsle/module-sdk';
 
+import type { ApiAddresses } from './api-addresses.js';
 import type { HostedExtension } from './hosted-extension.js';
 import { Outbox } from './outbox.js';
 import { parseClientMessage } from './parse-client-message.js';
@@ -34,6 +35,7 @@ interface Shared {
   readonly limits: Limits;
   readonly gate: Gate;
   readonly hub: SubscriptionHub;
+  readonly addresses: ApiAddresses;
   /** The extension that owns each control type. */
   readonly owners: ReadonlyMap<string, WsExtension>;
   /** Told once, when the connection ends. */
@@ -257,8 +259,8 @@ export class Connection {
       return;
     }
     this.inFlight.add(id);
-    const { options, gate, hub, limits } = this.shared;
-    const relay = { ...options, gate, hub, limits };
+    const { options, gate, hub, addresses, limits } = this.shared;
+    const relay = { ...options, gate, hub, addresses, limits };
     const { res, subscription } = await relayRequest(relay, subscriber, sent);
     this.inFlight.delete(id);
     try {

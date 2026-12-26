@@ -9,6 +9,8 @@ import {
   type Response,
 } from '@kapsle/module-sdk';
 
+import type { ApiAddressClaim, ApiAddresses } from './api-addresses.js';
+import { askExtension } from './ask-extension.js';
 import { progressAddress } from './calls-in-flight.js';
 import type { Gate, Prepared, Target } from './gate.js';
 import { internalError } from './internal-error.js';
@@ -27,6 +29,7 @@ export interface Relay extends Pick<
 > {
   readonly gate: Gate;
   readonly hub: SubscriptionHub;
+  readonly addresses: ApiAddresses;
   readonly limits: Limits;
 }
 
@@ -164,7 +167,35 @@ async function followCall(
   }
 }
 
-/** The gate, then the driver (33 §5). */
+/** A request on an extension's own address (33 §7). */
+function answerOwn(
+  { hub, log }: Relay,
+  subscriber: Subscriber,
+  msg: WireRequest,
+  claim: ApiAddressClaim,
+): Outcome | Promise<Outcome> {
+  const { method, address } = msg;
+  const { methods } = claim.decl;
+  if (method === 'UNSUBSCRIBE' && methods.includes('SUBSCRIBE')) {
+    return refused({ kind: 'not-subscribed', detail: `${address} is not subscribed` });
+  }
+  const unknown = refused({ kind: 'unknown-address', detail: `nothing is at ${address}` });
+  if (method === 'UNSUBSCRIBE' || !methods.includes(method)) return unknown;
+  const { session } = subscriber;
+  const answers = claim.extension.onApiRequest !== undefined;
+  if (method !== 'SUBSCRIBE') return answers ? askExtension(log, claim, session, msg) : unknown;
+  const read = () => askExtension(log, claim, session, { ...msg, method: 'GET' });
+  const reserved = hub.reserve(subscriber, address, {
+    kind: 'api',
+    address,
+    ...(answers ? { read } : {}),
+  });
+  return 'activate' in reserved
+    ? { ok: true, body: null, subscription: reserved }
+    : refused(reserved);
+}
+
+/** An extension's own address, or the gate and then the driver (33 §5). */
 async function answer(
   relay: Relay,
   subscriber: Subscriber,
@@ -177,6 +208,9 @@ async function answer(
   if (method === 'UNSUBSCRIBE' && relay.hub.unsubscribe(subscriber, msg.address)) {
     return { ok: true, body: null };
   }
+  // an address with a `:` is a driver's (33 §4)
+  const claim = msg.address.includes(':') ? undefined : relay.addresses.find(msg.address);
+  if (claim !== undefined) return answerOwn(relay, subscriber, msg, claim);
   const checked = prepared.check(msg, subscriber.calls);
   if (!checked.ok) return refused(checked.error);
   const { target } = checked;
