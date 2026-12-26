@@ -23,6 +23,7 @@ export interface WsApiSetup {
   readonly links?: readonly DriverId[];
   /** The registry the extensions of `config` are resolved from. */
   readonly plugins?: FakePluginRegistry;
+  /** `ctx.stateDir`; `runtimeDir` by default. The api writes there (33 §9). */
   readonly stateDir?: string;
 }
 
@@ -36,7 +37,11 @@ export interface WsApi {
 
 /** The api `ws`, configured and not started; stopped at the end of the test. */
 export async function createWsApi(setup: WsApiSetup): Promise<WsApi> {
-  const { links = [driverId('d1')], plugins = new FakePluginRegistry() } = setup;
+  const {
+    links = [driverId('d1')],
+    plugins = new FakePluginRegistry(),
+    stateDir = setup.runtimeDir,
+  } = setup;
   const dispatcher = await createDispatcher({
     instanceId: driverId('ws'),
     instanceType: 'api',
@@ -59,10 +64,7 @@ export async function createWsApi(setup: WsApiSetup): Promise<WsApi> {
     createKit<WsKit>('api', { hostKits: { driver: {}, api: { ws } }, plugins }),
   );
   const ctx: InstanceContext = {
-    ...fakeContext({
-      plugins,
-      ...(setup.stateDir === undefined ? {} : { stateDir: setup.stateDir }),
-    }),
+    ...fakeContext({ plugins, stateDir }),
     id: apiId('ws'),
     type: 'ws',
     clock: new SystemClock(),
