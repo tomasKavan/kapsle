@@ -7,13 +7,18 @@
     ".": {
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
+    },
+    "./testing": {
+      "types": "./dist/testing/index.d.ts",
+      "default": "./dist/testing/index.js"
     }
   },
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "files": [
     "dist",
-    "!dist/**/*.test.*"
+    "!dist/**/*.test.*",
+    "!dist/testing/**"
   ],
   "scripts": {
     "build": "tsc -b",
@@ -31,6 +36,50 @@
     "node": ">=24.0.0"
   },
   "kapsle": {
-    "manifest": 2
+    "manifest": 2,
+    "contributes": [
+      {
+        "kind": "driver",
+        "id": "main",
+        "path": "./dist/index.js",
+        "export": "mainPlugin"
+      },
+      {
+        "kind": "device",
+        "id": "main.config",
+        "path": "./dist/main-devices.js",
+        "export": "configDevice"
+      },
+      {
+        "kind": "device",
+        "id": "main.instances",
+        "path": "./dist/main-devices.js",
+        "export": "instancesDevice"
+      },
+      {
+        "kind": "device",
+        "id": "main.describe",
+        "path": "./dist/main-devices.js",
+        "export": "describeDevice"
+      },
+      {
+        "kind": "device",
+        "id": "main.restart",
+        "path": "./dist/main-devices.js",
+        "export": "restartDevice"
+      },
+      {
+        "kind": "device",
+        "id": "main.reload",
+        "path": "./dist/main-devices.js",
+        "export": "reloadDevice"
+      },
+      {
+        "kind": "device",
+        "id": "main.restartDaemon",
+        "path": "./dist/main-devices.js",
+        "export": "restartDaemonDevice"
+      }
+    ]
   }
 }
