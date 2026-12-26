@@ -21,6 +21,8 @@ export interface MessagingHarness {
   readonly peer: (id: DriverId, peer: Peer) => void;
   readonly linkDown: (id: DriverId) => void;
   readonly linkUp: (id: DriverId) => void;
+  /** The whole list of private peers (05 §4). */
+  readonly privateLinks: (...ids: DriverId[]) => void;
   /** A request of a consumer to the module as a driver. */
   readonly request: (req: {
     address: Address;
@@ -64,6 +66,15 @@ function device(start: Readonly<Record<string, Value>>) {
       values.set(changed, value);
       for (const listener of listeners) listener(changed, value);
     },
+  };
+}
+
+/** A peer that keeps each request and answers it. */
+function recording(seen: Request[]): (req: Request) => Promise<Response> {
+  return (req) => {
+    seen.push(req);
+    const id = messageId(`re-${req.id}`);
+    return Promise.resolve({ v: 1, id, re: req.id, ok: true, body: null });
   };
 }
 
@@ -270,6 +281,77 @@ export function messagingContract(make: () => MessagingHarness | Promise<Messagi
       linkDown(kv);
       await settle(clock);
       expect(seen).toHaveLength(2);
+    });
+
+    it('[05 §13] privateLinks fires onLink and changes links()', async () => {
+      const { messaging, clock, peer, privateLinks } = await make();
+      peer(kv, device({}));
+      await settle(clock);
+      const seen: [DriverId, boolean][] = [];
+      messaging.onLink((driver, up) => seen.push([driver, up]));
+
+      privateLinks(kv);
+      await settle(clock);
+      expect(messaging.links()).toEqual([{ driver: kv, up: true, private: true }]);
+
+      privateLinks();
+      await settle(clock);
+      expect(messaging.links()).toEqual([{ driver: kv, up: true }]);
+      expect(seen).toEqual([
+        [kv, true],
+        [kv, true],
+      ]);
+    });
+
+    it('[05 §13] withClient: get, set and call reach the handler with that origin.client', async () => {
+      const { messaging, clock, peer } = await make();
+      const seen: Request[] = [];
+      peer(kv, recording(seen));
+      await settle(clock);
+      const session = messaging.withClient('session-1');
+
+      await session.get(one);
+      await session.set(one, true);
+      await session.call(one);
+
+      expect(seen.map((req) => [req.method, req.origin.client])).toEqual([
+        ['GET', 'session-1'],
+        ['SET', 'session-1'],
+        ['CALL', 'session-1'],
+      ]);
+    });
+
+    it('[05 §13] the same calls without withClient have no origin.client', async () => {
+      const { messaging, clock, peer } = await make();
+      const seen: Request[] = [];
+      peer(kv, recording(seen));
+      await settle(clock);
+      // a client of one handle does not stick to the module's own
+      await messaging.withClient('session-1').get(one);
+      seen.length = 0;
+
+      await messaging.get(one);
+      await messaging.set(one, true);
+      await messaging.call(one);
+
+      expect(seen).toHaveLength(3);
+      for (const req of seen) expect(req.origin).not.toHaveProperty('client');
+    });
+
+    it('[05 §13] CallHandle.id is the id the handler sees, also through withClient', async () => {
+      const { messaging, clock, peer } = await make();
+      const seen: Request[] = [];
+      peer(kv, recording(seen));
+      await settle(clock);
+
+      const own = messaging.call(one);
+      const session = messaging.withClient('session-1').call(one);
+      const ids = [own.id, session.id];
+      await own;
+      await session;
+
+      expect(seen.map((req) => req.id)).toEqual(ids);
+      expect(new Set(ids).size).toBe(2);
     });
   });
 }

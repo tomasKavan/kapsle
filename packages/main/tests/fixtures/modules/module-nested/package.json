@@ -17,6 +17,11 @@
         "path": "./dist/index.js"
       },
       {
+        "kind": "api",
+        "id": "module-nested",
+        "path": "./dist/index.js"
+      },
+      {
         "kind": "fixture-part",
         "id": "linking-part",
         "path": "./dist/part.js"

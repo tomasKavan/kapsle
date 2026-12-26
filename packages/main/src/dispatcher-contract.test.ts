@@ -33,6 +33,9 @@ messagingContract(async () => {
     linkUp: (id) => {
       w.linkUp(id);
     },
+    privateLinks: (...ids) => {
+      module.setPrivateLinks(ids);
+    },
     request: async ({ address, method, payload }) => {
       // The contract names the module by its peer's id; on a wire it is asked by its own.
       const res = await asking.ask(

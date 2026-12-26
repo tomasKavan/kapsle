@@ -871,6 +871,102 @@ describe('reload: main', () => {
   });
 });
 
+describe('reload: private links of an api', () => {
+  const DRIVERS = { PLC, EXT, OTHER: ok('other') };
+  const ws = (drivers: readonly string[], peers: readonly string[], keys: Entry = {}): Entry =>
+    ok('ws', { drivers, peers, ...keys });
+  const config = (api: Entry, more: Entries = {}): Config => ({
+    drivers: { ...DRIVERS, ...more },
+    apis: { ws: api },
+  });
+  /** The list of each `setPrivateLinks` to the api `id`, sorted. */
+  const lists = (since: ReturnType<typeof mark>, id = 'ws'): string[][] =>
+    since.args('api', id, 'setPrivateLinks').map((args) => sorted(args[0]));
+
+  it('[02 §10.7] drivers: gains a nested-linked driver: setPrivateLinks before any prepare, and nothing else', async () => {
+    const daemon = await started(config(ws(['PLC'], ['EXT', 'OTHER'])));
+    const since = mark();
+
+    await applied(daemon, {
+      drivers: { ...DRIVERS, PLC: ok('plc', { marker: 'b' }) },
+      apis: { ws: ws(['PLC', 'EXT'], ['EXT', 'OTHER']) },
+    });
+
+    expect(since.calls()[0]).toBe('setPrivateLinks api ws');
+    expect(since.of('api', 'ws')).toEqual(['setPrivateLinks']);
+    expect(lists(since)).toEqual([['OTHER']]);
+  });
+
+  it('[02 §10.7] a changed api gets its new private links before prepareReload', async () => {
+    const daemon = await started(config(ws(['PLC'], ['EXT'])));
+    const since = mark();
+
+    await applied(daemon, config(ws(['PLC', 'EXT'], ['EXT'], { marker: 'b' })));
+
+    expect(since.of('api', 'ws')).toEqual(['setPrivateLinks', 'prepareReload', 'commitReload']);
+    expect(lists(since)).toEqual([[]]);
+  });
+
+  it('[02 §8] drivers: drops one: the whole new list is sent', async () => {
+    const daemon = await started(config(ws(['PLC', 'EXT'], ['EXT', 'OTHER'])));
+    const since = mark();
+
+    await applied(daemon, config(ws(['PLC'], ['EXT', 'OTHER'])));
+
+    expect(since.of('api', 'ws')).toEqual(['setPrivateLinks']);
+    expect(lists(since)).toEqual([['EXT', 'OTHER']]);
+  });
+
+  it('[02 §8] the new list is sent also when empty', async () => {
+    const daemon = await started(config(ws(['PLC'], ['EXT'])));
+    const since = mark();
+
+    await applied(daemon, config(ws(['PLC', 'EXT'], ['EXT'])));
+
+    expect(since.of('api', 'ws')).toEqual(['setPrivateLinks']);
+    expect(lists(since)).toEqual([[]]);
+  });
+
+  it('[02 §10.7] an added or replaced api with a private link gets the list before configure', async () => {
+    const daemon = await started(config(ws(['PLC'], ['EXT'])));
+    const since = mark();
+
+    await applied(daemon, {
+      drivers: DRIVERS,
+      apis: {
+        ws: ws(['PLC'], ['EXT'], { run: 'child_process' }),
+        more: ok('more', { drivers: ['PLC'], peers: ['EXT'] }),
+      },
+    });
+
+    expect(since.of('api', 'more')).toEqual(['setPrivateLinks', 'configure', 'start']);
+    expect(lists(since, 'more')).toEqual([['EXT']]);
+    // what comes after the stop of the old runner is the new one's
+    const replaced = since.of('api', 'ws');
+    expect(replaced.slice(replaced.indexOf('stop'))).toEqual([
+      'stop',
+      'setPrivateLinks',
+      'configure',
+      'start',
+    ]);
+    expect(lists(since).at(-1)).toEqual(['EXT']);
+  });
+
+  it('[02 §10.7] no driver gets setPrivateLinks at a reload', async () => {
+    const daemon = await started(config(ws(['PLC'], ['EXT'])));
+    const since = mark();
+
+    await applied(
+      daemon,
+      config(ws(['PLC'], ['EXT', 'OTHER']), { NEW: ok('new', { peers: ['PLC'] }) }),
+    );
+
+    const got = since.calls().filter((call) => call.startsWith('setPrivateLinks'));
+    expect(got).toEqual(['setPrivateLinks api ws']);
+    expect(lists(since)).toEqual([['EXT', 'OTHER']]);
+  });
+});
+
 describe("reload: the daemon's log file", () => {
   const fileA = () => join(root, 'a.log');
   const fileB = () => join(root, 'b.log');

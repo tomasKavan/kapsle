@@ -1,4 +1,4 @@
-import type { ModuleDescriptor } from '@kapsle/module-sdk';
+import { driverId, type ModuleDescriptor } from '@kapsle/module-sdk';
 import { describe, expect, it } from 'vitest';
 
 import { FakeRunnerFactory } from './fake-runner-factory.js';
@@ -56,6 +56,20 @@ describe('FakeRunnerFactory', () => {
       { kind: 'driver', id: 'a', method: 'setDaemonLogFile', args: [] },
     ]);
     expect(factory.runner('driver', 'a').calls).toEqual([]);
+  });
+
+  it('[02 §10.9] records setPrivateLinks in its calls alone', () => {
+    const factory = new FakeRunnerFactory();
+    const b = spawn(factory, 'api', 'b');
+
+    b.setPrivateLinks([driverId('EXT')]);
+    b.setPrivateLinks([]);
+
+    expect(factory.calls).toEqual([
+      { kind: 'api', id: 'b', method: 'setPrivateLinks', args: [['EXT']] },
+      { kind: 'api', id: 'b', method: 'setPrivateLinks', args: [[]] },
+    ]);
+    expect(factory.runner('api', 'b').calls).toEqual([]);
   });
 
   it('[02 §10.9] hold() keeps the call pending until released', async () => {
