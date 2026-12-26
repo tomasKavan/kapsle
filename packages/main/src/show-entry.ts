@@ -1,9 +1,15 @@
 import { isDeepStrictEqual } from 'node:util';
-import type { InstanceKey, PluginRegistry } from '@kapsle/module-sdk';
+import type { InstanceKey, PluginRegistry, Value } from '@kapsle/module-sdk';
 
 import { mapEntry } from './map-entry.js';
 import type { Mapping } from './mapping.js';
 import { isSecretRef } from './secret-ref.js';
+
+/** Stands for a value of a dynamic file that is not shown. */
+export const HIDDEN: Value = Object.freeze({ $secret: 'hidden' });
+
+/** What to show of the value of a `sensitive` member that is no ref. */
+export type ShowPlain = (value: Value) => Value;
 
 /** One entry of a config file that is about to be shown. */
 export interface ShowEntryInput {
@@ -15,6 +21,8 @@ export interface ShowEntryInput {
   /** The same entry in the newest revision copy, if that has it. */
   readonly revisionEntry?: Mapping;
   readonly registry: PluginRegistry;
+  /** For a dynamic entry; `hidden` when left out. */
+  readonly plain?: ShowPlain;
 }
 
 /**
@@ -23,17 +31,16 @@ export interface ShowEntryInput {
  * `{ $secret: hidden }` for what no schema describes.
  */
 export async function showEntry(input: ShowEntryInput): Promise<Mapping> {
-  const { key, source, entry, revisionEntry, registry } = input;
+  const { key, source, entry, revisionEntry, registry, plain = () => HIDDEN } = input;
   if (source === 'static') {
     const hide = () => ({ $secret: 'static' });
     return mapEntry(key, entry, registry, { secret: hide, undescribed: hide });
   }
   // `main` wrote the copy, so its secrets are refs already
   if (isDeepStrictEqual(entry, revisionEntry)) return entry;
-  const hide = () => ({ $secret: 'hidden' });
   return mapEntry(key, entry, registry, {
     // a plain value not yet moved to the secrets file is never shown
-    secret: (value) => (isSecretRef(value) ? value : hide()),
-    undescribed: hide,
+    secret: (value) => (isSecretRef(value) ? value : plain(value)),
+    undescribed: () => HIDDEN,
   });
 }

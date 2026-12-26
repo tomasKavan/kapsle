@@ -1,11 +1,13 @@
 import { isDeepStrictEqual } from 'node:util';
 import type { PluginRegistry, Value } from '@kapsle/module-sdk';
 
+import { checkSkeleton } from './check-skeleton.js';
 import { deepFreeze } from './deep-freeze.js';
 import { isMapping, type Mapping } from './mapping.js';
 import { pruneRevisions, type PruneRevisionsInput } from './prune-revisions.js';
-import { HIDDEN, revisionView } from './revision-view.js';
+import { revisionView } from './revision-view.js';
 import type { Secret, Secrets } from './secrets.js';
+import { HIDDEN } from './show-entry.js';
 import { dynamicPath, listRevisions, readStored, revisionPath } from './state-files.js';
 import { storeSecrets } from './store-secrets.js';
 import { writeConfig, writeRevisionCopy } from './write-config.js';
@@ -34,7 +36,8 @@ export async function adoptDynamicFile(input: AdoptDynamicFileInput): Promise<Ad
   if (!isMapping(content)) return unchanged;
   if ((await readStored(dynamicPath(stateDir))).state === 'missing') return unchanged;
 
-  const revision = typeof content['revision'] === 'number' ? content['revision'] : 0;
+  // 0 for a `revision` the file check rejects, so it never names a copy
+  const { revision } = checkSkeleton(content, 'dynamic');
   const newest = (await listRevisions(stateDir)).at(-1);
   const moved = await moveSecrets(content, registry);
 

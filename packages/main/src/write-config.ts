@@ -11,8 +11,9 @@ import {
 } from './prune-revisions.js';
 import { readSecrets } from './read-secrets.js';
 import { replaceFile } from './replace-file.js';
-import { HIDDEN, revisionView } from './revision-view.js';
+import { revisionView } from './revision-view.js';
 import type { Secrets } from './secrets.js';
+import { HIDDEN } from './show-entry.js';
 import {
   dynamicPath,
   isMissing,

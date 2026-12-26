@@ -1,14 +1,8 @@
 import { isDeepStrictEqual } from 'node:util';
 import type { InstanceKey, PluginRegistry, Value } from '@kapsle/module-sdk';
 
-import { mapEntry } from './map-entry.js';
 import { isMapping, type Mapping } from './mapping.js';
-import { isSecretRef } from './secret-ref.js';
-
-export const HIDDEN: Value = Object.freeze({ $secret: 'hidden' });
-
-/** What to show of the value of a `sensitive` member that is no ref. */
-export type ShowPlain = (value: Value) => Value;
+import { HIDDEN, showEntry, type ShowPlain } from './show-entry.js';
 
 /**
  * The content of a dynamic file with `hidden` for every value no schema describes (03 §4). An entry
@@ -21,12 +15,9 @@ export async function revisionView(
   plain: ShowPlain,
 ): Promise<Mapping> {
   const view = async (key: InstanceKey, entry: Value, before: Value | undefined) => {
-    if (isDeepStrictEqual(entry, before)) return entry;
-    if (!isMapping(entry)) return HIDDEN;
-    return mapEntry(key, entry, registry, {
-      secret: (value) => (isSecretRef(value) ? value : plain(value)),
-      undescribed: () => HIDDEN,
-    });
+    if (!isMapping(entry)) return isDeepStrictEqual(entry, before) ? entry : HIDDEN;
+    const revisionEntry = isMapping(before) ? { revisionEntry: before } : {};
+    return showEntry({ key, source: 'dynamic', entry, ...revisionEntry, registry, plain });
   };
 
   const members: [string, Value][] = [];
