@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import type { ClientHello, Control, Limits, ServerHello } from '@kapsle/client';
 import { millis } from '@kapsle/module-sdk';
 
+import type { HostedExtension } from './hosted-extension.js';
 import { parseClientMessage } from './parse-client-message.js';
 import { PendingReceives } from './pending-receives.js';
 import type { SessionHostOptions } from './session-host-options.js';
@@ -35,8 +36,10 @@ export class Connection {
   private state: State = { phase: 'awaiting-hello' };
   private readonly helloTimer = new AbortController();
   private readonly receives: PendingReceives;
-  /** True while an `onConnection` runs. */
-  private receiving = false;
+  /** How many extensions of the list were reached; each gets `onClose` (33 §7). */
+  private reached = 0;
+  /** The extension whose `onConnection` runs. */
+  private running: HostedExtension | undefined;
   private readonly gone = new Error('the connection ended');
 
   constructor(
@@ -78,16 +81,18 @@ export class Connection {
     this.helloTimer.abort();
     this.receives.rejectAll(this.gone);
     this.shared.ended(this);
-    if (state.phase === 'open') this.notifyClose(state.session);
+    if (state.phase === 'awaiting-hello') return;
+    for (const hosted of this.shared.options.extensions.slice(0, this.reached)) {
+      // the running one is told by `open`, once it settles
+      if (hosted !== this.running) this.notifyClose(hosted, state.session);
+    }
   }
 
-  private notifyClose(session: Session): void {
-    for (const { id, extension } of this.shared.options.extensions) {
-      try {
-        extension.onClose?.(session);
-      } catch (error) {
-        this.shared.options.log.error('onClose failed', error, { extension: id });
-      }
+  private notifyClose({ id, extension }: HostedExtension, session: Session): void {
+    try {
+      extension.onClose?.(session);
+    } catch (error) {
+      this.shared.options.log.error('onClose failed', error, { extension: id });
     }
   }
 
@@ -156,7 +161,7 @@ export class Connection {
       },
       receive: (type, timeoutMs) => {
         if (this.isEnded()) return Promise.reject(this.gone);
-        return this.receiving
+        return this.running
           ? this.receives.add(type, timeoutMs)
           : Promise.reject(new Error('receive works only inside onConnection'));
       },
@@ -168,17 +173,20 @@ export class Connection {
 
   /** Runs `onConnection` in list order, then sends the server hello. */
   private async open(session: Session): Promise<void> {
-    for (const { id, extension } of this.shared.options.extensions) {
+    for (const hosted of this.shared.options.extensions) {
       if (this.isEnded()) return;
-      this.receiving = true;
+      this.reached += 1;
+      this.running = hosted;
       try {
-        await extension.onConnection?.(session);
+        await hosted.extension.onConnection?.(session);
       } catch (error) {
-        this.refuse(id, error);
+        this.refuse(hosted.id, error);
         return;
       } finally {
-        this.receiving = false;
+        this.running = undefined;
         this.receives.rejectAll(new Error('onConnection is over'));
+        // also after `refuse`, which ends the connection
+        if (this.isEnded()) this.notifyClose(hosted, session);
       }
     }
     if (this.isEnded()) return;
