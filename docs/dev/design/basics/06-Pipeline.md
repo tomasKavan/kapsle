@@ -22,7 +22,7 @@ review      Controller  approve | reject → stage | ask (§7)
 merge       CI          squash-merge once approved and all checks green
 ```
 
-An approved PR that is behind `main` cannot merge. The Project manager rebases it and sets `Stage` to `review` again, since the push dismisses the approval. It does one PR at a time. A rebase that conflicts stops the step with `needs-human`.
+An approved PR that is behind `main` cannot merge. The Project manager turns its auto-merge off, rebases it and sets `Stage` to `review` again. The approval may survive the push, so only the new review turns auto-merge on. It does one PR at a time. A rebase that conflicts stops the step with `needs-human`.
 
 The current stage is the issue field `Stage` ([`05-Planning`](05-Planning.md) §5.2). Each stage job's last act sets the next value with `node scripts/pm/run.mjs set-stage <issue> <stage>` (the Controller sets an earlier one the same way); `freeze` sets `review` directly when nothing user-visible changed. `merge` is no value: `Stage` stays `review` until the PR merges and the Task closes.
 
@@ -239,7 +239,7 @@ The PR body follows 04-Git §2.2; `What` lists each decision:
 
 A Design issue the Decider cannot decide: `verdict <issue> human`. No second design starts while a design PR is open. After a rebase, `deciding` starts the Controller alone.
 
-The Controller checks: the issue's question is answered; no contradiction with other docs; no more than the question needs; nothing from §8.3; docs rules of §7 `x`. After a reject the Decider works on it again; 2 rejections add `for-maintainer`. An approved design PR behind `main` is rebased by the Project manager and reviewed again.
+The Controller checks: the issue's question is answered; no contradiction with other docs; no more than the question needs; nothing from §8.3; docs rules of §7 `x`. After a reject the Decider works on it again; 2 rejections add `for-maintainer`. An approved design PR behind `main` is rebased the same way (§1.1) and reviewed again.
 
 ### 8.5. Trial mode
 
