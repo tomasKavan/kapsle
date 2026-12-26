@@ -4,6 +4,7 @@ import { FixtureDriver, type FixtureDevice } from '@kapsle/driver-kit/testing';
 import {
   createKit,
   driverId,
+  messageId,
   tail,
   type ChannelType,
   type DeviceType,
@@ -17,7 +18,7 @@ import { z } from 'zod';
 
 import type { WsExtension } from '../ws-extension.js';
 import type { FakeWireClient } from './fake-wire-client.js';
-import { deferred, rig, type Rig } from './session-host-fixtures.js';
+import { deferred, rig, type Backpressure, type Rig } from './session-host-fixtures.js';
 
 const { device, reading, channel, method, Values } = createKit('device');
 
@@ -31,8 +32,8 @@ export const vault: DeviceType<{
   readonly wipe: MethodType<string, string>;
 }> = device('test.vault', {
   '@': channel(Values.struct({ on: Values.bool() }), { subscribe: true }),
-  level: reading(Values.uint16()),
-  pin: channel(Values.string(), { access: forbidden }),
+  level: reading(Values.uint16(), { subscribe: true }),
+  pin: channel(Values.string(), { access: forbidden, subscribe: true }),
   wipe: method('mutates', Values.string(), Values.string(), { access: forbidden }),
 });
 
@@ -136,6 +137,26 @@ export function responseTo(client: FakeWireClient, id: string): WireResponse {
   return got;
 }
 
+/** A driver written by hand: its introspection `type` is not `driver-kit`. */
+export const handMade: LinkSetup = {
+  answer: (req, at) =>
+    Promise.resolve({
+      v: 1,
+      id: messageId('hand'),
+      re: req.id,
+      ok: true,
+      body:
+        at === '$introspect'
+          ? {
+              driverId: 'handmade',
+              type: 'hand-made',
+              form: 'full',
+              generation: { epoch: 'e', n: 0 },
+            }
+          : true,
+    }),
+};
+
 /** What the client asks; `id` is made up and `method` is `GET` when left out. */
 export type Asked = Omit<WireRequest, 'id' | 'method'> & {
   readonly id?: string;
@@ -154,6 +175,7 @@ export function relayRig<K extends string>(
   setups: Readonly<Record<K, LinkSetup>>,
   extensions: readonly WsExtension[] = [],
   limits?: Partial<Limits>,
+  backpressure?: Backpressure,
 ): RelayRig<K> {
   const clock = new FakeClock();
   const messaging = new FakeMessaging(clock, driverId('ws'));
@@ -165,7 +187,7 @@ export function relayRig<K extends string>(
         Object.entries<LinkSetup>(setups).map(([id, setup]) => [id, link(id, setup, messaging)]),
       ),
     );
-  const r = rig(extensions, limits, { clock, messaging });
+  const r = rig(extensions, limits, { clock, messaging }, backpressure);
   let asked = 0;
   const ask = async (client: FakeWireClient, request: Asked): Promise<WireResponse> => {
     asked += 1;

@@ -1,9 +1,9 @@
 import type { Value, WireRequest, WireResponse } from '@kapsle/client';
-import { driverId, messageId, tail } from '@kapsle/module-sdk';
+import { driverId, tail } from '@kapsle/module-sdk';
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 
-import { house, relayRig, safe, type LinkSetup } from './testing/relay-fixtures.js';
+import { handMade, house, relayRig, safe } from './testing/relay-fixtures.js';
 
 /** Matches a refused response of this `kind`. */
 function refused(kind: string): unknown {
@@ -39,26 +39,6 @@ const three = (
   { address, method: 'SET', payload: { on: true } },
   { address, method: 'CALL', payload: { note: 'x' } },
 ];
-
-/** A driver written by hand: its introspection `type` is not `driver-kit`. */
-const handMade: LinkSetup = {
-  answer: (req, at) =>
-    Promise.resolve({
-      v: 1,
-      id: messageId('hand'),
-      re: req.id,
-      ok: true,
-      body:
-        at === '$introspect'
-          ? {
-              driverId: 'handmade',
-              type: 'hand-made',
-              form: 'full',
-              generation: { epoch: 'e', n: 0 },
-            }
-          : true,
-    }),
-};
 
 describe('gate: which drivers', () => {
   it('[33 §13] kv is unknown-address', async () => {
