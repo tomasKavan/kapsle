@@ -13,7 +13,11 @@ export interface SessionHostOptions {
   readonly extensions: readonly HostedExtension[];
   /** A limit left out has its default (33 §11). */
   readonly limits?: Partial<Limits>;
-  /** Times the hello and `Session.receive`. */
+  /** Above this many buffered bytes events wait, one per address; default 1 MiB (33 §6.3). */
+  readonly highWaterBytes?: number;
+  /** This long above `highWaterBytes` closes with 4429; default 30 000 (33 §11). */
+  readonly stallMs?: number;
+  /** Times the hello, `Session.receive` and `stallMs`. */
   readonly clock: Clock;
   readonly log: Logger;
 }

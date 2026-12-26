@@ -1,6 +1,7 @@
-import type { Control } from '@kapsle/client';
+import type { Control, WireEvent } from '@kapsle/client';
 
 import type { HttpRoute } from './http-route.js';
+import type { IntrospectCtx } from './introspect-ctx.js';
 import type { RequestCtx } from './request-ctx.js';
 import type { ResponseCtx } from './response-ctx.js';
 import type { Session } from './session.js';
@@ -23,6 +24,12 @@ export interface WsExtension {
   beforeRequest?(ctx: RequestCtx): void | Promise<void>;
   /** Runs in reverse list order before the response goes out; may change `ctx.res`. */
   afterRequest?(ctx: ResponseCtx): void;
+  /** Runs in list order before an `$introspect` answer goes to a session (33 §7). */
+  beforeIntrospect?(ctx: IntrospectCtx): void;
+  /** Runs in reverse list order; may change `ctx.payload`. */
+  afterIntrospect?(ctx: IntrospectCtx): void;
+  /** Runs in reverse list order on each event going out; `null` drops it for this session. */
+  onPush?(session: Session, push: WireEvent): WireEvent | null;
   /** Its HTTP routes (33 §8). */
   httpRoutes?(): readonly HttpRoute[];
   /** Its keys of the mDNS TXT record (33 §8). */

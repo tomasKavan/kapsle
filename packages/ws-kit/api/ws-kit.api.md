@@ -8,9 +8,12 @@ import type { ApiId } from '@kapsle/module-sdk';
 import type { ClientHello } from '@kapsle/client';
 import type { Clock } from '@kapsle/module-sdk';
 import type { Control } from '@kapsle/client';
+import type { DriverId } from '@kapsle/module-sdk';
 import type { Limits } from '@kapsle/client';
 import type { Logger } from '@kapsle/module-sdk';
 import type { MessagingHandle } from '@kapsle/module-sdk';
+import type { Value } from '@kapsle/client';
+import type { WireEvent } from '@kapsle/client';
 import type { WireRequest } from '@kapsle/client';
 import type { WireResponse } from '@kapsle/client';
 
@@ -36,6 +39,15 @@ export interface HttpRoute {
     // (undocumented)
     readonly method: 'GET' | 'POST';
     readonly path: string;
+}
+
+// @public
+export interface IntrospectCtx {
+    // (undocumented)
+    readonly driver: DriverId;
+    payload: Value;
+    // (undocumented)
+    readonly session: Session;
 }
 
 // @public
@@ -104,12 +116,14 @@ export interface SessionHostOptions {
     readonly apiId: ApiId;
     readonly clock: Clock;
     readonly extensions: readonly HostedExtension[];
+    readonly highWaterBytes?: number;
     // (undocumented)
     readonly kapsleVersion: string;
     readonly limits?: Partial<Limits>;
     // (undocumented)
     readonly log: Logger;
     readonly messaging: MessagingHandle;
+    readonly stallMs?: number;
 }
 
 // @public
@@ -130,10 +144,12 @@ export interface Upgrade {
 
 // @public
 export interface WireConnection {
+    bufferedBytes?(): number;
     // (undocumented)
     close(code: number, reason?: string): void;
     // (undocumented)
     onClose(cb: (code: number, reason: string) => void): void;
+    onDrain?(cb: () => void): void;
     // (undocumented)
     onFrame(cb: (frame: string) => void): void;
     // (undocumented)
@@ -145,7 +161,9 @@ export const ws: WsKit['ws'];
 
 // @public
 export interface WsExtension {
+    afterIntrospect?(ctx: IntrospectCtx): void;
     afterRequest?(ctx: ResponseCtx): void;
+    beforeIntrospect?(ctx: IntrospectCtx): void;
     beforeRequest?(ctx: RequestCtx): void | Promise<void>;
     httpRoutes?(): readonly HttpRoute[];
     mdnsTxt?(): Readonly<Record<string, string>>;
@@ -153,6 +171,7 @@ export interface WsExtension {
     onClose?(session: Session): void;
     onConnection?(session: Session): Promise<void>;
     onMessage?(session: Session, msg: Control): void | Promise<void>;
+    onPush?(session: Session, push: WireEvent): WireEvent | null;
 }
 
 // @public
