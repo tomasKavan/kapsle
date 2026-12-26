@@ -23,6 +23,7 @@ export interface SpawnMessage {
     readonly plugins: readonly (readonly [string, readonly (readonly [string, PlainEntry])[]])[];
   };
   readonly runtimeDir: string;
+  readonly stateDir: string;
 }
 
 /**
@@ -108,6 +109,7 @@ export const spawnMessage: z.ZodType<SpawnMessage> = z.object({
     plugins: z.array(z.tuple([z.string(), entries])),
   }),
   runtimeDir: z.string(),
+  stateDir: z.string(),
 });
 
 export const hostMessage: z.ZodType<HostMessage> = z.union([

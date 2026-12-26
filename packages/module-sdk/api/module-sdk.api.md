@@ -429,6 +429,7 @@ export interface InstanceContext {
     // (undocumented)
     readonly plugins: PluginRegistry;
     reportFatal(detail: string): void;
+    readonly stateDir: string;
     readonly type: string;
 }
 

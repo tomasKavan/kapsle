@@ -596,6 +596,7 @@ export interface RunnerFactoryOptions {
     readonly clock: Clock;
     readonly runtimeDir: string;
     readonly sinks: Pick<LogSinks, 'log' | 'write'>;
+    readonly stateDir: string;
 }
 
 // @public
