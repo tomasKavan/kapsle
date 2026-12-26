@@ -828,6 +828,41 @@ describe('snapshot: instances', () => {
     expect(runner.lastError).toMatch(/boom/);
   });
 
+  it.each(['pid', 'threadId'] as const)(
+    '[03 §2.3] an instance whose runner has a %s shows it',
+    async (member) => {
+      const { control } = await started({ drivers: { PLC: ok('plc') } });
+
+      fake.runner('driver', 'PLC').set({ [member]: 4711 });
+
+      expect(info(control, 'drivers.PLC')).toMatchObject({ [member]: 4711 });
+      expect(info(control, 'drivers.kv')).not.toHaveProperty(member);
+    },
+  );
+
+  it.each(
+    (['pid', 'threadId'] as const).flatMap((member) =>
+      (['crashed', 'stopped'] as const).map((end) => ({ member, end })),
+    ),
+  )('[03 §2.3] a $end instance has no $member', async ({ member, end }) => {
+    const { spawn } = await hosted(new TestControl());
+    const runner = await spawn('module-ok', 'driver', 'ext1');
+    const handle = handles.at(-1);
+    if (handle === undefined) throw new Error('nothing was hosted');
+    Object.assign(handle, { [member]: 4711 });
+    await runner.configure({ name: 'ext1', port: 502 });
+    await runner.start();
+    expect(runner[member]).toBe(4711);
+
+    if (end === 'crashed') handle.crash();
+    else await runner.stop();
+
+    await vi.waitFor(() => {
+      expect(runner.state).toBe(end === 'crashed' ? 'failed' : 'stopped');
+    });
+    expect(runner[member]).toBeUndefined();
+  });
+
   it('[03 §2.2] onChange fires on a runner state change, a crash too; since follows', async () => {
     const { control } = await started({ drivers: { PLC: ok('plc') } });
     const seen = pushed(control);
