@@ -9,7 +9,7 @@ exactly this reason, the same way 10 treats a KV store as one.
 
 **Sources in v1 are files** — `/proc`, `/sys`, `/etc/os-release`, `/etc/machine-id`, `/var/lib/dpkg/status` and configured plain log files — **and two Node calls** for what no file holds: `fs.statfs` for the size of a filesystem (§4) and `os.networkInterfaces()` for addresses (§5). Neither starts a child process. A systemd journal source needs one and is not part of the first batch.
 
-**Every read is bounded:** at most 1 MB and 2 s; a longer one answers `timeout`. A log page is the last 200 lines at most.
+**Every read is bounded:** at most 1 MB and 2 s. Only `/var/lib/dpkg/status` may have up to 16 MB, because it grows with the number of installed packages. Over a bound a method answers `timeout`, a reading `unreachable` (§2). A log page is the last 200 lines at most.
 
 **No write surface exists here in v1.** No `channel`, no `SET`, no mutating `method` — everything
 below is `reading` or a `CALL` with `effect: 'none'`. This driver can see more of the host than any
@@ -29,6 +29,18 @@ Five single-`'@'`-field devices (09 §3.4), all bound once at `attach()` (09 §3
 10 §5 uses for the KV-store driver. The endpoint table never changes after startup: no dynamic
 binding, no `generation` bump past the first one. No groups (09 §3.8): five devices, shown as one flat list.
 
+**A source that cannot be read** — missing, malformed or over a bound of §1 — makes its whole reading unreachable: the driver marks the device so (09 §3.15), and its `GET` answers `unreachable`. No old value is served, because these structs have no field that would mark it as old.
+
+```text
+/proc/meminfo is good at start   → GET load: the value
+malformed 5 s later              → GET load: unreachable · $unreachable: ['load'] · network still answers
+good again at the next scan      → GET load: the new value, also emitted · $unreachable: []
+```
+
+- `load` and `network` are read again at the next scan, `info` only when it is computed again (§3).
+- `configure` and `start` succeed all the same: one odd file must not stop the other endpoints.
+- A single mount (§4) or interface (§5) that cannot be read is only left out.
+
 ## 3. Host and identity facts — `info`
 
 ```ts
@@ -47,6 +59,14 @@ const Info = device('info', { '@': reading(SystemInfo, { subscribe: false }) });
 Computed once at `configure()`, recomputed at `reload()` only if config actually changed — never
 re-read mid-run, because none of this changes without a restart. `/var/lib/dpkg/status` is parsed
 directly for `unipi-*` entries; never `dpkg -l` (§8).
+
+The db also keeps packages that are not on the host. The last word of `Status` is the state; an entry that is `not-installed`, `config-files` or `half-installed` is left out:
+
+```text
+install ok installed        → listed
+install ok half-configured  → listed: the files are in place. The daemon can start in the middle of an upgrade, and `info` is not read again after it
+deinstall ok config-files   → left out: removed, only its configuration is kept
+```
 
 ### 3.1. Hardware identity is borrowed, not detected here
 
@@ -109,6 +129,7 @@ const SystemNetwork = Values.struct({
 
 - **Interfaces** are the entries of `/sys/class/net`: `mac` is `address`, `up` is `operstate` `up` or `unknown` — `lo` reports `unknown`.
 - **Addresses** are joined by name from `os.networkInterfaces()`: `family` as Node gives it (`IPv4`, `IPv6`), `prefix` from `cidr`. Node lists only running interfaces that have an address, so any other one has `addresses: []`.
+- **An interface whose files cannot be read** is left out of that scan, the others stay: it can disappear while it is read.
 
 `subscribe: true`, same scan-loop treatment as `load`. v1 is poll-only: no routes, no DNS
 resolvers, no netlink-driven refresh.
@@ -220,12 +241,18 @@ Tier 1 (unit; `basics/03-Testing.md`) only — no simulator, no hardware rig, th
 a bus:
 
 - `info`/`load`/`network` parse fixed-format fixtures (a captured `/proc/meminfo`, `/etc/os-release`,
-  a dpkg status db) into the exact struct shapes above; a malformed fixture is a parse failure, never
-  a crash. `fs.statfs` and `os.networkInterfaces()` are injected and faked (basics/03 §1.1.6).
+  a dpkg status db) into the exact struct shapes above. `fs.statfs` and `os.networkInterfaces()` are
+  injected and faked (basics/03 §1.1.6).
+- A missing, malformed, too long or too slow source (§2): `GET` of its reading answers `unreachable` and
+  `$unreachable` lists it, the other readings still answer, `configure` and `start` succeed. `load` and
+  `network` have a value again after the next good scan.
+- `info`: a dpkg status db over 1 MB is read, one over 16 MB is not; `packages` leaves out the three
+  states of §3 and lists the others.
 - `load`: used and free of RAM and storage as in the examples of §4; a mount whose `statfs` fails or
   hangs is left out, the others stay. Over several scans a hanging mount is asked once, and again after
   its call returns; with 2 hanging no further mount is asked, and `cpu` and `ram` still update.
-- `network`: an interface that is down is listed with `up: false` and no addresses; `lo` is up.
+- `network`: an interface that is down is listed with `up: false` and no addresses; `lo` is up;
+  one whose files cannot be read is left out, the others stay.
 - `load` and `network` have a value after `start` without waiting for a tick, then are read every 5 s.
 - `processes` against a fixture `/proc`-shaped directory tree — never the real one.
 - `log`: additive read-then-resume against a fixture file, including the
