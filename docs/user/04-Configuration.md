@@ -9,3 +9,4 @@
 | Page | Task |
 |---|---|
 | [04.01](04-Configuration/04-01-WS-API.md) | Open the WebSocket API |
+| [04.02](04-Configuration/04-02-Dynamic-config.md) | Edit the dynamic config by hand |

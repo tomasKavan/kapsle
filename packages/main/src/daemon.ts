@@ -2,6 +2,7 @@ import { join } from 'node:path';
 import { createPluginRegistry, SystemClock, systemCalendar } from '@kapsle/module-sdk';
 import type { Issue, Logger, PluginRegistry } from '@kapsle/module-sdk';
 
+import { adoptDynamicFile } from './adopt-dynamic-file.js';
 import { assemblePlugins, type AssemblePluginsInput } from './assemble-plugins.js';
 import { checkInstances } from './check-instances.js';
 import {
@@ -18,7 +19,8 @@ import { createLogSinks, type LogSinks, type LogSinksDeps } from './log-sinks.js
 import type { LoggingConfig, MainConfig } from './main-config.js';
 import { mergeConfig } from './merge-config.js';
 import { promoteGeneration } from './promote-generation.js';
-import { readConfigFiles } from './read-config.js';
+import { readConfigFiles, type ConfigContents } from './read-config.js';
+import { readSecrets } from './read-secrets.js';
 import type { InstanceKey } from './reload-plan.js';
 import {
   createRunnerFactory,
@@ -27,6 +29,8 @@ import {
 } from './runner-factory.js';
 import type { Runner } from './runner.js';
 import { prepareRuntimeDir, type RuntimeDirOptions, type RuntimeDirResult } from './runtime-dir.js';
+import type { Secrets } from './secrets.js';
+import { dynamicPath, secretsPath } from './state-files.js';
 
 /** Where the daemon starts from (basics/01 §3.2). `stateDir` also holds `config.dynamic.yaml`. */
 export interface DaemonOptions extends AssemblePluginsInput {
@@ -220,6 +224,7 @@ type CheckedConfig =
 
 /**
  * Steps 2–5 of 02 §7. Logs the issues of a failed check; those of an accepted one are the caller's.
+ * A hand edit of the dynamic file is stored first, whatever the checks then say (03 §5.1).
  *
  * `dynamicConfig` replaces the static file's key. `onChecked` runs after step 4.
  */
@@ -242,19 +247,27 @@ async function checkFiles(
 
   const files = {
     staticFile: join(configDir, 'config.yaml'),
-    dynamicFile: join(stateDir, 'config.dynamic.yaml'),
+    dynamicFile: dynamicPath(stateDir),
   };
   const read = await readConfigFiles(files, dynamicConfig);
   if (!read.ok) return failed(read.issues);
-  const merged = mergeConfig(read.contents);
+  let { contents } = read;
+  let merged = mergeConfig(contents);
   if (!merged.ok) return failed(merged.issues);
-  const checked = await checkInstances({ config: merged, registry, log });
+  const adopted = await adopt(contents, stateDir, merged.main.keepRevisions, registry, log);
+  if (adopted !== contents) {
+    contents = adopted;
+    merged = mergeConfig(contents);
+    if (!merged.ok) return failed(merged.issues);
+  }
+  const secrets = contents.dynamic.state === 'off' ? {} : await storedSecrets(stateDir, log);
+  const checked = await checkInstances({ config: merged, registry, log, secrets });
   if (!checked.ok) return failed(checked.issues);
   await onChecked?.(merged.main);
 
   const linked = linkInstances(checked);
   if (!linked.ok) return failed(linked.issues);
-  const { dynamic } = read.contents;
+  const { dynamic } = contents;
   return {
     ok: true,
     main: merged.main,
@@ -263,6 +276,37 @@ async function checkFiles(
     issues: linked.issues,
     dynamic: dynamic.state === 'read' ? dynamic.content : undefined,
   };
+}
+
+/** `contents` with what the dynamic file holds after `adoptDynamicFile`; itself when unchanged. */
+async function adopt(
+  contents: ConfigContents,
+  stateDir: string,
+  keepRevisions: number,
+  registry: PluginRegistry,
+  log: Logger,
+): Promise<ConfigContents> {
+  const { dynamic } = contents;
+  if (dynamic.state !== 'read') return contents;
+  const { content } = dynamic;
+  const adopted = await adoptDynamicFile({ stateDir, keepRevisions, content, registry });
+  if (!adopted.ok) {
+    log.error('the hand edit is not stored: the secrets file cannot be read', undefined, {
+      path: secretsPath(stateDir),
+    });
+    return contents;
+  }
+  if (adopted.content === content) return contents;
+  return { ...contents, dynamic: { state: 'read', content: adopted.content } };
+}
+
+/** A secrets file that does not parse gives no values: its refs are `sensitive-missing`. */
+async function storedSecrets(stateDir: string, log: Logger): Promise<Secrets> {
+  const path = secretsPath(stateDir);
+  const read = await readSecrets(path);
+  if (read.ok) return read.secrets;
+  log.error('the secrets file cannot be read', undefined, { path });
+  return {};
 }
 
 const errorLine =

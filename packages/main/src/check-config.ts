@@ -9,6 +9,8 @@ import { hostKits } from './host-kits.js';
 import { linkInstances } from './link-instances.js';
 import { mergeConfig } from './merge-config.js';
 import { readConfig, type ConfigFiles } from './read-config.js';
+import { readSecrets } from './read-secrets.js';
+import { secretsPath } from './state-files.js';
 
 /** What `config check` works on. */
 export interface CheckConfigInput extends AssemblePluginsInput {
@@ -36,7 +38,11 @@ export async function checkConfig(input: CheckConfigInput): Promise<readonly Iss
   const config = mergeConfig(read.contents);
   if (!config.ok) return withAssembly(config.issues);
   const registry = createPluginRegistry(assembly.manifest, hostKits);
-  const checked = await checkInstances({ config, registry, log });
+  // one that does not parse gives no values: its refs are `sensitive-missing`
+  const stored =
+    read.contents.dynamic.state === 'off' ? undefined : await readSecrets(secretsPath(stateDir));
+  const secrets = stored?.ok === true ? stored.secrets : {};
+  const checked = await checkInstances({ config, registry, log, secrets });
   if (!checked.ok) return withAssembly(checked.issues);
   return withAssembly(linkInstances(checked).issues);
 }
