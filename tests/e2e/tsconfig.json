@@ -9,6 +9,7 @@
   "references": [
     { "path": "../../packages/api-ws" },
     { "path": "../../packages/client" },
+    { "path": "../../packages/client/tsconfig.contract.json" },
     { "path": "../../packages/module-sdk" },
     { "path": "../../packages/driver-kit" },
     { "path": "../../packages/main" },
