@@ -19,6 +19,11 @@ async function store(
   target.state = 'arriving';
   const hash = createHash('sha512');
   let size = 0;
+  // 33 §9: an unknown or expired ref. Answered before the pipeline's abort cuts the connection.
+  const gone = (): void => {
+    emptyResponse(res, 404, { connection: 'close' });
+  };
+  target.removed.addEventListener('abort', gone, { once: true });
   try {
     await pipeline(
       req,
@@ -39,13 +44,15 @@ async function store(
     // a cut connection or a removed ref is nothing to report
     const cut = error instanceof Error && 'code' in error && error.code === 'ECONNRESET';
     if (!target.removed.aborted && !cut) log.error('upload not stored', error);
-    if (!res.destroyed) emptyResponse(res, 500);
+    if (!res.destroyed && !res.headersSent) emptyResponse(res, 500);
     return;
+  } finally {
+    target.removed.removeEventListener('abort', gone);
   }
-  // removed after the last byte, before this ran
+  // removed after the last byte, before this ran: `gone` may have missed it
   if (target.removed.aborted) {
     uploads.discard(target.file);
-    emptyResponse(res, 404);
+    if (!res.headersSent) emptyResponse(res, 404);
     return;
   }
   const sha512 = `sha512-${hash.digest('base64')}`;
