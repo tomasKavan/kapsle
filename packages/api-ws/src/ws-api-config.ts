@@ -1,4 +1,4 @@
-import type { PluginRef } from '@kapsle/module-sdk';
+import type { CoreKit, PluginRef, ValueType } from '@kapsle/module-sdk';
 
 /** Where a `ws` api listens (33 §10, 29 §9). */
 export interface WsListenConfig {
@@ -34,4 +34,44 @@ export interface WsApiConfig {
   readonly extensions: readonly PluginRef[];
   readonly limits?: WsLimitsConfig | undefined;
   readonly upload?: WsUploadConfig | undefined;
+}
+
+/** The schema of {@link WsApiConfig}, over the kit's `Values`. */
+export function wsApiConfig(Values: CoreKit['Values']): ValueType<WsApiConfig> {
+  const limit = () => Values.optional(Values.uint32());
+  return Values.struct({
+    listen: Values.optional(
+      Values.struct({
+        host: Values.string({ default: '0.0.0.0' }),
+        port: Values.uint16({ default: 8401 }),
+        tls: Values.optional(
+          Values.struct({ certFile: Values.string(), keyFile: Values.string() }),
+        ),
+      }),
+    ),
+    publicUrl: Values.optional(
+      Values.string({ label: 'Public URL', hint: 'https://byt3.t86.cz:8401' }),
+    ),
+    trustedProxies: Values.array(Values.string({ label: 'IP or CIDR' }), { default: [] }),
+    mdns: Values.bool({ default: true }),
+    extensions: Values.array(Values.plugin('ws-extension'), { default: [] }),
+    // the defaults are ws-kit's (33 §11)
+    limits: Values.optional(
+      Values.struct({
+        maxSessions: limit(),
+        maxMessageBytes: limit(),
+        maxSubscriptions: limit(),
+        defaultTimeoutMs: limit(),
+        maxTimeoutMs: limit(),
+        highWaterBytes: limit(),
+        stallMs: limit(),
+      }),
+    ),
+    upload: Values.optional(
+      Values.struct({
+        maxBytes: Values.uint32({ default: 50 * 2 ** 20 }),
+        maxRefs: Values.uint8({ default: 2 }),
+      }),
+    ),
+  });
 }
