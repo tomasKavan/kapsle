@@ -17,6 +17,7 @@ import {
   type ModuleInstance,
   type Request,
   type Response,
+  type Value as Payload,
 } from '@kapsle/module-sdk';
 import { fakeContext, FakePluginRegistry, type FakeContext } from '@kapsle/module-sdk/testing';
 
@@ -89,6 +90,7 @@ export interface Booted {
 export async function boot(
   initial: Partial<ControlSnapshot> = {},
   plugins?: FakePluginRegistry,
+  stateDir?: string,
 ): Promise<Booted> {
   const registry = plugins ?? (await deviceRegistry());
   const control = new FakeMainControl(initial);
@@ -97,6 +99,7 @@ export async function boot(
     id: driverId('main'),
     type: 'main',
     mainControl: control,
+    ...(stateDir !== undefined && { stateDir }),
   });
   let handler: Booted['handler'] | undefined;
   const register = ctx.messaging.onRequest.bind(ctx.messaging);
@@ -120,7 +123,7 @@ export async function boot(
 export async function callWithDeadline(
   { ctx, handler }: Booted,
   at: string,
-  payload: Readonly<Record<string, string>>,
+  payload: Payload,
   budgetMs: number,
 ): Promise<{ answer: () => Response | undefined }> {
   // The `address` a handler sees is the bare tail (05 §4), which `address()` cannot build.
@@ -158,11 +161,7 @@ export async function read({ ctx }: Booted, at: string): Promise<Value> {
 }
 
 /** A `CALL` on one of the driver's methods. */
-export function call(
-  { ctx }: Booted,
-  at: string,
-  payload?: Readonly<Record<string, string>>,
-): Promise<Response> {
+export function call({ ctx }: Booted, at: string, payload?: Payload): Promise<Response> {
   return ctx.messaging.request({
     address: address(driverId('main'), tail(at)),
     method: 'CALL',

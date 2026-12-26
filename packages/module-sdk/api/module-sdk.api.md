@@ -1024,6 +1024,12 @@ export { ResponseError }
 // @public
 export function scheduleRepeating(clock: Clock, intervalMs: Millis, overrunPolicy: OverrunPolicy, task: (deadline: Deadline) => Promise<void>): RepeatingTask;
 
+// @public
+export type SchemaMember = readonly [key: string | number, schema: ValueSchema, value: Value];
+
+// @public
+export function schemaMembers(schema: ValueSchema, value: Value): readonly SchemaMember[];
+
 export { Semantics }
 
 // @public

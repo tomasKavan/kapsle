@@ -1,8 +1,10 @@
 import { driverKit, type DriverKit } from '@kapsle/driver-kit';
 import {
   tail,
+  type ApplyResult,
   type BoundEndpoint,
   type CallOutcome,
+  type ConfigReading,
   type ControlSnapshot,
   type InstanceContext,
   type MainControl,
@@ -11,8 +13,12 @@ import {
   type Request,
 } from '@kapsle/module-sdk';
 
+import type { Changeset } from './changeset.js';
+import { ConfigMethods, isReloading, type Validation, type WriteError } from './config-methods.js';
+import type { KeptFile } from './kept-file.js';
 import type { MainConfig } from './main-config.js';
 import type { MainMethod, MainReading } from './main-devices.js';
+import type { RevisionInfo } from './revision-info.js';
 import { withinDeadline } from './within-deadline.js';
 
 const TOO_LATE = { ok: false, kind: 'timeout', detail: 'not done by the deadline' } as const;
@@ -48,6 +54,7 @@ export class MainDriver implements ModuleInstance<MainConfig> {
       await this.#bindReading('instances', (snapshot) => snapshot.instances),
     ];
     await this.#bindMethods(control);
+    await this.#bindConfigMethods(control);
   }
 
   start(): Promise<void> {
@@ -112,6 +119,34 @@ export class MainDriver implements ModuleInstance<MainConfig> {
     });
   }
 
+  /** Binds the config methods of 03 §2.4. */
+  async #bindConfigMethods(control: MainControl): Promise<void> {
+    const validate: BoundEndpoint<Validation, 'static-config'> = await this.#bindMethod('validate');
+    const apply: BoundEndpoint<ApplyResult, WriteError> = await this.#bindMethod('apply');
+    const revisions: BoundEndpoint<readonly RevisionInfo[], 'static-config'> =
+      await this.#bindMethod('revisions');
+    const revision: BoundEndpoint<KeptFile, 'static-config' | 'unknown-revision'> =
+      await this.#bindMethod('revision');
+    const rollback: BoundEndpoint<ApplyResult, WriteError | 'unknown-revision'> =
+      await this.#bindMethod('rollback');
+
+    const config = new ConfigMethods(this.#ctx, control, () => this.#configReading());
+    const byDeadline = <T>(req: Request, call: Promise<T>) =>
+      withinDeadline<T | typeof TOO_LATE>(this.#ctx.clock, req.deadline, call, TOO_LATE);
+    this.#kit.onCall(validate, (args: Changeset, req) => byDeadline(req, config.validate(args)));
+    this.#kit.onCall(apply, (args: Changeset, req) => byDeadline(req, config.apply(args)));
+    this.#kit.onCall(revisions, () => config.revisions());
+    this.#kit.onCall(revision, (args: { revision: number }) => config.revision(args.revision));
+    this.#kit.onCall(rollback, (args: { revision: number; baseRevision: number }, req) =>
+      byDeadline(req, config.rollback(args.revision, args.baseRevision)),
+    );
+  }
+
+  #configReading(): ConfigReading {
+    if (this.#snapshot === undefined) throw new Error('no snapshot for the config');
+    return this.#snapshot.config;
+  }
+
   /** Binds the device `main.<name>`, a single method, at the tail `name`. */
   async #bindMethod<R, E extends string>(name: string): Promise<BoundEndpoint<R, E>> {
     // The arguments are typed by the handler, so the handle does not carry them.
@@ -164,8 +199,7 @@ export class MainDriver implements ModuleInstance<MainConfig> {
   }
 
   #reload(control: MainControl): Promise<CallOutcome<void, 'busy'>> {
-    const phase = this.#snapshot?.config.reload?.phase;
-    if (phase === 'prepare' || phase === 'commit') {
+    if (isReloading(this.#configReading())) {
       return Promise.resolve({
         ok: false,
         kind: 'domain-error',

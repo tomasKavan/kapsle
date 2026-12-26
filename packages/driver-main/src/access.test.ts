@@ -17,6 +17,16 @@ describe('access', () => {
     expect(member(await field(name), 'access')).toEqual(access);
   });
 
+  it.each([
+    ['validate', { call: 'manage' }],
+    ['revisions', { call: 'manage' }],
+    ['revision', { call: 'manage' }],
+    ['apply', { call: 'administer', proof: true }],
+    ['rollback', { call: 'administer', proof: true }],
+  ])('[03 §2.4] %s is marked %o', async (name, access) => {
+    expect(member(await field(name), 'access')).toEqual(access);
+  });
+
   it('[03 §2.4] restartDaemon needs administer and proof (34-04-05 §6.1, §8)', async () => {
     expect(member(await field('restartDaemon'), 'access')).toEqual({
       call: 'administer',

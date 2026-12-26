@@ -57,6 +57,7 @@ export type {
 export type { ErrorKind } from './error-kind.js';
 export { getMany } from './fan-in.js';
 export type { InstanceContext } from './instance-context.js';
+export { schemaMembers, type SchemaMember } from './schema-members.js';
 export type { MainControl } from './main-control.js';
 export type { ControlSnapshot } from './control-snapshot.js';
 export type { PluginSettings } from './plugin-settings.js';
