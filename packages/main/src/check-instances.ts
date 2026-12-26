@@ -13,6 +13,7 @@ import { deepFreeze } from './deep-freeze.js';
 import type { ApiEntry, DriverEntry } from './instance-entry.js';
 import type { EntrySource, MergedConfig } from './merge-config.js';
 import type { Placement } from './placement.js';
+import type { Secrets } from './secrets.js';
 
 /** An entry whose module accepts its body (02 §7 step 4). */
 export interface CheckedInstance {
@@ -20,7 +21,7 @@ export interface CheckedInstance {
   readonly run: Placement;
   readonly source: EntrySource;
   readonly module: ModuleDescriptor<unknown>;
-  /** As written: what crosses to the instance (02 §6). */
+  /** As written, each secret ref replaced by its value: what crosses to the instance (02 §6). */
   readonly body: Readonly<Record<string, Value>>;
   /** `body` decoded by `module.config`. */
   readonly config: unknown;
@@ -39,6 +40,8 @@ export interface CheckInstancesInput {
   readonly registry: PluginRegistry;
   /** Gets the resource warnings. */
   readonly log: Logger;
+  /** A ref with no value here for its entry is `sensitive-missing` (03 §4); left out, none has. */
+  readonly secrets?: Secrets;
 }
 
 /** `issues` are those of `config` and of this step. */

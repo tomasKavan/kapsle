@@ -11,6 +11,7 @@ import type { Clock } from '@kapsle/module-sdk';
 import type { DriverId } from '@kapsle/module-sdk';
 import type { Event as Event_2 } from '@kapsle/module-sdk';
 import type { HostKits } from '@kapsle/module-sdk';
+import type { InstanceKey as InstanceKey_2 } from '@kapsle/module-sdk';
 import type { InstanceKind } from '@kapsle/module-sdk';
 import { Issue } from '@kapsle/module-sdk';
 import type { Level } from '@kapsle/module-sdk';
@@ -79,6 +80,7 @@ export interface CheckInstancesInput {
     }>;
     readonly log: Logger;
     readonly registry: PluginRegistry;
+    readonly secrets?: Secrets;
 }
 
 // @public
@@ -633,6 +635,15 @@ export type RuntimeDirResult = {
 
 // @public
 export type RuntimeMode = 'service' | 'user';
+
+// @public
+export interface Secret {
+    readonly owner: InstanceKey_2;
+    readonly value: string;
+}
+
+// @public
+export type Secrets = Readonly<Record<string, Secret>>;
 
 // @public
 export interface Skeleton {
