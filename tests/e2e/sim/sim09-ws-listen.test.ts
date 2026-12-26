@@ -3,10 +3,10 @@ import path from 'node:path';
 
 import { apiId } from '@kapsle/module-sdk';
 import type { HttpRoute, TlsFiles } from '@kapsle/ws-kit';
-import { Bonjour, type Service } from 'bonjour-service';
-import { expect, onTestFinished } from 'vitest';
+import { expect } from 'vitest';
 
 import { e2e, makeConfig } from '../harness/define.js';
+import { browse } from '../harness/mdns.js';
 import {
   certificate,
   client,
@@ -22,42 +22,6 @@ const config = makeConfig({
   title: 'where a listener listens and what it advertises',
   description: 'Host and port, TLS from files and mDNS (29 §3, §9; 33 §8)',
 });
-
-/** Browses `_kapsle._tcp`; `up` and `down` resolve for the service on `port`. */
-function browse() {
-  const bonjour = new Bonjour();
-  const ups: Service[] = [];
-  const downs: Service[] = [];
-  const waiting = new Set<() => void>();
-  const wake = (): void => {
-    for (const check of waiting) check();
-  };
-  const browser = bonjour.find({ type: 'kapsle', protocol: 'tcp' });
-  browser.on('up', (service) => {
-    ups.push(service);
-    wake();
-  });
-  browser.on('down', (service) => {
-    downs.push(service);
-    wake();
-  });
-  onTestFinished(() => {
-    browser.stop();
-    bonjour.destroy();
-  });
-  const find = (list: readonly Service[], port: number): Promise<Service> =>
-    new Promise((resolve) => {
-      const check = (): void => {
-        const service = list.find((s) => s.port === port);
-        if (service === undefined) return;
-        waiting.delete(check);
-        resolve(service);
-      };
-      waiting.add(check);
-      check();
-    });
-  return { ups, up: (port: number) => find(ups, port), down: (port: number) => find(downs, port) };
-}
 
 e2e(config, (test) => {
   test('[29 §9] listens on the configured host and port only', async () => {

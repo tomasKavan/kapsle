@@ -17,6 +17,7 @@ import { Outbox } from './outbox.js';
 import { parseClientMessage } from './parse-client-message.js';
 import { PendingReceives } from './pending-receives.js';
 import type { Gate } from './gate.js';
+import type { RequestsInFlight } from './requests-in-flight.js';
 import { relayRequest } from './relay-request.js';
 import { Subscriber } from './subscriber.js';
 import type { SubscriptionHub } from './subscription-hub.js';
@@ -40,6 +41,7 @@ interface Shared {
   readonly uploads: Uploads | undefined;
   /** The extension that owns each control type. */
   readonly owners: ReadonlyMap<string, WsExtension>;
+  readonly requests: RequestsInFlight;
   /** Told once, when the connection ends. */
   readonly ended: (connection: Connection) => void;
 }
@@ -102,6 +104,11 @@ export class Connection {
     this.end();
   }
 
+  /** Closes a connection that has had no server hello (33 §2.1). */
+  closeUnlessOpen(code: number): void {
+    if (this.state.phase !== 'open') this.close(code);
+  }
+
   private isEnded(): boolean {
     return this.state.phase === 'ended';
   }
@@ -158,7 +165,7 @@ export class Connection {
         return;
       case 'open':
         if (message.kind === 'control') void this.deliver(this.state.session, message.msg);
-        else void this.request(message.request);
+        else this.onRequest(message.request);
         return;
       case 'ended':
         return;
@@ -258,6 +265,15 @@ export class Connection {
     }
     this.shared.options.log.error('onConnection failed', error, { extension });
     this.close(1011);
+  }
+
+  private onRequest(sent: WireRequest): void {
+    const { requests } = this.shared;
+    // no hook runs and no driver sees it (33 §2.1)
+    if (requests.draining) {
+      const error = { kind: 'not-ready', detail: 'the api is draining' } as const;
+      this.write({ re: sent.id, ok: false, error } satisfies WireResponse);
+    } else void requests.track(this.request(sent));
   }
 
   private async request(sent: WireRequest): Promise<void> {

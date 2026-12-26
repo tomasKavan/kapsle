@@ -13,6 +13,8 @@ export interface UpgradeHandlerOptions {
   readonly publicUrl: URL;
   readonly forwarded: (req: IncomingMessage) => Forwarded;
   readonly host: SessionHost;
+  /** True from `drain` on: an upgrade is 503. */
+  readonly draining: () => boolean;
   readonly maxSessions: number;
   readonly maxMessageBytes: number;
   readonly clock: Clock;
@@ -49,7 +51,8 @@ export function createUpgradeHandler(
       log.debug('socket failed', { reason: error.message });
     });
     const { origin } = req.headers;
-    if (req.url?.split('?')[0] !== '/ws') reject(socket, 404);
+    if (options.draining()) reject(socket, 503);
+    else if (req.url?.split('?')[0] !== '/ws') reject(socket, 404);
     else if (origin !== undefined && origin !== publicUrl.origin) reject(socket, 403);
     else if (server.clients.size >= options.maxSessions) reject(socket, 503);
     else {
