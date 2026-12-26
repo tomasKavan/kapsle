@@ -191,7 +191,7 @@ Startup is one sequence, run once, in order:
 
 1. **Assemble the plugin manifest** (04 §6.1) — built-ins and plugins alike, one mechanism. Before it, a staged plugin generation becomes current (04 §9.2).
 2. **Read** `/etc/kapsle/config.yaml` — with `main.dynamicConfig`, also the dynamic file and the secrets file (03). A missing dynamic file is an empty one.
-3. **Check the skeleton** — `main`'s own value types, checked binding (06 §5.1). The top level holds `main:`, `drivers:` and `apis:` only; `drivers:`/`apis:` are maps keyed by id. Each entry splits into its **head** — `type`, `run` and, for an api, `drivers` — and its **body**, everything else. Only the head is `main`'s; the body is the module's (step 4). `main.bootstrap` splits the same way: `enabled` is `main`'s, the rest is api-bootstrap's (03).
+3. **Check the skeleton** — `main`'s own value types, checked binding (06 §5.1). The top level holds `main:`, `drivers:` and `apis:` only; `drivers:`/`apis:` are maps keyed by id. Each entry splits into its **head** — `type`, `run` and, for an api, `drivers` — and its **body**, everything else. Only the head is `main`'s; the body is the module's (step 4). `main.bootstrap` splits the same way: `enabled` is `main`'s, the rest is api-bootstrap's. Unlike a head, `enabled` is also passed on: while it is not `off`, `main` checks and hands over the two together as the config of the bootstrap api (03 §6.1).
 
    ```ts
    const ID = '^[A-Za-z0-9_-]+$';                    // every key under drivers:/apis: — 'main' and 'bootstrap' are reserved (03)
