@@ -10,6 +10,9 @@ import type { Clock } from '@kapsle/module-sdk';
 import type { Control } from '@kapsle/client';
 import type { Limits } from '@kapsle/client';
 import type { Logger } from '@kapsle/module-sdk';
+import type { MessagingHandle } from '@kapsle/module-sdk';
+import type { WireRequest } from '@kapsle/client';
+import type { WireResponse } from '@kapsle/client';
 
 // @public
 export function createSessionHost(options: SessionHostOptions): SessionHost;
@@ -52,6 +55,28 @@ export interface MdnsAdvertiser {
 export const packageName: string;
 
 // @public
+export interface RequestCtx {
+    msg: WireRequest;
+    refuse(error: {
+        kind: string;
+        code: string;
+        detail?: string;
+    }): void;
+    readonly sent: WireRequest;
+    // (undocumented)
+    readonly session: Session;
+}
+
+// @public
+export interface ResponseCtx {
+    // (undocumented)
+    readonly msg: WireRequest;
+    res: WireResponse;
+    // (undocumented)
+    readonly session: Session;
+}
+
+// @public
 export interface Session {
     // (undocumented)
     close(code: number, reason?: string): void;
@@ -84,6 +109,7 @@ export interface SessionHostOptions {
     readonly limits?: Partial<Limits>;
     // (undocumented)
     readonly log: Logger;
+    readonly messaging: MessagingHandle;
 }
 
 // @public
@@ -119,6 +145,8 @@ export const ws: WsKit['ws'];
 
 // @public
 export interface WsExtension {
+    afterRequest?(ctx: ResponseCtx): void;
+    beforeRequest?(ctx: RequestCtx): void | Promise<void>;
     httpRoutes?(): readonly HttpRoute[];
     mdnsTxt?(): Readonly<Record<string, string>>;
     readonly messageTypes?: readonly string[];

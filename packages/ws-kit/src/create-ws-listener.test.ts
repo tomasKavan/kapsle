@@ -1,5 +1,5 @@
 import { apiId, millis } from '@kapsle/module-sdk';
-import { FakeClock, FakeLogger } from '@kapsle/module-sdk/testing';
+import { FakeClock, FakeLogger, FakeMessaging } from '@kapsle/module-sdk/testing';
 import { describe, expect, it } from 'vitest';
 
 import { createWsListener } from './create-ws-listener.js';
@@ -8,6 +8,7 @@ const build = (publicUrl: string) => () =>
   createWsListener({
     apiId: apiId('ws'),
     kapsleVersion: '1.2.3',
+    messaging: new FakeMessaging(new FakeClock()),
     extensions: [],
     clock: new FakeClock(millis(0)),
     log: new FakeLogger(),

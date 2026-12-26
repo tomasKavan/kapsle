@@ -1,6 +1,6 @@
 import type { Limits, Value } from '@kapsle/client';
 import { apiId, millis } from '@kapsle/module-sdk';
-import { FakeClock, FakeLogger } from '@kapsle/module-sdk/testing';
+import { FakeClock, FakeLogger, FakeMessaging } from '@kapsle/module-sdk/testing';
 
 import { createSessionHost } from '../create-session-host.js';
 import type { HostedExtension } from '../hosted-extension.js';
@@ -22,13 +22,24 @@ export interface Rig {
   advance(ms: number): Promise<void>;
 }
 
+/** A clock and the api's messaging on it, made before the host so that links can be set up. */
+export interface World {
+  readonly clock: FakeClock;
+  readonly messaging: FakeMessaging;
+}
+
 /** A session host on a fake clock, with the extensions under the ids `ext0`, `ext1`, …. */
-export function rig(extensions: readonly WsExtension[] = [], limits?: Partial<Limits>): Rig {
-  const clock = new FakeClock();
+export function rig(
+  extensions: readonly WsExtension[] = [],
+  limits?: Partial<Limits>,
+  world?: World,
+): Rig {
+  const clock = world?.clock ?? new FakeClock();
   const log = new FakeLogger();
   const host = createSessionHost({
     apiId: apiId('ws'),
     kapsleVersion: '1.2.3',
+    messaging: world?.messaging ?? new FakeMessaging(clock),
     extensions: extensions.map((extension, i): HostedExtension => ({
       id: `ext${String(i)}`,
       extension,

@@ -7,7 +7,7 @@ import path from 'node:path';
 import { promisify } from 'node:util';
 
 import { apiId } from '@kapsle/module-sdk';
-import { FakeClock, FakeLogger } from '@kapsle/module-sdk/testing';
+import { FakeClock, FakeLogger, FakeMessaging } from '@kapsle/module-sdk/testing';
 import {
   createWsListener,
   type HttpRoute,
@@ -41,6 +41,7 @@ export async function startListener(setup: ListenerSetup = {}): Promise<Listenin
   const listener = createWsListener({
     apiId: apiId('ws'),
     kapsleVersion: '1.2.3',
+    messaging: new FakeMessaging(clock),
     listen: { host: '127.0.0.1', port: 0 },
     ...(defaultMdns ? {} : { mdns: false }),
     ...options,

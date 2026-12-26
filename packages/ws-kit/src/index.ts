@@ -13,6 +13,8 @@ export type { HostedExtension } from './hosted-extension.js';
 export type { HttpRoute } from './http-route.js';
 export type { ListenOptions } from './listen-options.js';
 export type { MdnsAdvertiser } from './mdns-advertiser.js';
+export type { RequestCtx } from './request-ctx.js';
+export type { ResponseCtx } from './response-ctx.js';
 export type { TlsFiles } from './tls-files.js';
 export type { WsListener } from './ws-listener.js';
 export type { WsListenerDeps } from './ws-listener-deps.js';
