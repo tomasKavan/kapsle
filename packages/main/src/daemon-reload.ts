@@ -5,6 +5,7 @@ import type {
   Issue,
   Logger,
   PluginRegistry,
+  ReloadProgress,
   Value,
 } from '@kapsle/module-sdk';
 
@@ -39,6 +40,10 @@ export interface DaemonReload {
 export interface CheckedFiles extends ReloadConfig {
   /** What is left out of the dynamic file, and why. */
   readonly issues: readonly Issue[];
+  /** The dynamic file's; 0 without one. */
+  readonly revision: number;
+  /** The static file as written. */
+  readonly staticContent: Value;
   /** The dynamic file as written; `undefined` when it was not read or does not parse. */
   readonly dynamic: Value | undefined;
 }
@@ -70,6 +75,12 @@ export interface ReloadSteps {
     | { readonly ok: false; readonly issues: readonly Issue[] }
   >;
   report(issues: readonly Issue[], accepted: boolean): void;
+  /** What `MainControl` shows of the reload (03 §3.2). `publish` makes `files` the config shown. */
+  readonly shown: {
+    rejected(issues: readonly Issue[]): void;
+    publish(files: CheckedFiles, issues: readonly Issue[], reload: ReloadProgress): Promise<void>;
+    progress(reload: ReloadProgress): void;
+  };
   applyLogging(main: MainConfig): Promise<void>;
   /**
    * `daemonLogFile` is `main.logging.file` of the config the instance is spawned for, `privates`
@@ -92,10 +103,14 @@ export async function reloadDaemon(
   steps: ReloadSteps,
 ): Promise<DaemonReload> {
   const next = await steps.checkFiles(daemon.dynamicConfig);
-  if (!next.ok) return { ok: false, issues: next.issues };
+  if (!next.ok) {
+    steps.shown.rejected(next.issues);
+    return { ok: false, issues: next.issues };
+  }
   const before = daemon.config;
   if (next.issues.some((issue) => !isTolerated(issue, before, next))) {
     steps.report(next.issues, false);
+    steps.shown.rejected(next.issues);
     return { ok: false, issues: next.issues };
   }
 
@@ -115,7 +130,15 @@ export async function reloadDaemon(
     for (const runner of daemon.runners.values()) runner.setDaemonLogFile(logFile);
   }
   sendPrivateLinks(daemon, plan, before, next);
-  await apply(daemon, plan, next, steps);
+  const progress = (
+    phase: ReloadProgress['phase'],
+    results: ReloadProgress['results'] = {},
+  ): ReloadProgress => ({ revision: next.revision, phase, results });
+  await steps.shown.publish(next, issues, progress('prepare'));
+  const results = await apply(daemon, plan, next, steps, () => {
+    steps.shown.progress(progress('commit'));
+  });
+  steps.shown.progress(progress('done', results));
   return { ok: true, issues };
 }
 
@@ -144,7 +167,7 @@ interface Target {
 }
 
 /** The instances that have an entry: `apis.bootstrap` has none, and no runner yet. */
-function targetsOf({ drivers, apis }: ReloadConfig): ReadonlyMap<InstanceKey, Target> {
+export function targetsOf({ drivers, apis }: ReloadConfig): ReadonlyMap<InstanceKey, Target> {
   return new Map<InstanceKey, Target>([
     ...Object.entries(drivers).map(([id, instance]): [InstanceKey, Target] => [
       `drivers.${id}`,
@@ -195,14 +218,19 @@ function sendPrivateLinks(
   }
 }
 
-/** Prepare for every instance, then commit (02 §7.1, 05 §10). Failures are logged. */
+/**
+ * Prepare for every instance, then commit (02 §7.1, 05 §10). Failures are logged. Returns how each
+ * instance of the plan ended (03 §3.2); `committing` runs between the two.
+ */
 async function apply(
   { runners }: RunningDaemon,
   plan: ReloadPlan,
   next: CheckedFiles,
   steps: ReloadSteps,
-): Promise<void> {
+  committing: () => void,
+): Promise<ReloadProgress['results']> {
   const targets = targetsOf(next);
+  const failed = new Set<InstanceKey>();
 
   const logFailure = (what: string, error: unknown, kind: InstanceKind, id: string): void => {
     steps.log.error(`${what} failed`, error, { instanceId: id, kind });
@@ -222,6 +250,7 @@ async function apply(
           await run(runner, key);
         } catch (error) {
           rejected.add(key);
+          failed.add(key);
           logFailure(what, error, runner.kind, runner.id);
         }
       }),
@@ -253,6 +282,7 @@ async function apply(
     ),
     reloadEach(plan.linksOnly, 'relink', (runner, { links }) => runner.relink(links, 'prepare')),
   ]);
+  committing();
 
   const spawned = [...plan.added, ...plan.replaced].flatMap((key) => {
     const target = targets.get(key);
@@ -264,6 +294,7 @@ async function apply(
       runners.set(key, one.runner);
       return [one];
     } catch (error) {
+      failed.add(key);
       logFailure('spawn', error, kind, id);
       return [];
     }
@@ -282,4 +313,15 @@ async function apply(
       (runner, { links }) => runner.relink(links, 'commit'),
     ),
   ]);
+
+  // `apis.bootstrap` has no runner yet, so no result
+  const planned = [plan.removed, plan.replaced, plan.changed, plan.linksOnly, plan.added]
+    .flat()
+    .filter((key) => key !== 'apis.bootstrap');
+  return Object.fromEntries(
+    planned.map((key) => {
+      const ok = !failed.has(key) && runners.get(key)?.state !== 'failed';
+      return [key, ok ? 'ok' : 'failed'];
+    }),
+  );
 }

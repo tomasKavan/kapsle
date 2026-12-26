@@ -1,6 +1,11 @@
 // What a `Runner` and its bootstrap send each other (02 §8). Plain data, checked where it arrives.
-import type { InstanceKind, Level, Value } from '@kapsle/module-sdk';
+import type { InstanceKey, InstanceKind, Level, Value } from '@kapsle/module-sdk';
 import { z } from 'zod';
+
+import { instanceKey } from './instance-key-schema.js';
+import { value } from './value-schema.js';
+
+export { value };
 
 /** A `ManifestEntry` as it crosses. */
 export interface PlainEntry {
@@ -29,7 +34,8 @@ export interface SpawnMessage {
 /**
  * Every later message to a host. `stop` runs drain, then stop; `halt` only stop (05 §12);
  * `unlink` closes the links of an instance whose call overran; `daemonLogFile` and `privateLinks`
- * get no reply.
+ * get no reply. `control` and `controlResult` go to the `main` driver only: a snapshot of
+ * `MainControl`, the first one before `configure`, and the answer of a `controlCall`.
  */
 export type HostMessage =
   | { readonly op: 'configure'; readonly seq: number; readonly body: Value }
@@ -48,13 +54,30 @@ export type HostMessage =
     }
   | { readonly op: 'stop' | 'halt' | 'unlink' }
   | { readonly op: 'daemonLogFile'; readonly path?: string }
-  | { readonly op: 'privateLinks'; readonly links: readonly string[] };
+  | { readonly op: 'privateLinks'; readonly links: readonly string[] }
+  | { readonly op: 'control'; readonly snapshot: Value }
+  | { readonly op: 'controlResult'; readonly id: number; readonly error?: string };
+
+/** A call of `ctx.mainControl`, answered by the `controlResult` of the same `id`. */
+export type ControlCall =
+  | {
+      readonly op: 'controlCall';
+      readonly id: number;
+      readonly method: 'restart';
+      readonly key: InstanceKey;
+    }
+  | {
+      readonly op: 'controlCall';
+      readonly id: number;
+      readonly method: 'reload' | 'restartDaemon';
+    };
 
 /**
  * Every message from a host. `retire` answers a `prepareReload` of an instance with no `reload`:
  * the runner has to stop it (02 §8).
  */
 export type RunnerMessage =
+  | ControlCall
   | {
       readonly op: 'result';
       readonly seq: number;
@@ -73,18 +96,6 @@ export type RunnerMessage =
         readonly err?: Readonly<Record<string, Value>> | undefined;
       };
     };
-
-/** A `Value`; `z.json()` would give mutable arrays. */
-export const value: z.ZodType<Value> = z.lazy(() =>
-  z.union([
-    z.string(),
-    z.number(),
-    z.boolean(),
-    z.null(),
-    z.array(value).readonly(),
-    z.record(z.string(), value),
-  ]),
-);
 
 const record = z.record(z.string(), value);
 
@@ -130,9 +141,26 @@ export const hostMessage: z.ZodType<HostMessage> = z.union([
   z.object({ op: z.enum(['stop', 'halt', 'unlink']) }),
   z.object({ op: z.literal('daemonLogFile'), path: z.string().exactOptional() }),
   z.object({ op: z.literal('privateLinks'), links: z.array(z.string()) }),
+  z.object({ op: z.literal('control'), snapshot: value }),
+  z.object({ op: z.literal('controlResult'), id: z.number(), error: z.string().exactOptional() }),
+]);
+
+const controlCall = z.discriminatedUnion('method', [
+  z.object({
+    op: z.literal('controlCall'),
+    id: z.number(),
+    method: z.literal('restart'),
+    key: instanceKey,
+  }),
+  z.object({
+    op: z.literal('controlCall'),
+    id: z.number(),
+    method: z.enum(['reload', 'restartDaemon']),
+  }),
 ]);
 
 export const runnerMessage: z.ZodType<RunnerMessage> = z.discriminatedUnion('op', [
+  controlCall,
   z.object({
     op: z.literal('result'),
     seq: z.number(),

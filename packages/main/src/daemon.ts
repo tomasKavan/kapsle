@@ -1,12 +1,14 @@
 import { join } from 'node:path';
 import { createPluginRegistry, SystemClock, systemCalendar } from '@kapsle/module-sdk';
-import type { Issue, Logger, PluginRegistry } from '@kapsle/module-sdk';
+import type { CalendarClock, InstanceKey, Issue, Logger, PluginRegistry } from '@kapsle/module-sdk';
 
 import { adoptDynamicFile } from './adopt-dynamic-file.js';
 import { assemblePlugins, type AssemblePluginsInput } from './assemble-plugins.js';
 import { checkInstances } from './check-instances.js';
+import { ControlState } from './control-state.js';
 import {
   reloadDaemon,
+  targetsOf,
   type CheckedFiles,
   type DaemonReload,
   type ReloadSteps,
@@ -17,11 +19,11 @@ import { hostKits } from './host-kits.js';
 import { KV, linkInstances, privateLinks, type LinkedInstance } from './link-instances.js';
 import { createLogSinks, type LogSinks, type LogSinksDeps } from './log-sinks.js';
 import type { LoggingConfig, MainConfig } from './main-config.js';
+import { createMainControl } from './main-control.js';
 import { mergeConfig } from './merge-config.js';
 import { promoteGeneration } from './promote-generation.js';
 import { readConfigFiles, type ConfigContents } from './read-config.js';
 import { readSecrets } from './read-secrets.js';
-import type { InstanceKey } from './reload-plan.js';
 import {
   createRunnerFactory,
   type RunnerFactory,
@@ -43,6 +45,12 @@ export interface DaemonOptions extends AssemblePluginsInput {
 export interface DaemonDeps extends LogSinksDeps {
   /** Default: `createRunnerFactory`. */
   readonly createRunnerFactory?: (options: RunnerFactoryOptions) => RunnerFactory;
+  /** Dates `since` of the instances reading (03 §2.3). Default: `systemCalendar`. */
+  readonly calendar?: CalendarClock;
+  /**
+   * Ends the process, the last act of `MainControl.restartDaemon` (04 §9.4). Default: exit code 0.
+   */
+  readonly exit?: () => void;
 }
 
 /** A started daemon. */
@@ -132,58 +140,22 @@ async function boot(
     return { ok: false, kind: 'runtime-dir', path, reason };
   }
 
-  const factory = (deps.createRunnerFactory ?? createRunnerFactory)({
-    runtimeDir: runtime.path,
-    stateDir: options.stateDir,
-    clock: new SystemClock(),
-    sinks,
-  });
-  const spawn: ReloadSteps['spawn'] = (kind, id, instance, daemonLogFile, privates) => {
-    const { module, type, run, links, config: decoded } = instance;
-    const runner = factory.spawn(module, kind, id, type, run, links, assembly.manifest);
-    if (daemonLogFile !== undefined) runner.setDaemonLogFile(daemonLogFile);
-    if (privates.length > 0) runner.setPrivateLinks(privates);
-    return { runner, config: decoded };
-  };
-  const spawnAll = (
-    kind: 'driver' | 'api',
-    entries: Readonly<Record<string, LinkedInstance>>,
-  ): [InstanceKey, Spawned][] =>
-    Object.entries(entries).map(([id, instance]) => [
-      `${kind}s.${id}`,
-      spawn(
-        kind,
-        id,
-        instance,
-        config.main.logging?.file,
-        kind === 'api' ? privateLinks(instance, config.drivers) : [],
-      ),
-    ]);
-  const spawned = [...spawnAll('driver', config.drivers), ...spawnAll('api', config.apis)];
-  await bringUp(
-    spawned.map(([, instance]) => instance),
-    log,
-  );
-
   const running: RunningDaemon = {
     dynamicConfig: config.main.dynamicConfig,
     config,
-    runners: new Map(spawned.map(([key, { runner }]) => [key, runner])),
+    runners: new Map(),
   };
-  const reload = (): Promise<DaemonReload> =>
-    reloadDaemon(running, {
-      registry,
-      log,
-      checkFiles: (dynamicConfig) => checkFiles(options, registry, log, { dynamicConfig }),
-      report: (issues, accepted) => {
-        logIssues(issues, accepted ? warn : errorLine(log));
-      },
-      // without the key the settings are again those of before the config was read (07 §3.3.1)
-      applyLogging: ({ logging }) =>
-        applyLogging(sinks, logging ?? { level: 'info', pretty: false }),
-      spawn,
-      bringUp: (instances) => bringUp(instances, log),
-    });
+  const { builtInRoot, systemRoot, stateDir } = options;
+  const state = new ControlState({
+    mode: config.main.dynamicConfig ? 'dynamic' : 'static',
+    stateDir,
+    roots: { builtin: builtInRoot, ...(systemRoot === undefined ? {} : { system: systemRoot }) },
+    registry,
+    calendar: deps.calendar ?? systemCalendar,
+    log,
+    runners: running.runners,
+  });
+  await state.publish(config, config.issues);
 
   const shutDown = async (): Promise<void> => {
     const runners = [...running.runners.values()];
@@ -199,22 +171,107 @@ async function boot(
     await stopAll(runners.filter(isKv), log);
     await sinks.close();
   };
-  return { ok: true, daemon: serialized(reload, shutDown) };
+  // a `main` driver may call before the passes below have ended
+  let markBooted = (): void => undefined;
+  const booted = new Promise<void>((resolve) => {
+    markBooted = resolve;
+  });
+  const queue = serialized(booted);
+  const reload = (): Promise<DaemonReload> =>
+    queue.run(() =>
+      reloadDaemon(running, {
+        registry,
+        log,
+        checkFiles: (dynamicConfig) => checkFiles(options, registry, log, { dynamicConfig }),
+        report: (issues, accepted) => {
+          logIssues(issues, accepted ? warn : errorLine(log));
+        },
+        shown: state,
+        // without the key the settings are again those of before the config was read (07 §3.3.1)
+        applyLogging: ({ logging }) =>
+          applyLogging(sinks, logging ?? { level: 'info', pretty: false }),
+        spawn,
+        bringUp: (instances) => bringUp(instances, log),
+      }),
+    );
+  const stop = (): Promise<void> => queue.stop(shutDown);
+  const exit =
+    deps.exit ??
+    ((): void => {
+      process.exit(0);
+    });
+  let exiting: Promise<void> | undefined;
+
+  const factory = (deps.createRunnerFactory ?? createRunnerFactory)({
+    runtimeDir: runtime.path,
+    stateDir,
+    clock: new SystemClock(),
+    sinks,
+    mainControl: createMainControl(state, {
+      restart: (key) => queue.run(() => restart(key)),
+      reload,
+      shutDown: () => (exiting ??= stop().finally(exit)),
+      failed: (what, error) => {
+        log.error(`${what} failed`, error);
+      },
+    }),
+  });
+  const spawn: ReloadSteps['spawn'] = (kind, id, instance, daemonLogFile, privates) => {
+    const { module, type, run, links, config: decoded } = instance;
+    const runner = factory.spawn(module, kind, id, type, run, links, assembly.manifest);
+    state.track(runner, instance);
+    if (daemonLogFile !== undefined) runner.setDaemonLogFile(daemonLogFile);
+    if (privates.length > 0) runner.setPrivateLinks(privates);
+    return { runner, config: decoded };
+  };
+  /** Spawns an instance of the running config and holds its runner. */
+  const launch = (
+    key: InstanceKey,
+    kind: 'driver' | 'api',
+    id: string,
+    instance: LinkedInstance,
+  ): Spawned => {
+    const { main, drivers } = running.config;
+    const privates = kind === 'api' ? privateLinks(instance, drivers) : [];
+    const spawned = spawn(kind, id, instance, main.logging?.file, privates);
+    running.runners.set(key, spawned.runner);
+    return spawned;
+  };
+  /** The explicit restart of 02 §7.1: a stopped runner is done for, so a new one is spawned. */
+  const restart = async (key: InstanceKey): Promise<void> => {
+    const target = targetsOf(running.config).get(key);
+    if (target === undefined) throw new Error(`unknown-instance: ${key}`);
+    const old = running.runners.get(key);
+    if (old !== undefined) await stopAll([old], log);
+    running.runners.delete(key);
+    await bringUp([launch(key, target.kind, target.id, target.instance)], log);
+  };
+
+  const spawned = [...targetsOf(config)].map(([key, { kind, id, instance }]) =>
+    launch(key, kind, id, instance),
+  );
+  await bringUp(spawned, log);
+  markBooted();
+
+  return { ok: true, daemon: { reload, stop } };
 }
 
-/** A reload and the stop never interleave: each waits for the calls before it. */
-function serialized(reload: () => Promise<DaemonReload>, stop: () => Promise<void>): Daemon {
-  let last: Promise<unknown> = Promise.resolve();
+/**
+ * The calls that change the instances never interleave: each waits for those before it, the first
+ * for `ready`. After `stop` none is taken.
+ */
+function serialized(ready: Promise<void>) {
+  let last: Promise<unknown> = ready;
   let stopped: Promise<void> | undefined;
   const settled = (): void => undefined;
   return {
-    reload: () => {
+    run: <T>(task: () => Promise<T>): Promise<T> => {
       if (stopped !== undefined) return Promise.reject(new Error('the daemon is stopping'));
-      const result = last.then(reload);
+      const result = last.then(task);
       last = result.then(settled, settled);
       return result;
     },
-    stop: () => (stopped ??= last.then(stop)),
+    stop: (task: () => Promise<void>): Promise<void> => (stopped ??= last.then(task)),
   };
 }
 
@@ -274,6 +331,8 @@ async function checkFiles(
     drivers: linked.drivers,
     apis: linked.apis,
     issues: linked.issues,
+    revision: merged.revision,
+    staticContent: read.contents.staticContent,
     dynamic: dynamic.state === 'read' ? dynamic.content : undefined,
   };
 }

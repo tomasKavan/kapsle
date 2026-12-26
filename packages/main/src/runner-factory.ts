@@ -2,6 +2,7 @@ import type {
   Clock,
   DriverId,
   InstanceKind,
+  MainControl,
   Manifest,
   ManifestEntry,
   ModuleDescriptor,
@@ -47,6 +48,11 @@ export interface RunnerFactoryOptions {
   readonly clock: Clock;
   /** `log` is `main`'s own; `write` takes the lines of the instances. */
   readonly sinks: Pick<LogSinks, 'log' | 'write'>;
+  /**
+   * `ctx.mainControl` of the driver `main`, carried over its runner's channel (02 §8). No other
+   * instance gets it.
+   */
+  readonly mainControl?: MainControl;
 }
 
 /** What the runners need from outside (basics/03 §1.1.6). `net` frees a crashed driver's socket. */
@@ -80,6 +86,10 @@ export function createRunnerFactory(
         clock,
         sinks,
         net,
+        // no other instance gets it (02 §8)
+        ...(kind === 'driver' && id === 'main' && options.mainControl !== undefined
+          ? { mainControl: options.mainControl }
+          : {}),
         spawn: {
           kind,
           type,
