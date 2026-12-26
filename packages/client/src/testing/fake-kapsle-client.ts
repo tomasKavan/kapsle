@@ -2,6 +2,7 @@ import { addressCovers } from '../address-covers.js';
 import type { CallOptions } from '../call-options.js';
 import { ClientError } from '../client-error.js';
 import type { ClientState } from '../client-state.js';
+import { connectionLost } from '../connection-lost.js';
 import type { KapsleClient } from '../kapsle-client.js';
 import type { ServerHello } from '../server-hello.js';
 import type { Value } from '../value.js';
@@ -202,8 +203,4 @@ export class FakeKapsleClient implements KapsleClient {
 
 function resolveReply(reply: Reply, arg: Value): Value | ClientError {
   return typeof reply === 'function' ? reply(arg) : reply;
-}
-
-function connectionLost(): ClientError {
-  return new ClientError({ kind: 'ws', code: 'connection-lost' });
 }
