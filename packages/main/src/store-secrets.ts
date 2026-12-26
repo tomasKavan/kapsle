@@ -1,7 +1,9 @@
+import { randomBytes } from 'node:crypto';
 import type { InstanceKey, PluginRegistry } from '@kapsle/module-sdk';
 
+import { mapEntry } from './map-entry.js';
 import type { Mapping } from './mapping.js';
-import type { Secrets } from './secrets.js';
+import type { Secret, Secrets } from './secrets.js';
 
 /** One entry that is about to be written to the dynamic file. */
 export interface StoreSecretsInput {
@@ -23,6 +25,19 @@ export interface StoredEntry {
  * Moves every plain `sensitive` value of an entry, nested plugins included, under a new random ref
  * (03 §4, §5.1). A ref, and a member no schema describes, stay as they are. Nothing is checked.
  */
-export function storeSecrets(input: StoreSecretsInput): Promise<StoredEntry> {
-  throw new Error(`NotImplemented: storeSecrets ${input.key}`);
+export async function storeSecrets(input: StoreSecretsInput): Promise<StoredEntry> {
+  const { key, registry } = input;
+  const secrets: Record<string, Secret> = {};
+  const entry = await mapEntry(key, input.entry, registry, {
+    secret: (value) => {
+      // anything else is left for the check to report
+      if (typeof value !== 'string') return value;
+      // hex, so never `static` or `hidden`
+      const ref = randomBytes(10).toString('hex');
+      secrets[ref] = { owner: key, value };
+      return { $secret: ref };
+    },
+    undescribed: (value) => value,
+  });
+  return { entry, secrets };
 }

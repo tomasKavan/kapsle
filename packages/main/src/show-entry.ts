@@ -1,6 +1,9 @@
+import { isDeepStrictEqual } from 'node:util';
 import type { InstanceKey, PluginRegistry } from '@kapsle/module-sdk';
 
+import { mapEntry } from './map-entry.js';
 import type { Mapping } from './mapping.js';
+import { isSecretRef } from './secret-ref.js';
 
 /** One entry of a config file that is about to be shown. */
 export interface ShowEntryInput {
@@ -19,6 +22,18 @@ export interface ShowEntryInput {
  * sensitive values as refs, `{ $secret: static }` in a static entry, and in a dynamic one
  * `{ $secret: hidden }` for what no schema describes.
  */
-export function showEntry(input: ShowEntryInput): Promise<Mapping> {
-  throw new Error(`NotImplemented: showEntry ${input.key}`);
+export async function showEntry(input: ShowEntryInput): Promise<Mapping> {
+  const { key, source, entry, revisionEntry, registry } = input;
+  if (source === 'static') {
+    const hide = () => ({ $secret: 'static' });
+    return mapEntry(key, entry, registry, { secret: hide, undescribed: hide });
+  }
+  // `main` wrote the copy, so its secrets are refs already
+  if (isDeepStrictEqual(entry, revisionEntry)) return entry;
+  const hide = () => ({ $secret: 'hidden' });
+  return mapEntry(key, entry, registry, {
+    // a plain value not yet moved to the secrets file is never shown
+    secret: (value) => (isSecretRef(value) ? value : hide()),
+    undescribed: hide,
+  });
 }
