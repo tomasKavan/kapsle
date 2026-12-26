@@ -139,6 +139,10 @@ export class HostedRunner<Config> implements Runner<Config> {
     if (!this.#isOver()) this.#postDaemonLogFile();
   }
 
+  setPrivateLinks(): void {
+    throw new Error('NotImplemented');
+  }
+
   async stop(): Promise<void> {
     if (this.#state === 'stopping' || this.#state === 'stopped') return;
     this.#state = 'stopping';

@@ -9,6 +9,8 @@ import type { MessageId } from './message-id.js';
 
 /** A `CALL` in flight. Awaiting it gives the final `Response`. */
 export interface CallHandle extends PromiseLike<Response> {
+  /** The `CALL`'s own, to subscribe `$getCallProgress.<id>` (05 §7.2). */
+  readonly id: MessageId;
   /** The body is `{ progress: number; description?: string }` (05 §7.2). */
   getProgress(): Promise<Response>;
 }
@@ -26,6 +28,8 @@ export interface MessagingHandle {
     options?: Request['options'],
   ): Promise<Response>;
   call(address: Address, payload?: Value, deadline?: Deadline): CallHandle;
+  /** The same three, each request with `origin.client`: for an api's end client. */
+  withClient(client: string): Pick<MessagingHandle, 'get' | 'set' | 'call'>;
   /** `GET <driverId>:$introspect`, `since` as `options.since` (05 §6). */
   introspect(driverId: DriverId, since?: Generation): Promise<Response>;
   /** Subscribing an address already active replaces its handler. */
@@ -33,8 +37,15 @@ export interface MessagingHandle {
   unsubscribe(address: Address): void;
   /** This instance's own want-list, not the wire-level `$subscriptions`. */
   listSubscriptions(): readonly Address[];
-  /** This instance's declared links, live across a reload. */
-  links(): readonly { readonly driver: DriverId; readonly up: boolean }[];
+  /**
+   * This instance's declared links, live across a reload. `private`: declared in an api's config
+   * and not in its `drivers:`, so the api does not relay it.
+   */
+  links(): readonly {
+    readonly driver: DriverId;
+    readonly up: boolean;
+    readonly private?: true;
+  }[];
   /** Returns the function that stops listening. */
   onLink(onChange: (driver: DriverId, up: boolean) => void): () => void;
   /** Until it is called, every request answers `not-ready`. */

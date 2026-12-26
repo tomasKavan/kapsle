@@ -46,6 +46,7 @@ export interface LinkClient extends Pick<
   | 'get'
   | 'set'
   | 'call'
+  | 'withClient'
   | 'introspect'
   | 'subscribe'
   | 'unsubscribe'
@@ -280,9 +281,15 @@ export function createLinkClient(options: LinkClientOptions, deps: LinkDeps = {}
       const response = request('CALL', to, { id, payload, deadline });
       const progress = toAddress(parseAddress(to).driverId, reservedTails.getCallProgress(id));
       return {
+        get id(): MessageId {
+          throw new Error('NotImplemented');
+        },
         then: (onfulfilled, onrejected) => response.then(onfulfilled, onrejected),
         getProgress: () => request('GET', progress),
       };
+    },
+    withClient() {
+      throw new Error('NotImplemented');
     },
     introspect: (driver, since) =>
       request('GET', toAddress(driver, reservedTails.introspect), {

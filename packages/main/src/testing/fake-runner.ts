@@ -10,9 +10,12 @@ export interface FakeRunnerCall {
   readonly args: readonly Value[];
 }
 
-/** What a `FakeRunnerFactory` records; `setDaemonLogFile` is in its list alone (02 §10.9). */
+/**
+ * What a `FakeRunnerFactory` records; `setDaemonLogFile` and `setPrivateLinks` are in its list alone
+ * (02 §10.9).
+ */
 export interface FakeRecordedCall {
-  readonly method: FakeRunnerCall['method'] | 'setDaemonLogFile';
+  readonly method: FakeRunnerCall['method'] | 'setDaemonLogFile' | 'setPrivateLinks';
   readonly args: readonly Value[];
 }
 
@@ -95,6 +98,10 @@ export class ScriptedRunner implements FakeRunner<unknown> {
 
   setDaemonLogFile(path: string | undefined): void {
     this.#record({ method: 'setDaemonLogFile', args: path === undefined ? [] : [path] });
+  }
+
+  setPrivateLinks(drivers: readonly DriverId[]): void {
+    this.#record({ method: 'setPrivateLinks', args: [value.parse(drivers)] });
   }
 
   async stop(): Promise<void> {

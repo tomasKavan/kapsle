@@ -84,6 +84,7 @@ export async function createSuspendableDispatcher(
       get: client.get,
       set: client.set,
       call: client.call,
+      withClient: client.withClient,
       introspect: client.introspect,
       subscribe: client.subscribe,
       unsubscribe: client.unsubscribe,
