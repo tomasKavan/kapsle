@@ -86,9 +86,12 @@ export class ApplyHarness {
     await rm(this.#root, { recursive: true, force: true });
   }
 
-  /** `dynamicConfig` is on. JSON is YAML. */
-  writeStatic(entries: { drivers?: Entries; apis?: Entries } = {}): Promise<void> {
-    const config = { main: { dynamicConfig: true }, ...entries };
+  /** JSON is YAML. */
+  writeStatic(
+    entries: { drivers?: Entries; apis?: Entries } = {},
+    { dynamicConfig = true }: { readonly dynamicConfig?: boolean } = {},
+  ): Promise<void> {
+    const config = { main: { dynamicConfig }, ...entries };
     return writeFile(join(this.#configDir, 'config.yaml'), JSON.stringify(config));
   }
 

@@ -97,6 +97,50 @@ describe('apply: flow', () => {
     },
   );
 
+  /** Revision 1 runs; a hand edit changes `A` and adds an invalid `BAD`, so the reload is rejected. */
+  async function handEditRejected(): Promise<() => Promise<ApplyResult>> {
+    await h.writeStatic();
+    await h.writeDynamic({ revision: 1, drivers: DYNAMIC });
+    const daemon = await h.start();
+    // what a tab read before the edit
+    const candidate = h.candidate({ drivers: { set: { C: ok('c') } } });
+    await h.files.writeDynamic({
+      revision: 1,
+      drivers: { ...DYNAMIC, A: ok('a', { marker: 'hand' }), BAD: { type: 'module-ok' } },
+    });
+    expect((await daemon.reload()).ok).toBe(false);
+    // the hand edit got its own revision, although the reload was rejected
+    expect(await h.files.readDynamic()).toMatchObject({ revision: 2 });
+    return () => h.control.apply(candidate, 1);
+  }
+
+  it('[03 §5.1] after a rejected reload of a hand edit, the old `baseRevision` is `conflict`', async () => {
+    const applyOld = await handEditRejected();
+    const files = await h.configFiles();
+
+    expect(await applyOld()).toEqual(refusedWith('conflict'));
+
+    expect(await h.configFiles()).toEqual(files);
+  });
+
+  it('[03 §2.3] after a rejected reload of a hand edit, `revision` is that of the file', async () => {
+    await handEditRejected();
+
+    expect(h.revision).toBe(2);
+  });
+
+  it('[03 §8] static mode: `apply` is `static-config`; nothing written, no runner called', async () => {
+    await h.writeStatic({ drivers: { A: ok('a') } }, { dynamicConfig: false });
+    await h.start();
+    const files = await h.configFiles();
+    const calls = h.runners.calls.length;
+
+    await expect(h.apply({ drivers: { set: { C: ok('c') } } })).rejects.toThrow('static-config');
+
+    expect(await h.configFiles()).toEqual(files);
+    expect(h.runners.calls).toHaveLength(calls);
+  });
+
   it('[03 §8] a second apply while one runs is `busy`; nothing written', async () => {
     await started();
     const release = h.hold('A', 'prepareReload');
