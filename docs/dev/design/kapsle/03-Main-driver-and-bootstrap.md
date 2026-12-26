@@ -192,7 +192,7 @@ apply(cs)
 
 **`apply` answers before the reload runs**, for two reasons:
 
-- An apply relayed by an api the reload stops would wait forever: drain waits for the call in flight (29 §3), the call waits for the reload, until its deadline.
+- An apply relayed by an api the reload stops would never be answered: drain waits for the call in flight, the call waits for the reload, until drain gives up (29 §3) and the connection closes.
 - The result survives a reconnect: progress lives in `config.reload` and `instances`, not in a response that may never arrive.
 
 ```
