@@ -121,6 +121,80 @@ describe('the dispatcher, requests', () => {
     expect(new Set(sent.map((req) => req.id)).size).toBe(3);
   });
 
+  it('[05 §13] withClient: get, set and call reach the handler with that origin.client', async () => {
+    const w = world();
+    const kvEnd = provider(w);
+    const api = await w.dispatcher('ws', 'api', [kv]);
+    await w.settle();
+    const deadline = deadlineFrom(w.clock, millis(300));
+    const session = api.messaging.withClient('c1');
+
+    void session.get(at('a'), deadline, { returnFields: true });
+    void session.set(at('b'), 5, deadline, { returnFields: false });
+    void session.call(at('c'), { x: 1 }, deadline);
+    await w.settle();
+
+    const origin = { instanceId: 'ws', instanceType: 'api', client: 'c1' };
+    expect(kvEnd.requests()).toMatchObject([
+      { method: 'GET', address: 'kv:a', options: { returnFields: true }, deadline: 300 },
+      { method: 'SET', address: 'kv:b', payload: 5, options: { returnFields: false } },
+      { method: 'CALL', address: 'kv:c', payload: { x: 1 }, deadline: 300 },
+    ]);
+    expect(kvEnd.requests().map((req) => req.origin)).toEqual([origin, origin, origin]);
+  });
+
+  it('[05 §13] the same calls without withClient have no origin.client', async () => {
+    const { driver, api } = await pair();
+    const origins: Request['origin'][] = [];
+    driver.messaging.onRequest((req) => {
+      origins.push(req.origin);
+      return ok(req, null);
+    });
+    await api.messaging.withClient('c1').get(at('a'));
+    origins.length = 0;
+
+    await api.messaging.get(at('a'));
+    await api.messaging.set(at('a'), 1);
+    await api.messaging.call(at('a'));
+
+    const origin = { instanceId: 'ws', instanceType: 'api' };
+    expect(origins).toEqual([origin, origin, origin]);
+  });
+
+  it('[05 §11] origin.client of withClient stays; instanceId and instanceType come from core', async () => {
+    const { driver, api } = await pair();
+    const origins: Request['origin'][] = [];
+    driver.messaging.onRequest((req) => {
+      origins.push(req.origin);
+      return ok(req, null);
+    });
+
+    await api.messaging.withClient('c1').get(at('a'));
+    await api.messaging.withClient('c2').get(at('a'));
+
+    expect(origins).toEqual([
+      { instanceId: 'ws', instanceType: 'api', client: 'c1' },
+      { instanceId: 'ws', instanceType: 'api', client: 'c2' },
+    ]);
+  });
+
+  it('[05 §13] CallHandle.id is the id the handler sees, also through withClient', async () => {
+    const { driver, api } = await pair();
+    const seen: string[] = [];
+    driver.messaging.onRequest((req) => {
+      seen.push(req.id);
+      return ok(req, null);
+    });
+
+    const own = api.messaging.call(at('a'));
+    const session = api.messaging.withClient('c1').call(at('a'));
+    const ids = [own.id, session.id];
+    await own;
+    await session;
+
+    expect(seen).toEqual(ids);
+  });
+
   it('[05 §13] introspect(driverId) is the Request of a hand-built GET of $introspect', async () => {
     const w = world();
     const kvEnd = provider(w);

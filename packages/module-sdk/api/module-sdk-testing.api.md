@@ -106,10 +106,7 @@ export class FakeMessaging implements MessagingHandle {
     introspect(driverId: DriverId, since?: Generation): Promise<Response_2>;
     linkDown(id: DriverId): void;
     // (undocumented)
-    links(): readonly {
-        readonly driver: DriverId;
-        readonly up: boolean;
-    }[];
+    links(): ReturnType<MessagingHandle['links']>;
     linkUp(id: DriverId): void;
     // (undocumented)
     listSubscriptions(): readonly Address[];
@@ -121,6 +118,7 @@ export class FakeMessaging implements MessagingHandle {
     // (undocumented)
     onSubscribe(expand: (pattern: Tail) => readonly Tail[]): void;
     peer(id: DriverId, peer: Peer): this;
+    privateLinks(...ids: DriverId[]): void;
     // (undocumented)
     reportProgress(callId: MessageId, progress: number, description?: string): void;
     request(req: {
@@ -135,6 +133,8 @@ export class FakeMessaging implements MessagingHandle {
     subscribe(address: Address, onEvent: (event: Event_2) => void): void;
     // (undocumented)
     unsubscribe(address: Address): void;
+    // (undocumented)
+    withClient(client: string): Pick<MessagingHandle, 'get' | 'set' | 'call'>;
 }
 
 // @public

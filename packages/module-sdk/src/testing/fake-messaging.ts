@@ -51,6 +51,8 @@ interface Draft {
   readonly payload?: Value | undefined;
   readonly options?: Request['options'];
   readonly deadline?: Deadline | undefined;
+  /** Absent: the next one. */
+  readonly id?: MessageId;
 }
 
 // Whoever plays the consumer in `request()`.
@@ -64,6 +66,7 @@ export class FakeMessaging implements MessagingHandle {
   readonly #clock: FakeClock;
   readonly #id: DriverId;
   readonly #links = new Map<DriverId, Link>();
+  #private: ReadonlySet<DriverId> = new Set();
   readonly #wanted = new Map<Address, Subscription>();
   readonly #linkListeners = new Set<(driver: DriverId, up: boolean) => void>();
   readonly #emitListeners = new Set<(tail: Tail, value: Value) => void>();
@@ -124,6 +127,19 @@ export class FakeMessaging implements MessagingHandle {
     this.#connected(id, link);
   }
 
+  /**
+   * The whole list of private peers (05 §4). Fires `onLink`, with the current `up`, for each that
+   * changes.
+   */
+  privateLinks(...ids: DriverId[]): void {
+    for (const id of ids) this.#link(id);
+    const before = this.#private;
+    this.#private = new Set(ids);
+    for (const [id, { up }] of this.#links) {
+      if (before.has(id) !== this.#private.has(id)) this.#linkChanged(id, up);
+    }
+  }
+
   /** The test plays the consumer: goes through the handler given to `onRequest`. */
   async request(req: {
     address: Address;
@@ -177,7 +193,7 @@ export class FakeMessaging implements MessagingHandle {
     deadline?: Deadline,
     options?: Request['options'],
   ): Promise<Response> {
-    return this.#send({ address, method: 'GET', deadline, ...(options && { options }) });
+    return this.#get(this.#origin(), address, deadline, options);
   }
 
   async set(
@@ -186,35 +202,32 @@ export class FakeMessaging implements MessagingHandle {
     deadline?: Deadline,
     options?: Request['options'],
   ): Promise<Response> {
-    return this.#send({ address, method: 'SET', payload, deadline, ...(options && { options }) });
+    return this.#set(this.#origin(), address, payload, deadline, options);
   }
 
   call(address: Address, payload?: Value, deadline?: Deadline): CallHandle {
-    let done = false;
-    const response = this.#send({ address, method: 'CALL', payload, deadline }).then((res) => {
-      done = true;
-      return res;
-    });
+    return this.#startCall(this.#origin(), address, payload, deadline);
+  }
+
+  withClient(client: string): Pick<MessagingHandle, 'get' | 'set' | 'call'> {
+    const origin = { ...this.#origin(), client };
     return {
-      then: (onfulfilled, onrejected) => response.then(onfulfilled, onrejected),
-      // A fake peer reports no progress, so it is not asked (#175).
-      getProgress: () => {
-        const id = this.#messageId();
-        return Promise.resolve(
-          done
-            ? this.#failed(id, 'unknown-address', 'the call has its response')
-            : this.#answered(id, { progress: 0 }),
-        );
-      },
+      get: async (address, deadline, options) => this.#get(origin, address, deadline, options),
+      set: async (address, payload, deadline, options) =>
+        this.#set(origin, address, payload, deadline, options),
+      call: (address, payload, deadline) => this.#startCall(origin, address, payload, deadline),
     };
   }
 
   async introspect(driverId: DriverId, since?: Generation): Promise<Response> {
-    return this.#send({
-      address: address(driverId, reservedTails.introspect),
-      method: 'GET',
-      ...(since && { options: { since } }),
-    });
+    return this.#send(
+      {
+        address: address(driverId, reservedTails.introspect),
+        method: 'GET',
+        ...(since && { options: { since } }),
+      },
+      this.#origin(),
+    );
   }
 
   subscribe(address: Address, onEvent: (event: Event) => void): void {
@@ -233,8 +246,12 @@ export class FakeMessaging implements MessagingHandle {
     return [...this.#wanted.keys()];
   }
 
-  links(): readonly { readonly driver: DriverId; readonly up: boolean }[] {
-    return [...this.#links].map(([driver, { up }]) => ({ driver, up }));
+  links(): ReturnType<MessagingHandle['links']> {
+    return [...this.#links].map(([driver, { up }]) => ({
+      driver,
+      up,
+      ...(this.#private.has(driver) && { private: true as const }),
+    }));
   }
 
   onLink(onChange: (driver: DriverId, up: boolean) => void): () => void {
@@ -270,6 +287,49 @@ export class FakeMessaging implements MessagingHandle {
     };
     this.#progress.set(callId, value);
     this.emit(reservedTails.getCallProgress(callId), value);
+  }
+
+  #get(
+    origin: Origin,
+    address: Address,
+    deadline?: Deadline,
+    options?: Request['options'],
+  ): Promise<Response> {
+    return this.#send({ address, method: 'GET', deadline, ...(options && { options }) }, origin);
+  }
+
+  #set(
+    origin: Origin,
+    address: Address,
+    payload: Value,
+    deadline?: Deadline,
+    options?: Request['options'],
+  ): Promise<Response> {
+    const draft: Draft = { address, method: 'SET', payload, deadline };
+    return this.#send({ ...draft, ...(options && { options }) }, origin);
+  }
+
+  #startCall(origin: Origin, address: Address, payload?: Value, deadline?: Deadline): CallHandle {
+    const id = this.#messageId();
+    let done = false;
+    const draft: Draft = { id, address, method: 'CALL', payload, deadline };
+    const response = this.#send(draft, origin).then((res) => {
+      done = true;
+      return res;
+    });
+    return {
+      id,
+      then: (onfulfilled, onrejected) => response.then(onfulfilled, onrejected),
+      // A fake peer reports no progress, so it is not asked (#175).
+      getProgress: () => {
+        const poll = this.#messageId();
+        return Promise.resolve(
+          done
+            ? this.#failed(poll, 'unknown-address', 'the call has its response')
+            : this.#answered(poll, { progress: 0 }),
+        );
+      },
+    };
   }
 
   /** @throws Error when nothing was set up for `id`: a fake invents no answer (05 §13) */
@@ -335,10 +395,10 @@ export class FakeMessaging implements MessagingHandle {
     return messageId(`fake-${String(this.#messages)}`);
   }
 
-  #compose({ address, method, payload, options, deadline }: Draft, origin: Origin): Request {
+  #compose({ id, address, method, payload, options, deadline }: Draft, origin: Origin): Request {
     return {
       v: 1,
-      id: this.#messageId(),
+      id: id ?? this.#messageId(),
       address,
       method,
       ...(payload === undefined ? {} : { payload }),
@@ -349,10 +409,10 @@ export class FakeMessaging implements MessagingHandle {
   }
 
   /** A request of the module to a peer. */
-  #send(draft: Draft): Promise<Response> {
+  #send(draft: Draft, origin: Origin): Promise<Response> {
     const { driverId, tail } = parseAddress(draft.address);
     const link = this.#link(driverId);
-    const req = this.#compose(draft, this.#origin());
+    const req = this.#compose(draft, origin);
     this.#calls.push(req);
     const refused = this.#refused(req, tail);
     return refused === undefined ? this.#forward(link, req) : Promise.resolve(refused);

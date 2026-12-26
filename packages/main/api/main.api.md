@@ -574,6 +574,7 @@ export interface Runner<Config> {
     prepareReload(config: Config, links: readonly DriverId[]): Promise<void>;
     relink(links: readonly DriverId[], phase: 'prepare' | 'commit'): Promise<void>;
     setDaemonLogFile(path: string | undefined): void;
+    setPrivateLinks(drivers: readonly DriverId[]): void;
     start(): Promise<void>;
     // (undocumented)
     readonly state: RunnerState;

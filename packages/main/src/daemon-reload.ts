@@ -1,7 +1,14 @@
 import { isDeepStrictEqual } from 'node:util';
-import type { InstanceKind, Issue, Logger, PluginRegistry, Value } from '@kapsle/module-sdk';
+import type {
+  DriverId,
+  InstanceKind,
+  Issue,
+  Logger,
+  PluginRegistry,
+  Value,
+} from '@kapsle/module-sdk';
 
-import type { LinkedInstance } from './link-instances.js';
+import { privateLinks, type LinkedInstance } from './link-instances.js';
 import type { MainConfig } from './main-config.js';
 import { isMapping } from './mapping.js';
 import {
@@ -64,12 +71,16 @@ export interface ReloadSteps {
   >;
   report(issues: readonly Issue[], accepted: boolean): void;
   applyLogging(main: MainConfig): Promise<void>;
-  /** `daemonLogFile` is `main.logging.file` of the config the instance is spawned for. */
+  /**
+   * `daemonLogFile` is `main.logging.file` of the config the instance is spawned for, `privates`
+   * its private links there, none for a driver.
+   */
   spawn(
     kind: InstanceKind,
     id: string,
     instance: LinkedInstance,
     daemonLogFile: string | undefined,
+    privates: readonly DriverId[],
   ): Spawned;
   /** Configures, then starts; a failure is logged. */
   bringUp(instances: readonly Spawned[]): Promise<void>;
@@ -103,6 +114,7 @@ export async function reloadDaemon(
   if (logFile !== before.main.logging?.file) {
     for (const runner of daemon.runners.values()) runner.setDaemonLogFile(logFile);
   }
+  sendPrivateLinks(daemon, plan, before, next);
   await apply(daemon, plan, next, steps);
   return { ok: true, issues };
 }
@@ -158,6 +170,29 @@ function planOf(
     }),
   );
   return computeReloadPlan(config, next, registry, failed);
+}
+
+/**
+ * The new list to each api that keeps its runner and whose private links change, whatever its
+ * bucket (02 §7.1). A replaced one gets it at its spawn.
+ */
+function sendPrivateLinks(
+  { runners }: RunningDaemon,
+  plan: ReloadPlan,
+  before: ReloadConfig,
+  next: ReloadConfig,
+): void {
+  for (const [id, instance] of Object.entries(next.apis)) {
+    const key: InstanceKey = `apis.${id}`;
+    const runner = runners.get(key);
+    const previous = before.apis[id];
+    if (runner === undefined || previous === undefined || plan.replaced.includes(key)) continue;
+    const had = privateLinks(previous, before.drivers);
+    const has = privateLinks(instance, next.drivers);
+    // neither holds a driver twice
+    if (had.length === has.length && has.every((to) => had.includes(to))) continue;
+    runner.setPrivateLinks(has);
+  }
 }
 
 /** Prepare for every instance, then commit (02 §7.1, 05 §10). Failures are logged. */
@@ -224,7 +259,8 @@ async function apply(
     if (target === undefined) return [];
     const { kind, id, instance } = target;
     try {
-      const one = steps.spawn(kind, id, instance, next.main.logging?.file);
+      const privates = kind === 'api' ? privateLinks(instance, next.drivers) : [];
+      const one = steps.spawn(kind, id, instance, next.main.logging?.file, privates);
       runners.set(key, one.runner);
       return [one];
     } catch (error) {

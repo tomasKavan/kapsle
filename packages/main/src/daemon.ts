@@ -13,7 +13,7 @@ import {
   type Spawned,
 } from './daemon-reload.js';
 import { hostKits } from './host-kits.js';
-import { KV, linkInstances, type LinkedInstance } from './link-instances.js';
+import { KV, linkInstances, privateLinks, type LinkedInstance } from './link-instances.js';
 import { createLogSinks, type LogSinks, type LogSinksDeps } from './log-sinks.js';
 import type { LoggingConfig, MainConfig } from './main-config.js';
 import { mergeConfig } from './merge-config.js';
@@ -134,10 +134,11 @@ async function boot(
     clock: new SystemClock(),
     sinks,
   });
-  const spawn: ReloadSteps['spawn'] = (kind, id, instance, daemonLogFile) => {
+  const spawn: ReloadSteps['spawn'] = (kind, id, instance, daemonLogFile, privates) => {
     const { module, type, run, links, config: decoded } = instance;
     const runner = factory.spawn(module, kind, id, type, run, links, assembly.manifest);
     if (daemonLogFile !== undefined) runner.setDaemonLogFile(daemonLogFile);
+    if (privates.length > 0) runner.setPrivateLinks(privates);
     return { runner, config: decoded };
   };
   const spawnAll = (
@@ -146,7 +147,13 @@ async function boot(
   ): [InstanceKey, Spawned][] =>
     Object.entries(entries).map(([id, instance]) => [
       `${kind}s.${id}`,
-      spawn(kind, id, instance, config.main.logging?.file),
+      spawn(
+        kind,
+        id,
+        instance,
+        config.main.logging?.file,
+        kind === 'api' ? privateLinks(instance, config.drivers) : [],
+      ),
     ]);
   const spawned = [...spawnAll('driver', config.drivers), ...spawnAll('api', config.apis)];
   await bringUp(

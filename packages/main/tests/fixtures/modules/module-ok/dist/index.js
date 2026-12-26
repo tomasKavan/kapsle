@@ -16,7 +16,8 @@ const never = () => new Promise(() => {});
  * as `createInstance` saw it and as it is now. `identity` records `ctx.id` and `ctx.type`.
  * `hooks` says which of `prepareReload` and `reload` the instance has (absent: neither). Both
  * record the config they got and the links of then; `failAt` and `hangAt` of the current config
- * govern `prepareReload`, those of the new one `reload`. `watchLinks` records each `onLink`.
+ * govern `prepareReload`, those of the new one `reload`. `watchLinks` records each `onLink`, with
+ * `private` of the link then, and in `configure` the links as `createInstance` saw them.
  * `follow` subscribes `di.01` of that driver and records each value.
  */
 function mockInstance(ctx) {
@@ -34,6 +35,9 @@ function mockInstance(ctx) {
     }
   };
   const logFileAtCreate = logFile();
+  const ownLinks = () =>
+    ctx.messaging.links().map((link) => ({ driver: link.driver, private: link.private }));
+  const linksAtCreate = ownLinks();
 
   const record = (event, extra = {}) => {
     if (config.events === undefined) return;
@@ -99,7 +103,11 @@ function mockInstance(ctx) {
       if (config.hooks === 'both' || config.hooks === 'prepare') this.prepareReload = prepareReload;
       if (config.hooks === 'both' || config.hooks === 'reload') this.reload = reload;
       if (config.watchLinks) {
-        ctx.messaging.onLink((driver, up) => record('link', { driver, up }));
+        record('links', { atCreate: linksAtCreate });
+        ctx.messaging.onLink((driver, up) => {
+          const own = ownLinks().find((link) => link.driver === driver);
+          record('link', { driver, up, private: own?.private });
+        });
       }
       if (config.follow !== undefined) {
         ctx.messaging.subscribe(`${config.follow}:di.01`, (event) => {

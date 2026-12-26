@@ -549,6 +549,80 @@ describe("the daemon's log file", () => {
   });
 });
 
+describe('private links of an api', () => {
+  /** `[kind id, list]` of every `setPrivateLinks`, by instance, each list sorted. */
+  const sent = (): [string, string[]][] =>
+    fake.calls
+      .filter((call) => call.method === 'setPrivateLinks')
+      .map((call): [string, string[]] => [
+        `${call.kind} ${call.id}`,
+        z.array(z.string()).parse(call.args[0]).sort(),
+      ])
+      .sort(([a], [b]) => a.localeCompare(b));
+
+  const DRIVERS = `
+drivers:
+  PLC: { type: module-ok, name: plc }
+  EXT: { type: module-ok, name: ext, peers: [PLC] }
+`;
+  const startWith = async (...apis: string[]): Promise<void> => {
+    await writeStatic(`${DRIVERS}apis:\n${apis.map((api) => `  ${api}\n`).join('')}`);
+    await started();
+  };
+
+  it('[05 §13] a link only a nested plugin declares is private', async () => {
+    await installModules(builtInRoot, ['module-nested']);
+
+    await startWith(
+      'ws: { type: module-nested, drivers: [PLC], part: { use: linking-part, config: { peer: EXT } } }',
+    );
+
+    expect(sent()).toEqual([['api ws', ['EXT']]]);
+  });
+
+  it('[05 §13] a link that drivers: holds too is not private', async () => {
+    await startWith('ws: { type: module-ok, name: ws, drivers: [PLC], peers: [PLC, EXT] }');
+
+    expect(sent()).toEqual([['api ws', ['EXT']]]);
+  });
+
+  it('[05 §13] kv is not private', async () => {
+    await startWith('ws: { type: module-ok, name: ws, peers: [kv, EXT] }');
+
+    expect(sent()).toEqual([['api ws', ['EXT']]]);
+  });
+
+  it("[02 §8] the list is the declared links not in drivers:, with '*' expanded", async () => {
+    await startWith(
+      "all: { type: module-ok, name: a, drivers: ['*'], peers: [EXT, main] }",
+      'none: { type: module-ok, name: b, peers: [EXT, PLC, kv] }',
+    );
+
+    expect(sent()).toEqual([
+      ['api all', ['main']],
+      ['api none', ['EXT', 'PLC']],
+    ]);
+  });
+
+  it('[02 §8] sent right after spawn to an api with private links, only then', async () => {
+    await startWith(
+      'ws: { type: module-ok, name: ws, drivers: [PLC], peers: [EXT] }',
+      'plain: { type: module-ok, name: plain, drivers: [PLC] }',
+    );
+
+    expect(sent()).toEqual([['api ws', ['EXT']]]);
+    expect(calls()[0]).toBe('setPrivateLinks api ws');
+    expect(callsOf('api', 'ws')).toEqual(['configure', 'start']);
+  });
+
+  it('[02 §10.7] no driver gets setPrivateLinks at startup', async () => {
+    // the driver EXT has a link of its own, and no `drivers:`
+    await startWith('ws: { type: module-ok, name: ws, peers: [PLC] }');
+
+    expect(sent()).toEqual([['api ws', ['PLC']]]);
+  });
+});
+
 describe('stop', () => {
   const stops = (): string[] => calls().filter((call) => call.startsWith('stop'));
 

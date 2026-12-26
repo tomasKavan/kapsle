@@ -84,6 +84,8 @@ function host(spawned: SpawnMessage, port: BootstrapPort, deps: BootstrapDeps): 
   let daemonLogFile: string | undefined;
   /** The declared links; a reload replaces them. */
   let links: readonly DriverId[] = spawned.links.map((name) => driverId(name));
+  /** Those of `links()` with `private: true`. */
+  let privateLinks: readonly DriverId[] = [];
   /** Set by a `configure` that succeeded in time; `start` needs it (02 §7). */
   let configured: Module | undefined;
   /** The `configure` whose success still counts. */
@@ -117,6 +119,7 @@ function host(spawned: SpawnMessage, port: BootstrapPort, deps: BootstrapDeps): 
           },
           deps,
         );
+        dispatcher.setPrivateLinks(privateLinks);
       }
       return dispatcher;
     });
@@ -262,6 +265,10 @@ function host(spawned: SpawnMessage, port: BootstrapPort, deps: BootstrapDeps): 
           break;
         case 'daemonLogFile':
           daemonLogFile = message.path;
+          break;
+        case 'privateLinks':
+          privateLinks = message.links.map((name) => driverId(name));
+          dispatcher?.setPrivateLinks(privateLinks);
           break;
       }
     },

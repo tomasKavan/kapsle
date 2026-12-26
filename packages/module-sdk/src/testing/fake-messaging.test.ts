@@ -32,6 +32,9 @@ messagingContract(() => {
     linkUp: (id) => {
       messaging.linkUp(id);
     },
+    privateLinks: (...ids) => {
+      messaging.privateLinks(...ids);
+    },
     request: (req) => messaging.request(req),
   };
 });
@@ -86,6 +89,28 @@ function pendingCall(messaging: FakeMessaging): {
 }
 
 describe('FakeMessaging', () => {
+  it('[05 §13] privateLinks is the whole list; onLink only for each that changes', () => {
+    const { messaging } = setup();
+    const [a, b, c] = [driverId('a'), driverId('b'), driverId('c')];
+    for (const id of [a, b, c]) messaging.peer(id, (req) => ok(req, null));
+    messaging.linkDown(c);
+    messaging.privateLinks(a, b);
+    const seen: [string, boolean][] = [];
+    messaging.onLink((driver, up) => seen.push([driver, up]));
+
+    messaging.privateLinks(b, c);
+
+    expect(seen).toEqual([
+      [a, true],
+      [c, false],
+    ]);
+    expect(messaging.links()).toEqual([
+      { driver: a, up: true },
+      { driver: b, up: true, private: true },
+      { driver: c, up: false, private: true },
+    ]);
+  });
+
   it('[05 §13] a call to a driver that is not a peer throws, naming the id', async () => {
     const { messaging } = setup();
     const nobody = driverId('nobody');

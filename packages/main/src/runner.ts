@@ -30,6 +30,12 @@ export interface Runner<Config> {
    */
   setDaemonLogFile(path: string | undefined): void;
   /**
+   * The links with `private: true` in `links()` of the instance from now on (05 §4), the whole
+   * list. No lifecycle call: no reply, no change of `state`. Does nothing on a stopped or lost
+   * instance.
+   */
+  setPrivateLinks(drivers: readonly DriverId[]): void;
+  /**
    * `instance.drain()`, then `instance.stop()`, with 3 s each; an overrun terminates the thread or
    * process. Resolves without doing anything when stopping or stopped.
    */

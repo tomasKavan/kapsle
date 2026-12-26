@@ -61,6 +61,8 @@ interface MockEvent {
   readonly links?: readonly string[];
   readonly driver?: string;
   readonly up?: boolean;
+  readonly private?: boolean;
+  readonly atCreate?: readonly { readonly driver: string; readonly private?: boolean }[];
   readonly value?: Value;
 }
 
@@ -1423,6 +1425,142 @@ describe("Runner: the daemon's log file", () => {
     const sent = handle.sent.length;
 
     runner.setDaemonLogFile(A);
+
+    expect(handle.sent).toHaveLength(sent);
+    expect(runner.state).toBe('failed');
+  });
+});
+
+describe('Runner: private links', () => {
+  const EXT2 = driverId('ext2');
+  const KNOBS = { watchLinks: true };
+
+  type Instance = ReturnType<typeof spawn>;
+  const atCreate = (instance: Instance) =>
+    instance.events().findLast(({ event }) => event === 'links')?.atCreate;
+  const changes = (instance: Instance) => instance.events().filter(({ event }) => event === 'link');
+
+  /** The api `ws` linked to `links`, of which `ext1` alone runs and is up. */
+  async function api(links: readonly DriverId[]) {
+    await running();
+    const instance = await running({ kind: 'api', id: 'ws', links }, KNOBS);
+    await vi.waitFor(async () => {
+      await clock.advance(millis(100));
+      expect(net.links.filter((link) => link.path === SOCKET)).toHaveLength(1);
+    });
+    await clock.advance(millis(0));
+    return instance;
+  }
+
+  /** Waits for the `onLink` calls after the first `from`, in any order. */
+  const heard = (instance: Instance, from: number, expected: readonly object[]) =>
+    vi.waitFor(async () => {
+      await clock.advance(millis(100));
+      const got = changes(instance)
+        .slice(from)
+        .map(({ driver, up, private: isPrivate }) => ({ driver, up, private: isPrivate ?? false }))
+        .sort((a, b) => String(a.driver).localeCompare(String(b.driver)));
+      expect(got).toEqual(expected);
+    });
+
+  it('[05 §13] a change of private alone fires onLink with the current up', async () => {
+    const instance = await api([EXT1, EXT2]);
+    let from = changes(instance).length;
+
+    instance.runner.setPrivateLinks([EXT1, EXT2]);
+    await heard(instance, from, [
+      { driver: 'ext1', up: true, private: true },
+      { driver: 'ext2', up: false, private: true },
+    ]);
+    from = changes(instance).length;
+    instance.runner.setPrivateLinks([EXT2]);
+
+    await heard(instance, from, [{ driver: 'ext1', up: true, private: false }]);
+  });
+
+  it('[05 §4] a link opened after it was listed as private has private: true', async () => {
+    const instance = await api([EXT1]);
+    const from = changes(instance).length;
+
+    instance.runner.setPrivateLinks([EXT2]);
+    await instance.runner.relink([EXT1, EXT2], 'commit');
+    await running({ id: 'ext2' });
+
+    await vi.waitFor(async () => {
+      await clock.advance(millis(100));
+      const opened = changes(instance).slice(from);
+      expect(opened.at(-1)).toMatchObject({ driver: 'ext2', up: true, private: true });
+      expect(opened.filter(({ driver }) => driver === 'ext1')).toEqual([]);
+    });
+  });
+
+  it('[02 §10.6] setPrivateLinks before configure is there in createInstance', async () => {
+    const instance = spawn({ kind: 'api', id: 'ws', links: [EXT1, EXT2] });
+
+    instance.runner.setPrivateLinks([EXT2]);
+    await instance.configure(KNOBS);
+
+    await vi.waitFor(() => {
+      expect(atCreate(instance)).toEqual([{ driver: 'ext1' }, { driver: 'ext2', private: true }]);
+    });
+  });
+
+  it('[02 §10.6] a later list of private links is read with no call of the instance', async () => {
+    const instance = await api([EXT1]);
+    const lifecycle = () => instance.names().filter((name) => name !== 'link');
+    const before = lifecycle();
+    const from = changes(instance).length;
+
+    instance.runner.setPrivateLinks([EXT1]);
+
+    await heard(instance, from, [{ driver: 'ext1', up: true, private: true }]);
+    expect(lifecycle()).toEqual(before);
+    expect(instance.runner.state).toBe('running');
+  });
+
+  it.each(['before', 'between'] as const)(
+    '[02 §10.6] a fresh instance of commitReload has the last private links: set %s prepareReload',
+    async (when) => {
+      const instance = spawn({ kind: 'api', id: 'ws', links: [EXT1, EXT2] });
+      const { runner, decoded, events } = instance;
+      runner.setPrivateLinks([EXT1]);
+      await runner.configure(decoded(KNOBS));
+      await runner.start();
+      const next = decoded({ ...KNOBS, name: 'b' });
+
+      if (when === 'before') runner.setPrivateLinks([EXT2]);
+      await runner.prepareReload(next, [EXT1, EXT2]);
+      if (when === 'between') runner.setPrivateLinks([EXT2]);
+      await runner.commitReload(next, [EXT1, EXT2]);
+
+      await vi.waitFor(() => {
+        expect(new Set(events().map((event) => event.instance)).size).toBe(2);
+        expect(atCreate(instance)).toEqual([{ driver: 'ext1' }, { driver: 'ext2', private: true }]);
+      });
+    },
+  );
+
+  it('[02 §10.6] on a stopped runner setPrivateLinks sends nothing', async () => {
+    const { runner, handle } = await running({ kind: 'api', id: 'ws', links: [EXT1] });
+    await runner.stop();
+    const sent = handle.sent.length;
+
+    runner.setPrivateLinks([EXT1]);
+    runner.setPrivateLinks([]);
+
+    expect(handle.sent).toHaveLength(sent);
+    expect(runner.state).toBe('stopped');
+  });
+
+  it('[02 §8] on a lost instance setPrivateLinks does nothing', async () => {
+    const { runner, handle } = await running({ kind: 'api', id: 'ws', links: [EXT1] });
+    handle.crash();
+    await vi.waitFor(() => {
+      expect(runner.state).toBe('failed');
+    });
+    const sent = handle.sent.length;
+
+    runner.setPrivateLinks([EXT1]);
 
     expect(handle.sent).toHaveLength(sent);
     expect(runner.state).toBe('failed');

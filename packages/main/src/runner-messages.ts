@@ -27,7 +27,8 @@ export interface SpawnMessage {
 
 /**
  * Every later message to a host. `stop` runs drain, then stop; `halt` only stop (05 §12);
- * `unlink` closes the links of an instance whose call overran; `daemonLogFile` gets no reply.
+ * `unlink` closes the links of an instance whose call overran; `daemonLogFile` and `privateLinks`
+ * get no reply.
  */
 export type HostMessage =
   | { readonly op: 'configure'; readonly seq: number; readonly body: Value }
@@ -45,7 +46,8 @@ export type HostMessage =
       readonly phase: 'prepare' | 'commit';
     }
   | { readonly op: 'stop' | 'halt' | 'unlink' }
-  | { readonly op: 'daemonLogFile'; readonly path?: string };
+  | { readonly op: 'daemonLogFile'; readonly path?: string }
+  | { readonly op: 'privateLinks'; readonly links: readonly string[] };
 
 /**
  * Every message from a host. `retire` answers a `prepareReload` of an instance with no `reload`:
@@ -125,6 +127,7 @@ export const hostMessage: z.ZodType<HostMessage> = z.union([
   }),
   z.object({ op: z.enum(['stop', 'halt', 'unlink']) }),
   z.object({ op: z.literal('daemonLogFile'), path: z.string().exactOptional() }),
+  z.object({ op: z.literal('privateLinks'), links: z.array(z.string()) }),
 ]);
 
 export const runnerMessage: z.ZodType<RunnerMessage> = z.discriminatedUnion('op', [

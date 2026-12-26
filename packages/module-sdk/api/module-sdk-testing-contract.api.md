@@ -40,6 +40,7 @@ export interface MessagingHarness {
     readonly linkUp: (id: DriverId) => void;
     readonly messaging: MessagingHandle;
     readonly peer: (id: DriverId, peer: Peer) => void;
+    readonly privateLinks: (...ids: DriverId[]) => void;
     readonly request: (req: {
         address: Address;
         method: Method;

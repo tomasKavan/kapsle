@@ -23,7 +23,11 @@ import type {
 } from '@kapsle/module-sdk';
 import { FakeClock, FakeLogger } from '@kapsle/module-sdk/testing';
 
-import { createDispatcher, type Dispatcher } from '../dispatcher.js';
+import {
+  createSuspendableDispatcher,
+  type Dispatcher,
+  type SuspendableDispatcher,
+} from '../dispatcher.js';
 import { isLinkEnvelope, type LinkEnvelope, type WireRequest } from '../link-envelope.js';
 import type { LinkHello } from '../link-hello.js';
 import { linkSocketPath } from '../link-socket-path.js';
@@ -55,7 +59,7 @@ export interface World {
     links?: readonly DriverId[],
     own?: FakeClock,
     ownLog?: FakeLogger,
-  ): Promise<Dispatcher>;
+  ): Promise<SuspendableDispatcher>;
   /** Lets what is queued be delivered. No time passes. */
   settle(): Promise<void>;
   /** Past any backoff of a reconnect (05 §11). */
@@ -77,7 +81,7 @@ export function world(): World {
     log,
     dispatcher(id, instanceType, links = [], own = clock, ownLog = log) {
       const instanceId = instanceType === 'api' ? apiId(id) : driverId(id);
-      return createDispatcher(
+      return createSuspendableDispatcher(
         { instanceId, instanceType, runtimeDir: RUNTIME_DIR, links, clock: own, log: ownLog },
         { net },
       );

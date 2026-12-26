@@ -144,6 +144,7 @@ export interface CalendarClock {
 // @public
 export interface CallHandle extends PromiseLike<Response_2> {
     getProgress(): Promise<Response_2>;
+    readonly id: MessageId;
 }
 
 // @public
@@ -607,6 +608,7 @@ export interface MessagingHandle {
     links(): readonly {
         readonly driver: DriverId;
         readonly up: boolean;
+        readonly private?: true;
     }[];
     listSubscriptions(): readonly Address[];
     onLink(onChange: (driver: DriverId, up: boolean) => void): () => void;
@@ -618,6 +620,7 @@ export interface MessagingHandle {
     subscribe(address: Address, onEvent: (event: Event_2) => void): void;
     // (undocumented)
     unsubscribe(address: Address): void;
+    withClient(client: string): Pick<MessagingHandle, 'get' | 'set' | 'call'>;
 }
 
 export { Method }
