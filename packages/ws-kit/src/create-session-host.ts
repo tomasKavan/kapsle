@@ -15,8 +15,8 @@ import { settleWithin } from './settle-within.js';
 import { SubscriptionHub } from './subscription-hub.js';
 import type { WsExtension } from './ws-extension.js';
 
-/** Our choice: a `stop()` that hangs must not hang the drain (02 §4.1). */
-const STOP_DEADLINE_MS = millis(5000);
+/** Our choice: an api has 3 s for its whole `stop` (02 §8), so a hanging one gets less. */
+const STOP_DEADLINE_MS = millis(2000);
 
 /** Calls every `stop()`; a failed one is logged and does not keep the others from it (33 §7). */
 async function stopExtensions({ extensions, clock, log }: SessionHostOptions): Promise<void> {

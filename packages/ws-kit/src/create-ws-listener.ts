@@ -19,6 +19,14 @@ import type { WsListenerDeps } from './ws-listener-deps.js';
 import type { WsListenerOptions } from './ws-listener-options.js';
 import type { WsListener } from './ws-listener.js';
 
+/** What `unlist` started. */
+interface Unlisted {
+  /** Resolves when every connection ended. */
+  readonly closed: Promise<void>;
+  /** Resolves when the mDNS advertisement is withdrawn; never rejects. */
+  readonly withdrawn: Promise<void>;
+}
+
 /** 33 §11 */
 const DEFAULT_MAX_SESSIONS = 64;
 /** Our choice: time for the close handshakes and requests in flight, then the sockets are cut. */
@@ -83,7 +91,7 @@ export function createWsListener(options: WsListenerOptions, deps?: WsListenerDe
   let withdraw: (() => Promise<void>) | undefined;
   let starting: Promise<number> | undefined;
   let stopping: Promise<void> | undefined;
-  let unlisting: Promise<{ readonly closed: Promise<void> }> | undefined;
+  let unlisting: Promise<Unlisted> | undefined;
 
   const advertise = async (port: number): Promise<void> => {
     try {
@@ -132,8 +140,16 @@ export function createWsListener(options: WsListenerOptions, deps?: WsListenerDe
     return port;
   };
 
-  /** Closes the port and withdraws mDNS, once; `closed` resolves when every connection ended. */
-  const unlist = (): Promise<{ readonly closed: Promise<void> }> =>
+  const withdrawMdns = async (): Promise<void> => {
+    try {
+      await withdraw?.();
+    } catch (error) {
+      log.error('mDNS withdrawal failed', error);
+    }
+  };
+
+  /** Closes the port and starts the mDNS withdrawal, once. */
+  const unlist = (): Promise<Unlisted> =>
     (unlisting ??= (async () => {
       // a failed `start` is its caller's to report
       await starting?.catch(() => undefined);
@@ -144,30 +160,27 @@ export function createWsListener(options: WsListenerOptions, deps?: WsListenerDe
             resolve();
           });
       });
-      try {
-        await withdraw?.();
-      } catch (error) {
-        log.error('mDNS withdrawal failed', error);
-      }
-      return { closed };
+      return { closed, withdrawn: withdrawMdns() };
     })());
 
   const drain = (): Promise<void> => {
     // both at once, so they share the 2 s; the deadline here is for the mDNS withdrawal
     const answered = Promise.all([sessions.drain(), http.drain()]);
-    return settleWithin(clock, DRAIN_DEADLINE_MS, Promise.all([answered, unlist()]));
+    const unlisted = unlist().then(({ withdrawn }) => withdrawn);
+    return settleWithin(clock, DRAIN_DEADLINE_MS, Promise.all([answered, unlisted]));
   };
 
   const close = async (): Promise<void> => {
-    const { closed } = await unlist();
-    await sessions.stop();
+    const { closed, withdrawn } = await unlist();
+    // all at once, so their limits do not add up to more than an api has for its stop (02 §8)
+    const stopped = sessions.stop();
     // also those that fell idle after the port was closed
     server?.closeIdleConnections();
-    await settleWithin(clock, STOP_DEADLINE_MS, closed, () => {
+    const cut = settleWithin(clock, STOP_DEADLINE_MS, closed, () => {
       for (const socket of sockets) socket.destroy();
     });
-    // the sockets may have been cut just now
-    await closed;
+    // `closed` again: the sockets may have been cut just now
+    await Promise.all([stopped, cut.then(() => closed), withdrawn]);
   };
 
   return {
