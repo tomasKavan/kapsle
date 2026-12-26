@@ -1,6 +1,6 @@
 import type { Limits, Value } from '@kapsle/client';
 import { apiId, millis } from '@kapsle/module-sdk';
-import { FakeClock, FakeLogger } from '@kapsle/module-sdk/testing';
+import { FakeClock, FakeLogger, FakeMessaging } from '@kapsle/module-sdk/testing';
 
 import { createSessionHost } from '../create-session-host.js';
 import type { HostedExtension } from '../hosted-extension.js';
@@ -29,6 +29,7 @@ export function rig(extensions: readonly WsExtension[] = [], limits?: Partial<Li
   const host = createSessionHost({
     apiId: apiId('ws'),
     kapsleVersion: '1.2.3',
+    messaging: new FakeMessaging(clock),
     extensions: extensions.map((extension, i): HostedExtension => ({
       id: `ext${String(i)}`,
       extension,

@@ -6,6 +6,7 @@ import { millis } from '@kapsle/module-sdk';
 import type { HostedExtension } from './hosted-extension.js';
 import { parseClientMessage } from './parse-client-message.js';
 import { PendingReceives } from './pending-receives.js';
+import { relayRequest } from './relay-request.js';
 import type { SessionHostOptions } from './session-host-options.js';
 import type { Session } from './session.js';
 import type { Upgrade } from './upgrade.js';
@@ -120,8 +121,8 @@ export class Connection {
         if (message.kind !== 'control' || !this.receives.take(message.msg)) this.close(4400);
         return;
       case 'open':
-        // TODO(#316): relay requests
         if (message.kind === 'control') void this.deliver(this.state.session, message.msg);
+        else relayRequest();
         return;
       case 'ended':
         return;
