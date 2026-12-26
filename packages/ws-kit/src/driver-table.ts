@@ -14,15 +14,17 @@ export function isForbidden(field: FieldEntry): boolean {
 
 /** The api's copy of one driver-kit driver's table (29 §6). A change makes a new one. */
 export class DriverTable {
+  private readonly kinds: ReadonlyMap<string, KindEntry>;
+  private readonly devices: ReadonlyMap<string, DeviceRef>;
   /** By tail: `'@'` is the device's own tail (09 §3.4). */
   private readonly fields = new Map<string, FieldEntry>();
 
-  private constructor(
-    private readonly kinds: ReadonlyMap<string, KindEntry>,
-    private readonly devices: ReadonlyMap<string, DeviceRef>,
-  ) {
-    for (const [tail, ref] of devices) {
-      for (const [key, field] of Object.entries(kinds.get(ref.kind)?.fields ?? {})) {
+  /** @param full - the driver's introspection, with every change merged in */
+  private constructor(readonly full: DriverKitIntrospection) {
+    this.kinds = new Map(Object.entries(full.kinds));
+    this.devices = new Map(full.devices.map((ref) => [ref.tail, ref]));
+    for (const [tail, ref] of this.devices) {
+      for (const [key, field] of Object.entries(this.kinds.get(ref.kind)?.fields ?? {})) {
         if (ref.unbound?.includes(key) === true) continue;
         this.fields.set(key === '@' ? tail : `${tail}.${key}`, field);
       }
@@ -30,22 +32,29 @@ export class DriverTable {
   }
 
   static of(full: DriverKitIntrospection): DriverTable {
-    return new DriverTable(
-      new Map(Object.entries(full.kinds)),
-      new Map(full.devices.map((ref) => [ref.tail, ref])),
-    );
+    return new DriverTable(full);
   }
 
   with(change: DriverKitChange): DriverTable {
-    const devices = new Map(this.devices);
+    const devices = new Map<string, DeviceRef>(this.devices);
     for (const [tail, ref] of Object.entries<DeviceRef | null>(change.devices)) {
       if (ref === null) devices.delete(tail);
       else devices.set(tail, ref);
     }
-    return new DriverTable(
-      new Map([...this.kinds, ...Object.entries(change.kinds ?? {})]),
-      devices,
-    );
+    const groups = new Map(Object.entries(this.full.groups ?? {}));
+    for (const [id, group] of Object.entries(change.groups ?? {})) {
+      if (group === null) groups.delete(id);
+      else groups.set(id, group);
+    }
+    return new DriverTable({
+      ...this.full,
+      generation: change.to,
+      kinds: { ...this.full.kinds, ...change.kinds },
+      devices: [...devices.values()],
+      ...(groups.size === 0 && this.full.groups === undefined
+        ? {}
+        : { groups: Object.fromEntries(groups) }),
+    });
   }
 
   /** The bound field at `tail`. */
@@ -64,12 +73,16 @@ export class DriverTable {
   }
 
   /**
-   * The tails `pattern` covers whose value a subscriber gets: not forbidden, and subscribable or
-   * named by `pattern` itself (09 §7).
+   * The tails `pattern` covers whose value a subscriber gets: subscribable or named by `pattern`
+   * itself (09 §7).
+   *
+   * @param withForbidden - also those clients never reach, for a private link (33 §7)
    */
-  covered(pattern: string): string[] {
+  covered(pattern: string, withForbidden = false): string[] {
     return [...this.fields].flatMap(([tail, field]) =>
-      (field.subscribe || tail === pattern) && !isForbidden(field) && covers(pattern, tail)
+      (field.subscribe || tail === pattern) &&
+      (withForbidden || !isForbidden(field)) &&
+      covers(pattern, tail)
         ? [tail]
         : [],
     );

@@ -1,5 +1,6 @@
 import { driverKit } from '@kapsle/driver-kit';
 import type { HostKits } from '@kapsle/module-sdk';
+import { ws } from '@kapsle/ws-kit';
 
 /**
  * The library namespaces `main` gives to every registry it builds (04 §5.1a):
@@ -12,5 +13,5 @@ export const hostKits: HostKits = Object.freeze({
     modbus: Object.freeze({}),
     line: Object.freeze({}),
   }),
-  api: Object.freeze({ ws: Object.freeze({}) }),
+  api: Object.freeze({ ws }),
 });

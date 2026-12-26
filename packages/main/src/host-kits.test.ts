@@ -2,6 +2,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { driverKit } from '@kapsle/driver-kit';
 import { FakeLogger } from '@kapsle/module-sdk/testing';
+import { ws } from '@kapsle/ws-kit';
 import { describe, expect, it } from 'vitest';
 
 import { checkConfig } from './check-config.js';
@@ -22,10 +23,16 @@ describe('hostKits', () => {
     expect(namespaces.get('driverKit')).toBe(driverKit);
   });
 
+  it('[04 §5.1a] `api.ws` is the library of ws-kit, with refusal', () => {
+    const namespaces = new Map<string, unknown>(Object.entries(hostKits.api));
+
+    expect(namespaces.get('ws')).toBe(ws);
+    expect(ws.refusal(4401, 'no auth')).toMatchObject({ code: 4401, reason: 'no auth' });
+  });
+
   it.each([
     ['modbus', 'driver'],
     ['line', 'driver'],
-    ['ws', 'api'],
   ] as const)('[04 §5.1a] %s, which has no code yet, is an empty namespace', (name, kind) => {
     const namespace = new Map<string, unknown>(Object.entries(hostKits[kind])).get(name);
 

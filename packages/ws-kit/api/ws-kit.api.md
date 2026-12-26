@@ -4,24 +4,109 @@
 
 ```ts
 
+import type { Address } from '@kapsle/module-sdk';
+import type { ApiAddress } from '@kapsle/client';
 import type { ApiId } from '@kapsle/module-sdk';
 import type { ClientHello } from '@kapsle/client';
 import type { Clock } from '@kapsle/module-sdk';
+import type { Configurable } from '@kapsle/module-sdk';
 import type { Control } from '@kapsle/client';
 import type { DriverId } from '@kapsle/module-sdk';
+import type { DriverKitIntrospection } from '@kapsle/module-sdk';
+import type { KvClient } from '@kapsle/module-sdk';
 import type { Limits } from '@kapsle/client';
 import type { Logger } from '@kapsle/module-sdk';
 import type { MessagingHandle } from '@kapsle/module-sdk';
+import type { Plugin } from '@kapsle/module-sdk';
+import type { PluginRegistry } from '@kapsle/module-sdk';
+import type { Privilege } from '@kapsle/module-sdk';
 import type { Value } from '@kapsle/client';
 import type { WireEvent } from '@kapsle/client';
 import type { WireRequest } from '@kapsle/client';
 import type { WireResponse } from '@kapsle/client';
 
 // @public
+export interface ApiAddressDecl {
+    readonly access?: {
+        readonly read?: Privilege;
+        readonly write?: Privilege;
+        readonly call?: Privilege;
+    };
+    // (undocumented)
+    readonly methods: readonly ('GET' | 'SET' | 'CALL' | 'SUBSCRIBE')[];
+    readonly pattern: string;
+    readonly self?: true;
+}
+
+// @public
+export interface ApiRequestCtx {
+    // (undocumented)
+    readonly msg: WireRequest;
+    // (undocumented)
+    refuse(error: {
+        kind: string;
+        code: string;
+        detail?: string;
+    }): never;
+    // (undocumented)
+    readonly session: Session;
+}
+
+// @public
+export function createExtensionContexts(options: ExtensionContextsOptions): ExtensionContexts;
+
+// @public
 export function createSessionHost(options: SessionHostOptions): SessionHost;
 
 // @public
 export function createWsListener(options: WsListenerOptions, deps?: WsListenerDeps): WsListener;
+
+// @public
+export interface DriverAccess extends Pick<MessagingHandle, 'get' | 'set' | 'call'> {
+    // (undocumented)
+    onLink(cb: (driver: DriverId, up: boolean) => void): void;
+    // (undocumented)
+    subscribe(address: Address, cb: (e: WireEvent) => void): Subscription;
+    // (undocumented)
+    unsubscribe(sub: Subscription): void;
+}
+
+// @public
+export interface ExtensionContext extends DriverAccess {
+    // (undocumented)
+    readonly api: {
+        readonly id: ApiId;
+        readonly publicUrl: string;
+    };
+    introspection(): ReadonlyMap<DriverId, DriverKitIntrospection>;
+    readonly kv: KvClient;
+    // (undocumented)
+    readonly log: Logger;
+    onIntrospection(cb: (driver: DriverId, introspection: DriverKitIntrospection | undefined) => void): void;
+    readonly plugins: PluginRegistry;
+    private(driverId: DriverId): DriverAccess;
+    publish(address: ApiAddress, value: Value, to?: (s: Session) => boolean): void;
+}
+
+// @public
+export interface ExtensionContexts {
+    create<C>(id: string, descriptor: WsExtensionDescriptor<C>, config: C): HostedExtension;
+}
+
+// @public
+export interface ExtensionContextsOptions {
+    // (undocumented)
+    readonly apiId: ApiId;
+    // (undocumented)
+    readonly clock: Clock;
+    // (undocumented)
+    readonly log: Logger;
+    readonly messaging: MessagingHandle;
+    // (undocumented)
+    readonly plugins: PluginRegistry;
+    // (undocumented)
+    readonly publicUrl: string;
+}
 
 // @public
 export interface HostedExtension {
@@ -115,6 +200,7 @@ export interface SessionHostOptions {
     // (undocumented)
     readonly apiId: ApiId;
     readonly clock: Clock;
+    readonly contexts?: ExtensionContexts;
     readonly extensions: readonly HostedExtension[];
     readonly highWaterBytes?: number;
     // (undocumented)
@@ -124,6 +210,12 @@ export interface SessionHostOptions {
     readonly log: Logger;
     readonly messaging: MessagingHandle;
     readonly stallMs?: number;
+}
+
+// @public
+export interface Subscription {
+    // (undocumented)
+    readonly address: Address;
 }
 
 // @public
@@ -163,22 +255,36 @@ export const ws: WsKit['ws'];
 export interface WsExtension {
     afterIntrospect?(ctx: IntrospectCtx): void;
     afterRequest?(ctx: ResponseCtx): void;
+    readonly apiAddresses?: readonly ApiAddressDecl[];
     beforeIntrospect?(ctx: IntrospectCtx): void;
     beforeRequest?(ctx: RequestCtx): void | Promise<void>;
     httpRoutes?(): readonly HttpRoute[];
     mdnsTxt?(): Readonly<Record<string, string>>;
     readonly messageTypes?: readonly string[];
+    onApiRequest?(ctx: ApiRequestCtx): Promise<Value>;
     onClose?(session: Session): void;
     onConnection?(session: Session): Promise<void>;
     onMessage?(session: Session, msg: Control): void | Promise<void>;
     onPush?(session: Session, push: WireEvent): WireEvent | null;
+    stop?(): Promise<void>;
 }
+
+// @public
+export interface WsExtensionDescriptor<Config> extends Configurable<Config> {
+    create(ctx: ExtensionContext, config: Config): WsExtension;
+}
+
+// @public
+export type WsExtensionPlugin<C> = Plugin<WsExtensionDescriptor<C>, WsKit>;
 
 // @public
 export interface WsKit {
     // (undocumented)
     readonly ws: {
         refusal(code: number, reason?: string): WsRefusal;
+        createExtensionContexts(options: ExtensionContextsOptions): ExtensionContexts;
+        createSessionHost(options: SessionHostOptions): SessionHost;
+        createWsListener(options: WsListenerOptions, deps?: WsListenerDeps): WsListener;
     };
 }
 

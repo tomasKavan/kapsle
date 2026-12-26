@@ -167,6 +167,9 @@ export function createGate(options: {
     if (!up) down.add(driver);
     sync();
     const followed = drivers.get(driver);
+    // its table is kept; with no `$introspect` in the want-list, the replay of the others brings no
+    // value before the driver is followed anew
+    if (!up) followed?.stop();
     // a driver that comes back is followed anew: its table may be another one (29 §7)
     if (up && down.delete(driver) && followed !== undefined) {
       followed.stop();
