@@ -1,12 +1,11 @@
-import type { Value } from '@kapsle/client';
-
 import { address as toAddress, extendTail, parseAddress, type Address } from './address.js';
+import { bodyOf } from './body-of.js';
 import type { CallOutcome } from './call-outcome.js';
 import type { Codec } from './codec.js';
 import type { Deadline } from './deadline.js';
 import type { DeviceType, OptionalEndpointType } from './device.js';
 import type { ChannelType, EndpointType, MethodType, ReadingType } from './endpoint-types.js';
-import type { Request, Response } from './envelope.js';
+import type { Request } from './envelope.js';
 import type { InstanceContext } from './instance-context.js';
 import { membersOf } from './members-of.js';
 import type { RemoteDevice } from './remote-device.js';
@@ -20,13 +19,6 @@ import { toValue } from './to-value.js';
 
 type Field = EndpointType<unknown, unknown, string>;
 type Gettable = ReadingType<unknown> | ChannelType<unknown, unknown, string>;
-
-/** The body of a successful response; rejects with the `ResponseError` of a failed one. */
-function bodyOf(response: Response): Value {
-  // eslint-disable-next-line @typescript-eslint/only-throw-error -- 09 §3.11: the `ResponseError` itself, as in 10 §4
-  if (!response.ok) throw response.error;
-  return response.body;
-}
 
 function remoteReading(
   ctx: InstanceContext,

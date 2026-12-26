@@ -53,6 +53,18 @@ export function fakeContext(opts?: {
 }): FakeContext;
 
 // @public
+export class FakeKv {
+    constructor(initial?: Readonly<Record<string, Value>>);
+    get calls(): readonly {
+        readonly method: KvMethod;
+        readonly args: unknown;
+    }[];
+    get data(): ReadonlyMap<string, Value>;
+    fail(method: KvMethod, error: ResponseError, times?: number): void;
+    onRequest(req: Request_2): Promise<Response_2>;
+}
+
+// @public
 export class FakeLogger implements Logger {
     child(fields: Record<string, unknown>): FakeLogger;
     // (undocumented)
@@ -155,6 +167,9 @@ export class FakePluginRegistry implements PluginRegistry {
     // (undocumented)
     resolve<T>(kind: string, id: string): Promise<T>;
 }
+
+// @public
+export type KvMethod = 'get' | 'has' | 'set' | 'delete' | 'list' | 'batch';
 
 // @public
 export type Listen = (listener: (tail: Tail, value: Value) => void) => () => void;

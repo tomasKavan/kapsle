@@ -82,6 +82,8 @@ export { deadlineFrom, remaining, signalFor, type Deadline } from './deadline.js
 export type { Level } from './level.js';
 export type { Logger } from './logger.js';
 export { millis, type Millis } from './millis.js';
+export { kvClient, type KvClient } from './kv-client.js';
+export type { KvOp } from './kv-op.js';
 export { resolveText } from './resolve-text.js';
 export { scheduleRepeating, type OverrunPolicy, type RepeatingTask } from './scheduling.js';
 export { SystemClock } from './system-clock.js';
