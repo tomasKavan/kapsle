@@ -4,8 +4,108 @@
 
 ```ts
 
+import type { ApiId } from '@kapsle/module-sdk';
+import type { ClientHello } from '@kapsle/client';
+import type { Clock } from '@kapsle/module-sdk';
+import type { Control } from '@kapsle/client';
+import type { Limits } from '@kapsle/client';
+import type { Logger } from '@kapsle/module-sdk';
+
+// @public
+export function createSessionHost(options: SessionHostOptions): SessionHost;
+
+// @public
+export interface HostedExtension {
+    // (undocumented)
+    readonly extension: WsExtension;
+    // (undocumented)
+    readonly id: string;
+}
+
 // @public
 export const packageName: string;
+
+// @public
+export interface Session {
+    // (undocumented)
+    close(code: number, reason?: string): void;
+    // (undocumented)
+    readonly hello: ClientHello;
+    // (undocumented)
+    readonly id: string;
+    receive(type: string, timeoutMs: number): Promise<Control>;
+    // (undocumented)
+    send(msg: Control): void;
+    readonly state: Record<string, unknown>;
+    // (undocumented)
+    readonly upgrade: Upgrade;
+}
+
+// @public
+export interface SessionHost {
+    acceptConnection(conn: WireConnection, upgrade?: Upgrade): void;
+    stop(): Promise<void>;
+}
+
+// @public
+export interface SessionHostOptions {
+    // (undocumented)
+    readonly apiId: ApiId;
+    readonly clock: Clock;
+    readonly extensions: readonly HostedExtension[];
+    // (undocumented)
+    readonly kapsleVersion: string;
+    readonly limits?: Partial<Limits>;
+    // (undocumented)
+    readonly log: Logger;
+}
+
+// @public
+export interface Upgrade {
+    // (undocumented)
+    readonly headers: Readonly<Record<string, string>>;
+    // (undocumented)
+    readonly ip: string;
+}
+
+// @public
+export interface WireConnection {
+    // (undocumented)
+    close(code: number, reason?: string): void;
+    // (undocumented)
+    onClose(cb: (code: number, reason: string) => void): void;
+    // (undocumented)
+    onFrame(cb: (frame: string) => void): void;
+    // (undocumented)
+    send(frame: string): void;
+}
+
+// @public
+export const ws: WsKit['ws'];
+
+// @public
+export interface WsExtension {
+    readonly messageTypes?: readonly string[];
+    onClose?(session: Session): void;
+    onConnection?(session: Session): Promise<void>;
+    onMessage?(session: Session, msg: Control): void | Promise<void>;
+}
+
+// @public
+export interface WsKit {
+    // (undocumented)
+    readonly ws: {
+        refusal(code: number, reason?: string): WsRefusal;
+    };
+}
+
+// @public
+export interface WsRefusal extends Error {
+    // (undocumented)
+    readonly code: number;
+    // (undocumented)
+    readonly reason?: string;
+}
 
 // (No @packageDocumentation comment for this package)
 
