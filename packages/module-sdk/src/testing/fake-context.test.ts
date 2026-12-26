@@ -2,7 +2,10 @@ import { describe, expect, it } from 'vitest';
 
 import { address, tail } from '../address.js';
 import { driverId } from '../driver-id.js';
+import type { ControlSnapshot } from '../control-snapshot.js';
+import type { DynamicFile } from '../dynamic-file.js';
 import type { Response } from '../envelope.js';
+import type { MainControl } from '../main-control.js';
 import { messageId } from '../message-id.js';
 import { millis } from '../millis.js';
 import { FakeCalendarClock } from './fake-calendar-clock.js';
@@ -13,6 +16,47 @@ import { FakeMessaging } from './fake-messaging.js';
 import { FakePluginRegistry } from './fake-plugin-registry.js';
 
 const kv = driverId('kv');
+
+const snapshot: ControlSnapshot = {
+  config: { mode: 'dynamic', revision: 42, drivers: {}, apis: {}, issues: [] },
+  instances: [],
+  plugins: {
+    registry: 'https://registry.npmjs.org/',
+    locked: false,
+    roots: { builtin: '/builtin' },
+  },
+};
+
+/** A `MainControl` that replays fixed answers and logs what it was asked. */
+function scriptedMainControl() {
+  const calls: unknown[][] = [];
+  const listeners: ((s: ControlSnapshot) => void)[] = [];
+  const done = (...call: unknown[]): Promise<void> => {
+    calls.push(call);
+    return Promise.resolve();
+  };
+  const control: MainControl = {
+    snapshot: () => snapshot,
+    onChange: (cb) => {
+      listeners.push(cb);
+    },
+    validate: (candidate) => {
+      calls.push(['validate', candidate]);
+      return Promise.resolve({ issues: [], plan: { 'apis.ws': 'start' } });
+    },
+    apply: (candidate, baseRevision) => {
+      calls.push(['apply', candidate, baseRevision]);
+      return Promise.resolve({ outcome: 'applied', revision: 43, plan: { 'apis.ws': 'start' } });
+    },
+    restart: (key) => done('restart', key),
+    reload: () => done('reload'),
+    restartDaemon: () => done('restartDaemon'),
+  };
+  const change = (s: ControlSnapshot) => {
+    for (const cb of listeners) cb(s);
+  };
+  return { control, calls, change };
+}
 
 describe('fakeContext', () => {
   it('[05 §13] every field is a fake; fatal holds each reportFatal detail', async () => {
@@ -97,6 +141,52 @@ describe('fakeContext', () => {
 
   it('[05 §13] ctx has the given stateDir', () => {
     expect(fakeContext({ stateDir: '/tmp/state' }).stateDir).toBe('/tmp/state');
+  });
+
+  it('[05 §13] ctx.mainControl is the given object', () => {
+    const { control } = scriptedMainControl();
+
+    expect(fakeContext({ mainControl: control }).mainControl).toBe(control);
+  });
+
+  it('[05 §13] without mainControl the context has no such member', () => {
+    expect('mainControl' in fakeContext()).toBe(false);
+    expect('mainControl' in fakeContext({ id: driverId('onboard') })).toBe(false);
+  });
+
+  it('[03 §8.1] a scripted MainControl on ctx gets the calls, and its replies return', async () => {
+    const { control, calls, change } = scriptedMainControl();
+    const main = fakeContext({ id: driverId('main'), mainControl: control }).mainControl;
+    if (main === undefined) throw new Error('ctx.mainControl is absent');
+    const candidate: DynamicFile = { revision: 42, drivers: {}, apis: { ws: { type: 'ws' } } };
+
+    expect(main.snapshot()).toEqual(snapshot);
+    const changes: ControlSnapshot[] = [];
+    main.onChange((s) => changes.push(s));
+    const next = { ...snapshot, config: { ...snapshot.config, revision: 43 } };
+    change(next);
+    expect(changes).toEqual([next]);
+
+    await expect(main.validate(candidate)).resolves.toEqual({
+      issues: [],
+      plan: { 'apis.ws': 'start' },
+    });
+    await expect(main.apply(candidate, 42)).resolves.toEqual({
+      outcome: 'applied',
+      revision: 43,
+      plan: { 'apis.ws': 'start' },
+    });
+    await main.restart('apis.ws');
+    await main.reload();
+    await main.restartDaemon();
+
+    expect(calls).toEqual([
+      ['validate', candidate],
+      ['apply', candidate, 42],
+      ['restart', 'apis.ws'],
+      ['reload'],
+      ['restartDaemon'],
+    ]);
   });
 
   it("[05 §13] id is the module's driver id; without, 'self'", async () => {

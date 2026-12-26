@@ -4,6 +4,7 @@
 
 ```ts
 
+import type { Issue } from '@kapsle/client';
 import type { LocalizedText } from '@kapsle/client';
 import type { Method } from '@kapsle/client';
 import type { ResponseError } from '@kapsle/client';
@@ -53,6 +54,7 @@ export function fakeContext(opts?: {
     type?: string;
     stateDir?: string;
     daemonLogFile?: () => string | undefined;
+    mainControl?: MainControl;
 }): FakeContext;
 
 // @public

@@ -1,6 +1,6 @@
 import { describe, expectTypeOf, it } from 'vitest';
 
-import type { ApiId, DriverId, InstanceContext } from './index.js';
+import type { ApiId, DriverId, InstanceContext, MainControl } from './index.js';
 
 describe('InstanceContext: types', () => {
   it('[05 §10] id is a readonly DriverId | ApiId, type a readonly string', () => {
@@ -13,6 +13,12 @@ describe('InstanceContext: types', () => {
   it('[05 §10] stateDir is a readonly string', () => {
     expectTypeOf<Pick<InstanceContext, 'stateDir'>>().toEqualTypeOf<{
       readonly stateDir: string;
+    }>();
+  });
+
+  it('[05 §10] mainControl is an optional readonly MainControl', () => {
+    expectTypeOf<Pick<InstanceContext, 'mainControl'>>().toEqualTypeOf<{
+      readonly mainControl?: MainControl;
     }>();
   });
 });

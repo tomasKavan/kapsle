@@ -57,6 +57,19 @@ export type {
 export type { ErrorKind } from './error-kind.js';
 export { getMany } from './fan-in.js';
 export type { InstanceContext } from './instance-context.js';
+export type { MainControl } from './main-control.js';
+export type { ControlSnapshot } from './control-snapshot.js';
+export type { PluginSettings } from './plugin-settings.js';
+export type { DynamicFile } from './dynamic-file.js';
+export type { Entry } from './entry.js';
+export type { Placement } from './placement.js';
+export type { InstanceKey } from './instance-key.js';
+export type { ReloadPlan } from './reload-plan.js';
+export type { ApplyResult } from './apply-result.js';
+export type { ConfigReading } from './config-reading.js';
+export type { EntryView } from './entry-view.js';
+export type { InstanceInfo } from './instance-info.js';
+export type { ReloadProgress } from './reload-progress.js';
 export type {
   Generation,
   IntrospectAnswer,
