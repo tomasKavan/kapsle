@@ -12,7 +12,7 @@ import {
 import type { ApiAddressClaim, ApiAddresses } from './api-addresses.js';
 import { askExtension } from './ask-extension.js';
 import { progressAddress } from './calls-in-flight.js';
-import type { SessionUploads } from './create-uploads.js';
+import type { SessionUploads, UploadHold } from './create-uploads.js';
 import type { Gate, Prepared, Target } from './gate.js';
 import { internalError } from './internal-error.js';
 import { introspectFor } from './introspect-hooks.js';
@@ -22,7 +22,7 @@ import type { SessionHostOptions } from './session-host-options.js';
 import type { Session } from './session.js';
 import type { Subscriber } from './subscriber.js';
 import type { Reservation, SubscriptionHub } from './subscription-hub.js';
-import { swapUploads } from './swap-uploads.js';
+import { countUploads, swapUploads } from './swap-uploads.js';
 
 /** What the relay of one session host works with. */
 export interface Relay extends Pick<
@@ -219,16 +219,27 @@ function grantUpload(uploads: SessionUploads, msg: WireRequest): Outcome {
   return granted.ok ? granted : refused(granted.error);
 }
 
-/** `msg` as the driver gets it, or the error when a ref in it has no bytes (33 §5, §9). */
+/**
+ * `msg` as the driver gets it, with the hold on the bytes it carries; or the error when those are
+ * too many, or a ref in it has none (33 §5, §9).
+ */
 function withUploads(
   uploads: SessionUploads | undefined,
   msg: WireRequest,
-): { readonly msg: WireRequest } | { readonly error: WireError } {
+): { readonly msg: WireRequest; readonly hold?: UploadHold } | { readonly error: WireError } {
   if (uploads === undefined || msg.payload === undefined) return { msg };
-  const payload = swapUploads(msg.payload, uploads);
+  const hold = uploads.hold(countUploads(msg.payload));
+  if (hold === undefined) return { error: { kind: 'ws', code: 'upload-limit' } };
+  let payload: WireRequest['payload'];
+  try {
+    payload = swapUploads(msg.payload, uploads);
+  } finally {
+    // nothing will be sent
+    if (payload === undefined) hold.free();
+  }
   return payload === undefined
     ? { error: { kind: 'ws', code: 'upload-unknown' } }
-    : { msg: { ...msg, payload } };
+    : { msg: { ...msg, payload }, hold };
 }
 
 /** An extension's own address, or the gate and then the driver (33 §5). */
@@ -265,11 +276,21 @@ async function answer(
   const { session } = subscriber;
   const swapped = withUploads(subscriber.uploads, msg);
   if ('error' in swapped) return refused(swapped.error);
-  const sent = send(relay, session, swapped.msg, method, target.address);
-  if (!('then' in sent)) return sent;
-  const res = await ('id' in sent
-    ? followCall(relay, subscriber, clientId, target.driver, sent)
-    : sent);
+  let res: Response | undefined;
+  try {
+    const sent = send(relay, session, swapped.msg, method, target.address);
+    if (!('then' in sent)) return sent;
+    res = await ('id' in sent
+      ? followCall(relay, subscriber, clientId, target.driver, sent)
+      : sent);
+  } finally {
+    // the driver may still hold the bytes of a request it did not answer in time (33 §9)
+    if (res?.ok === false && res.error.kind === 'deadline-exceeded') {
+      swapped.hold?.keepUntilRemoved();
+    } else {
+      swapped.hold?.free();
+    }
+  }
   if (res.ok) {
     const body = checked.filter(res.body);
     if (target.tail !== reservedTails.introspect) return { ok: true, body };

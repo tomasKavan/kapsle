@@ -51,6 +51,8 @@ export interface UploadRef {
   readonly removed: AbortSignal;
   /** Changed by who receives the POST. */
   state: 'empty' | 'arriving' | 'stored';
+  /** Of the stored bytes; 0 before. Set by who receives the POST. */
+  size: number;
 }
 
 export type Granted =
@@ -164,6 +166,7 @@ export function createUploads(options: UploadOptions, context: UploadsContext): 
       sha512,
       removed: controller.signal,
       state: 'empty',
+      size: 0,
       expires: clock.now() + REF_LIFETIME_MS,
       controller,
       owner,
@@ -180,15 +183,47 @@ export function createUploads(options: UploadOptions, context: UploadsContext): 
     return { ok: true, body: { ref, exp } };
   };
 
+  /** {@link SessionUploads.hold} of the session that owns `owner` (33 §9). */
+  const holds = (owner: Set<string>): SessionUploads['hold'] => {
+    let unanswered = 0;
+    /** By ref: what requests answered `deadline-exceeded` carried. */
+    const kept = new Map<string, number>();
+    const inFlight = (): number => {
+      let total = unanswered;
+      for (const [ref, bytes] of kept) {
+        if (find(ref) === undefined) kept.delete(ref);
+        else total += bytes;
+      }
+      return total;
+    };
+    return (uses) => {
+      const carried = new Map<string, number>();
+      let total = 0;
+      for (const [ref, times] of uses) {
+        const bytes = times * ((owner.has(ref) ? find(ref)?.size : undefined) ?? 0);
+        carried.set(ref, bytes);
+        total += bytes;
+      }
+      if (inFlight() + total > largest * maxRefs) return undefined;
+      unanswered += total;
+      return {
+        free() {
+          unanswered -= total;
+        },
+        keepUntilRemoved() {
+          unanswered -= total;
+          for (const [ref, bytes] of carried) kept.set(ref, (kept.get(ref) ?? 0) + bytes);
+        },
+      };
+    };
+  };
+
   return {
     session() {
       const owner = new Set<string>();
       let ended = false;
       return {
-        // a stub until the build stage, which also has the relay call it
-        hold: () => {
-          throw new Error('NotImplemented: the limit of uploaded bytes in flight');
-        },
+        hold: holds(owner),
         // a request can still be in its hooks when the connection ends
         grant: (payload) =>
           ended ? refused({ kind: 'ws', code: 'connection-lost' }) : grant(owner, payload),

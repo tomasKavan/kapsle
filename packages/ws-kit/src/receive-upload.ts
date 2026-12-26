@@ -63,6 +63,7 @@ async function store(
     return;
   }
   target.state = 'stored';
+  target.size = size;
   res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ size, sha512 }));
 }
 
