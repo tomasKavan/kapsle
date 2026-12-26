@@ -37,7 +37,6 @@ export function fakeContext(opts?: {
   daemonLogFile?: () => string | undefined;
   mainControl?: MainControl;
 }): FakeContext {
-  if (opts?.mainControl !== undefined) throw new Error('NotImplemented');
   const clock = new FakeClock();
   const fatal: string[] = [];
   const id = opts?.id ?? driverId('self');
@@ -56,5 +55,7 @@ export function fakeContext(opts?: {
     reportFatal: (detail) => {
       fatal.push(detail);
     },
+    // Absent, not `undefined`, without the option: only the main driver has the member.
+    ...(opts?.mainControl !== undefined && { mainControl: opts.mainControl }),
   };
 }
