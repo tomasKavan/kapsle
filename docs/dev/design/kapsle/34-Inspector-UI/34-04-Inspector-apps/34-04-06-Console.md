@@ -32,7 +32,7 @@ The app needs `manage` on the node. Below it, the menu item stays and the page s
 | Timeout | ms, default `limits.defaultTimeoutMs`, at most `maxTimeoutMs` (33 §2) |
 | Send | one click; Enter in the address or timeout field never sends |
 
-- **Completion.** The address field offers the relayed drivers (`$links`), then, after `driver:`, the tails of that driver's introspection (09 §4), and the reserved tails — `$introspect`, `$health`, `$refs`, `$subscriptions` (05 §3). A tail the introspection does not list can be typed anyway.
+- **Completion.** The address field offers the relayed drivers (`$links`), then, after `driver:`, the tails of that driver's introspection (09 §4), and the reserved tails — `$introspect`, `$health`, `$refs`, `$unreachable` (33 §5). A tail the introspection does not list can be typed anyway.
 - **Known field.** When the address matches a field or method of an introspection, a line under Payload shows its shape: the schema, unit, limits, `effect` and the access it needs (09 §3.2). A template payload is offered for a `CALL`: its arguments with their defaults.
 - **Checking is advisory** (06 §5.1): `checkValue` marks a payload that does not fit the schema and says why, but Send stays enabled. Console is raw on purpose — a driver's `bad-payload` answer is part of what a developer looks for. Invalid JSON is the one thing that blocks Send.
 - **`SUBSCRIBE`** adds a subscription (§6) and sends nothing to the transcript but its response and the events.

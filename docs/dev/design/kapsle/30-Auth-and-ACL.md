@@ -514,7 +514,7 @@ Tier 1 (basics/03), with a `FakeClock`, a `FakeIdp` (§15.1), fixture grants and
 - **Password proof:** passes for the session's own user; wrong password adds delay; refused for a `client:` session and in `site` mode.
 - **Management:** `last-admin`, `in-use`, `cycle`; every `local` method is `site-managed` in `site` mode.
 - **Own account:** a user with only `zone:` grants reads `$ext.auth.me`; no address reaches another user's data; `passkey-add` 6 min after the login is `login-again`.
-- **In clients:** `inClients: 'forbidden'` fields of `driver-auth` never appear in a client's introspection and answer `forbidden`, even with `auth` in `drivers:`.
+- **In clients:** `inClients: 'forbidden'` fields of `driver-auth` never appear in a client's introspection and answer `unknown-address` (33 §5), even with `auth` in `drivers:`.
 - **Enrolment:** a code works once and for 10 min; a client's key from another node is refused.
 
 **Tier 2/3 (E2E)** — cases that join modules or touch a transport:

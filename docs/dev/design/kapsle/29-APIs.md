@@ -38,7 +38,7 @@ Packages are named `api-<name>`.
 
 An API module is a module like a driver (02 §6): a `ModuleDescriptor`, a `ModuleInstance`, an `api` plugin (04), hosted by the runner. Two differences:
 
-- **Its links are `drivers:`** (05 §9), main's own field, stripped before the module's schema runs. Nothing else in its config says which drivers its clients reach. An api on `ws-kit` also gets its extensions' own links (33, 05 §9), never relayed to clients.
+- **Its links are `drivers:`** (05 §9), main's own field, stripped before the module's schema runs. Nothing else in its config says which drivers its clients reach. An api on `ws-kit` also gets its extensions' own links (33, 05 §9), marked `private` and not relayed to clients.
 - **Nothing addresses it.** Only a `DriverId` is addressable (05 §3), so an api never calls `onRequest` (05 §4).
 
 ```yaml
@@ -152,7 +152,7 @@ ctx.messaging.links()                  // [{ driver: 'ONB', up: true }, { driver
 ctx.messaging.onLink((driver, up) => …)
 ```
 
-- **The api's drivers are `links()`**, live across a reload, `kv` always among them (02 §5). `reload(config)` never carries `drivers:`, so an api learns about an added or removed driver only here.
+- **The api's drivers are `links()`** without the `private` ones (05 §4), live across a reload, `kv` always among them (02 §5). `reload(config)` never carries `drivers:`, so an api learns about an added or removed driver only here.
 - **The projection is built from introspection** with `followIntrospection` (09 §6), one per linked driver. It is translation state (§4).
 - **A generic api acts on the value-type vocabulary only** and never switches on `kind` (01 §6). An api for one driver — Home API, Matter bridge — may know that driver's kinds.
 - **A driver the api does not understand is skipped**, not refused (01 §9). A Matter bridge linked to `ONB` exposes nothing from it and logs it once.

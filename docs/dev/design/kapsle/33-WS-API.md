@@ -247,19 +247,39 @@ What ws-kit does with a request after the `beforeRequest` hooks (§7):
 
 | Step | |
 |---|---|
-| driver | must be relayed: in `drivers:`, not `kv` (29 §6), not an extension's private link (§7), built on driver-kit — else `unknown-address` |
+| driver | must be relayed: in `drivers:` (its link is not `private`, 05 §4), not `kv` (29 §6), built on driver-kit — else `unknown-address` |
+| reserved tail (`$…`) | only as listed below — else `unknown-address` |
 | field marked `inClients: 'forbidden'` (09 §3.2) | `unknown-address`, as if it did not exist |
 | a `CALL` (not `$refs`) whose field was not in the introspection before the hooks | `not-ready` while the api has no introspection of the driver, else `unknown-address` |
 | `{ "$upload": ref }` in the payload | replaced by the uploaded bytes (§9) |
-| `origin` | `{ instanceId: <apiId>, instanceType: 'api', client: <session id> }` |
+| `origin` | `{ instanceId: <apiId>, instanceType: 'api', client: <session id> }`: a `GET`, `SET` or `CALL` goes through `withClient(<session id>)` (05 §4). A subscription is shared by sessions (§6.1), so it has no `client` |
 | `deadline` | now + `timeoutMs` (`defaultTimeoutMs` if absent), clamped to `maxTimeoutMs` |
 | `id` | a new internal `MessageId`; the session maps it back to the client's |
-| call progress | `<driver>:$getCallProgress.<client id>` becomes the internal id (05 §7.2) |
+| call progress | `<driver>:$getCallProgress.<client id>` becomes the internal id, `CallHandle.id` (05 §4, §7.2) |
 | response | `afterRequest` hooks in reverse order; errors as 29 §8 |
 
-`options` (09 §3.7's `returnFields`, `since`) and `$refs` (09 §3.13) are relayed as they are. `<driver>:$unreachable` (09 §3.15) is relayed for `GET` and `SUBSCRIBE`, its list cut by the ACL (30 §5.3).
+`options` (09 §3.7's `returnFields`, `since`) are relayed as they are.
 
-- **The ACL covers everything a client can see or ask for** (30 §5.3): a wildcard address or `returnFields: '*'` yields only the devices and fields the session may read; a reserved tail (`$…`) is reachable only as 29 §6 lists; a response body is filtered by `afterRequest` like an introspection. When a session's grants grow, nothing is pushed: the client reconnects, or subscribes again, to see more.
+The reserved tails (05 §3) a client reaches:
+
+| Tail | Methods | |
+|---|---|---|
+| `$introspect` | GET, SUBSCRIBE | through the introspect hooks (§7) |
+| `$unreachable` | GET, SUBSCRIBE | the list cut by the ACL (30 §5.3) |
+| `$health` | GET, SUBSCRIBE | |
+| `$refs` | CALL | 09 §3.13 |
+| `$getCallProgress.<client id>` | GET, SUBSCRIBE | a call in flight of the same session |
+
+Any other tail or method → `unknown-address`. `$subscriptions` is not listed: the driver would answer with what the api subscribes for all sessions.
+
+- **An extension's private link** (§7) is relayed only when `drivers:` holds that driver too. Its `inClients: 'forbidden'` fields stay hidden either way.
+
+```text
+drivers: ['*', main] · auth { idp: auth }   GET auth:directory → relayed · CALL auth:openSession → unknown-address (forbidden)
+drivers: [ONB]       · auth { idp: auth }   GET auth:directory → unknown-address, and no `auth` in $links
+```
+
+- **The ACL covers everything a client can see or ask for** (30 §5.3): a wildcard address or `returnFields: '*'` yields only the devices and fields the session may read; a response body is filtered by `afterRequest` like an introspection. When a session's grants grow, nothing is pushed: the client reconnects, or subscribes again, to see more.
 - **A driver not built on driver-kit** — its introspection `type` is not `driver-kit` (09 §4) — is ignored: not relayed, not in `$links`, logged once when it links. ws-kit reads nothing of its introspection past `type`.
 
 ## 6. Subscriptions
@@ -382,7 +402,7 @@ interface ExtensionContext {
 - **Memory only.** An extension keeps sessions and caches in memory. What must outlive a restart lives in `ctx.kv` (the Inspector's data, 34 §5) or in a driver it links privately (`driver-auth`, 30).
 - **Own addresses.** Every pattern starts with `$ext.<the extension's id>.`; another prefix, or two extensions' patterns overlapping, fail the api's `start`. A method not declared → `unknown-address`. `SUBSCRIBE` is ws-kit's: it records the session and answers with a read through `onApiRequest` (§6.2); later values come from `publish`.
 - **One entry per extension id** in an api's list; a second fails `start`, because both would share `ext.<id>.` in `kv`.
-- **Private links** (`declaredLinks`, 04 §8) join the api's links; they are never relayed (§5) and not in `$links`.
+- **Private links** (`declaredLinks`, 04 §8) join the api's links. A driver that is not in `drivers:` too is not relayed (§5) and not in `$links`. `ctx.private` reaches it in both cases.
 - **A hook that throws:** in `onConnection` (not a `WsRefusal`) → close 1011; in `beforeRequest`/`afterRequest` → the request answers `internal-error` with a ref (29 §8); in `onPush` → the event is dropped; in a route's `handle` (§8) → 500 with an empty body. Each is logged.
 - **Cleanup by ws-kit:** on drain and stop it drops every subscription and callback of an extension, then calls its `stop()`. An api has no reload (29 §3), so an extension has none either.
 - **In config:** `extensions: Values.array(Values.plugin('ws-extension'))` — list order is the onion order. `main` checks each one's config and adds its `declaredLinks` to the api's links (04 §8). The WS API takes its list from config (§1); the Home API fixes auth and acl (35).
@@ -506,7 +526,7 @@ Tier 1 (basics/03), with fixture drivers (09 §8.1), a fixture extension and a `
 - **`createClient`** (in `client`, §3.1): a request while not `open` rejects and is not sent after the hello; an event of a pattern and of a device tail reaches its handler; a refused `SUBSCRIBE` reaches its handler and is sent again after a reconnect; 4426 → `closed`, 4401 → reconnects; a second `proofNeeded` rejects.
 - **Connection:** no hello in 10 s → 4408 (`FakeClock`); wrong `v` → `unsupported`, 4426; a request before the server hello → 4400; extensions run in list order and a `WsRefusal` stops the next ones.
 - **`onClose`** (§7): once per extension when an open session ends; after a refusal, only the extensions reached, the refusing one included; a client that drops while an `onConnection` runs → that extension gets it after its `onConnection` settles, the next ones never.
-- **Relay:** `timeoutMs` clamped; `kv`, a private link, a driver outside driver-kit (absent from `$links` too) and an `inClients: 'forbidden'` field → `unknown-address`; a duplicate `id` refused; call progress by the client's id; `$unreachable` is relayed for `GET` and `SUBSCRIBE`.
+- **Relay:** `timeoutMs` clamped; `kv`, a private link, a driver outside driver-kit (absent from `$links` too) and an `inClients: 'forbidden'` field → `unknown-address`; a private link that `drivers:` holds too is relayed and in `$links`, its forbidden fields are not; a duplicate `id` refused; `origin.client` is the session id on `GET`, `SET` and `CALL`; call progress by the client's id, and `unknown-address` for a call of another session; each reserved tail of §5 with its methods, `$subscriptions` and another method → `unknown-address`.
 - **Actor:** a client's `actor` member never reaches the driver, also with no extension; a hook finds it in `ctx.sent`, and what the hook writes reaches the driver; a `CALL` before the driver's introspection → `not-ready`.
 - **Hooks:** onion order; a throwing `beforeRequest` → `internal-error` with a ref; `onPush` returning `null` drops the event.
 - **Extension addresses:** an undeclared `$ext.…` address or method → `unknown-address`; a pattern outside the extension's prefix, an overlap or a repeated extension id fails `start`; `SUBSCRIBE` → a read through `onApiRequest`, then `publish` reaches only the sessions it selects; `ctx.kv` keys land under `ext.<id>.`.
