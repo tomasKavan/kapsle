@@ -24,7 +24,7 @@ const WORKSPACE_DEPS = {
   'line-kit': ['module-sdk'],
   'driver-kit': ['module-sdk', 'client'], // `RemoteLink` (09 §3.12)
   'modbus-kit': ['module-sdk', 'driver-kit', 'hw-definitions', 'line-kit'], // 11, 12
-  'ws-kit': ['module-sdk', 'driver-kit'], // reads a driver's introspection (29, 33 §5)
+  'ws-kit': ['module-sdk', 'driver-kit', 'client'], // introspection (29, 33 §5), wire types (33 §3)
   'ui-sdk': ['module-sdk', 'client'], // 34-02-03 §6.5
 
   // The core.
