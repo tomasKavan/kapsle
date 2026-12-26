@@ -94,6 +94,22 @@ export class HostedRunner<Config> implements Runner<Config> {
     return this.#state;
   }
 
+  get lastError(): string | undefined {
+    throw new Error('NotImplemented: Runner.lastError');
+  }
+
+  get pid(): number | undefined {
+    throw new Error('NotImplemented: Runner.pid');
+  }
+
+  get threadId(): number | undefined {
+    throw new Error('NotImplemented: Runner.threadId');
+  }
+
+  onStateChange(): void {
+    throw new Error('NotImplemented: Runner.onStateChange');
+  }
+
   async configure(config: Config): Promise<void> {
     const body = this.#descriptor.config.codec.encode(config);
     await this.#call({ op: 'configure', seq: ++this.#seq, body }, 'not-started');

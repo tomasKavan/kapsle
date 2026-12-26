@@ -63,6 +63,7 @@ export interface FakeRunner<Config = Value> extends Runner<Config> {
     readonly calls: readonly FakeRunnerCall[];
     failAt(method: Exclude<FakeRunnerCall['method'], 'relink'>, error?: Error): void;
     hold(method: Exclude<FakeRunnerCall['method'], 'relink'>): () => void;
+    set(patch: FakeRunnerPatch): void;
 }
 
 // @public
@@ -85,6 +86,18 @@ export class FakeRunnerFactory implements RunnerFactory {
     // (undocumented)
     spawn<Config>(_descriptor: ModuleDescriptor<Config>, kind: InstanceKind, id: string, type: string, placement: Placement, links: readonly DriverId[]): Runner<Config>;
     get spawned(): readonly FakeSpawn[];
+}
+
+// @public
+export interface FakeRunnerPatch {
+    // (undocumented)
+    readonly lastError?: string | undefined;
+    // (undocumented)
+    readonly pid?: number | undefined;
+    // (undocumented)
+    readonly state?: RunnerState;
+    // (undocumented)
+    readonly threadId?: number | undefined;
 }
 
 // @public

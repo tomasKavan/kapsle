@@ -1,6 +1,6 @@
 import { join } from 'node:path';
 import { createPluginRegistry, SystemClock, systemCalendar } from '@kapsle/module-sdk';
-import type { Issue, Logger, PluginRegistry } from '@kapsle/module-sdk';
+import type { CalendarClock, Issue, Logger, PluginRegistry } from '@kapsle/module-sdk';
 
 import { adoptDynamicFile } from './adopt-dynamic-file.js';
 import { assemblePlugins, type AssemblePluginsInput } from './assemble-plugins.js';
@@ -17,6 +17,7 @@ import { hostKits } from './host-kits.js';
 import { KV, linkInstances, privateLinks, type LinkedInstance } from './link-instances.js';
 import { createLogSinks, type LogSinks, type LogSinksDeps } from './log-sinks.js';
 import type { LoggingConfig, MainConfig } from './main-config.js';
+import { createMainControl } from './main-control.js';
 import { mergeConfig } from './merge-config.js';
 import { promoteGeneration } from './promote-generation.js';
 import { readConfigFiles, type ConfigContents } from './read-config.js';
@@ -43,6 +44,12 @@ export interface DaemonOptions extends AssemblePluginsInput {
 export interface DaemonDeps extends LogSinksDeps {
   /** Default: `createRunnerFactory`. */
   readonly createRunnerFactory?: (options: RunnerFactoryOptions) => RunnerFactory;
+  /** Dates `since` of the instances reading (03 §2.3). Default: `systemCalendar`. */
+  readonly calendar?: CalendarClock;
+  /**
+   * Ends the process, the last act of `MainControl.restartDaemon` (04 §9.4). Default: exit code 0.
+   */
+  readonly exit?: () => void;
 }
 
 /** A started daemon. */
@@ -137,6 +144,7 @@ async function boot(
     stateDir: options.stateDir,
     clock: new SystemClock(),
     sinks,
+    mainControl: createMainControl(),
   });
   const spawn: ReloadSteps['spawn'] = (kind, id, instance, daemonLogFile, privates) => {
     const { module, type, run, links, config: decoded } = instance;

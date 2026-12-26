@@ -16,6 +16,7 @@ import type { InstanceKind } from '@kapsle/module-sdk';
 import { Issue } from '@kapsle/module-sdk';
 import type { Level } from '@kapsle/module-sdk';
 import type { Logger } from '@kapsle/module-sdk';
+import type { MainControl } from '@kapsle/module-sdk';
 import type { Manifest } from '@kapsle/module-sdk';
 import type { MessagingHandle } from '@kapsle/module-sdk';
 import type { Millis } from '@kapsle/module-sdk';
@@ -137,7 +138,9 @@ export interface Daemon {
 
 // @public
 export interface DaemonDeps extends LogSinksDeps {
+    readonly calendar?: CalendarClock;
     readonly createRunnerFactory?: (options: RunnerFactoryOptions) => RunnerFactory;
+    readonly exit?: () => void;
 }
 
 // @public
@@ -571,6 +574,9 @@ export interface Runner<Config> {
     readonly id: string;
     // (undocumented)
     readonly kind: InstanceKind;
+    readonly lastError: string | undefined;
+    onStateChange(cb: () => void): void;
+    readonly pid: number | undefined;
     // (undocumented)
     readonly placement: Placement;
     prepareReload(config: Config, links: readonly DriverId[]): Promise<void>;
@@ -581,6 +587,7 @@ export interface Runner<Config> {
     // (undocumented)
     readonly state: RunnerState;
     stop(): Promise<void>;
+    readonly threadId: number | undefined;
 }
 
 // @public
@@ -596,6 +603,7 @@ export interface RunnerFactory {
 // @public
 export interface RunnerFactoryOptions {
     readonly clock: Clock;
+    readonly mainControl?: MainControl;
     readonly runtimeDir: string;
     readonly sinks: Pick<LogSinks, 'log' | 'write'>;
     readonly stateDir: string;
@@ -671,10 +679,12 @@ export interface WorkerHandle {
     onExit(cb: (code: number) => void): void;
     // (undocumented)
     onMessage(cb: (msg: Value) => void): void;
+    readonly pid?: number;
     // (undocumented)
     postMessage(msg: Value): void;
     // (undocumented)
     terminate(): Promise<void>;
+    readonly threadId?: number;
 }
 
 // (No @packageDocumentation comment for this package)
