@@ -52,7 +52,7 @@ context rig · success · "full run green · files 9f2c…"
 
 A new run of `main` for the same commit makes new files, so the rig has to run again.
 
-Published are `kapsle`, `@kapsle/unipi`, `@kapsle/client` and `@kapsle/ui-sdk` (01 §1.1). Every other package has `"private": true`, so it cannot be published by mistake. A published one names its `license` and a `repository.url` that is exactly this repository; npm refuses the upload otherwise.
+Published are `kapsle`, `@kapsle/unipi`, `@kapsle/client` and `@kapsle/ui-sdk` (01 §1.1). Every other package has `"private": true`, so it cannot be published by mistake. A published one names its `license` and a `repository.url` that is exactly this repository; npm refuses the upload otherwise. Every `.tgz` and `.deb` holds the text of the license.
 
 ## 4. Workflow `release`
 
