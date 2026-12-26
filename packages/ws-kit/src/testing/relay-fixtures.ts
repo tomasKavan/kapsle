@@ -72,6 +72,8 @@ export interface LinkSetup {
   readonly answer?: (req: Request, at: string) => Promise<Response> | undefined;
   /** The api's read of `$introspect` gets no answer, so the api has no introspection. */
   readonly silentIntrospection?: boolean;
+  /** The link is down when the host is built; `messaging.linkUp` brings it up. */
+  readonly down?: boolean;
 }
 
 function link(id: string, setup: LinkSetup, messaging: FakeMessaging): Linked {
@@ -103,6 +105,7 @@ function link(id: string, setup: LinkSetup, messaging: FakeMessaging): Linked {
       return setup.answer?.(req, tailOf(req)) ?? peer.onRequest(req);
     },
   });
+  if (setup.down === true) messaging.linkDown(driverId(id));
   return {
     driver,
     requests,

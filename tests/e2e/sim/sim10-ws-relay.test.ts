@@ -63,17 +63,20 @@ async function startDriver(dir: string) {
   return { relay, seen };
 }
 
-/** The api `ws`, linked to `d1`, with its listener on a free loopback port. */
-async function startApi(dir: string): Promise<number> {
-  const clock = new SystemClock();
-  const { messaging } = await dispatcher(dir, driverId('ws'), 'api', [D1]);
-  await new Promise<void>((resolve) => {
+/** Resolves once a link of `messaging` is up. */
+function linked(messaging: Dispatcher['messaging']): Promise<void> {
+  return new Promise((resolve) => {
     const check = (): void => {
       if (messaging.links().some(({ up }) => up)) resolve();
     };
     messaging.onLink(check);
     check();
   });
+}
+
+/** The listener of the api `ws` on a free loopback port. */
+async function listen(messaging: Dispatcher['messaging']): Promise<number> {
+  const clock = new SystemClock();
   const listener = createWsListener({
     apiId: apiId('ws'),
     kapsleVersion: '1.2.3',
@@ -87,6 +90,13 @@ async function startApi(dir: string): Promise<number> {
   const port = await listener.start();
   onTestFinished(() => listener.stop());
   return port;
+}
+
+/** The api `ws`, linked to `d1`, with its listener. */
+async function startApi(dir: string): Promise<number> {
+  const { messaging } = await dispatcher(dir, driverId('ws'), 'api', [D1]);
+  await linked(messaging);
+  return listen(messaging);
 }
 
 async function runtimeDir(ctx: E2eContext): Promise<string> {
@@ -120,5 +130,25 @@ e2e(config, (test) => {
     expect(origin).toMatchObject({ instanceId: 'ws', instanceType: 'api' });
     expect(session.hello).toMatchObject({ session: origin?.client });
     expect(origin?.client).toBeDefined();
+  });
+
+  test('[29 §6] a driver that starts after the api is relayed once its link is up', async ({
+    ctx,
+  }) => {
+    const dir = await runtimeDir(ctx);
+    const { messaging } = await dispatcher(dir, driverId('ws'), 'api', [D1]);
+    const session = await openSession(await listen(messaging));
+    let sent = 0;
+    const get = async (): Promise<unknown> => {
+      sent += 1;
+      session.send({ id: String(sent), address: 'd1:r1', method: 'GET' });
+      return session.messages.next();
+    };
+    await expect(get()).resolves.toMatchObject({ ok: false, error: { kind: 'not-ready' } });
+
+    await startDriver(dir);
+    await linked(messaging);
+
+    await expect.poll(get, { timeout: 10_000 }).toMatchObject({ ok: true, body: false });
   });
 });

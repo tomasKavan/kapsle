@@ -220,6 +220,20 @@ describe('gate: which fields', () => {
     expect(home.devices.r1.sets).toEqual([]);
   });
 
+  it('[29 §6] a driver whose link is down when the host is built is relayed once it is up', async () => {
+    const r = relayRig({ d1: { ...house(), down: true } });
+    const client = await r.open();
+    await expect(r.ask(client, { address: 'd1:r1' })).resolves.toEqual(notReady);
+
+    r.messaging.linkUp(driverId('d1'));
+    await r.settle();
+
+    await expect(r.ask(client, { address: 'd1:r1' })).resolves.toMatchObject({
+      ok: true,
+      body: { on: false },
+    });
+  });
+
   it('[29 §5] GET $introspect, full and since, leaves forbidden fields out', async () => {
     const home = house();
     let later: (() => void) | undefined;
