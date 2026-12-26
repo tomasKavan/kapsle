@@ -10,5 +10,10 @@ export interface WsExtension {
   onConnection?(session: Session): Promise<void>;
   /** Gets the control messages of its types, once the session is open. */
   onMessage?(session: Session, msg: Control): void | Promise<void>;
+  /**
+   * The one place to clean up (33 §7). When the connection ends, before or after the server hello,
+   * every extension whose place in the list was reached gets it once, also one that refused, threw
+   * or has no `onConnection`. A running `onConnection` settles first.
+   */
   onClose?(session: Session): void;
 }

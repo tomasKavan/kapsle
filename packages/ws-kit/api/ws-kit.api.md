@@ -86,7 +86,6 @@ export const ws: WsKit['ws'];
 // @public
 export interface WsExtension {
     readonly messageTypes?: readonly string[];
-    // (undocumented)
     onClose?(session: Session): void;
     onConnection?(session: Session): Promise<void>;
     onMessage?(session: Session, msg: Control): void | Promise<void>;
