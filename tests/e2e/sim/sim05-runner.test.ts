@@ -174,7 +174,13 @@ async function world(ctx: E2eContext, placement: Placement) {
       if (!res.ok || !isInfo(res.body)) throw new Error(`no info: ${JSON.stringify(res)}`);
       return res.body;
     };
-    return { messaging, becomes, info };
+    /** Waits until the instance reads `expected` as its `ctx.daemonLogFile()`. */
+    const readsLogFile = (expected: Value) =>
+      vi.waitFor(async () => {
+        const res = await messaging.get(address(driver, tail('logFile')));
+        expect(res.ok ? res.body : res.error.kind).toEqual(expected);
+      }, WAIT);
+    return { messaging, becomes, info, readsLogFile };
   }
 
   return { spawn, dependent, log, socket: linkSocketPath(runtimeDir, EXT1) };
@@ -329,6 +335,29 @@ e2e(config, (test) => {
             expect.objectContaining({ event: 'identity', id, type: 'module-ok' }),
           );
         }
+      },
+    );
+
+    test(
+      `[02 §10.8] the daemon's log file, set before configure and changed later (${placement})`,
+      TIMEOUT,
+      async ({ ctx }) => {
+        const { spawn, dependent } = await world(ctx, placement);
+        const driver = spawn();
+        const first = path.join(ctx.dir, 'a.log');
+        const second = path.join(ctx.dir, 'b.log');
+
+        driver.runner.setDaemonLogFile(first);
+        await driver.configure();
+        await driver.runner.start();
+        const probe = await dependent();
+        await probe.becomes(true);
+        await probe.readsLogFile({ atCreate: first, now: first });
+
+        driver.runner.setDaemonLogFile(second);
+        await probe.readsLogFile({ atCreate: first, now: second });
+        driver.runner.setDaemonLogFile(undefined);
+        await probe.readsLogFile({ atCreate: first, now: null });
       },
     );
 

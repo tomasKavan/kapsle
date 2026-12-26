@@ -49,6 +49,7 @@ export function fakeContext(opts?: {
     plugins?: FakePluginRegistry;
     id?: DriverId;
     type?: string;
+    daemonLogFile?: () => string | undefined;
 }): FakeContext;
 
 // @public

@@ -12,7 +12,8 @@ const never = () => new Promise(() => {});
  * Appends one JSON line per lifecycle call to the file `events`. `failAt` rejects that method,
  * `failCount` times (absent: always). `delayMs` delays every method on `ctx.clock`. `hangAt` never
  * answers. `fatalAt` calls `ctx.reportFatal` in that method. As a driver it serves the tails
- * `info`, `emit`, `fatal` and any value by `GET`. `identity` records `ctx.id` and `ctx.type`.
+ * `info`, `logFile`, `emit`, `fatal` and any value by `GET`; `logFile` answers `ctx.daemonLogFile()`
+ * as `createInstance` saw it and as it is now. `identity` records `ctx.id` and `ctx.type`.
  * `hooks` says which of `prepareReload` and `reload` the instance has (absent: neither). Both
  * record the config they got and the links of then; `failAt` and `hangAt` of the current config
  * govern `prepareReload`, those of the new one `reload`. `watchLinks` records each `onLink`.
@@ -24,6 +25,15 @@ function mockInstance(ctx) {
   let failed = 0;
   let replies = 0;
   let value = 'initial';
+  // a throw is part of the answer, so that it fails the case that asks and no other
+  const logFile = () => {
+    try {
+      return ctx.daemonLogFile() ?? null;
+    } catch (error) {
+      return { threw: error.message };
+    }
+  };
+  const logFileAtCreate = logFile();
 
   const record = (event, extra = {}) => {
     if (config.events === undefined) return;
@@ -69,6 +79,7 @@ function mockInstance(ctx) {
       return Promise.resolve({ v: 1, id: `mock-${replies}`, re: req.id, ok: true, body });
     };
     if (tail === 'info') return reply({ pid: process.pid, threadId, instance });
+    if (tail === 'logFile') return reply({ atCreate: logFileAtCreate, now: logFile() });
     if (tail === 'emit') {
       value = req.payload;
       ctx.messaging.emit('di.01', value);

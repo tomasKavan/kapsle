@@ -573,6 +573,7 @@ export interface Runner<Config> {
     readonly placement: Placement;
     prepareReload(config: Config, links: readonly DriverId[]): Promise<void>;
     relink(links: readonly DriverId[], phase: 'prepare' | 'commit'): Promise<void>;
+    setDaemonLogFile(path: string | undefined): void;
     start(): Promise<void>;
     // (undocumented)
     readonly state: RunnerState;

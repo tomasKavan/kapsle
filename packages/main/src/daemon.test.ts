@@ -525,6 +525,30 @@ describe('spawn, configure, start', () => {
   );
 });
 
+describe("the daemon's log file", () => {
+  it('[05 §13] with main.logging.file each runner gets it right after spawn, before configure', async () => {
+    const file = join(root, 'kapsle.log');
+    await writeStatic(`main: { logging: { file: ${file} } }\n${TWO_AND_AN_API}`);
+
+    await started();
+
+    expect(calls().slice(0, ALL.length).sort()).toEqual(
+      ALL.map((name) => `setDaemonLogFile ${name}`),
+    );
+    const sent = fake.calls.filter((call) => call.method === 'setDaemonLogFile');
+    expect(sent.map((call) => call.args)).toEqual(ALL.map(() => [file]));
+  });
+
+  it('[05 §13] without main.logging.file setDaemonLogFile is not called', async () => {
+    await writeStatic(`main: { logging: { level: debug } }\n${TWO_AND_AN_API}`);
+
+    await started();
+
+    expect(fake.calls.filter((call) => call.method === 'setDaemonLogFile')).toEqual([]);
+    expect(calls()).toHaveLength(8);
+  });
+});
+
 describe('stop', () => {
   const stops = (): string[] => calls().filter((call) => call.startsWith('stop'));
 

@@ -417,6 +417,7 @@ export interface InstanceContext {
     readonly calendar: CalendarClock;
     // (undocumented)
     readonly clock: Clock;
+    daemonLogFile(): string | undefined;
     readonly id: DriverId | ApiId;
     // (undocumented)
     readonly log: Logger;

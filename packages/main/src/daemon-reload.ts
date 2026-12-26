@@ -64,7 +64,13 @@ export interface ReloadSteps {
   >;
   report(issues: readonly Issue[], accepted: boolean): void;
   applyLogging(main: MainConfig): Promise<void>;
-  spawn(kind: InstanceKind, id: string, instance: LinkedInstance): Spawned;
+  /** `daemonLogFile` is `main.logging.file` of the config the instance is spawned for. */
+  spawn(
+    kind: InstanceKind,
+    id: string,
+    instance: LinkedInstance,
+    daemonLogFile: string | undefined,
+  ): Spawned;
   /** Configures, then starts; a failure is logged. */
   bringUp(instances: readonly Spawned[]): Promise<void>;
 }
@@ -93,6 +99,10 @@ export async function reloadDaemon(
   steps.report(issues, true);
   // current from here on, whatever happens to an instance
   daemon.config = next;
+  const logFile = next.main.logging?.file;
+  if (logFile !== before.main.logging?.file) {
+    for (const runner of daemon.runners.values()) runner.setDaemonLogFile(logFile);
+  }
   await apply(daemon, plan, next, steps);
   return { ok: true, issues };
 }
@@ -214,7 +224,7 @@ async function apply(
     if (target === undefined) return [];
     const { kind, id, instance } = target;
     try {
-      const one = steps.spawn(kind, id, instance);
+      const one = steps.spawn(kind, id, instance, next.main.logging?.file);
       runners.set(key, one.runner);
       return [one];
     } catch (error) {

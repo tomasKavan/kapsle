@@ -1309,3 +1309,122 @@ describe('Runner: reload', () => {
     await connected(EXT2, 1);
   });
 });
+
+describe("Runner: the daemon's log file", () => {
+  const A = '/var/log/kapsle/a.log';
+  const B = '/var/log/kapsle/b.log';
+
+  /** What the instance of `ext1` reads: in `createInstance`, and now. */
+  async function reader() {
+    const probe = await dependent();
+    const read = async () => {
+      const res = await probe.messaging.get(address(EXT1, tail('logFile')));
+      return res.ok ? res.body : res.error.kind;
+    };
+    /** The runner's channel and the link are two, so a new path may take a turn to arrive. */
+    const reads = (expected: Value) =>
+      vi.waitFor(async () => {
+        await clock.advance(millis(100));
+        await expect(read()).resolves.toEqual(expected);
+      });
+    return { reads };
+  }
+
+  it('[05 §13] daemonLogFile() is undefined without main.logging.file', async () => {
+    await running();
+    const { reads } = await reader();
+
+    await reads({ atCreate: null, now: null });
+  });
+
+  it('[05 §13] a running instance reads the path a reload of only main.logging.file sends', async () => {
+    const { runner, decoded, count } = spawn();
+    runner.setDaemonLogFile(A);
+    await runner.configure(decoded({ hooks: 'both' }));
+    await runner.start();
+    const { reads } = await reader();
+    await reads({ atCreate: A, now: A });
+
+    runner.setDaemonLogFile(B);
+
+    await reads({ atCreate: A, now: B });
+    expect(count('reload')).toBe(0);
+  });
+
+  it('[02 §10.6] a path set before configure is there in createInstance', async () => {
+    const { runner, configure } = spawn();
+
+    runner.setDaemonLogFile(A);
+    await configure();
+    await runner.start();
+
+    const { reads } = await reader();
+    await reads({ atCreate: A, now: A });
+  });
+
+  it('[02 §10.6] a later path, or undefined, is read with no call of the instance', async () => {
+    const { runner, names } = await running({}, { hooks: 'both' });
+    const { reads } = await reader();
+    const before = names();
+
+    runner.setDaemonLogFile(A);
+    await reads({ atCreate: null, now: A });
+    runner.setDaemonLogFile(B);
+    await reads({ atCreate: null, now: B });
+    runner.setDaemonLogFile(undefined);
+    await reads({ atCreate: null, now: null });
+
+    expect(names()).toEqual(before);
+    expect(runner.state).toBe('running');
+  });
+
+  it.each([
+    ['a path set before prepareReload', 'before', B],
+    ['a path set between prepareReload and commitReload', 'between', B],
+    ['undefined set before prepareReload', 'before', undefined],
+  ] as const)(
+    '[02 §10.6] a fresh instance of commitReload has the last path: %s',
+    async (_, when, last) => {
+      const { runner, decoded, events } = spawn();
+      runner.setDaemonLogFile(A);
+      await runner.configure(decoded());
+      await runner.start();
+      const next = decoded({ name: 'b' });
+
+      if (when === 'before') runner.setDaemonLogFile(last);
+      await runner.prepareReload(next, []);
+      if (when === 'between') runner.setDaemonLogFile(last);
+      await runner.commitReload(next, []);
+
+      expect(new Set(events().map(({ instance }) => instance)).size).toBe(2);
+      const { reads } = await reader();
+      await reads({ atCreate: last ?? null, now: last ?? null });
+    },
+  );
+
+  it('[02 §10.6] on a stopped runner nothing is sent', async () => {
+    const { runner, handle } = await running();
+    await runner.stop();
+    const sent = handle.sent.length;
+
+    runner.setDaemonLogFile(A);
+    runner.setDaemonLogFile(undefined);
+
+    expect(handle.sent).toHaveLength(sent);
+    expect(runner.state).toBe('stopped');
+  });
+
+  it('[02 §8] on a lost instance setDaemonLogFile does nothing', async () => {
+    const { runner, handle } = await running();
+    handle.crash();
+    await vi.waitFor(() => {
+      expect(runner.state).toBe('failed');
+    });
+    const sent = handle.sent.length;
+
+    runner.setDaemonLogFile(A);
+
+    expect(handle.sent).toHaveLength(sent);
+    expect(runner.state).toBe('failed');
+  });
+});

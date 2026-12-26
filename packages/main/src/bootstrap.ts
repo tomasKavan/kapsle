@@ -81,6 +81,7 @@ function host(spawned: SpawnMessage, port: BootstrapPort, deps: BootstrapDeps): 
   let dispatcher: SuspendableDispatcher | undefined;
   let module: Module | undefined;
   let closed = false;
+  let daemonLogFile: string | undefined;
   /** The declared links; a reload replaces them. */
   let links: readonly DriverId[] = spawned.links.map((name) => driverId(name));
   /** Set by a `configure` that succeeded in time; `start` needs it (02 §7). */
@@ -147,6 +148,7 @@ function host(spawned: SpawnMessage, port: BootstrapPort, deps: BootstrapDeps): 
       calendar,
       messaging,
       plugins,
+      daemonLogFile: () => daemonLogFile,
       reportFatal: (detail: string) => {
         port.postMessage({ op: 'fatal', detail });
       },
@@ -257,6 +259,9 @@ function host(spawned: SpawnMessage, port: BootstrapPort, deps: BootstrapDeps): 
           configuring = undefined;
           attempt += 1;
           void unlink();
+          break;
+        case 'daemonLogFile':
+          daemonLogFile = message.path;
           break;
       }
     },

@@ -18,6 +18,11 @@ export interface InstanceContext {
   readonly calendar: CalendarClock;
   readonly messaging: MessagingHandle;
   readonly plugins: PluginRegistry;
+  /**
+   * `main.logging.file` as it is now, `undefined` when not set. It can change with no `reload`, so
+   * ask each time and never keep the answer (05 §10).
+   */
+  daemonLogFile(): string | undefined;
   /** The instance cannot continue. Never awaited, never throws (05 §12). */
   reportFatal(detail: string): void;
 }
