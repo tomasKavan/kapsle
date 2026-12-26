@@ -40,6 +40,12 @@
         "id": "ws",
         "path": "./dist/index.js",
         "export": "wsPlugin"
+      },
+      {
+        "kind": "ws-extension",
+        "id": "l10n",
+        "path": "./dist/index.js",
+        "export": "l10nPlugin"
       }
     ]
   }
