@@ -42,6 +42,24 @@
         "id": "system",
         "path": "./dist/index.js",
         "export": "systemPlugin"
+      },
+      {
+        "kind": "device",
+        "id": "info",
+        "path": "./dist/system-devices.js",
+        "export": "infoDevice"
+      },
+      {
+        "kind": "device",
+        "id": "load",
+        "path": "./dist/system-devices.js",
+        "export": "loadDevice"
+      },
+      {
+        "kind": "device",
+        "id": "network",
+        "path": "./dist/system-devices.js",
+        "export": "networkDevice"
       }
     ]
   }
