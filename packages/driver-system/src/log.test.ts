@@ -291,6 +291,38 @@ describe('log: the 1 MB of a page', () => {
       expect(pieces.join('') === huge).toBe(true);
     }
   });
+
+  // A damaged file: over 1 MB of UTF-8 continuation bytes, so no character starts to cut at.
+  const DAMAGED = 2_500_000;
+  const damaged = new Uint8Array([
+    ...new Uint8Array(DAMAGED).fill(0x80),
+    ...new TextEncoder().encode('\nlast\n'),
+  ]);
+
+  /** Every damaged byte decodes to one U+FFFD, so none may be lost or given twice. */
+  function expectWholeDamaged(lines: readonly string[]): void {
+    expect(lines.at(-1)).toBe('last');
+    const pieces = lines.slice(0, -1);
+    expect(pieces.every((piece) => piece.length <= MB)).toBe(true);
+    expect(pieces.join('') === '\uFFFD'.repeat(DAMAGED)).toBe(true);
+  }
+
+  it('[17 §7] since moves on through a line over 1 MB of UTF-8 continuation bytes', async () => {
+    const booted = await bootLog('');
+    const { cursor } = await page(booted, app);
+    booted.host.setFile(LOG_PATH, damaged);
+
+    expectWholeDamaged((await forth(booted, app, cursor)).flatMap(texts));
+  });
+
+  it('[17 §7] before moves on through a line over 1 MB of UTF-8 continuation bytes', async () => {
+    const booted = await bootLog('');
+    booted.host.setFile(LOG_PATH, damaged);
+
+    const pages = await back(booted, app);
+
+    expectWholeDamaged([...pages].reverse().flatMap(texts));
+  });
 });
 
 describe('log: errors', () => {
