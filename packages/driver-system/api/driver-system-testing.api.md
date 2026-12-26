@@ -17,11 +17,14 @@ export class FakeSystemHost implements SystemHost {
     // (undocumented)
     readFile(path: string, maxBytes: number): Promise<HostResult<Uint8Array>>;
     // (undocumented)
-    removeFile(path: string): void;
+    readFileAt(path: string, offset: number, maxBytes: number): Promise<HostResult<FileRead>>;
     // (undocumented)
+    removeFile(path: string): void;
     setFile(path: string, content: string | Uint8Array): void;
     setNetworkInterfaces(interfaces: Readonly<Record<string, readonly HostAddress[]>> | undefined): void;
     setStatfs(path: string, stats: FsStats | undefined): void;
+    // (undocumented)
+    statFile(path: string): Promise<HostResult<FileStat>>;
     // (undocumented)
     statfs(path: string): Promise<HostResult<FsStats>>;
 }
@@ -30,6 +33,14 @@ export class FakeSystemHost implements SystemHost {
 export type HostCall = {
     readonly op: 'readFile';
     readonly path: string;
+    readonly maxBytes: number;
+} | {
+    readonly op: 'statFile';
+    readonly path: string;
+} | {
+    readonly op: 'readFileAt';
+    readonly path: string;
+    readonly offset: number;
     readonly maxBytes: number;
 } | {
     readonly op: 'readDir';

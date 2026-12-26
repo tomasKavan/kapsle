@@ -28,6 +28,12 @@ async function readStart(path: string, maxBytes: number): Promise<Uint8Array> {
 /** The real host: `node:fs` and `node:os`. */
 export const nodeSystemHost: SystemHost = {
   readFile: (path, maxBytes) => answer(() => readStart(path, maxBytes)),
+  statFile: () => {
+    throw new Error('NotImplemented');
+  },
+  readFileAt: () => {
+    throw new Error('NotImplemented');
+  },
   readDir: (path) => answer(() => readdir(path)),
   statfs: (path) => answer(() => statfs(path)),
   networkInterfaces: () => {

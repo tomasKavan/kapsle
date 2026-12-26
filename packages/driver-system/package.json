@@ -60,6 +60,18 @@
         "id": "network",
         "path": "./dist/system-devices.js",
         "export": "networkDevice"
+      },
+      {
+        "kind": "device",
+        "id": "processes",
+        "path": "./dist/system-devices.js",
+        "export": "processesDevice"
+      },
+      {
+        "kind": "device",
+        "id": "log",
+        "path": "./dist/system-devices.js",
+        "export": "logDevice"
       }
     ]
   }

@@ -11,6 +11,19 @@ export interface FsStats {
   readonly bavail: number;
 }
 
+/** Which file a path names now, and its length. */
+export interface FileStat {
+  /** Changes when the file is rotated. */
+  readonly inode: number;
+  readonly size: number;
+}
+
+/** Bytes of a file, and the inode of the file they were read from. */
+export interface FileRead {
+  readonly inode: number;
+  readonly bytes: Uint8Array;
+}
+
 /** The part of one `os.networkInterfaces()` address the driver reads. */
 export interface HostAddress {
   readonly family: string;
@@ -25,6 +38,9 @@ export interface HostAddress {
 export interface SystemHost {
   /** At most `maxBytes` from the start of the file, so a longer one is never read whole. */
   readFile(path: string, maxBytes: number): Promise<HostResult<Uint8Array>>;
+  statFile(path: string): Promise<HostResult<FileStat>>;
+  /** At most `maxBytes` from `offset`; none at or after the end of the file. */
+  readFileAt(path: string, offset: number, maxBytes: number): Promise<HostResult<FileRead>>;
   /** The names of the entries of a directory. */
   readDir(path: string): Promise<HostResult<readonly string[]>>;
   statfs(path: string): Promise<HostResult<FsStats>>;
