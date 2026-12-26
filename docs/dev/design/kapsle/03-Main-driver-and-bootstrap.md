@@ -328,10 +328,11 @@ systemctl start kapsle
 - **Reserved id `bootstrap`**, type `bootstrap`, package `api-bootstrap` (01 §11). At most one; never an entry in either file. `main` spawns it when `main.bootstrap.enabled` is not `off` (02 §7 step 6), which needs `dynamicConfig: true` (`bootstrap-needs-dynamic`, §2.4).
 - **Its only job is to create the first WS API** linked to `main`, then send the browser there.
 - **Plain `node:http`** — no ws-kit, no WS extensions, no auth. Linked to `main` only. It serves its own one-form page, not the inspector.
-- **Its config** is `main.bootstrap` without `enabled` (02 §7 step 3):
+- **Its config** is `main.bootstrap`, `enabled` included (02 §7 step 3). With `off` there is no instance, so `off` is not in it:
 
 ```ts
 const BootstrapConfig = Values.struct({
+  enabled: Values.string({ enumValues: ['auto', 'always'] }),   // §6.2
   listen: Values.struct({
     host: Values.string({ default: '0.0.0.0' }),
     port: Values.uint16({ min: 1, default: 8088 }),
@@ -361,8 +362,10 @@ onConfig(c => {
 GET  /        → the setup page; 302 to the ws api's URL (§7) once wsSeesMain
 POST /setup   { host?, port, tls?, publicUrl? }
               → main:apply({ baseRevision, apis: { set: { ws: { type: 'ws', drivers: ['*', 'main'], listen: { host, port, tls }, publicUrl, extensions: [{ use: 'inspector' }] } } } })
-              → 201 { url } | 409 a ws api already sees main | 422 { issues }
+              → 201 { url } | 409 { error: 'ws-exists' | 'conflict' | 'busy' } | 422 { issues }
 ```
+
+`ws-exists`: a ws api already sees `main`. `conflict` and `busy` are `apply`'s own (§2.4), passed on and not retried: the page asks the user to try again. Any other error of the call is mapped as in 29 §8.
 
 `listen` (with `tls` inside, 29 §9) and `publicUrl` are api-ws's own keys (33); bootstrap knows them because it creates that api. The `inspector` extension serves the SPA (34 §2); without it the 302 would lead nowhere. It answers the POST first, and only then does a reload close its listener in `auto` mode (§3.1's reason).
 
@@ -403,12 +406,12 @@ Tier 1 (unit; `basics/03-Testing.md`), against a `FakeMainControl` (§8.1), `Fak
 - A start with an unchanged file, also one with `hidden` values, makes no new revision (§5.1).
 - Static mode: every config write is `static-config`; readings, `describe`, `restart`, `reload` and `restartDaemon` work; package writes work unless locked.
 - Locked: every package write is `plugins-locked`, in static and dynamic mode alike; `inspectPackage` and `restartDaemon` work.
-- Bootstrap: `auto` opens and closes as `wsSeesMain` changes.
+- Bootstrap: `auto` opens and closes as `wsSeesMain` changes; `always` stays open. `POST /setup` when `apply` is `conflict` or `busy`: 409 with that `error`, and `apply` is called once.
 - `urlOf` (§7): `publicUrl` unchanged with a new port → no redirect; no `publicUrl` and a new port or host → redirect; a wildcard host keeps the browser's hostname.
 
 **Tier 2/3 (E2E)** — cases that join modules or touch a transport:
 
-- Bootstrap, over plain HTTP: `always` redirects; POST answers 409 when a ws api sees `main`, 422 with issues, 201 with the created entry.
+- Bootstrap, over plain HTTP: `always` redirects; POST answers 409 `ws-exists` when a ws api sees `main`, 422 with issues, 201 with the url.
 
 ### 8.1. Fakes
 
