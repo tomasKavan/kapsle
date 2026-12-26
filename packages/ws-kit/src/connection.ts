@@ -11,6 +11,7 @@ import type {
 import { millis } from '@kapsle/module-sdk';
 
 import type { ApiAddresses } from './api-addresses.js';
+import type { Uploads } from './create-uploads.js';
 import type { HostedExtension } from './hosted-extension.js';
 import { Outbox } from './outbox.js';
 import { parseClientMessage } from './parse-client-message.js';
@@ -36,6 +37,7 @@ interface Shared {
   readonly gate: Gate;
   readonly hub: SubscriptionHub;
   readonly addresses: ApiAddresses;
+  readonly uploads: Uploads | undefined;
   /** The extension that owns each control type. */
   readonly owners: ReadonlyMap<string, WsExtension>;
   /** Told once, when the connection ends. */
@@ -110,7 +112,10 @@ export class Connection {
     this.state = { phase: 'ended' };
     this.helloTimer.abort();
     this.outbox.stop();
-    if (this.subscriber !== undefined) this.shared.hub.remove(this.subscriber);
+    if (this.subscriber !== undefined) {
+      this.shared.hub.remove(this.subscriber);
+      this.subscriber.uploads?.end();
+    }
     this.receives.rejectAll(this.gone);
     this.shared.ended(this);
     if (state.phase === 'awaiting-hello') return;
@@ -179,7 +184,13 @@ export class Connection {
       ...(client === undefined ? {} : { client }),
     });
     const { extensions, log } = this.shared.options;
-    this.subscriber = new Subscriber(session, this.outbox, extensions, log);
+    this.subscriber = new Subscriber(
+      session,
+      this.outbox,
+      extensions,
+      log,
+      this.shared.uploads?.session(),
+    );
     this.state = { phase: 'connecting', session };
     void this.open(session);
   }

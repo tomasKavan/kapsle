@@ -3,8 +3,11 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { millis, type Clock, type Logger } from '@kapsle/module-sdk';
 
 import type { Forwarded } from './create-forwarding.js';
+import type { Uploads } from './create-uploads.js';
+import { emptyResponse } from './empty-response.js';
 import type { HttpRoute } from './http-route.js';
 import { readBody } from './read-body.js';
+import { receiveUpload } from './receive-upload.js';
 import type { Routes } from './routes.js';
 
 /** Our choice: a client waits for a route's answer, so a handler that hangs becomes a 500. */
@@ -14,6 +17,8 @@ export interface RequestHandlerOptions {
   readonly publicUrl: URL;
   readonly forwarded: (req: IncomingMessage) => Forwarded;
   readonly routes: Routes;
+  /** Absent: `/upload` is 404. */
+  readonly uploads: Uploads | undefined;
   readonly maxBodyBytes: number;
   readonly clock: Clock;
   readonly log: Logger;
@@ -25,10 +30,6 @@ const HOST = /^(\[[0-9a-f:.]+\]|[a-z0-9._-]+)(:\d{1,5})?$/i;
 /** A host name as compared: lower case, no trailing dot. */
 function canonical(hostname: string): string {
   return hostname.toLowerCase().replace(/\.$/, '');
-}
-
-function empty(res: ServerResponse, status: number, headers: Record<string, string> = {}): void {
-  res.writeHead(status, { ...headers, 'content-length': '0' }).end();
 }
 
 /** Reads the whole response; returns the write, so a late one writes nothing. */
@@ -44,11 +45,11 @@ async function prepare(res: ServerResponse, response: Response): Promise<() => v
   };
 }
 
-/** The HTTP side of a listener: the `.local` redirect, `/health` and the routes (33 §8). */
+/** The HTTP side of a listener: the `.local` redirect, `/health`, `/upload` and the routes (33 §8). */
 export function createRequestHandler(
   options: RequestHandlerOptions,
 ): (req: IncomingMessage, res: ServerResponse) => void {
-  const { publicUrl, routes, clock, log } = options;
+  const { publicUrl, routes, uploads, clock, log } = options;
   const base = `${publicUrl.origin}${publicUrl.pathname.replace(/\/+$/, '')}`;
 
   const run = async (
@@ -76,29 +77,34 @@ export function createRequestHandler(
     const target = req.url ?? '';
     const full = `${scheme}://${host}${target}`;
     if (!HOST.test(host) || !target.startsWith('/') || !URL.canParse(full)) {
-      empty(res, 400);
+      emptyResponse(res, 400);
       return;
     }
     const url = new URL(full);
     const name = canonical(url.hostname);
     // `publicUrl`'s own `.local` name would redirect to itself (30 §12)
     if (req.method === 'GET' && name.endsWith('.local') && name !== canonical(publicUrl.hostname)) {
-      empty(res, 308, { location: base + target });
+      emptyResponse(res, 308, { location: base + target });
       return;
     }
     if (req.method === 'GET' && url.pathname === '/health') {
       res.writeHead(200, { 'content-type': 'application/json' }).end('{"ok":true}');
       return;
     }
+    // not through `readBody`: its limit is the ref's, not `maxMessageBytes`
+    if (uploads !== undefined && req.method === 'POST' && url.pathname === '/upload') {
+      await receiveUpload(uploads, req, res, log);
+      return;
+    }
     const route = routes.match(req.method ?? '', url.pathname);
     if (route === undefined) {
-      empty(res, 404);
+      emptyResponse(res, 404);
       return;
     }
     const body = await readBody(req, options.maxBodyBytes);
     if (body.kind === 'aborted') return;
     if (body.kind === 'too-large') {
-      empty(res, 413);
+      emptyResponse(res, 413);
       return;
     }
     const headers = new Headers();
@@ -118,7 +124,7 @@ export function createRequestHandler(
     handle(req, res).catch((error: unknown) => {
       log.error('HTTP request failed', error, { method: req.method, url: req.url });
       if (res.headersSent) res.destroy();
-      else empty(res, 500);
+      else emptyResponse(res, 500);
     });
   };
 }

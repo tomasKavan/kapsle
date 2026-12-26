@@ -12,6 +12,7 @@ import {
 import type { ApiAddressClaim, ApiAddresses } from './api-addresses.js';
 import { askExtension } from './ask-extension.js';
 import { progressAddress } from './calls-in-flight.js';
+import type { SessionUploads } from './create-uploads.js';
 import type { Gate, Prepared, Target } from './gate.js';
 import { internalError } from './internal-error.js';
 import { introspectFor } from './introspect-hooks.js';
@@ -21,6 +22,7 @@ import type { SessionHostOptions } from './session-host-options.js';
 import type { Session } from './session.js';
 import type { Subscriber } from './subscriber.js';
 import type { Reservation, SubscriptionHub } from './subscription-hub.js';
+import { swapUploads } from './swap-uploads.js';
 
 /** What the relay of one session host works with. */
 export interface Relay extends Pick<
@@ -205,6 +207,30 @@ function answerOwn(
     : refused(reserved);
 }
 
+/** `$upload` takes a `CALL` only (33 §4). */
+function grantUpload(uploads: SessionUploads, msg: WireRequest): Outcome {
+  if (msg.method !== 'CALL') {
+    return refused({ kind: 'unknown-address', detail: `nothing is at ${msg.address}` });
+  }
+  if (Object.keys(msg.options ?? {}).length > 0) {
+    return refused({ kind: 'bad-payload', detail: 'a CALL takes no options' });
+  }
+  const granted = uploads.grant(msg.payload);
+  return granted.ok ? granted : refused(granted.error);
+}
+
+/** `msg` as the driver gets it, or the error when a ref in it has no bytes (33 §5, §9). */
+function withUploads(
+  uploads: SessionUploads | undefined,
+  msg: WireRequest,
+): { readonly msg: WireRequest } | { readonly error: WireError } {
+  if (uploads === undefined || msg.payload === undefined) return { msg };
+  const payload = swapUploads(msg.payload, uploads);
+  return payload === undefined
+    ? { error: { kind: 'ws', code: 'upload-unknown' } }
+    : { msg: { ...msg, payload } };
+}
+
 /** An extension's own address, or the gate and then the driver (33 §5). */
 async function answer(
   relay: Relay,
@@ -221,6 +247,9 @@ async function answer(
   // an address with a `:` is a driver's (33 §4)
   const claim = msg.address.includes(':') ? undefined : relay.addresses.find(msg.address);
   if (claim !== undefined) return answerOwn(relay, subscriber, msg, claim);
+  if (msg.address === '$upload' && subscriber.uploads !== undefined) {
+    return grantUpload(subscriber.uploads, msg);
+  }
   const checked = prepared.check(msg, subscriber.calls);
   if (!checked.ok) return refused(checked.error);
   const { target } = checked;
@@ -234,7 +263,9 @@ async function answer(
       : refused({ kind: 'unknown-address', detail: `nothing is at ${msg.address}` });
   }
   const { session } = subscriber;
-  const sent = send(relay, session, msg, method, target.address);
+  const swapped = withUploads(subscriber.uploads, msg);
+  if ('error' in swapped) return refused(swapped.error);
+  const sent = send(relay, session, swapped.msg, method, target.address);
   if (!('then' in sent)) return sent;
   const res = await ('id' in sent
     ? followCall(relay, subscriber, clientId, target.driver, sent)

@@ -7,6 +7,7 @@
 import type { Address } from '@kapsle/module-sdk';
 import type { ApiAddress } from '@kapsle/client';
 import type { ApiId } from '@kapsle/module-sdk';
+import type { CalendarClock } from '@kapsle/module-sdk';
 import type { ClientHello } from '@kapsle/client';
 import type { Clock } from '@kapsle/module-sdk';
 import type { Configurable } from '@kapsle/module-sdk';
@@ -199,6 +200,7 @@ export interface SessionHost {
 export interface SessionHostOptions {
     // (undocumented)
     readonly apiId: ApiId;
+    readonly calendar?: CalendarClock;
     readonly clock: Clock;
     readonly contexts?: ExtensionContexts;
     readonly extensions: readonly HostedExtension[];

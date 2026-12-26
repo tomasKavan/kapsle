@@ -2,6 +2,7 @@ import type { WireEvent } from '@kapsle/client';
 import type { Logger } from '@kapsle/module-sdk';
 
 import type { CallsInFlight } from './calls-in-flight.js';
+import type { SessionUploads } from './create-uploads.js';
 import type { HostedExtension } from './hosted-extension.js';
 import type { Outbox } from './outbox.js';
 import type { Session } from './session.js';
@@ -19,6 +20,8 @@ export class Subscriber {
     private readonly outbox: Outbox,
     private readonly extensions: readonly HostedExtension[],
     private readonly log: Logger,
+    /** Absent: the api takes no uploads. */
+    readonly uploads: SessionUploads | undefined,
   ) {}
 
   /** Sends an event through the `onPush` hooks, in reverse list order (33 §7). */
