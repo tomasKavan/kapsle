@@ -410,6 +410,28 @@ describe('revisions at start and reload', () => {
     expect(await copies()).toEqual(before);
   });
 
+  it.each([
+    ['not a whole number', 5.5],
+    ['above uint32', 2 ** 32],
+  ])(
+    '[03 §5.1] a hand edit with a `revision` %s gets the number above the newest copy',
+    async (_what, typed) => {
+      await installSecretModule();
+      await writeStatic();
+      await written(5, { A: secretEntry({ host: 'nas' }) });
+      await files.writeDynamic(file(typed, { A: secretEntry({ host: 'edited' }) }));
+      const copy5 = await text(files.revision(5));
+
+      await start();
+
+      const edited = { A: { type: 'module-secret', host: 'edited' } };
+      expect(await files.revisionNames()).toEqual([revisionName(5), revisionName(6)]);
+      expect(await files.readDynamic()).toEqual(file(6, edited));
+      expect(await files.readRevision(6)).toMatchObject({ revision: 6, drivers: edited });
+      expect(await text(files.revision(5))).toBe(copy5);
+    },
+  );
+
   it('[02 §7.1] a lower keepRevisions of a reload is the one used by the next pruning', async () => {
     await installSecretModule();
     await writeStatic();
