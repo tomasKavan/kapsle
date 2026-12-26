@@ -2,6 +2,12 @@
   "name": "@kapsle/unipi",
   "version": "0.0.0",
   "description": "Unipi hardware definitions and autogen.",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/tomasKavan/kapsle.git",
+    "directory": "packages/unipi"
+  },
   "type": "module",
   "exports": {
     ".": {

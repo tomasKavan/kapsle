@@ -1,7 +1,9 @@
 {
   "name": "@kapsle/hw-definitions",
   "version": "0.0.0",
+  "private": true,
   "description": "Platform facts: our hardware definitions, model descriptors and generated address tables.",
+  "license": "Apache-2.0",
   "type": "module",
   "exports": {
     ".": {
@@ -23,9 +25,6 @@
     "@kapsle/module-sdk": "0.0.0",
     "yaml": "^2.9.1",
     "zod": "^4.6.7"
-  },
-  "publishConfig": {
-    "access": "public"
   },
   "engines": {
     "node": ">=24.0.0"

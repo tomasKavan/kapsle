@@ -1,7 +1,9 @@
 {
   "name": "@kapsle/driver-kv-store",
   "version": "0.0.0",
+  "private": true,
   "description": "The `kv` store driver.",
+  "license": "Apache-2.0",
   "type": "module",
   "exports": {
     ".": {
@@ -23,9 +25,6 @@
   "dependencies": {
     "@kapsle/module-sdk": "0.0.0",
     "@kapsle/driver-kit": "0.0.0"
-  },
-  "publishConfig": {
-    "access": "public"
   },
   "engines": {
     "node": ">=24.0.0"

@@ -1,7 +1,9 @@
 {
   "name": "@kapsle/main",
   "version": "0.0.0",
+  "private": true,
   "description": "The daemon: config parsing, resource-exclusivity validation, spawning, supervision and reload.",
+  "license": "Apache-2.0",
   "type": "module",
   "exports": {
     ".": {
@@ -37,9 +39,6 @@
     "safe-stable-stringify": "^2.5.0",
     "yaml": "^2.9.1",
     "zod": "^4.6.7"
-  },
-  "publishConfig": {
-    "access": "public"
   },
   "engines": {
     "node": ">=24.0.0"

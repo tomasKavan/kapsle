@@ -1,7 +1,9 @@
 {
   "name": "@kapsle/driver-kit",
   "version": "0.0.0",
+  "private": true,
   "description": "Shared driver runtime: scan scheduling, reading state, handshake, deadlines, introspection assembly.",
+  "license": "Apache-2.0",
   "type": "module",
   "exports": {
     ".": {
@@ -31,9 +33,6 @@
   "dependencies": {
     "@kapsle/client": "0.0.0",
     "@kapsle/module-sdk": "0.0.0"
-  },
-  "publishConfig": {
-    "access": "public"
   },
   "engines": {
     "node": ">=24.0.0"

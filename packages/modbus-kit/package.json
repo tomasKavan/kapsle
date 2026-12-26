@@ -1,7 +1,9 @@
 {
   "name": "@kapsle/modbus-kit",
   "version": "0.0.0",
+  "private": true,
   "description": "Modbus transport: framing, correlation, timing and circuit breakers.",
+  "license": "Apache-2.0",
   "type": "module",
   "exports": {
     ".": {
@@ -24,9 +26,6 @@
     "@kapsle/hw-definitions": "0.0.0",
     "@kapsle/module-sdk": "0.0.0",
     "@kapsle/line-kit": "0.0.0"
-  },
-  "publishConfig": {
-    "access": "public"
   },
   "engines": {
     "node": ">=24.0.0"

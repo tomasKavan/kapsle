@@ -1,7 +1,9 @@
 {
   "name": "@kapsle/driver-main",
   "version": "0.0.0",
+  "private": true,
   "description": "The `main` driver: config, instance state, apply, restart.",
+  "license": "Apache-2.0",
   "type": "module",
   "exports": {
     ".": {
@@ -23,9 +25,6 @@
     "@kapsle/module-sdk": "0.0.0",
     "@kapsle/driver-kit": "0.0.0",
     "@kapsle/plugin-stage": "0.0.0"
-  },
-  "publishConfig": {
-    "access": "public"
   },
   "engines": {
     "node": ">=24.0.0"
