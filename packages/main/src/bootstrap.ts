@@ -2,6 +2,7 @@ import { apiId, createPluginRegistry, driverId, SystemClock } from '@kapsle/modu
 import type {
   CalendarClock,
   Clock,
+  DriverId,
   InstanceContext,
   Manifest,
   ManifestEntry,
@@ -80,6 +81,9 @@ function host(spawned: SpawnMessage, port: BootstrapPort, deps: BootstrapDeps): 
   let dispatcher: SuspendableDispatcher | undefined;
   let module: Module | undefined;
   let closed = false;
+  let daemonLogFile: string | undefined;
+  /** The declared links; a reload replaces them. */
+  let links: readonly DriverId[] = spawned.links.map((name) => driverId(name));
   /** Set by a `configure` that succeeded in time; `start` needs it (02 §7). */
   let configured: Module | undefined;
   /** The `configure` whose success still counts. */
@@ -107,7 +111,7 @@ function host(spawned: SpawnMessage, port: BootstrapPort, deps: BootstrapDeps): 
             instanceId: driverId(id),
             instanceType: kind,
             runtimeDir,
-            links: spawned.links.map((name) => driverId(name)),
+            links,
             clock,
             log,
           },
@@ -118,6 +122,15 @@ function host(spawned: SpawnMessage, port: BootstrapPort, deps: BootstrapDeps): 
     });
 
   const unlink = (): Promise<void> => wire(async () => dispatcher?.suspend());
+
+  /** `prepare` only closes what `next` no longer holds; `commit` also opens the rest (02 §7.1). */
+  const relink = (next: readonly string[], phase: 'prepare' | 'commit'): Promise<void> =>
+    wire(() => {
+      const wanted = next.map((name) => driverId(name));
+      links = phase === 'prepare' ? links.filter((driver) => wanted.includes(driver)) : wanted;
+      dispatcher?.setLinks(links);
+      return Promise.resolve();
+    });
 
   const close = (): Promise<void> => {
     closed = true;
@@ -135,6 +148,7 @@ function host(spawned: SpawnMessage, port: BootstrapPort, deps: BootstrapDeps): 
       calendar,
       messaging,
       plugins,
+      daemonLogFile: () => daemonLogFile,
       reportFatal: (detail: string) => {
         port.postMessage({ op: 'fatal', detail });
       },
@@ -143,18 +157,19 @@ function host(spawned: SpawnMessage, port: BootstrapPort, deps: BootstrapDeps): 
     return module;
   };
 
-  /** Runs `configure` or `start`; a failure closes the links (05 §12). */
-  const call = async (seq: number, run: () => Promise<void>): Promise<void> => {
+  /** Runs one call of the runner; a failure closes the links (05 §12). */
+  const call = async (seq: number, run: () => Promise<unknown>): Promise<void> => {
     attempt += 1;
     const own = attempt;
+    let retire: boolean;
     try {
-      await run();
+      retire = (await run()) === true;
     } catch (error) {
       if (own === attempt) await unlink();
       port.postMessage({ op: 'result', seq, error: reasonOf(error) });
       return;
     }
-    port.postMessage({ op: 'result', seq });
+    port.postMessage({ op: 'result', seq, ...(retire ? { retire } : {}) });
   };
 
   const configure = async (body: Value): Promise<void> => {
@@ -173,6 +188,25 @@ function host(spawned: SpawnMessage, port: BootstrapPort, deps: BootstrapDeps): 
     await link();
     await before('start');
     await instance.start();
+  };
+
+  /** Returns whether the instance has no `reload` and so is to be stopped after this (02 §6). */
+  const prepareReload = async (body: Value, next: readonly string[]): Promise<boolean> => {
+    if (configured === undefined) throw new Error('not configured');
+    const { instance, descriptor } = configured;
+    const retire = instance.reload === undefined;
+    // With neither hook it is stopped outright, its links still open (02 §7.1).
+    if (retire && instance.prepareReload === undefined) return true;
+    await relink(next, 'prepare');
+    await instance.prepareReload?.(descriptor.config.codec.decode(body));
+    return retire;
+  };
+
+  const reload = async (body: Value, next: readonly string[]): Promise<void> => {
+    if (configured === undefined) throw new Error('not configured');
+    const { instance, descriptor } = configured;
+    await relink(next, 'commit');
+    await instance.reload?.(descriptor.config.codec.decode(body));
   };
 
   const stop = async (drain: boolean): Promise<void> => {
@@ -205,6 +239,15 @@ function host(spawned: SpawnMessage, port: BootstrapPort, deps: BootstrapDeps): 
         case 'start':
           void call(message.seq, start);
           break;
+        case 'prepareReload':
+          void call(message.seq, () => prepareReload(message.body, message.links));
+          break;
+        case 'reload':
+          void call(message.seq, () => reload(message.body, message.links));
+          break;
+        case 'relink':
+          void call(message.seq, () => relink(message.links, message.phase));
+          break;
         case 'stop':
           void stop(true);
           break;
@@ -216,6 +259,9 @@ function host(spawned: SpawnMessage, port: BootstrapPort, deps: BootstrapDeps): 
           configuring = undefined;
           attempt += 1;
           void unlink();
+          break;
+        case 'daemonLogFile':
+          daemonLogFile = message.path;
           break;
       }
     },

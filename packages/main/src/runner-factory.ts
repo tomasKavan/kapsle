@@ -74,7 +74,7 @@ export function createRunnerFactory(
       new HostedRunner<Config>({
         descriptor,
         placement,
-        handle: host(placement),
+        host: () => host(placement),
         clock,
         sinks,
         net,

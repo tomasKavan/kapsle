@@ -30,10 +30,10 @@ interface Origin {
   readonly instanceId: DriverId | ApiId;   // the api or driver that issued the request
   readonly instanceType: InstanceKind;     // which map instanceId came from — drivers: and apis: are
                                             // separate keyed maps (02 §3), so the id alone can't tell you
-  readonly client?: string;                // an api's own end-client id, opaque past it
+  readonly client?: string;                // an api's own end-client id, opaque past it — given to `withClient` (§4)
 }
 
-type Method = 'GET' | 'SET' | 'CALL' | 'SUBSCRIBE' | 'UNSUBSCRIBE';
+type Method = 'GET' | 'SET' | 'CALL' | 'SUBSCRIBE' | 'UNSUBSCRIBE';   // defined in `@kapsle/client`, re-exported (06 §1)
 
 interface Request {
   readonly v: 1;
@@ -46,7 +46,7 @@ interface Request {
   readonly origin: Origin;
 }
 
-type ResponseError =
+type ResponseError =   // defined in `@kapsle/client`, re-exported (06 §1)
   | { readonly kind: 'domain-error'; readonly domainErrorKind: string; readonly detail: string; readonly info?: unknown }
   | { readonly kind: Exclude<ErrorKind, 'domain-error'>; readonly detail: string; readonly info?: unknown };   // §8
 
@@ -105,6 +105,7 @@ Nothing distinguishes a driver from an api at this layer; both get the same `Mes
 // @kapsle/module-sdk
 interface CallHandle extends PromiseLike<Response> {
   // awaiting a CallHandle directly resolves with the final Response, exactly like get/set/introspect
+  readonly id: MessageId;             // the CALL's own — to subscribe `$getCallProgress.<id>`, §7.2
   getProgress(): Promise<Response>;   // body: { progress: number; description?: string } — §7.2
 }
 
@@ -112,11 +113,12 @@ interface MessagingHandle {
   get(address: Address, deadline?: Deadline, options?: Request['options']): Promise<Response>;   // `options` — §2
   set(address: Address, payload: Value, deadline?: Deadline, options?: Request['options']): Promise<Response>;
   call(address: Address, payload?: Value, deadline?: Deadline): CallHandle;
+  withClient(client: string): Pick<MessagingHandle, 'get' | 'set' | 'call'>;   // the same three, each request with `origin.client` — for an api's end client
   introspect(driverId: DriverId, since?: Generation): Promise<Response>;   // sugar over GET <driverId>:$introspect, `since` → options.since — §5, §6
   subscribe(address: Address, onEvent: (event: Event) => void): void;   // upsert — subscribing an address already active replaces its handler
   unsubscribe(address: Address): void;
   listSubscriptions(): readonly Address[];   // this instance's own want-list — not the wire-level $subscriptions (§7.1)
-  links(): readonly { readonly driver: DriverId; readonly up: boolean }[];   // this instance's declared links (§9), live across a reload
+  links(): readonly { readonly driver: DriverId; readonly up: boolean; readonly private?: true }[];   // this instance's declared links (§9), live across a reload
   onLink(onChange: (driver: DriverId, up: boolean) => void): () => void;     // unsubscribe
   onRequest(handler: (req: Request) => Promise<Response>): void;
   onSubscribe(expand: (pattern: Tail) => readonly Tail[]): void;   // the literal tails a pattern covers now — §7.1; not registered ⇒ [pattern]
@@ -125,7 +127,7 @@ interface MessagingHandle {
 }
 ```
 
-`links()` is what the runner wired this handle from (§10) — for an api, its `drivers:`, which never reaches its own `Config`. `up` is the link's connection (§11). `onLink` fires on every change: on `false` when the connection drops, on `true` after the want-list replay (§7.1) has been sent, so a `GET` issued from the callback sees the subscriptions in place. A link added or removed by a reload fires `true` or `false` too. 29 §7 is what an api does with it.
+`links()` is what the runner wired this handle from (§10) — for an api, its `drivers:`, which never reaches its own `Config`, and the links declared in its config (§9). One that is declared but not in `drivers:` has `private: true`: the api does not relay it. Only an api has private links, and `kv` is never one. When a reload changes only `private`, `onLink` fires with the current `up`. `up` is the link's connection (§11). `onLink` fires on every change: on `false` when the connection drops, on `true` after the want-list replay (§7.1) has been sent, so a `GET` issued from the callback sees the subscriptions in place. A link added or removed by a reload fires `true` or `false` too. 29 §7 is what an api does with it.
 
 A handler's own `Response.id` and `re` are never load-bearing — the runtime mints the real `id` and sets `re: req.id` itself before anything reaches the wire, overwriting whatever the handler supplied. Keeping the full `Response` shape as the handler's return type, rather than a narrower success/failure pair, is deliberate: a handler that wants `id`/`re` for its own logging can still have them, even though nothing downstream trusts the values it chose.
 
@@ -207,6 +209,8 @@ covers('DI.01', 'DI.01.debounce');   // true — a device tail covers its fields
 covers('DI.01', 'DI.010');           // false
 ```
 
+The rule is written once, in `@kapsle/client` on plain strings, because a WS client needs it too (33 §3.1); this one calls it.
+
 ### 7.1. Delivery
 
 `subscribe`/`unsubscribe` (§4) are how a module asks for events; underneath, they still travel as ordinary `SUBSCRIBE`/`UNSUBSCRIBE` requests. This layer resolves them on its own — a `SUBSCRIBE` never reaches the driver author's `onRequest` — the same bookkeeping split as `$subscriptions`/`$getCallProgress.<id>` (§3). A driver's code only ever calls `emit(tail, value)` on a literal tail when a value changes. The dispatcher sends it to each link that has a subscription covering it, once, however many cover it. The consumer's handle calls every handler whose address covers the event's.
@@ -237,7 +241,7 @@ This is why the mechanism needs no new `Envelope` kind, no new `ErrorKind`, and 
 Expected failure is always a `Response` value; nothing on this boundary throws (`basics/02-Coding.md` §2.1, §2.2). `ErrorKind` is a string-literal union (below), grouped by whose problem it is, mirroring HTTP's caller/environment/us split without borrowing its numeric codes — an api translates these to its own wire-level codes at its own boundary (29):
 
 ```ts
-type ErrorKind =
+type ErrorKind =   // defined in `@kapsle/client`, re-exported (06 §1)
   | 'unknown-address' | 'unsupported-method' | 'bad-payload' | 'not-subscribed'
   | 'not-ready' | 'unreachable' | 'timeout' | 'deadline-exceeded' | 'link-down' | 'internal-error'
   | 'domain-error';
@@ -265,7 +269,7 @@ A link is opened once, by `main`, never by a module and never at message time (0
 
 - **An api's links are `main`'s own, generic, parsed field** — `drivers:` on an `apis:` entry (02 §3), sibling to `type`/`run`. 01 §9 frames "an api declares which driver ids it consumes" as a rule for every api, not a per-api convention, so the field is standardized at `main`'s level.
 - **A driver's links are its own descriptor's business** — `ModuleDescriptor.declaredLinks(config)` (02 §6), because 01 §7 already frames a shared-transport declaration as living inside the depending driver's own schema, bundled with whatever else that relationship needs (its own address on the shared bus, say). A generic field couldn't carry that extra context without `main` having to understand it, which is exactly what stays opaque.
-- **A nested plugin declares its own the same way** — `declaredLinks(config)` of any `Values.plugin` in a module's config (04 §8), a WS extension's (33) the common case. `main` adds them to that module's links; an api relays only `drivers:` to its clients.
+- **A nested plugin declares its own the same way** — `declaredLinks(config)` of any `Values.plugin` in a module's config (04 §8), a WS extension's (33) the common case. `main` adds them to that module's links; an api relays only `drivers:` to its clients, so `main` tells it which links are private (§4, 02 §8).
 
 ```ts
 // @kapsle/module-sdk
@@ -292,9 +296,12 @@ interface InstanceContext {
   readonly calendar: CalendarClock;     // 07 §4.1.1 — wall-clock dates, never durations
   readonly messaging: MessagingHandle;  // §4
   readonly plugins: PluginRegistry;     // 04 §6.2 — this placement's own; built once from the plugin manifest, at spawn
+  daemonLogFile(): string | undefined;  // `main.logging.file` as it is now (07 §3.3); undefined when not set
   reportFatal(detail: string): void;    // fire-and-forget — never awaited, never throws — §12
 }
 ```
+
+`ctx.daemonLogFile()` can change while the instance runs, with no `reload` of it: `main` sends the path with `runner.setDaemonLogFile` (02 §8), after the spawn and again when a reload changes `main.logging.file` (02 §7.1). A module asks each time and never keeps the answer. 17 §7.1 is its user.
 
 `ctx.messaging` is the same object, same shape, for the life of the instance — never replaced, only mutated underneath by the runner as links come and go. This follows straight from 02 §6: `createInstance(ctx)` receives `ctx` exactly once, synchronously, and no later call receives it again, so whatever `ctx.messaging` is has to survive every reload without changing identity. `ctx.plugins` is the same object for the same reason, though for a different one underneath: it isn't mutated across a reload at all — the plugin manifest it was built from (04 §6.1, 02 §8) is assembled once, at startup, and never changes, so there is nothing for a reload to update. A driver rarely calls it directly; a driver built on `driver-kit` or `hw-modbus-kit` uses that kit's own encapsulation instead (`resolveDeviceKind`, `resolveBinder`, `resolveHandshake` — 09 §3.6, 12 §8/§10), each a thin wrapper over `ctx.plugins.resolve(kind, id)`.
 
@@ -465,10 +472,14 @@ Tier 1 (unit; `basics/03-Testing.md`), split by where the code actually lives.
 - `$subscriptions`/`$getCallProgress` answered without reaching the fixture handler; `$introspect`/`$health` reach it like any other address, exercised through the fixture handler like any other `GET`/`SUBSCRIBE`.
 - Subscription bookkeeping (§7.1): the per-address coalescing buffer under backpressure — deliver-latest-only, never a superseded snapshot; `subscribe` on an already-active address replaces the handler rather than adding a second one; `listSubscriptions()` reflects the consumer's own want-list exactly, distinct from a provider's `$subscriptions`.
 - `get`/`set`/`call`/`introspect` (§4): each delegates to the same underlying request path as the others and to `subscribe`/`unsubscribe`/`onRequest` where relevant — no behavior difference from what the old single `send` produced for the same method, `introspect(driverId)` produces exactly the `Request` a hand-built `GET <driverId>:$introspect` would, and `introspect(driverId, since)` the same with `options.since` set.
+- `withClient` (§4): its `get`, `set` and `call` reach the handler with that `origin.client`; the same calls without it have none.
+- `CallHandle.id` (§4) is the `id` the handler sees.
+- Private links (§4): a link only a nested plugin declares has `private: true`; one that `drivers:` holds too, and `kv`, do not. A change of `private` alone fires `onLink` with the current `up`.
 - Patterns (§7.1): each tail of `expand` sends its current value; one `emit` under two overlapping subscriptions crosses the link once and calls both handlers.
 - Call progress (§7.2): `getProgress()` reads back the default `{progress: 0}` before a fixture handler ever calls `reportProgress`; a `reportProgress` call updates both a subsequent `getProgress()` poll and fires an `Event` to an existing `subscribe`r on `$getCallProgress.<id>`, through the same coalescing buffer as §7.1; `getProgress()` (poll or subscribe) answers `unknown-address` once the matching `Response` has been sent; no subscription to `$getCallProgress.<id>` survives past that point — assert it's actually gone from the provider's bookkeeping, not just silent.
 - The two-phase startup barrier (§10): no instance's `start()` fires before every instance's `configure()` has resolved.
 - Reload's link diff (§10): closes exactly what changed and nothing else.
+- `daemonLogFile()` (§10): `undefined` without `main.logging.file`; after a reload that changes only that key, a running instance reads the new path and its `reload` is not called.
 - `reportFatal` (above): a fixture instance calling it gets a bounded attempt at `instance.stop()` first (assert the mock's `stop` was actually invoked, within the deadline), then ends its runner in `failed` — same outcome as a crash, one extra step first.
 
 **Fakes** (`module-sdk/testing`, `basics/03-Testing.md` §1.1.6). Every module test starts from one call:
@@ -492,8 +503,8 @@ interface FakeContext extends InstanceContext {
   readonly plugins: FakePluginRegistry            // 04 §11
   readonly fatal: readonly string[]               // every `reportFatal(detail)`
 }
-function fakeContext(opts?: { start?: Date | string; plugins?: FakePluginRegistry; id?: DriverId; type?: string }): FakeContext
-// no `plugins` ⇒ empty; `id` is 'self' and `type` is 'fake' unless given
+function fakeContext(opts?: { start?: Date | string; plugins?: FakePluginRegistry; id?: DriverId; type?: string; daemonLogFile?: () => string | undefined }): FakeContext
+// no `plugins` ⇒ empty; `id` is 'self' and `type` is 'fake' unless given; no `daemonLogFile` ⇒ it returns undefined
 
 type PeerHandler = (req: Request) => Promise<Response>;
 type Listen = (listener: (tail: Tail, value: Value) => void) => () => void;   // returns: stop listening
@@ -505,6 +516,7 @@ class FakeMessaging implements MessagingHandle {
   peer(id: DriverId, peer: Peer): this            // a function, a `FakeKv`, `FixtureDriver.peer`
   linkDown(id: DriverId): void                    // fires `onLink(id, false)`; calls to it answer `link-down`
   linkUp(id: DriverId): void
+  privateLinks(...ids: DriverId[]): void          // the whole list of private peers (§4); fires `onLink` for each that changes
 
   // the module as a driver: the test plays the consumer
   request(req: { address: Address; method: Method; payload?: Value; options?: Request['options'] }): Promise<Response>   // goes through the handler given to `onRequest`
@@ -521,7 +533,8 @@ Behavioural. It promises exactly this, and the contract suite checks exactly thi
 - `subscribe` on an active address replaces the handler; the first events are the current values, one `GET` on the peer per tail of its `expand`; `listSubscriptions()` reads back the want-list (§7.1).
 - What a peer reports through `onEmit` reaches every subscription that covers it. `linkUp` replays the want-list.
 - A peer that has not answered by the request's deadline answers `deadline-exceeded`, driven by `ctx.clock` (§8).
-- `linkDown` and `linkUp` fire `onLink` and change `links()` (§4).
+- `linkDown`, `linkUp` and `privateLinks` fire `onLink` and change `links()` (§4).
+- A request through `withClient` reaches the peer with that `origin.client`; a `CallHandle` has the `id` of its request (§4).
 
 A call to a driver that is not a peer throws in the test, naming the id: a fake never invents an answer for something nobody set up. `emit`, `reportProgress` and the call-progress addresses follow §7; the fake does not coalesce, so a test that asserts on coalescing uses the real dispatcher.
 

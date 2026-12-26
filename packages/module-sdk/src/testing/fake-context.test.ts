@@ -75,6 +75,22 @@ describe('fakeContext', () => {
     expect(ctx.type).toBe('unipi.onboard');
   });
 
+  it('[05 §13] without daemonLogFile, ctx.daemonLogFile() returns undefined', () => {
+    expect(fakeContext().daemonLogFile()).toBeUndefined();
+  });
+
+  it('[05 §13] each ctx.daemonLogFile() returns what the option returns then', () => {
+    let path: string | undefined = '/var/log/kapsle/a.log';
+    const ctx = fakeContext({ daemonLogFile: () => path });
+    expect(ctx.daemonLogFile()).toBe('/var/log/kapsle/a.log');
+
+    path = '/var/log/kapsle/b.log';
+    expect(ctx.daemonLogFile()).toBe('/var/log/kapsle/b.log');
+
+    path = undefined;
+    expect(ctx.daemonLogFile()).toBeUndefined();
+  });
+
   it("[05 §13] id is the module's driver id; without, 'self'", async () => {
     const cases = [
       { ctx: fakeContext(), id: 'self' },

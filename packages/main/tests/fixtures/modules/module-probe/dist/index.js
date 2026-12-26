@@ -7,7 +7,7 @@ import { appendFileSync } from 'node:fs';
  * `start` and each `link` change. For each of `targets`, once the link is up, it records the
  * answers to `info` and `origin`. For each of `follow` it records every `value` of `di.01` and,
  * after the first one, asks the driver to emit `from-<name>`. As a driver it answers `info`,
- * `origin`, `emit`, and `initial` for any other tail.
+ * `origin`, `emit`, and `initial` for any other tail. It reloads in place.
  */
 function probeInstance(ctx) {
   let config = {};
@@ -70,6 +70,10 @@ function probeInstance(ctx) {
       ctx.messaging.onLink(linked);
       await run('configure');
     },
+    reload(next) {
+      config = next;
+      return run('reload');
+    },
     async start() {
       record('links', { links: ctx.messaging.links() });
       for (const target of config.follow ?? []) follow(target);
@@ -90,6 +94,6 @@ export default ({ Values }) => ({
     follow: Values.optional(Values.array(Values.string())),
   }),
   declaredLinks: (config) => ({ drivers: config.peers ?? [] }),
-  isConfigEqual: () => false,
+  isConfigEqual: (prev, next) => JSON.stringify(prev) === JSON.stringify(next),
   createInstance: probeInstance,
 });

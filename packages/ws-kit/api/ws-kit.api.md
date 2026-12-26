@@ -4,8 +4,166 @@
 
 ```ts
 
+import type { ApiId } from '@kapsle/module-sdk';
+import type { ClientHello } from '@kapsle/client';
+import type { Clock } from '@kapsle/module-sdk';
+import type { Control } from '@kapsle/client';
+import type { Limits } from '@kapsle/client';
+import type { Logger } from '@kapsle/module-sdk';
+
+// @public
+export function createSessionHost(options: SessionHostOptions): SessionHost;
+
+// @public
+export function createWsListener(options: WsListenerOptions, deps?: WsListenerDeps): WsListener;
+
+// @public
+export interface HostedExtension {
+    // (undocumented)
+    readonly extension: WsExtension;
+    // (undocumented)
+    readonly id: string;
+}
+
+// @public
+export interface HttpRoute {
+    handle(req: Request, from: {
+        readonly ip: string;
+    }): Promise<Response>;
+    // (undocumented)
+    readonly method: 'GET' | 'POST';
+    readonly path: string;
+}
+
+// @public
+export interface ListenOptions {
+    // (undocumented)
+    readonly host: string;
+    readonly port: number;
+    readonly tls?: TlsFiles;
+}
+
+// @public
+export interface MdnsAdvertiser {
+    advertise(port: number, txt: Readonly<Record<string, string>>): Promise<() => Promise<void>>;
+}
+
 // @public
 export const packageName: string;
+
+// @public
+export interface Session {
+    // (undocumented)
+    close(code: number, reason?: string): void;
+    // (undocumented)
+    readonly hello: ClientHello;
+    // (undocumented)
+    readonly id: string;
+    receive(type: string, timeoutMs: number): Promise<Control>;
+    // (undocumented)
+    send(msg: Control): void;
+    readonly state: Record<string, unknown>;
+    // (undocumented)
+    readonly upgrade: Upgrade;
+}
+
+// @public
+export interface SessionHost {
+    acceptConnection(conn: WireConnection, upgrade?: Upgrade): void;
+    stop(): Promise<void>;
+}
+
+// @public
+export interface SessionHostOptions {
+    // (undocumented)
+    readonly apiId: ApiId;
+    readonly clock: Clock;
+    readonly extensions: readonly HostedExtension[];
+    // (undocumented)
+    readonly kapsleVersion: string;
+    readonly limits?: Partial<Limits>;
+    // (undocumented)
+    readonly log: Logger;
+}
+
+// @public
+export interface TlsFiles {
+    // (undocumented)
+    readonly certFile: string;
+    // (undocumented)
+    readonly keyFile: string;
+}
+
+// @public
+export interface Upgrade {
+    // (undocumented)
+    readonly headers: Readonly<Record<string, string>>;
+    // (undocumented)
+    readonly ip: string;
+}
+
+// @public
+export interface WireConnection {
+    // (undocumented)
+    close(code: number, reason?: string): void;
+    // (undocumented)
+    onClose(cb: (code: number, reason: string) => void): void;
+    // (undocumented)
+    onFrame(cb: (frame: string) => void): void;
+    // (undocumented)
+    send(frame: string): void;
+}
+
+// @public
+export const ws: WsKit['ws'];
+
+// @public
+export interface WsExtension {
+    httpRoutes?(): readonly HttpRoute[];
+    mdnsTxt?(): Readonly<Record<string, string>>;
+    readonly messageTypes?: readonly string[];
+    onClose?(session: Session): void;
+    onConnection?(session: Session): Promise<void>;
+    onMessage?(session: Session, msg: Control): void | Promise<void>;
+}
+
+// @public
+export interface WsKit {
+    // (undocumented)
+    readonly ws: {
+        refusal(code: number, reason?: string): WsRefusal;
+    };
+}
+
+// @public
+export interface WsListener {
+    start(): Promise<number>;
+    stop(): Promise<void>;
+}
+
+// @public
+export interface WsListenerDeps {
+    // (undocumented)
+    readonly mdns?: MdnsAdvertiser;
+}
+
+// @public
+export interface WsListenerOptions extends SessionHostOptions {
+    // (undocumented)
+    readonly listen: ListenOptions;
+    readonly maxSessions?: number;
+    readonly mdns?: boolean;
+    readonly publicUrl?: string;
+    readonly trustedProxies?: readonly string[];
+}
+
+// @public
+export interface WsRefusal extends Error {
+    // (undocumented)
+    readonly code: number;
+    // (undocumented)
+    readonly reason?: string;
+}
 
 // (No @packageDocumentation comment for this package)
 

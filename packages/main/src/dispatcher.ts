@@ -45,6 +45,8 @@ export interface SuspendableDispatcher extends Dispatcher {
   suspend(): Promise<void>;
   /** Listens and connects again. Does nothing when not suspended. */
   resume(): Promise<void>;
+  /** Replaces the links of `options.links` for a reload; a kept one stays as it is (05 §10). */
+  setLinks(links: readonly DriverId[]): void;
 }
 
 /**
@@ -107,6 +109,9 @@ export async function createSuspendableDispatcher(
     async resume() {
       listener ??= await listen();
       client.connect();
+    },
+    setLinks(next) {
+      client.setLinks(next);
     },
   };
 }

@@ -1,6 +1,7 @@
 export { FakeCalendarClock } from './fake-calendar-clock.js';
 export { FakeClock } from './fake-clock.js';
 export { fakeContext, type FakeContext } from './fake-context.js';
+export { FakeKv, type KvMethod } from './fake-kv.js';
 export { FakeLogger } from './fake-logger.js';
 export {
   FakeMessaging,

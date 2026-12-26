@@ -5,6 +5,8 @@
 ```ts
 
 import type { LocalizedText } from '@kapsle/client';
+import type { Method } from '@kapsle/client';
+import type { ResponseError } from '@kapsle/client';
 import type { Value } from '@kapsle/client';
 import type { ValueSchema } from '@kapsle/client';
 
@@ -16,6 +18,14 @@ export interface ClockHarness {
     // (undocumented)
     readonly clock: Clock;
     readonly elapse: (ms: Millis) => Promise<void>;
+}
+
+// @public
+export function kvContract(make: () => KvHarness | Promise<KvHarness>): void;
+
+// @public
+export interface KvHarness {
+    readonly messaging: MessagingHandle;
 }
 
 // @public

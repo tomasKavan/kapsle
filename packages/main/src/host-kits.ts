@@ -1,3 +1,4 @@
+import { driverKit } from '@kapsle/driver-kit';
 import type { HostKits } from '@kapsle/module-sdk';
 
 /**
@@ -7,8 +8,7 @@ import type { HostKits } from '@kapsle/module-sdk';
  */
 export const hostKits: HostKits = Object.freeze({
   driver: Object.freeze({
-    // TODO(#88): put in the `driverKit` object of 09 §2, which #216 builds.
-    driverKit: Object.freeze({}),
+    driverKit,
     modbus: Object.freeze({}),
     line: Object.freeze({}),
   }),

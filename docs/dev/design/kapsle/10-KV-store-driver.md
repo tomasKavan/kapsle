@@ -22,10 +22,10 @@ Six methods, all `CALL`-shaped (09 §3.1) — `get`, `has`, `set`, `delete`, `li
 |---|---|---|---|---|
 | `get` | `none` | `{ key: string }` | `json` | `errorKinds: ['key-not-found']` (09 §3.1) — a missing key resolves `{ok:false, kind:'domain-error', domainErrorKind:'key-not-found'}` (05 §8, 09 §3.6), never `internal-error` |
 | `has` | `none` | `{ key: string }` | `bool` | never fails — presence is the whole answer, there is no separate error case |
-| `set` | `mutates` | `{ key: string, value: json }` | `json` | echoes exactly the `value` it was given |
+| `set` | `mutates` | `{ key: string, value: json, sensitive?: bool }` | `json` | echoes exactly the `value` it was given; `sensitive` — §7 |
 | `delete` | `mutates` | `{ key: string }` | `bool` | idempotent — always resolves `true`, whether or not the key existed |
 | `list` | `none` | *(none)* | `json` | the caller's own keys, as a plain string array |
-| `batch` | `mutates` | `{ ops: ({ op: 'set', key, value } \| { op: 'delete', key })[] }` | `bool` | all ops or none, applied in order; resolves `true`. 19's Matter controller storage (19 §6) is the first user |
+| `batch` | `mutates` | `{ ops: ({ op: 'set', key, value, sensitive? } \| { op: 'delete', key })[] }` | `bool` | all ops or none, applied in order; resolves `true`. 19's Matter controller storage (19 §6) is the first user |
 
 **Limits**, checked by every operation and answered `bad-payload` when exceeded:
 
@@ -33,7 +33,8 @@ Six methods, all `CALL`-shaped (09 §3.1) — `get`, `has`, `set`, `delete`, `li
 |---|---|
 | one value | 256 KiB |
 | keys per owner (namespace) | 10 000 |
-| user data of one user (the Inspector's, 33) | 64 keys, 256 KiB in total |
+
+A limit on a part of a namespace is the caller's to check, because the store does not read keys (§2). Example: the Inspector's limit per user (34 §5).
 
 Example: `set('layout', <300 KiB>)` answers `bad-payload`; the 10 001st key of one namespace likewise. A `batch` is checked as a whole before anything is written.
 
@@ -51,14 +52,20 @@ function kvClient(messaging: MessagingHandle, driver: DriverId = 'kv'): KvClient
 interface KvClient {
   get(key: string): Promise<Json | undefined>;    // key-not-found ⇒ undefined
   has(key: string): Promise<boolean>;
-  set(key: string, value: Json): Promise<void>;
+  set(key: string, value: Json, options?: { readonly sensitive?: boolean }): Promise<void>;   // §7
   delete(key: string): Promise<void>;
   list(): Promise<readonly string[]>;
   batch(ops: readonly KvOp[]): Promise<void>;
 }
 
+type KvOp =
+  | { readonly op: 'set'; readonly key: string; readonly value: Json; readonly sensitive?: boolean }
+  | { readonly op: 'delete'; readonly key: string };
+
 const kv = kvClient(ctx.messaging)                 // the authoritative store
 const archive = kvClient(ctx.messaging, 'archive') // another kv-store this instance links
+
+await kv.set('tls.key', pem, { sensitive: true })  // every time: without it the key moves to the main file (§7)
 ```
 
 Any other `ResponseError` rejects with it.
@@ -133,7 +140,7 @@ Tier 1 (unit; `basics/03-Testing.md`), scoped to `packages/driver-kv-store`, aga
 - Namespace isolation: two fixture origins (one `driver`, one `api`, same bare id) land in `driver.<id>` and `api.<id>` respectively, never collide, and neither can see the other's keys through any payload field — because there isn't one.
 - Write ordering: a forced write failure (a locked or unwritable file) leaves the mirror exactly as it was, and answers `internal-error`.
 - `batch`: a forced failure on its last op leaves none of its ops applied, on disk or in the mirror; ops apply in order (`set` then `delete` of one key leaves it absent).
-- `kvClient`: `get` of a missing key resolves `undefined`; any other error rejects with its `ResponseError`; the default target is `kv`.
+- `kvClient`: `get` of a missing key resolves `undefined`; any other error rejects with its `ResponseError`; the default target is `kv`; `sensitive` of `set` and of a `batch` op is in the request.
 - Reload: a `path` change closes the old handle, rehydrates from the new file, and a request arriving mid-swap resolves only after the swap completes rather than racing it; a config change that leaves `path` untouched never calls `prepareReload`/`reload` at all.
 
 ### 12.1. Fakes

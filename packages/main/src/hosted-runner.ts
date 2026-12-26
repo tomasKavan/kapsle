@@ -2,6 +2,7 @@
 import { driverId, millis } from '@kapsle/module-sdk';
 import type {
   Clock,
+  DriverId,
   InstanceKind,
   Logger,
   Millis,
@@ -26,14 +27,16 @@ export interface HostedRunnerOptions<Config> {
   readonly descriptor: ModuleDescriptor<Config>;
   readonly spawn: SpawnMessage;
   readonly placement: Placement;
-  readonly handle: WorkerHandle;
+  /** Starts a thread or process; a reload may need a second one. */
+  readonly host: () => WorkerHandle;
   readonly clock: Clock;
   readonly sinks: Pick<LogSinks, 'log' | 'write'>;
   readonly net: LinkNet;
 }
 
 interface Call {
-  resolve(): void;
+  /** `retire`: see `RunnerMessage`. */
+  resolve(retire: boolean): void;
   reject(error: Error): void;
 }
 
@@ -48,7 +51,11 @@ export class HostedRunner<Config> implements Runner<Config> {
   readonly id: string;
   readonly placement: Placement;
   readonly #descriptor: ModuleDescriptor<Config>;
-  readonly #handle: WorkerHandle;
+  readonly #spawn: SpawnMessage;
+  readonly #host: () => WorkerHandle;
+  readonly #sinks: Pick<LogSinks, 'log' | 'write'>;
+  #handle: WorkerHandle;
+  #daemonLogFile: string | undefined;
   readonly #clock: Clock;
   readonly #log: Logger;
   readonly #net: LinkNet;
@@ -61,29 +68,25 @@ export class HostedRunner<Config> implements Runner<Config> {
   #shutdown: Shutdown | undefined;
   /** The end that `reportFatal` started. */
   #fatal: Promise<void> | undefined;
+  /** The stop of a `prepareReload` of an instance with no `reload`, while it runs. */
+  #retiring: Promise<void> | undefined;
+  /** Set by that stop: `commitReload` starts a fresh instance. */
+  #retired = false;
 
   constructor(options: HostedRunnerOptions<Config>) {
-    const { spawn, placement, handle, sinks } = options;
+    const { spawn, placement, sinks } = options;
     this.kind = spawn.kind;
     this.id = spawn.id;
     this.placement = placement;
     this.#descriptor = options.descriptor;
-    this.#handle = handle;
+    this.#spawn = spawn;
+    this.#host = options.host;
+    this.#sinks = sinks;
     this.#clock = options.clock;
     this.#log = sinks.log;
     this.#net = options.net;
     this.#socket = linkSocketPath(spawn.runtimeDir, driverId(spawn.id));
-
-    handle.onMessage((msg) => {
-      this.#receive(msg, sinks);
-    });
-    handle.onError((error) => {
-      this.#crashed(error);
-    });
-    handle.onExit((code) => {
-      this.#crashed(new Error(`exit code ${String(code)}`));
-    });
-    handle.postMessage(value.parse(spawn));
+    this.#handle = this.#attach(spawn.links);
   }
 
   get state(): RunnerState {
@@ -100,19 +103,40 @@ export class HostedRunner<Config> implements Runner<Config> {
     await this.#call({ op: 'start', seq: ++this.#seq }, 'running');
   }
 
-  prepareReload(): Promise<void> {
-    // TODO(#235): reload.
-    return Promise.reject(new Error('NotImplemented: Runner.prepareReload'));
+  async prepareReload(config: Config, links: readonly DriverId[]): Promise<void> {
+    const body = this.#descriptor.config.codec.encode(config);
+    const retire = await this.#call({
+      op: 'prepareReload',
+      seq: ++this.#seq,
+      body,
+      links: [...links],
+    });
+    if (!retire || this.#isOver()) return;
+    this.#retiring = this.#retire();
+    await this.#retiring;
   }
 
-  commitReload(): Promise<void> {
-    // TODO(#235): reload.
-    return Promise.reject(new Error('NotImplemented: Runner.commitReload'));
+  async commitReload(config: Config, links: readonly DriverId[]): Promise<void> {
+    if (!this.#retired) {
+      const body = this.#descriptor.config.codec.encode(config);
+      await this.#call({ op: 'reload', seq: ++this.#seq, body, links: [...links] });
+      return;
+    }
+    if (this.#isStopped()) throw new Error('reload: the instance is gone');
+    this.#retired = false;
+    this.#gone = false;
+    this.#handle = this.#attach(links);
+    await this.configure(config);
+    await this.start();
   }
 
-  relink(): Promise<void> {
-    // TODO(#235): reload.
-    return Promise.reject(new Error('NotImplemented: Runner.relink'));
+  async relink(links: readonly DriverId[], phase: 'prepare' | 'commit'): Promise<void> {
+    await this.#call({ op: 'relink', seq: ++this.#seq, links: [...links], phase });
+  }
+
+  setDaemonLogFile(path: string | undefined): void {
+    this.#daemonLogFile = path;
+    if (!this.#isOver()) this.#postDaemonLogFile();
   }
 
   async stop(): Promise<void> {
@@ -120,16 +144,56 @@ export class HostedRunner<Config> implements Runner<Config> {
     this.#state = 'stopping';
     this.#rejectCalls('the runner is stopping');
     if (this.#fatal !== undefined) await this.#fatal;
+    else if (this.#retiring !== undefined) await this.#retiring;
     else if (!this.#gone) await this.#stopHost();
     this.#state = 'stopped';
   }
 
-  /** Sends `configure` or `start` and awaits its result; `next` is the state after it. */
-  async #call(message: Extract<HostMessage, { seq: number }>, next: RunnerState): Promise<void> {
+  /** Starts a thread or process, listens to it and sends it the spawn message. */
+  #attach(links: readonly string[]): WorkerHandle {
+    const handle = this.#host();
+    // A former host may still report its end.
+    const current = (): boolean => handle === this.#handle;
+    handle.onMessage((msg) => {
+      this.#receive(msg);
+    });
+    handle.onError((error) => {
+      if (current()) this.#crashed(error);
+    });
+    handle.onExit((code) => {
+      if (current()) this.#crashed(new Error(`exit code ${String(code)}`));
+    });
+    handle.postMessage(value.parse({ ...this.#spawn, links: [...links] }));
+    if (this.#daemonLogFile !== undefined) this.#postDaemonLogFile(handle);
+    return handle;
+  }
+
+  #postDaemonLogFile(handle = this.#handle): void {
+    const path = this.#daemonLogFile;
+    handle.postMessage({ op: 'daemonLogFile', ...(path === undefined ? {} : { path }) });
+  }
+
+  /** Stops the instance for good, as `stop` does, but leaves the runner to start another. */
+  async #retire(): Promise<void> {
+    await this.#stopHost();
+    this.#retiring = undefined;
+    if (this.#isStopped()) return;
+    this.#retired = true;
+    this.#state = 'not-started';
+  }
+
+  /**
+   * Sends a call and awaits its result; `next` is the state after it, absent: no change. Returns
+   * whether the answer asks to retire the instance.
+   */
+  async #call(
+    message: Extract<HostMessage, { seq: number }>,
+    next?: RunnerState,
+  ): Promise<boolean> {
     const { op, seq } = message;
     if (this.#isOver()) throw new Error(`${op}: the instance is gone`);
     const limit = new AbortController();
-    const answer = new Promise<void>((resolve, reject) => {
+    const answer = new Promise<boolean>((resolve, reject) => {
       this.#calls.set(seq, { resolve, reject });
     });
     this.#after(CALL_LIMIT_MS, limit.signal, () => {
@@ -137,8 +201,9 @@ export class HostedRunner<Config> implements Runner<Config> {
       this.#calls.get(seq)?.reject(new Error(`${op}: no answer in time`));
     });
     this.#post(message);
+    let retire: boolean;
     try {
-      await answer;
+      retire = await answer;
     } catch (error) {
       // A stop or a loss has set the state already.
       if (!this.#isOver()) this.#state = 'failed';
@@ -147,7 +212,8 @@ export class HostedRunner<Config> implements Runner<Config> {
       limit.abort();
       this.#calls.delete(seq);
     }
-    this.#state = next;
+    if (next !== undefined) this.#state = next;
+    return retire;
   }
 
   /** Whether a stop has begun. A call, so the compiler asks again after an `await`. */
@@ -199,7 +265,8 @@ export class HostedRunner<Config> implements Runner<Config> {
     if (error === undefined) return;
     // The stop was asked for and nothing retries it (02 §8).
     this.#log.warn('instance did not stop cleanly', { instanceId: this.id, reason: error });
-    this.#freeSocket();
+    // Before a fresh instance of a reload listens there.
+    await this.#freeSocket();
   }
 
   async #reportedFatal(detail: string): Promise<void> {
@@ -217,21 +284,21 @@ export class HostedRunner<Config> implements Runner<Config> {
     this.#gone = true;
     this.#shutdown?.end(error.message);
     // A stop in progress ends as `stopped`, and reports this itself.
-    if (!this.#isStopped()) this.#lost('crashed', error);
+    if (!this.#isStopped() && this.#retiring === undefined) this.#lost('crashed', error);
   }
 
   /** The end of an instance that nothing asked to stop (05 §12). Its links end with its host. */
   #lost(reason: 'crashed' | 'reported-fatal', error: Error): void {
-    this.#freeSocket();
+    void this.#freeSocket();
     if (!this.#isStopped()) this.#state = 'failed';
     this.#log.fatal(`instance lost (${reason})`, error, { instanceId: this.id });
     this.#rejectCalls(`instance lost (${reason}): ${error.message}`);
   }
 
   /** Only a driver listens: removes its socket file, for a respawn. */
-  #freeSocket(): void {
+  async #freeSocket(): Promise<void> {
     if (this.kind !== 'driver') return;
-    this.#net.remove(this.#socket).catch((error: unknown) => {
+    await this.#net.remove(this.#socket).catch((error: unknown) => {
       this.#log.error('socket not removed', error, { instanceId: this.id });
     });
   }
@@ -240,7 +307,7 @@ export class HostedRunner<Config> implements Runner<Config> {
     for (const call of this.#calls.values()) call.reject(new Error(why));
   }
 
-  #receive(msg: Value, sinks: Pick<LogSinks, 'write'>): void {
+  #receive(msg: Value): void {
     const parsed = runnerMessage.safeParse(msg);
     // Module code can post on the channel too.
     if (!parsed.success) {
@@ -251,15 +318,16 @@ export class HostedRunner<Config> implements Runner<Config> {
     switch (message.op) {
       case 'log': {
         const { err, ...line } = message.message;
-        sinks.write(
+        this.#sinks.write(
           { instanceId: this.id, placement: this.placement },
           { ...line, ...(err === undefined ? {} : { err }) },
         );
         break;
       }
       case 'result':
-        if (message.error === undefined) this.#calls.get(message.seq)?.resolve();
-        else this.#calls.get(message.seq)?.reject(new Error(message.error));
+        if (message.error === undefined) {
+          this.#calls.get(message.seq)?.resolve(message.retire === true);
+        } else this.#calls.get(message.seq)?.reject(new Error(message.error));
         break;
       case 'drained':
         this.#shutdown?.drained();
@@ -268,7 +336,8 @@ export class HostedRunner<Config> implements Runner<Config> {
         this.#shutdown?.end(message.error);
         break;
       case 'fatal':
-        if (this.#isOver()) break;
+        // An instance that is being stopped is lost anyway.
+        if (this.#isOver() || this.#retiring !== undefined) break;
         this.#fatal ??= this.#reportedFatal(message.detail);
         break;
     }

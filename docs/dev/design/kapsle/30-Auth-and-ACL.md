@@ -414,7 +414,7 @@ Close codes 4401, 4403, 4408 and 4410 are 33 §2's list.
 
 ### 9.2. `acl`
 
-§5.3 and §8.2. It also fills every `actor` member (29 §5) from `session.state.auth`, or from the PIN's user for that call, or — from a delegating peer — keeps the one it was sent (§11.4).
+§5.3 and §8.2. It also fills every `actor` member (29 §5) from `session.state.auth`, or from the PIN's user for that call, or — from a delegating peer — keeps the one it was sent (§11.4). ws-kit has removed these members before the hook runs, so `acl` reads the peer's from `ctx.sent` (33 §5). It checks the `argsHash` of a proof (§8.2) against `ctx.sent` too: the client made it over what it sent.
 
 ## 10. Enrolled clients
 
@@ -514,7 +514,7 @@ Tier 1 (basics/03), with a `FakeClock`, a `FakeIdp` (§15.1), fixture grants and
 - **Password proof:** passes for the session's own user; wrong password adds delay; refused for a `client:` session and in `site` mode.
 - **Management:** `last-admin`, `in-use`, `cycle`; every `local` method is `site-managed` in `site` mode.
 - **Own account:** a user with only `zone:` grants reads `$ext.auth.me`; no address reaches another user's data; `passkey-add` 6 min after the login is `login-again`.
-- **In clients:** `inClients: 'forbidden'` fields of `driver-auth` never appear in a client's introspection and answer `forbidden`, even with `auth` in `drivers:`.
+- **In clients:** `inClients: 'forbidden'` fields of `driver-auth` never appear in a client's introspection and answer `unknown-address` (33 §5), even with `auth` in `drivers:`.
 - **Enrolment:** a code works once and for 10 min; a client's key from another node is refused.
 
 **Tier 2/3 (E2E)** — cases that join modules or touch a transport:

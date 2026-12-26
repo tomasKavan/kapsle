@@ -48,11 +48,15 @@ jobs:
         env:
           GH_TOKEN: ${{ steps.agent.outputs.token }}
         run: |
+          set -o pipefail
           node scripts/pm/run.mjs gate "$ISSUE"
           # never a PR from a fork: anyone can write `Closes #N` in one
+          # the search only narrows: it also finds a body that says `Closes #M` and names #N elsewhere.
+          # The exact match is the same as `prOf` in scripts/pm/github.mjs.
           number=$(gh pr list --state open --search "Closes #${ISSUE} in:body" --limit 200 \
-            --json number,isCrossRepository \
-            --jq 'map(select(.isCrossRepository | not)) | .[0].number // empty')
+            --json number,body,isCrossRepository \
+            | jq -r --arg issue "$ISSUE" 'map(select((.isCrossRepository | not)
+              and (.body // "" | test("\\bCloses #" + $issue + "\\b"; "i")))) | .[0].number // empty')
           if [ -z "$number" ]; then
             gh issue edit "$ISSUE" --add-label needs-human
             gh issue comment "$ISSUE" --body "**Needs human** — step #${ISSUE}, stage review"$'\n'"**Stuck on:** no open PR with \`Closes #${ISSUE}\` in its body"

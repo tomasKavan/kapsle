@@ -284,7 +284,9 @@ Once steps 2 through 5 succeed, the new config **is** current — from here on `
 
 Link topology is diffed alongside config, for the same ids: `prepareReload` also closes whatever the new topology no longer needs for that id — the same "releases what nextConfig won't need" job it already has for anything else a module gives up (05 §10) — and `commitReload` opens whatever it newly needs, before calling the module's own `reload`. §10.5's `computeReloadPlan` grows the matching diff: for a changed id, old `declaredLinks`/`drivers` against new — empty whenever `isConfigEqual` is true for a declared list, since both are pure functions of `Config`. `'*'` is the exception: it follows the set of drivers, which is what the links-only bucket is for.
 
-**`main:` on reload.** `logging`, `keepRevisions`, `plugins.registry` and `plugins.locked` take effect at once; a changed `plugins.packages` changes nothing until `plugins sync` and a restart (04 §9.5). `bootstrap` is in the plan like an instance: added, removed or changed with `main.bootstrap`. A changed `dynamicConfig` takes effect only at the next daemon restart; until then `main:config` carries an issue saying so (03 §2.4).
+**Private links of an api** (05 §4) can change while its resolved links do not: `drivers:` gains a driver that an extension links already. An api whose private links change gets the new list before prepare (`setPrivateLinks`, §8), whatever its bucket.
+
+**`main:` on reload.** `logging`, `keepRevisions`, `plugins.registry` and `plugins.locked` take effect at once; a changed `logging.file` also goes to every runner, before prepare (`setDaemonLogFile`, §8); a changed `plugins.packages` changes nothing until `plugins sync` and a restart (04 §9.5). `bootstrap` is in the plan like an instance: added, removed or changed with `main.bootstrap`. A changed `dynamicConfig` takes effect only at the next daemon restart; until then `main:config` carries an issue saying so (03 §2.4).
 
 A `start()` that rejects during commit — the config was valid, but the instance still could not come up — is accepted, not retried: `main` logs it and moves on to every other id in the batch. That instance is simply not running, current config or not, until the next reload or an explicit restart gives `start()` another chance. Being graceful under `start()` is the module's own responsibility; `main` does not compensate for it, the same way it does not retry a driver's own "device unreachable."
 
@@ -314,6 +316,10 @@ interface Runner<Config> {
   commitReload(config: Config, links: readonly DriverId[]): Promise<void>;    // opens what is new
   // Links-only (§7.1): 'prepare' closes what `links` no longer holds, 'commit' opens what is new.
   relink(links: readonly DriverId[], phase: 'prepare' | 'commit'): Promise<void>;
+  // What `ctx.daemonLogFile()` answers from now on (05 §10). No lifecycle call: no reply, no change of `state`.
+  setDaemonLogFile(path: string | undefined): void;
+  // The links with `private: true` in `links()` from now on (05 §4), the whole list. No lifecycle call either.
+  setPrivateLinks(drivers: readonly DriverId[]): void;
   stop(): Promise<void>;
 }
 
@@ -332,7 +338,11 @@ interface RunnerFactory {
 
 What `spawn` actually does is the one place placement matters — and now that only two placements exist, both share one description with a single difference at the bottom. `config` reaches an instance only through `configure`, never through `spawn` — `createInstance` takes just `ctx` (02 §6), so `ctx` (including its messaging handle, wired from `links`, and the plugin manifest above) has to exist before construction, not after.
 
-`spawn` starts the hosting environment — a `worker_threads.Worker` for `worker_thread`, a forked process for `child_process` — running a small bootstrap, code living in `main`'s own package, never the module's, and attaches an `'error'`/`'exit'` listener to it (05 §12 — this is how `main` finds out about a crash it didn't ask for). The bootstrap receives `{ kind, type, id, links, manifest }` over `postMessage` (worker) or the fork's IPC channel (child process) — the module still a manifest entry, not yet resolved — resolves `(kind, type)` to its `ModuleDescriptor` through its own `PluginRegistry` (04 §6.2, the same mechanism, running inside the worker/child, built from `manifest`), wires its own `ctx` — `ctx.id` and `ctx.type` as received, `ctx.plugins`, that same `PluginRegistry` (05 §10) — from `links` and `manifest` (a driver's bootstrap binds its listening socket, 05 §11), and constructs the `ModuleInstance` there. Every subsequent `Runner` method sends a message and awaits the matching reply; The checked body and the lifecycle results cross as plain data (§6), first at `configure`, never at `spawn`; the bootstrap decodes the body to `Config` before calling the instance. Only the underlying transport differs between the two — `postMessage` versus the fork's IPC — the bootstrap and resolution step are otherwise identical.
+`spawn` starts the hosting environment — a `worker_threads.Worker` for `worker_thread`, a forked process for `child_process` — running a small bootstrap, code living in `main`'s own package, never the module's, and attaches an `'error'`/`'exit'` listener to it (05 §12 — this is how `main` finds out about a crash it didn't ask for). The bootstrap receives `{ kind, type, id, links, manifest }` over `postMessage` (worker) or the fork's IPC channel (child process) — the module still a manifest entry, not yet resolved — resolves `(kind, type)` to its `ModuleDescriptor` through its own `PluginRegistry` (04 §6.2, the same mechanism, running inside the worker/child, built from `manifest`), wires its own `ctx` — `ctx.id` and `ctx.type` as received, `ctx.plugins`, that same `PluginRegistry` (05 §10) — from `links` and `manifest` (a driver's bootstrap binds its listening socket, 05 §11), and constructs the `ModuleInstance` there. Every subsequent `Runner` method but `setDaemonLogFile` and `setPrivateLinks` sends a message and awaits the matching reply. The checked body and the lifecycle results cross as plain data (§6), first at `configure`, never at `spawn`; the bootstrap decodes the body to `Config` before calling the instance. Only the underlying transport differs between the two — `postMessage` versus the fork's IPC — the bootstrap and resolution step are otherwise identical.
+
+**The daemon's log file.** `main` calls `setDaemonLogFile` right after a spawn, when `main.logging.file` is set, and on every runner when a reload changes it (§7.1). Messages arrive in order, so the path is there before `configure` makes the instance. The runner keeps the last path and gives it to a thread or process that `commitReload` starts. On a stopped or lost instance the call does nothing.
+
+**Private links.** `setPrivateLinks` works the same way, for an api only: right after a spawn, when it has any, and when a reload changes them (§7.1). The list is every link declared in the api's config that its `drivers:`, with `'*'` expanded, does not hold; never `kv`.
 
 **Time limits.** `configure()` and `start()` get 30 s each, `drain()` and `stop()` get 3 s each. Awaiting something async that never returns is therefore a bounded failure, not a hang.
 
@@ -414,6 +424,8 @@ Against `module-ok` and a `FakeWorkerHandle` (§10.9):
 - Idempotency: a second `stop()` doesn't re-invoke `instance.stop()`; `start()` while running is a no-op — assert via the mock's own call count.
 - A driver and an api with the same id: each bootstrap gets its own `kind`.
 - A hung `drain()`, and a hung `stop()`: `stop()` resolves, state `stopped`, one `warn`, `terminated` is true. After a hung `drain()`, `instance.stop()` is not called.
+- `setDaemonLogFile`: a path set before `configure` is there in `createInstance`; a later one is read with no call of the instance; a fresh instance of `commitReload` has the last one; on a stopped runner nothing is sent.
+- `setPrivateLinks`: the same four cases, read from `links()`.
 
 ### 10.7. Reload
 
@@ -428,6 +440,8 @@ Using a `FakeRunnerFactory` (§10.9) — no real threads; real placement is cove
 - A links-only instance never sees `prepareReload`/`reload`; its `onLink` fires for each link closed and opened.
 - A left-out entry the reload does not change stays left out and does not reject it; a changed entry that is invalid rejects the whole reload.
 - `main.bootstrap` changed: bootstrap is added, removed or reloaded; `dynamicConfig` changed: nothing moves, `main:config` carries `restart-needed`.
+- `main.logging.file` changed or removed: every runner gets `setDaemonLogFile` before any prepare, an unchanged instance nothing else. Not changed: no running instance gets it. An added or replaced one gets a set path before `configure`.
+- An api's `drivers:` gains a driver that a nested plugin links already: its runner gets `setPrivateLinks` before any prepare, and nothing else. An added or replaced api with a private link gets the list before `configure`; no driver ever gets one.
 - One id's `start()` failing during commit doesn't affect siblings or reject the reload as a whole.
 
 ### 10.8. Tier 2/3 (E2E)
@@ -468,7 +482,7 @@ The messages and the bootstrap are the real ones; only the thread or process is 
 ```ts
 class FakeRunnerFactory implements RunnerFactory {
   readonly spawned: readonly { kind: 'driver' | 'api'; id: string; type: string; placement: Placement; links: readonly DriverId[] }[]
-  readonly calls: readonly { kind: 'driver' | 'api'; id: string; method: string; args: readonly Value[] }[]   // every runner's calls, in one order
+  readonly calls: readonly { kind: 'driver' | 'api'; id: string; method: string; args: readonly Value[] }[]   // every runner's calls, in one order; `setDaemonLogFile` (no `args` for undefined) and `setPrivateLinks` are only here
   runner(kind: 'driver' | 'api', id: string): FakeRunner
 }
 interface FakeRunner<Config = Value> extends Runner<Config> {

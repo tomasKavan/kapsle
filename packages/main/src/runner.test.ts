@@ -58,6 +58,10 @@ interface MockEvent {
   readonly ctx?: Value;
   readonly id?: string;
   readonly type?: string;
+  readonly links?: readonly string[];
+  readonly driver?: string;
+  readonly up?: boolean;
+  readonly value?: Value;
 }
 
 let dir: string;
@@ -159,6 +163,9 @@ function spawn({ kind = 'driver', id = 'ext1', links = [] }: SpawnOptions = {}) 
       }),
     configure: (knobs: Record<string, Value> = {}) =>
       runner.configure(descriptor.config.codec.decode({ name: 'a', events: file, ...knobs })),
+    /** A config of this instance, for a reload. */
+    decoded: (knobs: Record<string, Value> = {}) =>
+      descriptor.config.codec.decode({ name: 'a', events: file, ...knobs }),
   };
 }
 
@@ -968,5 +975,456 @@ describe('Runner: fatal and crash', () => {
 
     expect(runner.state).toBe('stopped');
     expect(entries('fatal')).toEqual([]);
+  });
+});
+
+describe('Runner: reload', () => {
+  const EXT2 = driverId('ext2');
+  const socketOf = (id: DriverId) => linkSocketPath(RUNTIME_DIR, id);
+
+  /** The open connections to the socket of `id`. */
+  const open = (id: DriverId) =>
+    net.links.filter((link) => link.path === socketOf(id) && !link.connecting.closed);
+  const connected = (id: DriverId, count: number) =>
+    vi.waitFor(async () => {
+      await clock.advance(millis(100));
+      expect(open(id)).toHaveLength(count);
+    });
+
+  /** Two drivers, and the api `ws` linked to `links` of them. */
+  async function linkedApi(links: readonly DriverId[], knobs: Record<string, Value> = {}) {
+    await running();
+    await running({ id: 'ext2' });
+    const api = await running({ kind: 'api', id: 'ws', links }, knobs);
+    for (const id of links) await connected(id, 1);
+    return api;
+  }
+
+  const last = (instance: { events(): MockEvent[] }, event: string) =>
+    instance.events().findLast((entry) => entry.event === event);
+
+  it('[02 §8] prepareReload and reload: the instance prepareReload, later its reload', async () => {
+    const knobs = { hooks: 'both' };
+    const { runner, decoded, names, events } = await running({}, knobs);
+    const before = names().length;
+    const next = decoded({ ...knobs, name: 'b' });
+
+    await runner.prepareReload(next, []);
+    expect(names().slice(before)).toEqual(['prepareReload', 'prepareReload:done']);
+    await runner.commitReload(next, []);
+
+    expect(names().slice(before + 2)).toEqual(['reload', 'reload:done']);
+    expect(new Set(events().map(({ instance }) => instance)).size).toBe(1);
+    expect(runner.state).toBe('running');
+  });
+
+  it('[02 §8] reload only: nothing in prepare, reload in commit, on the same instance', async () => {
+    const knobs = { hooks: 'reload' };
+    const { runner, decoded, names, events } = await running({}, knobs);
+    const before = names().length;
+    const next = decoded({ ...knobs, name: 'b' });
+
+    await runner.prepareReload(next, []);
+    expect(names().slice(before)).toEqual([]);
+    await runner.commitReload(next, []);
+
+    expect(names().slice(before)).toEqual(['reload', 'reload:done']);
+    expect(new Set(events().map(({ instance }) => instance)).size).toBe(1);
+  });
+
+  it('[02 §8] neither hook: drain and stop in prepare, a fresh instance in commit', async () => {
+    const { runner, decoded, names, events } = await running();
+    const before = names().length;
+    const next = decoded({ name: 'b' });
+
+    await runner.prepareReload(next, []);
+    expect(names().slice(before)).toEqual(['drain', 'drain:done', 'stop', 'stop:done']);
+    await runner.commitReload(next, []);
+
+    expect(names().slice(before + 4)).toEqual([
+      'configure',
+      'configure:done',
+      'start',
+      'start:done',
+    ]);
+    expect(new Set(events().map(({ instance }) => instance)).size).toBe(2);
+    expect(events().findLast(({ event }) => event === 'configure')?.config).toMatchObject({
+      name: 'b',
+    });
+    expect(runner.state).toBe('running');
+  });
+
+  it('[02 §6] prepareReload without reload: the hook, then stopped, fresh in commit', async () => {
+    const knobs = { hooks: 'prepare' };
+    const instance = await running({}, knobs);
+    const { runner, decoded, names, count, events } = instance;
+    const before = names().length;
+    const next = decoded({ ...knobs, name: 'b' });
+
+    await runner.prepareReload(next, []);
+    expect(names().slice(before)).toEqual([
+      'prepareReload',
+      'prepareReload:done',
+      'drain',
+      'drain:done',
+      'stop',
+      'stop:done',
+    ]);
+    expect(last(instance, 'prepareReload')?.config).toMatchObject({ name: 'b' });
+    await runner.commitReload(next, []);
+
+    expect(count('reload')).toBe(0);
+    expect(count('configure:done')).toBe(2);
+    expect(count('start:done')).toBe(2);
+    expect(new Set(events().map(({ instance }) => instance)).size).toBe(2);
+    expect(runner.state).toBe('running');
+  });
+
+  it('[02 §8] reload gets the decoded new config', async () => {
+    const knobs = { hooks: 'reload' };
+    const instance = await running({}, knobs);
+    const next = instance.decoded({ ...knobs, name: 'Kotelna', key: 'AQID' });
+
+    await instance.runner.prepareReload(next, []);
+    await instance.runner.commitReload(next, []);
+
+    // only the decoded config has the default port and the bytes
+    expect(last(instance, 'reload')?.config).toEqual({
+      name: 'Kotelna',
+      port: 502,
+      key: [1, 2, 3],
+    });
+  });
+
+  it.each(['prepareReload', 'reload'] as const)(
+    '[02 §8] a rejected %s: the call rejects, failed, links closed',
+    async (method) => {
+      const knobs = { hooks: 'both' };
+      const failing = { ...knobs, failAt: method };
+      const { runner, decoded } = await running({}, method === 'prepareReload' ? failing : knobs);
+      const probe = await dependent();
+      await probe.becomes(true);
+      const next = decoded(method === 'reload' ? failing : knobs);
+
+      const call = async () => {
+        await runner.prepareReload(next, []);
+        await runner.commitReload(next, []);
+      };
+
+      await expect(call()).rejects.toThrow(`mock ${method} failure`);
+      expect(runner.state).toBe('failed');
+      await probe.becomes(false);
+    },
+  );
+
+  it.each(['prepareReload', 'reload'] as const)(
+    '[02 §8] %s over 30 s rejects, failed, links closed; not before 30 s',
+    async (method) => {
+      const knobs = { hooks: 'both' };
+      const hanging = { ...knobs, hangAt: method };
+      const instance = await running({}, method === 'prepareReload' ? hanging : knobs);
+      const { runner, handle, decoded, logged } = instance;
+      const probe = await dependent();
+      await probe.becomes(true);
+      const next = decoded(method === 'reload' ? hanging : knobs);
+      if (method === 'reload') await runner.prepareReload(next, []);
+      const { promise, state } = await posted(handle, () =>
+        method === 'reload' ? runner.commitReload(next, []) : runner.prepareReload(next, []),
+      );
+      await logged(method);
+
+      await clock.advance(millis(29_999));
+      expect(state()).toBe('pending');
+      await clock.advance(millis(1));
+
+      await expect(promise).rejects.toThrow();
+      expect(runner.state).toBe('failed');
+      await probe.becomes(false);
+    },
+  );
+
+  it('[05 §13] a link diff closes exactly the removed links in prepare', async () => {
+    const knobs = { hooks: 'both' };
+    const api = await linkedApi([EXT1, EXT2], knobs);
+    const kept = open(EXT1)[0];
+    const removed = open(EXT2)[0];
+
+    await api.runner.prepareReload(api.decoded(knobs), [EXT1]);
+
+    await vi.waitFor(() => {
+      expect(removed?.connecting.closed).toBe(true);
+    });
+    expect(kept?.connecting.closed).toBe(false);
+    expect(last(api, 'prepareReload')).toMatchObject({ links: ['ext1'] });
+  });
+
+  it('[05 §13] and opens exactly the added links in commit, before reload()', async () => {
+    const knobs = { hooks: 'both' };
+    const api = await linkedApi([EXT1], knobs);
+    const next = api.decoded(knobs);
+
+    await api.runner.prepareReload(next, [EXT1, EXT2]);
+    expect(last(api, 'prepareReload')).toMatchObject({ links: ['ext1'] });
+    expect(open(EXT2)).toHaveLength(0);
+    await api.runner.commitReload(next, [EXT1, EXT2]);
+
+    expect(last(api, 'reload')).toMatchObject({ links: ['ext1', 'ext2'] });
+    await connected(EXT2, 1);
+  });
+
+  it('[05 §13] a kept link is not closed or reopened over a reload', async () => {
+    const knobs = { hooks: 'both' };
+    const api = await linkedApi([EXT1], knobs);
+    const kept = open(EXT1)[0];
+    const next = api.decoded(knobs);
+
+    await api.runner.prepareReload(next, [EXT1, EXT2]);
+    await api.runner.commitReload(next, [EXT1, EXT2]);
+    await connected(EXT2, 1);
+
+    expect(kept?.connecting.closed).toBe(false);
+    expect(net.links.filter((link) => link.path === socketOf(EXT1))).toHaveLength(1);
+    // `ctx` is frozen, so `ctx.messaging` is the one object; the instance is the same too
+    expect(new Set(api.events().map(({ instance }) => instance)).size).toBe(1);
+  });
+
+  it('[02 §10.7] relink: onLink fires for each link closed and opened, no reload hook', async () => {
+    const api = await linkedApi([EXT1], { hooks: 'both', watchLinks: true });
+    const links = () => api.events().filter(({ event }) => event === 'link');
+    // the first `up` may have come before the instance asked
+    const before = links().length;
+
+    await api.runner.relink([EXT2], 'prepare');
+    await vi.waitFor(() => {
+      expect(links().slice(before)).toMatchObject([{ driver: 'ext1', up: false }]);
+    });
+    expect(open(EXT2)).toHaveLength(0);
+    await api.runner.relink([EXT2], 'commit');
+    await connected(EXT2, 1);
+
+    await vi.waitFor(() => {
+      expect(links().slice(before + 1)).toMatchObject([{ driver: 'ext2', up: true }]);
+    });
+    expect(api.count('prepareReload')).toBe(0);
+    expect(api.count('reload')).toBe(0);
+  });
+
+  it('[05 §4] relink keeps the subscriptions on kept links', async () => {
+    const api = await linkedApi([EXT1], { follow: 'ext1' });
+    const values = () => api.events().filter(({ event }) => event === 'value');
+    await vi.waitFor(async () => {
+      await clock.advance(millis(100));
+      expect(values()).toHaveLength(1);
+    });
+
+    await api.runner.relink([EXT1, EXT2], 'prepare');
+    await api.runner.relink([EXT1, EXT2], 'commit');
+    await connected(EXT2, 1);
+    const probe = await dependent();
+    await probe.becomes(true);
+    await probe.messaging.call(address(EXT1, tail('emit')), 'changed');
+
+    await vi.waitFor(() => {
+      expect(values()).toMatchObject([{ value: 'initial' }, { value: 'changed' }]);
+    });
+  });
+
+  /** Holds the stop that `prepareReload` makes of an instance with neither hook. */
+  async function retiring() {
+    const instance = await running();
+    instance.handle.hang('stop');
+    const next = instance.decoded({ name: 'b' });
+    const prepared = instance.runner.prepareReload(next, []);
+    const outcome = watch(prepared);
+    await instance.logged('drain:done');
+    return { ...instance, next, prepared, outcome };
+  }
+
+  it('[02 §8] stop() while prepareReload stops the instance waits; commitReload then rejects', async () => {
+    const { runner, next, outcome, count } = await retiring();
+    const hosts = handles.length;
+
+    const stopping = runner.stop();
+    const stopped = watch(stopping);
+    await clock.advance(millis(2_999));
+    expect(stopped()).toBe('pending');
+    expect(runner.state).toBe('stopping');
+    await clock.advance(millis(1));
+    await stopping;
+    await vi.waitFor(() => {
+      expect(outcome()).not.toBe('pending');
+    });
+
+    await expect(runner.commitReload(next, [])).rejects.toThrow();
+    expect(runner.state).toBe('stopped');
+    expect(handles).toHaveLength(hosts);
+    expect(count('configure')).toBe(1);
+  });
+
+  it('[05 §12] a crash while prepareReload stops the instance is no lost instance', async () => {
+    const { runner, handle, next, prepared, count } = await retiring();
+
+    handle.crash();
+    await prepared;
+    expect(entries('fatal')).toEqual([]);
+    await runner.commitReload(next, []);
+
+    expect(runner.state).toBe('running');
+    expect(count('configure:done')).toBe(2);
+    const probe = await dependent();
+    await probe.becomes(true);
+  });
+
+  it('[02 §7.1] an instance whose configure() failed is not reloaded in place', async () => {
+    const knobs = { hooks: 'both' };
+    const { runner, configure, decoded, count } = spawn();
+    await expect(configure({ ...knobs, failAt: 'configure' })).rejects.toThrow();
+    const next = decoded({ ...knobs, name: 'b' });
+
+    await expect(runner.prepareReload(next, [])).rejects.toThrow();
+    await expect(runner.commitReload(next, [])).rejects.toThrow();
+
+    expect(count('prepareReload')).toBe(0);
+    expect(count('reload')).toBe(0);
+    expect(runner.state).toBe('failed');
+  });
+
+  it('[05 §12] links changed while they are closed connect only once it listens again', async () => {
+    await running();
+    await running({ id: 'ext2' });
+    const api = spawn({ kind: 'api', id: 'ws', links: [EXT1] });
+    await api.configure({ failAt: 'start', failCount: 1 });
+    await expect(api.runner.start()).rejects.toThrow();
+    await vi.waitFor(() => {
+      expect(open(EXT1)).toHaveLength(0);
+    });
+
+    await api.runner.relink([EXT1, EXT2], 'commit');
+    await clock.advance(millis(60_000));
+    expect(open(EXT1)).toHaveLength(0);
+    expect(open(EXT2)).toHaveLength(0);
+    await api.runner.start();
+
+    await connected(EXT1, 1);
+    await connected(EXT2, 1);
+  });
+});
+
+describe("Runner: the daemon's log file", () => {
+  const A = '/var/log/kapsle/a.log';
+  const B = '/var/log/kapsle/b.log';
+
+  /** What the instance of `ext1` reads: in `createInstance`, and now. */
+  async function reader() {
+    const probe = await dependent();
+    const read = async () => {
+      const res = await probe.messaging.get(address(EXT1, tail('logFile')));
+      return res.ok ? res.body : res.error.kind;
+    };
+    /** The runner's channel and the link are two, so a new path may take a turn to arrive. */
+    const reads = (expected: Value) =>
+      vi.waitFor(async () => {
+        await clock.advance(millis(100));
+        await expect(read()).resolves.toEqual(expected);
+      });
+    return { reads };
+  }
+
+  it('[05 §13] daemonLogFile() is undefined without main.logging.file', async () => {
+    await running();
+    const { reads } = await reader();
+
+    await reads({ atCreate: null, now: null });
+  });
+
+  it('[05 §13] a running instance reads the path a reload of only main.logging.file sends', async () => {
+    const { runner, decoded, count } = spawn();
+    runner.setDaemonLogFile(A);
+    await runner.configure(decoded({ hooks: 'both' }));
+    await runner.start();
+    const { reads } = await reader();
+    await reads({ atCreate: A, now: A });
+
+    runner.setDaemonLogFile(B);
+
+    await reads({ atCreate: A, now: B });
+    expect(count('reload')).toBe(0);
+  });
+
+  it('[02 §10.6] a path set before configure is there in createInstance', async () => {
+    const { runner, configure } = spawn();
+
+    runner.setDaemonLogFile(A);
+    await configure();
+    await runner.start();
+
+    const { reads } = await reader();
+    await reads({ atCreate: A, now: A });
+  });
+
+  it('[02 §10.6] a later path, or undefined, is read with no call of the instance', async () => {
+    const { runner, names } = await running({}, { hooks: 'both' });
+    const { reads } = await reader();
+    const before = names();
+
+    runner.setDaemonLogFile(A);
+    await reads({ atCreate: null, now: A });
+    runner.setDaemonLogFile(B);
+    await reads({ atCreate: null, now: B });
+    runner.setDaemonLogFile(undefined);
+    await reads({ atCreate: null, now: null });
+
+    expect(names()).toEqual(before);
+    expect(runner.state).toBe('running');
+  });
+
+  it.each([
+    ['a path set before prepareReload', 'before', B],
+    ['a path set between prepareReload and commitReload', 'between', B],
+    ['undefined set before prepareReload', 'before', undefined],
+  ] as const)(
+    '[02 §10.6] a fresh instance of commitReload has the last path: %s',
+    async (_, when, last) => {
+      const { runner, decoded, events } = spawn();
+      runner.setDaemonLogFile(A);
+      await runner.configure(decoded());
+      await runner.start();
+      const next = decoded({ name: 'b' });
+
+      if (when === 'before') runner.setDaemonLogFile(last);
+      await runner.prepareReload(next, []);
+      if (when === 'between') runner.setDaemonLogFile(last);
+      await runner.commitReload(next, []);
+
+      expect(new Set(events().map(({ instance }) => instance)).size).toBe(2);
+      const { reads } = await reader();
+      await reads({ atCreate: last ?? null, now: last ?? null });
+    },
+  );
+
+  it('[02 §10.6] on a stopped runner nothing is sent', async () => {
+    const { runner, handle } = await running();
+    await runner.stop();
+    const sent = handle.sent.length;
+
+    runner.setDaemonLogFile(A);
+    runner.setDaemonLogFile(undefined);
+
+    expect(handle.sent).toHaveLength(sent);
+    expect(runner.state).toBe('stopped');
+  });
+
+  it('[02 §8] on a lost instance setDaemonLogFile does nothing', async () => {
+    const { runner, handle } = await running();
+    handle.crash();
+    await vi.waitFor(() => {
+      expect(runner.state).toBe('failed');
+    });
+    const sent = handle.sent.length;
+
+    runner.setDaemonLogFile(A);
+
+    expect(handle.sent).toHaveLength(sent);
+    expect(runner.state).toBe('failed');
   });
 });

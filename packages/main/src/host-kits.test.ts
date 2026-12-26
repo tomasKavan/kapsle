@@ -1,5 +1,6 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { driverKit } from '@kapsle/driver-kit';
 import { FakeLogger } from '@kapsle/module-sdk/testing';
 import { describe, expect, it } from 'vitest';
 
@@ -13,6 +14,12 @@ describe('hostKits', () => {
   it('[04 §5.1a] `driver` holds driverKit, modbus and line; `api` holds ws', () => {
     expect(Object.keys(hostKits.driver).sort()).toEqual(['driverKit', 'line', 'modbus']);
     expect(Object.keys(hostKits.api)).toEqual(['ws']);
+  });
+
+  it('[04 §5.1a] `driver.driverKit` is the driverKit object of driver-kit', () => {
+    const namespaces = new Map<string, unknown>(Object.entries(hostKits.driver));
+
+    expect(namespaces.get('driverKit')).toBe(driverKit);
   });
 
   it.each([

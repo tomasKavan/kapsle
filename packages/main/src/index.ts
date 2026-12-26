@@ -101,3 +101,4 @@ export {
   type DaemonOptions,
   type DaemonStart,
 } from './daemon.js';
+export type { DaemonReload } from './daemon-reload.js';

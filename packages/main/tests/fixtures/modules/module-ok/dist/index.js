@@ -12,7 +12,12 @@ const never = () => new Promise(() => {});
  * Appends one JSON line per lifecycle call to the file `events`. `failAt` rejects that method,
  * `failCount` times (absent: always). `delayMs` delays every method on `ctx.clock`. `hangAt` never
  * answers. `fatalAt` calls `ctx.reportFatal` in that method. As a driver it serves the tails
- * `info`, `emit`, `fatal` and any value by `GET`. `identity` records `ctx.id` and `ctx.type`.
+ * `info`, `logFile`, `emit`, `fatal` and any value by `GET`; `logFile` answers `ctx.daemonLogFile()`
+ * as `createInstance` saw it and as it is now. `identity` records `ctx.id` and `ctx.type`.
+ * `hooks` says which of `prepareReload` and `reload` the instance has (absent: neither). Both
+ * record the config they got and the links of then; `failAt` and `hangAt` of the current config
+ * govern `prepareReload`, those of the new one `reload`. `watchLinks` records each `onLink`.
+ * `follow` subscribes `di.01` of that driver and records each value.
  */
 function mockInstance(ctx) {
   const instance = randomUUID();
@@ -20,10 +25,19 @@ function mockInstance(ctx) {
   let failed = 0;
   let replies = 0;
   let value = 'initial';
+  // a throw is part of the answer, so that it fails the case that asks and no other
+  const logFile = () => {
+    try {
+      return ctx.daemonLogFile() ?? null;
+    } catch (error) {
+      return { threw: error.message };
+    }
+  };
+  const logFileAtCreate = logFile();
 
   const record = (event, extra = {}) => {
     if (config.events === undefined) return;
-    appendFileSync(config.events, `${JSON.stringify({ event, instance, ...extra })}\n`);
+    appendFileSync(config.events, `${JSON.stringify({ event, instance, pid: process.pid, threadId, ...extra })}\n`);
   };
 
   const run = async (method, extra) => {
@@ -40,6 +54,24 @@ function mockInstance(ctx) {
     record(`${method}:done`);
   };
 
+  const summary = ({ name, port, key }) => ({
+    name,
+    port,
+    key: key instanceof Uint8Array ? [...key] : null,
+  });
+  const reloadData = (next) => ({
+    config: summary(next),
+    links: ctx.messaging
+      .links()
+      .map((link) => link.driver)
+      .sort(),
+  });
+  const prepareReload = (next) => run('prepareReload', reloadData(next));
+  const reload = (next) => {
+    config = next;
+    return run('reload', reloadData(next));
+  };
+
   const answer = (req) => {
     const tail = req.address.slice(req.address.indexOf(':') + 1);
     const reply = (body) => {
@@ -47,6 +79,7 @@ function mockInstance(ctx) {
       return Promise.resolve({ v: 1, id: `mock-${replies}`, re: req.id, ok: true, body });
     };
     if (tail === 'info') return reply({ pid: process.pid, threadId, instance });
+    if (tail === 'logFile') return reply({ atCreate: logFileAtCreate, now: logFile() });
     if (tail === 'emit') {
       value = req.payload;
       ctx.messaging.emit('di.01', value);
@@ -63,16 +96,22 @@ function mockInstance(ctx) {
   return {
     async configure(next) {
       config = next;
+      if (config.hooks === 'both' || config.hooks === 'prepare') this.prepareReload = prepareReload;
+      if (config.hooks === 'both' || config.hooks === 'reload') this.reload = reload;
+      if (config.watchLinks) {
+        ctx.messaging.onLink((driver, up) => record('link', { driver, up }));
+      }
+      if (config.follow !== undefined) {
+        ctx.messaging.subscribe(`${config.follow}:di.01`, (event) => {
+          record('value', { value: event.value });
+        });
+      }
       ctx.messaging.onRequest(answer);
       ctx.log.info('mock configure', { name: config.name });
       const own = await ctx.plugins.resolve('driver', 'module-ok');
       if (config.identity) record('identity', { id: ctx.id, type: ctx.type });
       await run('configure', {
-        config: {
-          name: config.name,
-          port: config.port,
-          key: config.key instanceof Uint8Array ? [...config.key] : null,
-        },
+        config: summary(config),
         ctx: {
           log: typeof ctx.log.child,
           clock: typeof ctx.clock.now(),
@@ -101,12 +140,19 @@ export default ({ Values }) => ({
     marker: Values.optional(Values.string()),
     // the knobs of the mock instance (02 §10.2)
     events: Values.optional(Values.string()),
-    failAt: Values.optional(Values.string({ enumValues: ['configure', 'start'] })),
+    failAt: Values.optional(
+      Values.string({ enumValues: ['configure', 'start', 'prepareReload', 'reload'] }),
+    ),
     failCount: Values.optional(Values.uint16()),
     delayMs: Values.optional(Values.uint32()),
-    hangAt: Values.optional(Values.string({ enumValues: ['drain', 'stop'] })),
+    hangAt: Values.optional(
+      Values.string({ enumValues: ['drain', 'stop', 'prepareReload', 'reload'] }),
+    ),
     fatalAt: Values.optional(Values.string({ enumValues: ['drain'] })),
     identity: Values.optional(Values.bool()),
+    hooks: Values.optional(Values.string({ enumValues: ['both', 'reload', 'prepare'] })),
+    watchLinks: Values.optional(Values.bool()),
+    follow: Values.optional(Values.string()),
   }),
   rules: (config) => [
     ...(config.name === 'forbidden' ? [broken('name-forbidden', ['name'])] : []),

@@ -27,16 +27,37 @@ export interface SpawnMessage {
 
 /**
  * Every later message to a host. `stop` runs drain, then stop; `halt` only stop (05 §12);
- * `unlink` closes the links of an instance whose call overran.
+ * `unlink` closes the links of an instance whose call overran; `daemonLogFile` gets no reply.
  */
 export type HostMessage =
   | { readonly op: 'configure'; readonly seq: number; readonly body: Value }
   | { readonly op: 'start'; readonly seq: number }
-  | { readonly op: 'stop' | 'halt' | 'unlink' };
+  | {
+      readonly op: 'prepareReload' | 'reload';
+      readonly seq: number;
+      readonly body: Value;
+      readonly links: readonly string[];
+    }
+  | {
+      readonly op: 'relink';
+      readonly seq: number;
+      readonly links: readonly string[];
+      readonly phase: 'prepare' | 'commit';
+    }
+  | { readonly op: 'stop' | 'halt' | 'unlink' }
+  | { readonly op: 'daemonLogFile'; readonly path?: string };
 
-/** Every message from a host. */
+/**
+ * Every message from a host. `retire` answers a `prepareReload` of an instance with no `reload`:
+ * the runner has to stop it (02 §8).
+ */
 export type RunnerMessage =
-  | { readonly op: 'result'; readonly seq: number; readonly error?: string | undefined }
+  | {
+      readonly op: 'result';
+      readonly seq: number;
+      readonly error?: string | undefined;
+      readonly retire?: boolean | undefined;
+    }
   | { readonly op: 'drained' }
   | { readonly op: 'stopped'; readonly error?: string | undefined }
   | { readonly op: 'fatal'; readonly detail: string }
@@ -90,11 +111,29 @@ export const spawnMessage: z.ZodType<SpawnMessage> = z.object({
 export const hostMessage: z.ZodType<HostMessage> = z.union([
   z.object({ op: z.literal('configure'), seq: z.number(), body: value }),
   z.object({ op: z.literal('start'), seq: z.number() }),
+  z.object({
+    op: z.enum(['prepareReload', 'reload']),
+    seq: z.number(),
+    body: value,
+    links: z.array(z.string()),
+  }),
+  z.object({
+    op: z.literal('relink'),
+    seq: z.number(),
+    links: z.array(z.string()),
+    phase: z.enum(['prepare', 'commit']),
+  }),
   z.object({ op: z.enum(['stop', 'halt', 'unlink']) }),
+  z.object({ op: z.literal('daemonLogFile'), path: z.string().exactOptional() }),
 ]);
 
 export const runnerMessage: z.ZodType<RunnerMessage> = z.discriminatedUnion('op', [
-  z.object({ op: z.literal('result'), seq: z.number(), error: z.string().optional() }),
+  z.object({
+    op: z.literal('result'),
+    seq: z.number(),
+    error: z.string().optional(),
+    retire: z.boolean().optional(),
+  }),
   z.object({ op: z.literal('drained') }),
   z.object({ op: z.literal('stopped'), error: z.string().optional() }),
   z.object({ op: z.literal('fatal'), detail: z.string() }),

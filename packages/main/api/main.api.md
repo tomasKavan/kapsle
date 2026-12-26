@@ -129,6 +129,7 @@ export function createWorkerHandle(placement: Placement): WorkerHandle;
 
 // @public
 export interface Daemon {
+    reload(): Promise<DaemonReload>;
     stop(): Promise<void>;
 }
 
@@ -142,6 +143,12 @@ export interface DaemonOptions extends AssemblePluginsInput {
     readonly configDir: string;
     // (undocumented)
     readonly runtime: RuntimeDirOptions;
+}
+
+// @public
+export interface DaemonReload {
+    readonly issues: readonly Issue[];
+    readonly ok: boolean;
 }
 
 // @public
@@ -566,6 +573,7 @@ export interface Runner<Config> {
     readonly placement: Placement;
     prepareReload(config: Config, links: readonly DriverId[]): Promise<void>;
     relink(links: readonly DriverId[], phase: 'prepare' | 'commit'): Promise<void>;
+    setDaemonLogFile(path: string | undefined): void;
     start(): Promise<void>;
     // (undocumented)
     readonly state: RunnerState;

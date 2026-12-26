@@ -1,0 +1,21 @@
+import type { CallOptions } from './call-options.js';
+import type { ClientState } from './client-state.js';
+import type { ServerHello } from './server-hello.js';
+import type { Value } from './value.js';
+import type { WireEvent } from './wire-event.js';
+
+/** One session with a WS API (33 §3.1). A failed request rejects with `ClientError`. */
+export interface KapsleClient {
+  readonly state: ClientState;
+  /** `null` until the first server hello. */
+  readonly hello: ServerHello | null;
+  get(address: string, opts?: CallOptions): Promise<Value>;
+  /** Resolves with the echo of the driver. */
+  set(address: string, payload: Value, opts?: CallOptions): Promise<Value>;
+  call(address: string, payload?: Value, opts?: CallOptions): Promise<Value>;
+  /** @returns the unsubscribe */
+  subscribe(address: string, on: (e: WireEvent) => void): () => void;
+  /** @returns removes `fn` */
+  onState(fn: (s: ClientState) => void): () => void;
+  close(): void;
+}

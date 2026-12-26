@@ -133,6 +133,22 @@ export default tseslint.config(
     languageOptions: { parserOptions: { projectService: false } },
   },
 
+  // The tests and contract suites of `client` are outside its tsconfig.json, which must not see
+  // the Node types.
+  {
+    files: [
+      'packages/client/src/**/*.test.ts',
+      'packages/client/src/**/*.test-d.ts',
+      'packages/client/src/testing/contract/**/*.ts',
+    ],
+    languageOptions: {
+      parserOptions: {
+        projectService: false,
+        project: './packages/client/tsconfig.typecheck.json',
+      },
+    },
+  },
+
   // A package entrypoint is the one legitimate barrel. The `testing` subpaths are entrypoints too
   // (basics/03 §1.1.6, §1.1.7).
   {

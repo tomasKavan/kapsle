@@ -503,19 +503,39 @@ async function stopClock(api, issue) {
   if (status?.stage) await saveStatus(api, issue, id, { ...status, stage: null, since: null });
 }
 
+const DISABLE_AUTO_MERGE = `mutation ($id: ID!) {
+  disablePullRequestAutoMerge(input: {pullRequestId: $id}) {
+    clientMutationId
+  }
+}`;
+
+const ENABLE_AUTO_MERGE = `mutation ($id: ID!, $sha: GitObjectID!) {
+  enablePullRequestAutoMerge(input: {pullRequestId: $id, expectedHeadOid: $sha, mergeMethod: SQUASH}) {
+    clientMutationId
+  }
+}`;
+
 const UPDATE_BRANCH = `mutation ($id: ID!, $sha: GitObjectID!) {
   updatePullRequestBranch(input: {pullRequestId: $id, expectedHeadOid: $sha, updateMethod: REBASE}) {
     clientMutationId
   }
 }`;
 
-/** Rebase the PR on its base and review it again: the push dismisses the approval. */
+/**
+ * Rebase the PR on its base and review it again. Auto-merge goes off first: the approval may
+ * survive the push, and only the new review turns it on again (06-Pipeline §1.1).
+ */
 async function rebase(api, a, issues) {
   const n = a.issue;
+  await api.graphql(DISABLE_AUTO_MERGE, { id: a.nodeId });
   try {
     await api.graphql(UPDATE_BRANCH, { id: a.nodeId, sha: a.sha });
   } catch (error) {
-    if (!/conflict/i.test(error.message)) throw error;
+    if (!/conflict/i.test(error.message)) {
+      // nothing was pushed: the approval still holds, and the next run finds the PR again
+      await api.graphql(ENABLE_AUTO_MERGE, { id: a.nodeId, sha: a.sha });
+      throw error;
+    }
     const reason = `PR #${a.pr} is behind \`main\` and cannot be rebased: ${error.message}`;
     const type = a.design ? 'handOver' : 'needsHuman';
     return execute(api, { type, issue: n, reason }, issues);

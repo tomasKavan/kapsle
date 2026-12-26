@@ -6,5 +6,9 @@
     "tsBuildInfoFile": "dist/tsconfig.tsbuildinfo"
   },
   "include": ["harness/**/*.ts", "sim/**/*.ts"],
-  "references": [{ "path": "../../packages/module-sdk" }, { "path": "../../packages/main" }]
+  "references": [
+    { "path": "../../packages/module-sdk" },
+    { "path": "../../packages/main" },
+    { "path": "../../packages/ws-kit" }
+  ]
 }
