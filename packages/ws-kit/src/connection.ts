@@ -1,0 +1,217 @@
+import { randomUUID } from 'node:crypto';
+
+import type { ClientHello, Control, Limits, ServerHello } from '@kapsle/client';
+import { millis } from '@kapsle/module-sdk';
+
+import { parseClientMessage } from './parse-client-message.js';
+import { PendingReceives } from './pending-receives.js';
+import type { SessionHostOptions } from './session-host-options.js';
+import type { Session } from './session.js';
+import type { Upgrade } from './upgrade.js';
+import type { WireConnection } from './wire-connection.js';
+import type { WsExtension } from './ws-extension.js';
+import { WsRefusalError } from './ws-refusal-error.js';
+
+/** 33 §11 */
+const HELLO_TIMEOUT_MS = millis(10_000);
+
+/** What all connections of one session host share. */
+interface Shared {
+  readonly options: SessionHostOptions;
+  readonly limits: Limits;
+  /** The extension that owns each control type. */
+  readonly owners: ReadonlyMap<string, WsExtension>;
+  /** Told once, when the connection ends. */
+  readonly ended: (connection: Connection) => void;
+}
+
+type State =
+  | { readonly phase: 'awaiting-hello' }
+  | { readonly phase: 'connecting' | 'open'; readonly session: Session }
+  | { readonly phase: 'ended' };
+
+/** One connection of the session protocol, from the client hello to its end (33 §2). */
+export class Connection {
+  private state: State = { phase: 'awaiting-hello' };
+  private readonly helloTimer = new AbortController();
+  private readonly receives: PendingReceives;
+  /** True while an `onConnection` runs. */
+  private receiving = false;
+  private readonly gone = new Error('the connection ended');
+
+  constructor(
+    private readonly conn: WireConnection,
+    private readonly upgrade: Upgrade,
+    private readonly shared: Shared,
+  ) {
+    this.receives = new PendingReceives(shared.options.clock);
+    conn.onFrame((frame) => {
+      this.onFrame(frame);
+    });
+    conn.onClose(() => {
+      this.end();
+    });
+    shared.options.clock.sleep(HELLO_TIMEOUT_MS, this.helloTimer.signal).then(
+      () => {
+        this.close(4408);
+      },
+      // aborted: the hello came, or the connection ended
+      () => undefined,
+    );
+  }
+
+  close(code: number, reason?: string): void {
+    if (this.isEnded()) return;
+    // the socket first: `end` runs extensions, and nothing may be sent after the close
+    this.conn.close(code, reason);
+    this.end();
+  }
+
+  private isEnded(): boolean {
+    return this.state.phase === 'ended';
+  }
+
+  private end(): void {
+    const { state } = this;
+    if (state.phase === 'ended') return;
+    this.state = { phase: 'ended' };
+    this.helloTimer.abort();
+    this.receives.rejectAll(this.gone);
+    this.shared.ended(this);
+    if (state.phase === 'open') this.notifyClose(state.session);
+  }
+
+  private notifyClose(session: Session): void {
+    for (const { id, extension } of this.shared.options.extensions) {
+      try {
+        extension.onClose?.(session);
+      } catch (error) {
+        this.shared.options.log.error('onClose failed', error, { extension: id });
+      }
+    }
+  }
+
+  private write(msg: object): void {
+    if (!this.isEnded()) this.conn.send(JSON.stringify(msg));
+  }
+
+  private onFrame(frame: string): void {
+    if (this.isEnded()) return;
+    if (Buffer.byteLength(frame) > this.shared.limits.maxMessageBytes) {
+      this.close(1009);
+      return;
+    }
+    const message = parseClientMessage(frame);
+    if (message.kind === 'invalid') {
+      this.close(4400);
+      return;
+    }
+    switch (this.state.phase) {
+      case 'awaiting-hello':
+        if (message.kind === 'control') this.onHello(message.msg);
+        else this.close(4400);
+        return;
+      case 'connecting':
+        if (message.kind !== 'control' || !this.receives.take(message.msg)) this.close(4400);
+        return;
+      case 'open':
+        // TODO(#316): relay requests
+        if (message.kind === 'control') void this.deliver(this.state.session, message.msg);
+        return;
+      case 'ended':
+        return;
+    }
+  }
+
+  private onHello(msg: Control): void {
+    const { type, v, client, ...keys } = msg;
+    if (type !== 'hello' || (client !== undefined && typeof client !== 'string')) {
+      this.close(4400);
+      return;
+    }
+    if (v !== 1) {
+      this.write({ type: 'unsupported', v: [1] });
+      this.close(4426);
+      return;
+    }
+    this.helloTimer.abort();
+    const session = this.createSession({
+      ...keys,
+      type,
+      v,
+      ...(client === undefined ? {} : { client }),
+    });
+    this.state = { phase: 'connecting', session };
+    void this.open(session);
+  }
+
+  private createSession(hello: ClientHello): Session {
+    return {
+      id: randomUUID(),
+      hello,
+      upgrade: this.upgrade,
+      state: {},
+      send: (msg) => {
+        this.write(msg);
+      },
+      receive: (type, timeoutMs) => {
+        if (this.isEnded()) return Promise.reject(this.gone);
+        return this.receiving
+          ? this.receives.add(type, timeoutMs)
+          : Promise.reject(new Error('receive works only inside onConnection'));
+      },
+      close: (code, reason) => {
+        this.close(code, reason);
+      },
+    };
+  }
+
+  /** Runs `onConnection` in list order, then sends the server hello. */
+  private async open(session: Session): Promise<void> {
+    for (const { id, extension } of this.shared.options.extensions) {
+      if (this.isEnded()) return;
+      this.receiving = true;
+      try {
+        await extension.onConnection?.(session);
+      } catch (error) {
+        this.refuse(id, error);
+        return;
+      } finally {
+        this.receiving = false;
+        this.receives.rejectAll(new Error('onConnection is over'));
+      }
+    }
+    if (this.isEnded()) return;
+    this.state = { phase: 'open', session };
+    const { apiId, kapsleVersion } = this.shared.options;
+    const hello: ServerHello = {
+      type: 'hello',
+      v: 1,
+      apiId,
+      kapsleVersion,
+      session: session.id,
+      limits: this.shared.limits,
+    };
+    this.write(hello);
+  }
+
+  /** Closes after an `onConnection` that threw (33 §7). */
+  private refuse(extension: string, error: unknown): void {
+    // a `receive` cut off by the end of the connection is no fault of the extension
+    if (error === this.gone) return;
+    if (error instanceof WsRefusalError) {
+      this.close(error.code, error.reason);
+      return;
+    }
+    this.shared.options.log.error('onConnection failed', error, { extension });
+    this.close(1011);
+  }
+
+  private async deliver(session: Session, msg: Control): Promise<void> {
+    try {
+      await this.shared.owners.get(msg.type)?.onMessage?.(session, msg);
+    } catch (error) {
+      this.shared.options.log.error('onMessage failed', error, { type: msg.type });
+    }
+  }
+}
