@@ -39,6 +39,41 @@ client.onState(async (state) => {
 
 To get each new value, use `client.subscribe('SYS:load', (e) => console.log(e.value))` and do not close the client. It reconnects on its own.
 
+## Get texts in your language
+
+Modules can ship labels and hints in several languages. Without `l10n`, a client gets all of them: `{"en": "Kitchen", "cs": "Kuchyně"}`. With `l10n`, it gets one: `"Kuchyně"`.
+
+```yaml
+apis:
+  ws:
+    type: ws
+    drivers: [SYS]
+    extensions:
+      - { use: l10n, config: { defaultLang: cs } }
+```
+
+A client asks for its language when it connects:
+
+```js
+const client = createClient({
+  url: 'ws://localhost:8401/ws',
+  hello: () => ({ lang: ['de', 'cs'] }),   // most wanted first
+});
+```
+
+- Without `lang`, the `Accept-Language` header counts (browsers send it), then `defaultLang`.
+- A text that has none of the wanted languages comes in English.
+- `lang: '*'` gives all languages, for example to a node that passes texts on.
+- To change the language on an open connection, send `{"type":"setLang","lang":["en"]}`. Then read the introspection and the values again.
+- Names that users typed, logs and error details are not translated.
+
+| Key in `config` of `l10n` | Default | What it does |
+|---|---|---|
+| `defaultLang` | `en` | language for a client that names none |
+| `cacheEntries` | 64 | translated introspections kept in memory |
+
+If you also use the `acl` extension, list `l10n` after it. In the other order, a user may see data of another user.
+
 ## Change the settings
 
 All keys are optional.

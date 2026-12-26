@@ -4,10 +4,26 @@
 
 ```ts
 
+import type { LanguageTag } from '@kapsle/module-sdk';
 import type { ModuleDescriptor } from '@kapsle/module-sdk';
 import type { Plugin } from '@kapsle/module-sdk';
 import type { PluginRef } from '@kapsle/module-sdk';
+import type { WsExtensionPlugin } from '@kapsle/ws-kit';
 import type { WsKit } from '@kapsle/ws-kit';
+
+// @public
+export interface L10nConfig {
+    readonly cacheEntries: number;
+    readonly defaultLang: LanguageTag;
+}
+
+// @public
+export const l10nPlugin: WsExtensionPlugin<L10nConfig>;
+
+// @public
+export interface L10nState {
+    readonly lang: readonly LanguageTag[];
+}
 
 // @public
 export const packageName: string;
