@@ -97,6 +97,8 @@ Labels carry what types, fields and relations do not.
 | `risk/` | `high` (actuates hardware, or touches addressing or transport), `normal` |
 | `state` | `needs-spec`, `needs-human`, `needs-split`, `for-maintainer` |
 | `deciding` | set by the Project manager when it starts the Decider on the issue; the Decider removes it as its last act |
+| `needs-rig` | the change must be seen on hardware. Set by the Planner or the maintainer, kept after the Task closes, removed by a green rig run ([`test-rig/03`](../test-rig/03-Runs.md) §5). Blocks nothing |
+| `rig` | a Bug found by a rig run |
 | `planning` | set by the Project manager when it starts the Planner on the issue; the Planner removes it as its last act |
 | other | `upstream-regression` |
 
@@ -110,7 +112,7 @@ This gate matters more than any other rule here. An underspecified issue handed 
 
 ### 5.5. `risk/high`
 
-A `risk/high` issue must name a Tier 2 (simulator) verification in its acceptance criteria, not just unit tests. A hardware (Tier 3) verification is not required until a milestone enables it.
+A `risk/high` issue must name a Tier 2 (simulator) verification in its acceptance criteria, not just unit tests. When it touches hardware access it also gets `needs-rig`; the hardware (Tier 3) run comes later and is not a condition of the merge.
 
 Exceptions:
 - `driver-onewire` and `driver-dali` need Tier 1 only until their simulators exist (#42).
@@ -125,6 +127,7 @@ PM           Project manager: a script, no model. Readiness, first `Stage`, stat
              and the Decider
 Decider      agent: writes released Designs, answers `needs-human` (06-Pipeline §8)
 Planner      agent: plans a Feature into Tasks, splits a Task, triages a Bug
+Analyst      agent: explains a red rig run in a Bug (test-rig/03 §6)
 Tester, Coder, Writer, Controller    work one leaf Task (06-Pipeline §1.1)
 ```
 
@@ -162,6 +165,8 @@ Acceptance:
 The Definition of done ([`06-Pipeline`](06-Pipeline.md) §1.3) applies to every Task; Acceptance lists only what is specific to this one.
 
 **Bug.** `Released` makes the Project manager start the Planner. It creates Tasks, the first one the regression test. If the design must change, it creates a Design sub-issue for the maintainer and waits. A bug without a reproduction is `needs-human`.
+
+A Bug labelled `rig` comes from a rig run, with an analysis and a recommendation. Its failed rig test is the reproduction. It waits for the maintainer like any other Bug. Its Tasks get `needs-rig`, and a simulator or unit test too when one can show the fault.
 
 ## 7. State of a Task
 

@@ -42,7 +42,7 @@ Besides its own Acceptance ([`05-Planning`](05-Planning.md) §6), every step nee
 
 ```text
 all gates green ([`07-CI`](07-CI.md) §2)
-every matrix row has a green test
+every matrix row has a green test; a rig row has a written one
 API report final
 changeset, when behaviour changed
 user docs, when something user-visible changed
@@ -56,8 +56,10 @@ The Tester lists every case, in the `scout` stage, in the Testing sections of th
 ```text
 13 §7  malformed `path` rejected at construction      → src/config.test.ts
 13 §7  reconnect: health() is `reconnecting` throughout → Tier 2, simulator
-13 §7  <a Tier 3 case>                                  → not required now
+16 §10 the real `owserver` answers                      → Tier 3, rig: written, not run
 ```
+
+In a Task with `needs-rig` the Tester writes the rig case too ([`test-rig/02`](../test-rig/02-Library.md) §4). It is type-checked in the PR and runs in the next rig run. Its row counts as covered. In any other Task a Tier 3 case is listed as `not required`.
 
 It lives in an issue comment and is copied into the PR body. Test titles start with the section they cover:
 

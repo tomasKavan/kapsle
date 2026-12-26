@@ -56,7 +56,7 @@ All workspace packages are in `/packages`. Some are **published** to npm; the ot
 Supporting, testing and other:
 - **[`simulator`](/packages/simulator)** - Tool to simulate modbus slave based on given static map and configurable event reaction. See [`design/simulator`](/docs/dev/design/simulator/README.md).
 - **Fakes** - not a package. A fake lives in the package that owns the interface, in `src/testing/`, exported as `<pkg>/testing`. Not published; only test files import it. See [`03-Testing`](03-Testing.md) §1.1.6.
-- **[`rig`](/packages/rig)** - hardware-rig control service. Private, low level access to devices. No sharing code with main tool. Documented in [`design/test-rig`](/docs/dev/design/test-rig/README.md). Rig is private package.
+- **[`rig`](/packages/rig)** - library that drives the wires and the power of the hardware rig. Private; shares no code with the main tool. Documented in [`design/test-rig`](/docs/dev/design/test-rig/README.md).
 
 ## 2. Toolchain
 

@@ -4,9 +4,9 @@ There are 3 services to be regularly, properly and thoroughly tested:
 
 - `kapsle` service - this is the core of testing,
 - helper simulator services and
-- rig control service.
+- the rig library.
 
-Simulator services and rig control service is tested only by first tier - unit tests. These components are made only to enable E2E testing of the `kapsle`. 
+Simulator services and the rig library are tested only by first tier - unit tests. These components are made only to enable E2E testing of the `kapsle`. 
 
 ## 1. How to test
 
@@ -37,7 +37,7 @@ expect(await driver.get('temperature')).toBe(29.1)
 Tier 1 reads no files from `fixtures/`. One exception: the simulator's own validation (see [1.2.6.2](#1262-simulator-validation)).
 
 #### 1.1.2. One test module per component
-Each component of `kapsle`, the simulators and the rig control service has its own test module, `src/**/*.test.ts`, next to its subject. Include boundary scenarios and the module's basic functionality.
+Each component of `kapsle`, the simulators and the rig library has its own test module, `src/**/*.test.ts`, next to its subject. Include boundary scenarios and the module's basic functionality.
 
 #### 1.1.3. Unit test focus
 Always test at least codecs, data types, data conversions, address computations, framing, timeouts, counters and similar.
@@ -185,22 +185,17 @@ The one case: authentik ([`30-Auth-and-ACL`](../kapsle/30-Auth-and-ACL.md) §15.
 
 ### 1.3. Tier 3: Hardware rig testing
 
-Second level of E2E test is physical hardware test rig. Test rig is set up on maintainer premises and only maintainer can run tests on it. 
+A real controller with real extensions, wired to a host that drives and watches it. Hardware, library and runs are in [`design/test-rig`](/docs/dev/design/test-rig/README.md).
 
-Test rig is controlled by [test rig service](/packages/rig/README.md), documented in [`/docs/dev/design/test-rig`](/docs/dev/design/test-rig/README.md). E2E Test Suite (see [End to end (E2E) test suite](#2-end-to-end-e2e-test-suite)) runs prescribed tests using test rig client library.
+#### 1.3.1. Scope
+Tests live in `tests/e2e/rig/`. The rig shows what the simulator cannot: that a register map matches the board, wiring, power loss, 1-Wire, DALI, the Debian packages. It does not repeat the simulator's cases.
 
-#### 1.3.1. Test rig tests scope
-Tests live in [`/tests/e2e/rig`](/tests/e2e/rig/). Test rig should run the same tests as simulator does. Some simulator tests might be explicitly omitted due to a lack of HW or Test rig capabilities - in this case always explain in the sim test comments. 
+Simulator and rig tests are defined separately. They may diverge; that is accepted.
 
-Might add some additional test suitable only for HW rig.
+#### 1.3.2. When it runs
+Before every release, where it blocks publishing, and when the maintainer starts it. Never for a PR. A Task that needs it carries `needs-rig` ([`05-Planning`](05-Planning.md) §5.3).
 
-#### 1.3.2. Other
-Tests on rig can be run by `npm run test:rig` (real command behind npm call - `vitest --project e2e-rig`).
-
-Test rig tests should be performed before every release of a new version by maintainer.
-
-##### 1.3.2.1. Simulator and HW rig test batteries are disjointed
-To keep things simple it was decided to have simulator and HW rig tests defined separately. The divergence risk is accepted and it might be addressed in the future.
+`npm run test:rig` (`vitest --project e2e-rig`) works only on the host of the rig. CI type-checks these tests and does not run them.
 
 ### 1.4. Other and common testing rules
 
@@ -226,7 +221,7 @@ tests/e2e/
     context.ts      // test context 
     define.ts       // definitions, platform getters, config factory, test factory
     platform-sim.ts // simulator specific factory - uses `simulators` 
-    platform-rig.ts // rig specific factory - uses `test-rig`. Init and deploy to test rig, controlling rig over `test-rig`
+    platform-rig.ts // rig specific factory - joins `@kapsle/rig`, SSH to the DUT and the WS client
     global-setup.ts // setup for vitests
   sim/
     sim01-di-edge-to-ws.test.ts
@@ -234,57 +229,31 @@ tests/e2e/
     ui01-switch-relay.test.ts
     plugins/        // fixture plugins the SPA cases load
   rig/
-    rig01-di-edge-to-ws.test.ts
+    rig01-install.test.ts
+    rig.example.yaml
 
 ```
 
 ### 2.2. Test definition
 
-Example of rig test (inspiration only, calls might be different):
+Example of a rig test:
 ```ts
-// /tests/e2e/rig/01-di-edge-to-ws.test.ts
-
-import { expect } from 'vitest'
-import { platform, e2e, makeConfig } from '../harness/define.js`
-import { race, setExTimeout } from '../harness/helpers.js'
-
-const HARD_TIMEOUT_MS = 1000
-const BUDGET_MS = 600
-
+// tests/e2e/rig/rig02-di.test.ts
 const config = makeConfig({
-  id: 'di-edge-to-ws'
-  title: 'DI rising edge arrives as a WS API event',
-  description: 'DI test on HW rig'
+  id: 'rig02-di',
+  title: 'Digital inputs',
+  description: 'The host closes a relay, the input of the DUT follows',
 })
 
 e2e(config, (test) => {
-  test(config.title, async ({ ctx }) => {
+  test('[14 §10] a rising edge arrives as an event', async () => {
+    const { rig, dut } = await platform.getRig()
+    await expect.poll(() => dut.get('PLC:1.unipi.di.02')).toBe(false)
+    const events = await dut.subscribe('PLC:1.unipi.di.02')
 
-    // init HW rig
-    const rig = await platform.getRig()
+    await rig.drive('di-1.2', true)
 
-    // get first controllable DI and set it to false
-    const device = rig.getDevice(platform.Rig.M527)
-    const dis = device.controllableDis()
-    expect(dis.length).toBeGreatherThan(0)
-    const di = dis[0]
-    await device.set(dis, false)
-
-    // get a WS API client and check if DI is false
-    const cli = await platform.openWsClient(device)
-    await expect.poll(() => cli.get(di)).toBe(false)
-
-    // subscribe
-    const onEvent = await cli.subscribe(di)
-
-    // set DI to 1 and wait for event
-    const t0 = ctx.stopwatch.mark()
-    await device.set(dsi, true)
-    race(setExTimeout(1000), () => { 
-      const diff = await t0.next()
-      expect(diff).toMatchObject({ address: di.address, value: true })
-      expect(ctx.stopwatch.since(t0)).toBeLessThan(BUDGET_MS)
-    })    
+    await expect.poll(() => events.last()).toMatchObject({ value: true })
   })
 })
 ```
