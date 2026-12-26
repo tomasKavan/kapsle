@@ -382,14 +382,19 @@ interface ApiAddressDecl {
 }
 interface ApiRequestCtx { readonly session: Session; readonly msg: WireRequest; refuse(error: { kind: string; code: string; detail?: string }): never }
 
-interface ExtensionContext {
+interface DriverAccess extends Pick<MessagingHandle, 'get' | 'set' | 'call'> {   // 05 §4: a failure is a Response, nothing rejects
+  subscribe(address: Address, cb: (e: WireEvent) => void): Subscription;
+  unsubscribe(sub: Subscription): void;
+  onLink(cb: (driver: DriverId, up: boolean) => void): void;
+}
+interface Subscription { readonly address: Address }   // each `subscribe` makes its own; two on one address both get its events
+
+interface ExtensionContext extends DriverAccess {   // its own DriverAccess is the api's view: what clients see, without the hooks
   readonly api: { readonly id: ApiId; readonly publicUrl: string };
   readonly plugins: PluginRegistry;                 // the api process's own — 04 §6.2; the Inspector's plugins (34 §2)
-  // the api's view — what its clients see; calls carry the api's Origin and skip the hooks (29 §5)
-  introspection(): Introspection;  onIntrospection(cb): void;  onLink(cb): void;
-  get(address); set(address, value); call(address, args); subscribe(address, cb): Subscription; unsubscribe(sub);
-  // its own declaredLinks only
-  private(driverId: DriverId): { get; set; call; subscribe; unsubscribe; onLink };
+  introspection(): ReadonlyMap<DriverId, DriverKitIntrospection>;   // every relayed driver whose introspection has come
+  onIntrospection(cb: (driver: DriverId, introspection: DriverKitIntrospection | undefined) => void): void;   // new or changed; undefined: not relayed any more
+  private(driverId: DriverId): DriverAccess;        // one of its own declaredLinks; any other id throws
   // the api's kv link (02 §5) behind a prefix: keys land as ext.<id>.<key> in api.<apiId> (10 §2)
   readonly kv: KvClient;                            // 10 §4
   publish(address: ApiAddress, value: Value, to?: (s: Session) => boolean): void;   // to sessions subscribed to one of its addresses
@@ -403,7 +408,17 @@ interface ExtensionContext {
 - **Memory only.** An extension keeps sessions and caches in memory. What must outlive a restart lives in `ctx.kv` (the Inspector's data, 34 §5) or in a driver it links privately (`driver-auth`, 30).
 - **Own addresses.** Every pattern starts with `$ext.<the extension's id>.`; another prefix, or two extensions' patterns overlapping, fail the api's `start`. A method not declared → `unknown-address`. `SUBSCRIBE` is ws-kit's: it records the session and answers with a read through `onApiRequest` (§6.2); later values come from `publish`.
 - **One entry per extension id** in an api's list; a second fails `start`, because both would share `ext.<id>.` in `kv`.
-- **Private links** (`declaredLinks`, 04 §8) join the api's links. A driver that is not in `drivers:` too is not relayed (§5) and not in `$links`. `ctx.private` reaches it in both cases.
+- **The api's view** reaches the drivers in `$links` and the addresses §5 relays; anything else answers `unknown-address`. Its requests carry the api's `Origin`, without `client`, and run no hook, so `acl` does not check them. An `actor` member the extension writes is relayed.
+- **Its introspection** is always the full form, with changes merged in and `inClients: 'forbidden'` fields left out. While a driver is down, its last one stays until a new one comes.
+- **A subscription of an extension** works like a session's (§6): it shares the one internal subscription, starts with the current value, and gets a fresh one when the driver is back. An event without `seq` is the api's own read; a failed read comes as `error`. In the api's view an address clients do not reach, from the start or later, gives `{ address, error }` with `unknown-address` once, and the subscription ends.
+
+```ts
+// acl: follow the hierarchy of a home driver (30 §5.3)
+ctx.subscribe(address(home, tail('manage', 'hierarchyRev')), (e) => { if (e.error === undefined) void reload(home); });
+const res = await ctx.call(address(home, tail('manage', 'listHierarchy')));   // { ok: true, body } or { ok: false, error }
+```
+
+- **Private links** (`declaredLinks`, 04 §8) join the api's links. A driver that is not in `drivers:` too is not relayed (§5) and not in `$links`. `ctx.private(id)` reaches it in both cases, `inClients: 'forbidden'` fields included. It serves that driver's addresses only; another driver's → `unknown-address`.
 - **A hook that throws:** in `onConnection` (not a `WsRefusal`) → close 1011; in `beforeRequest`/`afterRequest` → the request answers `internal-error` with a ref (29 §8); in `onPush` → the event is dropped; in a route's `handle` (§8) → 500 with an empty body. Each is logged.
 - **Cleanup by ws-kit:** on drain and stop it drops every subscription and callback of an extension, then calls its `stop()`. An api has no reload (29 §3), so an extension has none either.
 - **In config:** `extensions: Values.array(Values.plugin('ws-extension'))` — list order is the onion order. `main` checks each one's config and adds its `declaredLinks` to the api's links (04 §8). The WS API takes its list from config (§1); the Home API fixes auth and acl (35).
@@ -531,6 +546,7 @@ Tier 1 (basics/03), with fixture drivers (09 §8.1), a fixture extension and a `
 - **Actor:** a client's `actor` member never reaches the driver, also with no extension; a hook finds it in `ctx.sent`, and what the hook writes reaches the driver; a `CALL` before the driver's introspection → `not-ready`.
 - **Hooks:** onion order; a throwing `beforeRequest` → `internal-error` with a ref; `onPush` returning `null` drops the event.
 - **Extension addresses:** an undeclared `$ext.…` address or method → `unknown-address`; a pattern outside the extension's prefix, an overlap or a repeated extension id fails `start`; `SUBSCRIBE` → a read through `onApiRequest`, then `publish` reaches only the sessions it selects; `ctx.kv` keys land under `ext.<id>.`.
+- **Extension context:** `introspection()` holds each relayed driver in full form, without forbidden fields, `kv`, a private link or a driver outside driver-kit; `onIntrospection` fires on a change, and with `undefined` when a driver is not relayed any more; a request runs no hook and has no `origin.client`; a forbidden field → `unknown-address` in the api's view, reached through `private()`; `private()` of an undeclared driver throws; an extension and a session on one address → one internal subscription, and each starts with the current value.
 - **Routes:** the same route twice in one extension, or a path overlapping ws-kit's or another extension's, fails `start`.
 
 **Tier 2/3 (E2E)** — cases that join modules or touch a transport:
