@@ -292,24 +292,44 @@ test('loadSnapshot asks for blockers only of open issues and their parents', asy
 
 const rebaseAction = { type: 'rebase', issue: 4, pr: 9, nodeId: 'n', sha: 's' };
 
-test('rebase updates the branch and starts the review again', async () => {
+const mutation = (query) => /(\w+PullRequest\w+)\(/.exec(query)[1];
+
+test('rebase turns auto-merge off, updates the branch and starts the review again', async () => {
   const { api, calls } = recorder();
-  api.graphql = async (_query, v) => calls.push(['GRAPHQL', v]);
+  api.graphql = async (query, v) => calls.push([mutation(query), v]);
   await execute(api, rebaseAction, []);
-  assert.deepEqual(calls[0], ['GRAPHQL', { id: 'n', sha: 's' }]);
-  assert.equal(calls[1][0], 'DELETE');
-  assert.deepEqual(calls[2][2], {
+  assert.deepEqual(calls[0], ['disablePullRequestAutoMerge', { id: 'n' }]);
+  assert.deepEqual(calls[1], ['updatePullRequestBranch', { id: 'n', sha: 's' }]);
+  assert.equal(calls[2][0], 'DELETE');
+  assert.deepEqual(calls[3][2], {
     issue_field_values: [{ field_id: FIELD.stage, value: 'review' }],
   });
 });
 
 test('a rebase that conflicts stops the step', async () => {
   const { api, calls } = recorder();
-  api.graphql = async () => {
-    throw new Error('merge conflict between base and head');
+  api.graphql = async (query) => {
+    if (mutation(query) === 'updatePullRequestBranch') {
+      throw new Error('merge conflict between base and head');
+    }
   };
   await execute(api, rebaseAction, [{ number: 4, stage: 'review' }]);
   assert.deepEqual(calls[0], ['POST', '/issues/4/labels', { labels: ['needs-human'] }]);
+});
+
+test('a rebase that fails otherwise turns auto-merge on again', async () => {
+  const { api } = recorder();
+  const asked = [];
+  api.graphql = async (query) => {
+    asked.push(mutation(query));
+    if (mutation(query) === 'updatePullRequestBranch') throw new Error('502 Bad Gateway');
+  };
+  await assert.rejects(execute(api, rebaseAction, []), /502/);
+  assert.deepEqual(asked, [
+    'disablePullRequestAutoMerge',
+    'updatePullRequestBranch',
+    'enablePullRequestAutoMerge',
+  ]);
 });
 
 test('a third return for coverage stops the step', async () => {
