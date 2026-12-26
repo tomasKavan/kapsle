@@ -18,6 +18,7 @@ import {
   post,
   startPost,
   startUploadApi,
+  stored as storedBytes,
   uploadedFiles,
   type Session,
   type UploadApi,
@@ -107,11 +108,9 @@ async function relaying(ctx: E2eContext, setup: ListenerSetup = {}) {
   return { api, session, blob, bundle };
 }
 
-/** A ref with its bytes stored. */
-async function stored(api: UploadApi, session: Session, bytes: Buffer = BYTES): Promise<string> {
-  const { ref } = await grant(session, bytes.length);
-  expect((await post(api.port, ref, bytes)).status).toBe(200);
-  return ref;
+/** A ref with `BYTES`, or `bytes`, stored. */
+function stored(api: UploadApi, session: Session, bytes: Buffer = BYTES): Promise<string> {
+  return storedBytes(api, session, bytes);
 }
 
 /** Calls `d1:blob`, which answers `done`, with the upload `ref`. */
