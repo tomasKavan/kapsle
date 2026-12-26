@@ -1,4 +1,4 @@
-import { millis } from '@kapsle/module-sdk';
+import { millis, systemCalendar } from '@kapsle/module-sdk';
 
 import { createApiAddresses } from './api-addresses.js';
 import { attachContexts } from './attach-contexts.js';
@@ -11,7 +11,6 @@ import type { HostedExtension } from './hosted-extension.js';
 import type { SessionHostOptions } from './session-host-options.js';
 import type { SessionHost } from './session-host.js';
 import { SubscriptionHub } from './subscription-hub.js';
-import { systemCalendar } from './system-calendar.js';
 import type { WsExtension } from './ws-extension.js';
 
 /** Our choice: a `stop()` that hangs must not hang the drain (02 §4.1). */

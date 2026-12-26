@@ -87,6 +87,7 @@ export type { KvOp } from './kv-op.js';
 export { resolveText } from './resolve-text.js';
 export { scheduleRepeating, type OverrunPolicy, type RepeatingTask } from './scheduling.js';
 export { SystemClock } from './system-clock.js';
+export { systemCalendar } from './system-calendar.js';
 export type { UnionOf } from './union-of.js';
 export type { Infer, ValueType } from './value-type.js';
 export { Values } from './values.js';
