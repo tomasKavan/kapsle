@@ -364,3 +364,128 @@ describe('subscriptions to extension addresses', () => {
     expect(values(y)).toEqual([5]);
   });
 });
+
+describe('deadlines of extension addresses', () => {
+  const limits = { defaultTimeoutMs: 1000, maxTimeoutMs: 3000 };
+  const late = { kind: 'deadline-exceeded' };
+
+  /** An extension whose `onApiRequest` answers only when the test says so. */
+  function held() {
+    const asked: { resolve: (value: string) => void; reject: (error: Error) => void }[] = [];
+    const a = api(
+      undefined,
+      () =>
+        new Promise<string>((resolve, reject) => {
+          asked.push({ resolve, reject });
+        }),
+    );
+    return { spec: a.spec, asked };
+  }
+
+  const responses = (client: { readonly received: readonly unknown[] }, id: string) =>
+    client.received.filter(
+      (frame) => typeof frame === 'object' && frame !== null && 're' in frame && frame.re === id,
+    );
+
+  /** Expects `deadline-exceeded` for the request `id` after `ms`, and nothing before. */
+  async function expiresAfter(
+    r: ReturnType<typeof extensionRig>,
+    client: Parameters<typeof send>[1],
+    id: string,
+    ms: number,
+  ): Promise<void> {
+    await r.advance(ms - 1);
+    expect(responses(client, id), `${id} before ${String(ms)} ms`).toEqual([]);
+    await r.advance(1);
+    expect(responses(client, id), `${id} at ${String(ms)} ms`).toMatchObject([
+      { ok: false, error: late },
+    ]);
+  }
+
+  it('[33 §5] onApiRequest not answering within timeoutMs answers deadline-exceeded', async () => {
+    const h = held();
+    const r = extensionRig({}, [h.spec], { limits });
+    const client = await r.open();
+
+    for (const method of ['GET', 'SET', 'CALL'] as const) {
+      client.send({ id: method, address: x, method, payload: 1, timeoutMs: 2000 });
+      await expiresAfter(r, client, method, 2000);
+    }
+
+    // the id is no longer in flight
+    client.send({ id: 'GET', address: x, method: 'GET' });
+    await r.settle();
+    h.asked.at(-1)?.resolve('again');
+    await r.settle();
+    expect(responses(client, 'GET').at(-1)).toEqual({ re: 'GET', ok: true, body: 'again' });
+  });
+
+  it('[33 §5] without timeoutMs onApiRequest has defaultTimeoutMs', async () => {
+    const r = extensionRig({}, [held().spec], { limits });
+    const client = await r.open();
+
+    client.send({ id: '1', address: x, method: 'GET' });
+
+    await expiresAfter(r, client, '1', limits.defaultTimeoutMs);
+  });
+
+  it('[33 §5] a timeoutMs above maxTimeoutMs is clamped for onApiRequest', async () => {
+    const r = extensionRig({}, [held().spec], { limits });
+    const client = await r.open();
+
+    client.send({ id: '1', address: x, method: 'CALL', timeoutMs: 60_000 });
+
+    await expiresAfter(r, client, '1', limits.maxTimeoutMs);
+  });
+
+  it('[33 §5] what onApiRequest gives after the deadline is dropped', async () => {
+    const h = held();
+    const r = extensionRig({}, [h.spec], { limits });
+    const client = await r.open();
+    for (const id of ['value', 'failure']) client.send({ id, address: x, method: 'GET' });
+    await r.advance(limits.defaultTimeoutMs);
+    const from = mark(client);
+
+    h.asked[0]?.resolve('too late');
+    h.asked[1]?.reject(new Error('too late'));
+    await r.settle();
+
+    expect(client.received.slice(from)).toEqual([]);
+    expect(responses(client, 'value')).toMatchObject([{ error: late }]);
+    expect(responses(client, 'failure')).toMatchObject([{ error: late }]);
+    expect(client.closed).toBeNull();
+  });
+
+  it('[33 §5] the timer of the deadline ends once onApiRequest answers', async () => {
+    const h = held();
+    const r = extensionRig({}, [h.spec], { limits });
+    const client = await r.open();
+    const idle = r.clock.pending;
+
+    client.send({ id: '1', address: x, method: 'GET' });
+    await r.settle();
+    expect(r.clock.pending).toBeGreaterThan(idle);
+    h.asked[0]?.resolve('in time');
+    await r.settle();
+
+    expect(responses(client, '1')).toEqual([{ re: '1', ok: true, body: 'in time' }]);
+    expect(r.clock.pending).toBe(idle);
+  });
+
+  it('[33 §6.2] the read after SUBSCRIBE not answering → an event with `error`, no value', async () => {
+    const h = held();
+    const r = extensionRig({}, [h.spec], { limits });
+    const client = await r.open();
+    await subscribe(r, client, x);
+
+    await r.advance(limits.defaultTimeoutMs - 1);
+    expect(events(client)).toEqual([]);
+    await r.advance(1);
+    h.asked[0]?.resolve('too late');
+    await r.settle();
+
+    expect(events(client)).toMatchObject([{ address: x, error: late }]);
+    expect(events(client)).toHaveLength(1);
+    expect(events(client)[0]).not.toHaveProperty('value');
+  });
+});
