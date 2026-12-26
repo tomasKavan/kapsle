@@ -9,7 +9,7 @@ exactly this reason, the same way 10 treats a KV store as one.
 
 **Sources in v1 are files** — `/proc`, `/sys`, `/etc/os-release`, `/etc/machine-id`, `/var/lib/dpkg/status` and configured plain log files — **and two Node calls** for what no file holds: `fs.statfs` for the size of a filesystem (§4) and `os.networkInterfaces()` for addresses (§5). Neither starts a child process. A systemd journal source needs one and is not part of the first batch.
 
-**Every read is bounded:** at most 1 MB and 2 s. Only `/var/lib/dpkg/status` may have up to 16 MB, because it grows with the number of installed packages. Over a bound a method answers `timeout`, a reading `unreachable` (§2). A log page is the last 200 lines at most.
+**Every read is bounded:** at most 1 MB and 2 s. Only `/var/lib/dpkg/status` may have up to 16 MB, because it grows with the number of installed packages. Over a bound a method answers `timeout`, a reading `unreachable` (§2). For a method the 2 s hold for the whole call. A log page has at most 200 lines, from at most 1 MB of the log: at 1 MB the page ends, which is no error (§7).
 
 **No write surface exists here in v1.** No `channel`, no `SET`, no mutating `method` — everything
 below is `reading` or a `CALL` with `effect: 'none'`. This driver can see more of the host than any
@@ -39,7 +39,16 @@ good again at the next scan      → GET load: the new value, also emitted · $u
 
 - `load` and `network` are read again at the next scan, `info` only when it is computed again (§3).
 - `configure` and `start` succeed all the same: one odd file must not stop the other endpoints.
-- A single mount (§4) or interface (§5) that cannot be read is only left out.
+- A single mount (§4), interface (§5) or process (§6) that cannot be read is only left out.
+
+**A method answers for its one call** (09 §3.6), and `$unreachable` stays as it is:
+
+```text
+log, the file of the source is missing or may not be read → unreachable
+log, there is no such source (§7.1)                       → source-not-found
+processes, /proc cannot be listed                         → unreachable
+either one, not done after 2 s                            → timeout
+```
 
 ## 3. Host and identity facts — `info`
 
@@ -149,6 +158,16 @@ Read straight from `/proc/<pid>/stat` and `/proc/<pid>/status` for every numeric
 client wanting more is asking for a different tool, not a bigger version of this one — the same
 framing 10 §3 gives `get`/`has`.
 
+**`cpuPct`** is the CPU use during the call, as `top` shows it: 100 is one full core, so a process with several threads can pass 100. The driver reads `utime + stime` of every process twice, 500 ms apart on `ctx.clock`, and divides by the time that really passed. A clock tick is 1/100 s (Linux `USER_HZ`).
+
+```text
+ticks 1000 → 1050 in 500 ms                      → cpuPct 100
+idle for 10 h, one full core for the last minute → cpuPct 100, not the 0.2 of an average since its start
+```
+
+- The list is that of the second read. A process that was not in the first one has `cpuPct: 0`; so has a pid that now belongs to another process (its `starttime` differs).
+- **`rssKb`** is `VmRSS`; a process without it, such as a kernel thread, has 0.
+
 ## 7. Logs — `log`
 
 | Method | Effect | Access | Args | Result | Notes |
@@ -169,12 +188,12 @@ interface LogQuery {
 
 interface LogPage {
   readonly lines: readonly LogLine[];   // oldest first
-  readonly cursor: LogCursor;           // after the newest line — the next `since`
-  readonly older?: LogCursor;           // before the oldest line — the next `before`; absent at the start of what is kept
+  readonly cursor: LogCursor;           // the newest point the page covers — the next `since`
+  readonly older?: LogCursor;           // the oldest point the page covers — the next `before`; absent at the start of what is kept
 }
 
 interface LogLine {
-  readonly time: Date;
+  readonly time?: Date;                          // pino's time; absent for a line kept raw
   readonly text: string;                         // a pino line's msg, or the raw line
   readonly level?: Level;                        // pino's level; absent for a plain line
   readonly instanceId?: string;
@@ -184,7 +203,18 @@ interface LogLine {
 ```
 
 - **Without `since` and `before`** the page is the last `limit` lines that pass the filters. **`since`** gives what is new — at most `limit`, and a `cursor` to continue; **`before`** gives the `limit` lines before it.
-- **Filters apply in the driver**, so a page of 200 warnings is 200 warnings, however many info lines lie between.
+- **Filters apply in the driver**, before `limit` counts: info lines between two warnings take no place in a page of warnings.
+- **A page covers** the log from its starting point until it has `limit` lines or has gone through 1 MB, whichever comes first. So it can have fewer lines than `limit`, or none. The client goes on from `older`, or from `cursor` with `since`; no line is skipped or given twice:
+
+  ```text
+  40 MB log, one warning 3.5 MB before its end, minLevel: 'warn'
+  log {}                → lines: []             older: A
+  log { before: A }     → lines: []             older: B
+  log { before: B }     → lines: []             older: C
+  log { before: C }     → lines: [the warning] older: D
+  ```
+
+- **Only whole lines are read.** A line cut by the 1 MB, or not yet ended by a newline, is left to a later call. A line over 1 MB is given in raw pieces of 1 MB, so that reading always moves on.
 - `cursor-invalid` — never a silently empty read — covers a file source that rotated out from under an old offset; the client starts again without `since`. A cursor from one source used with another is `cursor-invalid` too.
 - **Levels.** A pino line (§7.1 `parse: pino`) brings its own. A file line with `parse: none` has none.
 - Lines with a level below the daemon's `main.logging.level` (07 §3.3) were never written; the Logs app says so rather than showing an empty debug view as "nothing happened".
@@ -254,12 +284,18 @@ a bus:
 - `network`: an interface that is down is listed with `up: false` and no addresses; `lo` is up;
   one whose files cannot be read is left out, the others stay.
 - `load` and `network` have a value after `start` without waiting for a tick, then are read every 5 s.
-- `processes` against a fixture `/proc`-shaped directory tree — never the real one.
+- `processes` against a fixture `/proc`-shaped directory tree — never the real one: `cpuPct` from two
+  reads on a `FakeClock`, over 100 for several threads, 0 for a new process and for a reused pid; `rssKb` 0
+  without `VmRSS`; a process that disappears is left out; `unreachable` when `/proc` cannot be listed,
+  `timeout` after 2 s.
 - `log`: additive read-then-resume against a fixture file, including the
   rotated-file case answering `cursor-invalid`; a `source` not in config answers `source-not-found`;
   without `since`/`before` the last `limit` lines; `before` pages back to the start, where `older` is
   absent; `minLevel` and `instanceId` filter before `limit` counts; a pino line yields level, instance,
-  correlation and fields, a malformed one stays raw; `kapsle` exists
+  correlation and fields, a malformed one stays raw, without `time`; a missing file answers `unreachable`, a
+  read over 2 s `timeout`; a page ends at 1 MB, also without a line, and `older` or `cursor` leads to every
+  line exactly once; an unfinished last line comes once it has its newline; a line over 1 MB does not stop the
+  reading; `kapsle` exists
   without config of this driver while `ctx.daemonLogFile()` gives a path, follows a changed path, is
   `source-not-found` without one, and cannot be redefined; `system.logSource` lists every source.
 - Permissions: assert no test double for `child_process.exec`/`spawn` is ever invoked by this
