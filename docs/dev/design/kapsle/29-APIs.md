@@ -142,7 +142,7 @@ unlock: method('mutates', Values.void, Values.struct({ by: Values.actor() }), { 
 
 A driver forwarding the call passes the argument on as it got it — 21-09's `lock-from-2n` hands `by` to the 2N driver's `grantaccess`, whose argument is annotated `actor` too. A driver that maps users accepts only realms it knows (23 maps `idp`).
 
-For a relay api, `actor` and `proof` are handled by WS extensions (33): the auth extension knows the session's user, the ACL extension reacts to `access`.
+For a relay api, ws-kit removes what a client sent in an `actor` member (33 §5). Filling it, and `proof`, are handled by WS extensions (33): the auth extension knows the session's user, the ACL extension reacts to `access`.
 
 ## 6. Consuming drivers
 

@@ -33,7 +33,7 @@ interface Origin {
   readonly client?: string;                // an api's own end-client id, opaque past it
 }
 
-type Method = 'GET' | 'SET' | 'CALL' | 'SUBSCRIBE' | 'UNSUBSCRIBE';
+type Method = 'GET' | 'SET' | 'CALL' | 'SUBSCRIBE' | 'UNSUBSCRIBE';   // defined in `@kapsle/client`, re-exported (06 §1)
 
 interface Request {
   readonly v: 1;
@@ -46,7 +46,7 @@ interface Request {
   readonly origin: Origin;
 }
 
-type ResponseError =
+type ResponseError =   // defined in `@kapsle/client`, re-exported (06 §1)
   | { readonly kind: 'domain-error'; readonly domainErrorKind: string; readonly detail: string; readonly info?: unknown }
   | { readonly kind: Exclude<ErrorKind, 'domain-error'>; readonly detail: string; readonly info?: unknown };   // §8
 
@@ -237,7 +237,7 @@ This is why the mechanism needs no new `Envelope` kind, no new `ErrorKind`, and 
 Expected failure is always a `Response` value; nothing on this boundary throws (`basics/02-Coding.md` §2.1, §2.2). `ErrorKind` is a string-literal union (below), grouped by whose problem it is, mirroring HTTP's caller/environment/us split without borrowing its numeric codes — an api translates these to its own wire-level codes at its own boundary (29):
 
 ```ts
-type ErrorKind =
+type ErrorKind =   // defined in `@kapsle/client`, re-exported (06 §1)
   | 'unknown-address' | 'unsupported-method' | 'bad-payload' | 'not-subscribed'
   | 'not-ready' | 'unreachable' | 'timeout' | 'deadline-exceeded' | 'link-down' | 'internal-error'
   | 'domain-error';
