@@ -86,6 +86,10 @@ export function createRunnerFactory(
         clock,
         sinks,
         net,
+        // no other instance gets it (02 §8)
+        ...(kind === 'driver' && id === 'main' && options.mainControl !== undefined
+          ? { mainControl: options.mainControl }
+          : {}),
         spawn: {
           kind,
           type,
