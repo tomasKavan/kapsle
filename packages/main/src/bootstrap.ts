@@ -147,6 +147,9 @@ function host(spawned: SpawnMessage, port: BootstrapPort, deps: BootstrapDeps): 
       calendar,
       messaging,
       plugins,
+      daemonLogFile: () => {
+        throw new Error('NotImplemented');
+      },
       reportFatal: (detail: string) => {
         port.postMessage({ op: 'fatal', detail });
       },

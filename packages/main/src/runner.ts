@@ -25,6 +25,11 @@ export interface Runner<Config> {
   /** A reload of the links alone: `prepare` closes the dropped ones, `commit` opens the new ones. */
   relink(links: readonly DriverId[], phase: 'prepare' | 'commit'): Promise<void>;
   /**
+   * What `ctx.daemonLogFile()` of the instance answers from now on (05 §10). No lifecycle call: no
+   * reply, no change of `state`. Does nothing on a stopped or lost instance.
+   */
+  setDaemonLogFile(path: string | undefined): void;
+  /**
    * `instance.drain()`, then `instance.stop()`, with 3 s each; an overrun terminates the thread or
    * process. Resolves without doing anything when stopping or stopped.
    */

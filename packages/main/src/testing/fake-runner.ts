@@ -10,6 +10,12 @@ export interface FakeRunnerCall {
   readonly args: readonly Value[];
 }
 
+/** What a `FakeRunnerFactory` records; `setDaemonLogFile` is in its list alone (02 §10.9). */
+export interface FakeRecordedCall {
+  readonly method: FakeRunnerCall['method'] | 'setDaemonLogFile';
+  readonly args: readonly Value[];
+}
+
 /** A `Runner` with no instance behind it, scripted by the test (02 §10.9). */
 export interface FakeRunner<Config = Value> extends Runner<Config> {
   /** In order. */
@@ -25,14 +31,14 @@ export class ScriptedRunner implements FakeRunner<unknown> {
   readonly #calls: FakeRunnerCall[] = [];
   readonly #held = new Map<string, Promise<void>>();
   readonly #failures = new Map<string, Error>();
-  readonly #record: (call: FakeRunnerCall) => void;
+  readonly #record: (call: FakeRecordedCall) => void;
   #state: RunnerState = 'not-started';
 
   constructor(
     readonly kind: InstanceKind,
     readonly id: string,
     readonly placement: Placement,
-    record: (call: FakeRunnerCall) => void,
+    record: (call: FakeRecordedCall) => void,
   ) {
     this.#record = record;
   }
@@ -85,6 +91,10 @@ export class ScriptedRunner implements FakeRunner<unknown> {
 
   relink(links: readonly DriverId[], phase: 'prepare' | 'commit'): Promise<void> {
     return this.#call('relink', [links, phase]);
+  }
+
+  setDaemonLogFile(path: string | undefined): void {
+    this.#record({ method: 'setDaemonLogFile', args: path === undefined ? [] : [path] });
   }
 
   async stop(): Promise<void> {

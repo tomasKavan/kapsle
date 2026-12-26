@@ -3,7 +3,7 @@ import type { DriverId, InstanceKind, ModuleDescriptor, Value } from '@kapsle/mo
 import type { Placement } from '../placement.js';
 import type { RunnerFactory } from '../runner-factory.js';
 import type { Runner } from '../runner.js';
-import { ScriptedRunner, type FakeRunner, type FakeRunnerCall } from './fake-runner.js';
+import { ScriptedRunner, type FakeRecordedCall, type FakeRunner } from './fake-runner.js';
 
 /** One `spawn` of a `FakeRunnerFactory`. */
 export interface FakeSpawn {
@@ -17,7 +17,7 @@ export interface FakeSpawn {
 /** A `RunnerFactory` with no instance behind its runners (02 §10.9). */
 export class FakeRunnerFactory implements RunnerFactory {
   readonly #spawned: FakeSpawn[] = [];
-  readonly #calls: (FakeRunnerCall & { readonly kind: InstanceKind; readonly id: string })[] = [];
+  readonly #calls: (FakeRecordedCall & { readonly kind: InstanceKind; readonly id: string })[] = [];
   readonly #runners = new Map<string, FakeRunner>();
 
   /** In order. */

@@ -22,13 +22,15 @@ export interface FakeContext extends InstanceContext {
  * What every module test starts from (05 §13).
  *
  * @param opts `start` sets the calendar; without `plugins` the registry is empty; `id` is the
- *   module's driver id, `'self'` by default; `type` is `'fake'` by default
+ *   module's driver id, `'self'` by default; `type` is `'fake'` by default; each
+ *   `ctx.daemonLogFile()` asks `daemonLogFile`, and answers `undefined` without it
  */
 export function fakeContext(opts?: {
   start?: Date | string;
   plugins?: FakePluginRegistry;
   id?: DriverId;
   type?: string;
+  daemonLogFile?: () => string | undefined;
 }): FakeContext {
   const clock = new FakeClock();
   const fatal: string[] = [];
@@ -43,6 +45,7 @@ export function fakeContext(opts?: {
     messaging: new FakeMessaging(clock, id),
     plugins: opts?.plugins ?? new FakePluginRegistry(),
     fatal,
+    daemonLogFile: () => opts?.daemonLogFile?.(),
     reportFatal: (detail) => {
       fatal.push(detail);
     },
