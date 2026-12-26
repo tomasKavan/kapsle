@@ -115,9 +115,25 @@ export function ready(t, ix) {
     t.stage === null &&
     !hasLabel(t, 'needs-human') &&
     !hasLabel(t, 'needs-spec') &&
-    !hasLabel(t, 'needs-split') &&
+    !hasLabel(t, 'needs-planning') &&
     !hasLabel(t, 'planning') &&
     !blocked(t, ix.byNumber)
+  );
+}
+
+/** startPlanner(i) of 05-Planning §6: the label `needs-planning` asks, the rest are gates. */
+function plannable(i, kids, ix) {
+  const designs = kids.filter((k) => k.type === 'Design');
+  return (
+    ['Feature', 'Bug', 'Task'].includes(i.type) &&
+    i.state === 'open' &&
+    hasLabel(i, 'needs-planning') &&
+    !hasLabel(i, 'planning') &&
+    !hasLabel(i, 'needs-human') &&
+    released(i, ix.byNumber) &&
+    !blocked(i, ix.byNumber) &&
+    designs.every(resolved) &&
+    (i.type !== 'Feature' || designs.length > 0)
   );
 }
 
@@ -131,19 +147,7 @@ export function plan(issues, now = new Date()) {
 
     if (ready(t, ix)) actions.push({ type: 'setStage', issue: t.number, stage: 'scout' });
 
-    // A Feature or Bug without Tasks is planned once its Designs are closed (05-Planning §6).
-    if (open && (t.type === 'Feature' || t.type === 'Bug')) {
-      const designs = kids.filter((k) => k.type === 'Design');
-      const plannable =
-        released(t, ix.byNumber) &&
-        !hasLabel(t, 'needs-human') &&
-        !hasLabel(t, 'planning') &&
-        !kids.some((k) => k.type === 'Task') &&
-        designs.every(resolved) &&
-        (t.type === 'Bug' || designs.length > 0) &&
-        !blocked(t, ix.byNumber);
-      if (plannable) actions.push({ type: 'startPlanner', issue: t.number });
-    }
+    if (plannable(t, kids, ix)) actions.push({ type: 'startPlanner', issue: t.number });
 
     // A Task in a stage: start its clock, and stop it at a limit or a timeout (06-Pipeline §4).
     if (open && t.type === 'Task' && t.stage !== null && !hasLabel(t, 'needs-human')) {
@@ -161,18 +165,6 @@ export function plan(issues, now = new Date()) {
       actions.push({ type: 'stopClock', issue: t.number });
     }
 
-    // The Tester found a step too big: the Planner splits it (06-Pipeline §1.2).
-    if (
-      open &&
-      t.type === 'Task' &&
-      hasLabel(t, 'needs-split') &&
-      !hasLabel(t, 'planning') &&
-      !hasLabel(t, 'needs-human') &&
-      released(t, ix.byNumber)
-    ) {
-      actions.push({ type: 'startPlanner', issue: t.number });
-    }
-
     // needs-spec ends when every Design issue blocking the Task is closed (06-Pipeline §5).
     if (open && hasLabel(t, 'needs-spec')) {
       const designs = t.blockedBy
@@ -183,14 +175,15 @@ export function plan(issues, now = new Date()) {
       }
     }
 
-    // A container closes when it has Tasks and all its children are closed; a Feature with only
-    // closed Designs is not planned yet. A Phase is closed by the maintainer.
+    // A container closes when it has Tasks, all its children are closed and nothing is left to
+    // plan (05-Planning §3). A Phase is closed by the maintainer.
     const container = t.type === 'Feature' || t.type === 'Bug' || t.type === 'Task';
     if (
       open &&
       container &&
       kids.some((k) => k.type === 'Task') &&
-      kids.every((k) => k.state === 'closed')
+      kids.every((k) => k.state === 'closed') &&
+      !hasLabel(t, 'needs-planning')
     ) {
       if (released(t, ix.byNumber)) actions.push({ type: 'closeCompleted', issue: t.number });
     }
@@ -414,7 +407,7 @@ export function parseStatus(comment) {
   return s;
 }
 
-const STOPS = ['needs-human', 'needs-spec', 'needs-split', 'planning'];
+const STOPS = ['needs-human', 'needs-spec', 'needs-planning', 'planning'];
 
 /**
  * May a stage job work on this Task now? 07-CI §4: only an open Task whose chain up to its
