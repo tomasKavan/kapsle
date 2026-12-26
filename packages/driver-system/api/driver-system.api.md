@@ -4,8 +4,158 @@
 
 ```ts
 
+import type { ModuleDescriptor } from '@kapsle/module-sdk';
+import type { Plugin } from '@kapsle/module-sdk';
+import { ValueType } from '@kapsle/module-sdk';
+
+// @public
+export function createSystemPlugin(deps?: SystemDeps): Plugin<ModuleDescriptor<SystemConfig>>;
+
+// @public
+export interface FsStats {
+    // (undocumented)
+    readonly bavail: number;
+    // (undocumented)
+    readonly bfree: number;
+    // (undocumented)
+    readonly blocks: number;
+    // (undocumented)
+    readonly bsize: number;
+}
+
+// @public
+export interface HostAddress {
+    // (undocumented)
+    readonly address: string;
+    // (undocumented)
+    readonly cidr: string | null;
+    // (undocumented)
+    readonly family: string;
+}
+
+// @public
+export type HostResult<T> = {
+    readonly ok: true;
+    readonly value: T;
+} | {
+    readonly ok: false;
+    readonly kind: 'unreadable';
+    readonly detail: string;
+};
+
+// @public
+export interface LogSourceConfig {
+    // (undocumented)
+    readonly id: string;
+    // (undocumented)
+    readonly kind: string;
+    // (undocumented)
+    readonly parse: string;
+    // (undocumented)
+    readonly path: string;
+}
+
 // @public
 export const packageName: string;
+
+// @public
+export interface SystemConfig {
+    // (undocumented)
+    readonly log?: {
+        readonly sources: readonly LogSourceConfig[];
+    } | undefined;
+}
+
+// @public
+export interface SystemDeps {
+    // (undocumented)
+    readonly host?: SystemHost;
+}
+
+// @public
+export interface SystemHost {
+    networkInterfaces(): HostResult<Readonly<Record<string, readonly HostAddress[]>>>;
+    readDir(path: string): Promise<HostResult<readonly string[]>>;
+    readFile(path: string, maxBytes: number): Promise<HostResult<Uint8Array>>;
+    // (undocumented)
+    statfs(path: string): Promise<HostResult<FsStats>>;
+}
+
+// @public
+export interface SystemInfo {
+    // (undocumented)
+    readonly bootTime: Date;
+    readonly hardware?: {
+        readonly model: string;
+        readonly family: string;
+        readonly serialNumber: string;
+    } | undefined;
+    // (undocumented)
+    readonly hostname: string;
+    // (undocumented)
+    readonly kapsleVersion: string;
+    // (undocumented)
+    readonly machineId: string;
+    // (undocumented)
+    readonly osVersion: string;
+    // (undocumented)
+    readonly packages: readonly {
+        readonly name: string;
+        readonly version: string;
+    }[];
+}
+
+// @public
+export const SystemInfo: ValueType<SystemInfo>;
+
+// @public
+export interface SystemLoad {
+    // (undocumented)
+    readonly cpu: {
+        readonly load1: number;
+        readonly load5: number;
+        readonly load15: number;
+    };
+    // (undocumented)
+    readonly ram: {
+        readonly totalKb: number;
+        readonly usedKb: number;
+        readonly freeKb: number;
+    };
+    // (undocumented)
+    readonly storage: readonly {
+        readonly mount: string;
+        readonly device: string;
+        readonly fsType: string;
+        readonly totalKb: number;
+        readonly usedKb: number;
+        readonly freeKb: number;
+    }[];
+}
+
+// @public
+export const SystemLoad: ValueType<SystemLoad>;
+
+// @public
+export interface SystemNetwork {
+    // (undocumented)
+    readonly interfaces: readonly {
+        readonly name: string;
+        readonly mac: string;
+        readonly up: boolean;
+        readonly addresses: readonly {
+            readonly family: string;
+            readonly address: string;
+            readonly prefix: number;
+        }[];
+    }[];
+}
+
+// @public
+export const SystemNetwork: ValueType<SystemNetwork>;
+
+// @public
+export const systemPlugin: Plugin<ModuleDescriptor<SystemConfig>>;
 
 // (No @packageDocumentation comment for this package)
 

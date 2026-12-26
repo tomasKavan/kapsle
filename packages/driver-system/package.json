@@ -7,13 +7,18 @@
     ".": {
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
+    },
+    "./testing": {
+      "types": "./dist/testing/index.d.ts",
+      "default": "./dist/testing/index.js"
     }
   },
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "files": [
     "dist",
-    "!dist/**/*.test.*"
+    "!dist/**/*.test.*",
+    "!dist/testing/**"
   ],
   "scripts": {
     "build": "tsc -b",
@@ -30,6 +35,32 @@
     "node": ">=24.0.0"
   },
   "kapsle": {
-    "manifest": 2
+    "manifest": 2,
+    "contributes": [
+      {
+        "kind": "driver",
+        "id": "system",
+        "path": "./dist/index.js",
+        "export": "systemPlugin"
+      },
+      {
+        "kind": "device",
+        "id": "info",
+        "path": "./dist/system-devices.js",
+        "export": "infoDevice"
+      },
+      {
+        "kind": "device",
+        "id": "load",
+        "path": "./dist/system-devices.js",
+        "export": "loadDevice"
+      },
+      {
+        "kind": "device",
+        "id": "network",
+        "path": "./dist/system-devices.js",
+        "export": "networkDevice"
+      }
+    ]
   }
 }
