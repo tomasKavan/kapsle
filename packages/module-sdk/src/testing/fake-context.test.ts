@@ -91,6 +91,14 @@ describe('fakeContext', () => {
     expect(ctx.daemonLogFile()).toBeUndefined();
   });
 
+  it('[05 §13] without stateDir, ctx.stateDir is /nonexistent', () => {
+    expect(fakeContext().stateDir).toBe('/nonexistent');
+  });
+
+  it('[05 §13] ctx has the given stateDir', () => {
+    expect(fakeContext({ stateDir: '/tmp/state' }).stateDir).toBe('/tmp/state');
+  });
+
   it("[05 §13] id is the module's driver id; without, 'self'", async () => {
     const cases = [
       { ctx: fakeContext(), id: 'self' },

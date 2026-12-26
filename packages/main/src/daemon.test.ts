@@ -32,6 +32,7 @@ let scripts: Map<string, Script>;
 let daemons: Daemon[];
 let releases: (() => void)[];
 let sinks: RunnerFactoryOptions['sinks'];
+let factoryStateDir: string | undefined;
 
 beforeEach(async () => {
   root = await mkdtemp(join(tmpdir(), 'kapsle-daemon-'));
@@ -48,6 +49,7 @@ beforeEach(async () => {
   scripts = new Map();
   daemons = [];
   releases = [];
+  factoryStateDir = undefined;
 });
 
 afterEach(async () => {
@@ -104,6 +106,7 @@ async function start(): Promise<DaemonStart> {
       }),
       createRunnerFactory: (options) => {
         sinks = options.sinks;
+        factoryStateDir = options.stateDir;
         return factory;
       },
     },
@@ -203,6 +206,14 @@ apis:
 });
 
 describe('steps 1 to 5', () => {
+  it('[05 §13] the runner factory gets the state directory the daemon was started with', async () => {
+    await writeStatic('drivers: {}\n');
+
+    await started();
+
+    expect(factoryStateDir).toBe(stateDir);
+  });
+
   it('[02 §7] a staged next generation is current before assembly, and its types resolve', async () => {
     const generations = await createGenerationFixture(stateDir);
     await generations.generation('gen-0002', {
