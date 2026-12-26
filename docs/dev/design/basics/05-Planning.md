@@ -80,6 +80,7 @@ released(t) = every issue on the chain t … F(t) is Released
 
 ready(t) = t.type == Task && t.open && t.isLeaf && released(t)
         && t.Stage == empty && no needs-human | needs-spec
+        && neither t nor F(t) has needs-planning
         && every effectiveBlockers(t) is closed as completed
 ```
 
@@ -160,7 +161,9 @@ startPlanner(i) = i.open && needs-planning && no planning | needs-human
 | Tester | a Task is too big; it also clears `Stage` (06-Pipeline §1.2) |
 | any agent | it finds work that no Task covers, also from a design change; on the Feature, with a comment that says what is missing |
 
-The Project manager sets `planning` first, so the Planner is not started twice. The Planner adds only the Tasks that no Task, open or closed, covers. It creates them `Released for agents`, with their blocked-by relations and the milestone copied from the parent. On a Feature it posts the plan as one comment: the new Tasks in order, one line each, and for each criterion of the Feature's Acceptance the Task that covers it. When the plan is complete it removes `needs-planning`, then `planning`. When it waits for a Design it removes only `planning`.
+The Project manager sets `planning` first, so the Planner is not started twice. The Planner adds only the Tasks that no Task, open or closed, covers. It creates them `Released for agents`, with their blocked-by relations and the milestone copied from the parent. On a Feature it posts the plan as one comment: the new Tasks in order, one line each, and for each criterion of the Feature's Acceptance the Task that covers it. When the plan is complete and no report on the issue is left unhandled, it removes `needs-planning`, then `planning`. When it waits for a Design it removes only `planning`.
+
+While a Feature or Bug has `needs-planning`, none of its Tasks starts; stages already running go on. So a Task never starts before the Planner has set its new blockers.
 
 The maintainer who writes the whole plan himself does not set the label. To keep a Feature open, keep an open Manual Task under it.
 
