@@ -1,0 +1,113 @@
+# Runs
+
+## 1. Two repositories
+
+`kapsle` is public. A runner attached to a public repository can be reached from a fork's PR, which may change the workflow. So the runner belongs to a private repository, `kapsle-rig`.
+
+| `kapsle` (public) | `kapsle-rig` (private) |
+|---|---|
+| code, rig tests, scripts (`scripts/rig`) | `rig.yml`, the runner, the secrets, run logs |
+| issues, label `needs-rig`, commit status `rig` | |
+
+`rig.yml` stays thin: it checks out `kapsle` and calls `scripts/rig`.
+
+**GitHub App `kapsle-rig`**, installed on `kapsle` only: Issues and Commit statuses write, Contents and Pull requests read. No other App may write commit statuses. The agent workflows do not start on its events ([`07-CI`](../basics/07-CI.md) §4).
+
+## 2. Starting a run
+
+By the maintainer only. No schedule, no trigger from `kapsle`.
+
+```bash
+gh workflow run rig.yml -R tomasKavan/kapsle-rig -f ref=main -f suite=full
+gh workflow run rig.yml -R tomasKavan/kapsle-rig -f ref=fix/87-stale-frame -f suite=rig05,rig06
+```
+
+`ref` is a commit or a branch of `kapsle`. One run at a time.
+
+## 3. Jobs
+
+```text
+build    GitHub-hosted   both .deb files; the rig tests with their node_modules, as one archive
+rig      host            reset → self-check → clean the DUT → tests → reset
+report   GitHub-hosted   §4
+```
+
+- The host builds nothing and runs no `npm`: it unpacks the archive.
+- The job `rig` gets no secret of an App and no Claude token. The code it runs cannot reach them.
+- Cleaning the DUT:
+  ```bash
+  apt-get purge -y kapsle kapsle-unipi
+  rm -rf /etc/kapsle /var/lib/kapsle /usr/lib/kapsle
+  ```
+- `rig01` then installs the two packages with `apt-get install ./*.deb`.
+- The archive for `report`: test results, the journal of `kapsle`, `kapsle config check`, versions, self-check.
+- The last step is `reset`, also after a failure. A run that died is cleaned by the reset of the next one.
+
+## 4. Results
+
+| Result | Commit status `rig` | `needs-rig` | Bug |
+|---|---|---|---|
+| full run of a commit on `main`, green | `success` | removed, §5 | no |
+| full run of a commit on `main`, red | `failure` | stays | yes, §6 |
+| part of the suite, or another branch | none | stays | only when the commit is on `main` |
+| rig broken | none | stays | no; the run is red |
+
+## 5. `needs-rig`
+
+The label marks a Task whose change must be seen on hardware. It triggers nothing and does not block the merge.
+
+```text
+set       by the Planner or the maintainer, when the Task touches
+          driver-onboard, unipi, driver-modbus-io, modbus-kit, line-kit,
+          driver-onewire, driver-dali or the Debian packages
+kept      after the Task is closed
+removed   by a green full run on `main` that contains the Task's merge commit,
+          with the comment "Verified on the rig, <sha>"
+```
+
+```bash
+gh issue list -R tomasKavan/kapsle --state closed --label needs-rig   # not yet seen on hardware
+```
+
+## 6. Bug
+
+The **Analyst** ([`AGENTS.md`](/AGENTS.md)) reads the archive, the design and the changes since the last commit with a green `rig` status. It writes the text; `scripts/rig` creates the issue.
+
+```markdown
+## Failed
+`rig06-extension-lost` — always (2 of 2)
+Commit abc1234 · last green def5678
+Expected: `$unreachable` holds the xS51 · Got: empty after 30 s
+
+## Evidence
+the log lines that matter
+
+## Analysis
+What happens and why. Suspects: #312, #318.
+
+## Recommendation
+A) … · B) …  — A, because …
+```
+
+- One Bug per cause, not per test. At most 5 per run; the rest is listed in the last one.
+- An open Bug with the same cause gets a comment instead.
+- Label `rig`. `Dev process` stays empty, which means `Manual`: agents do nothing until the maintainer releases it.
+- The issue is public. `scripts/rig` replaces the addresses, host names and serial numbers of the rig before it posts.
+- If the Analyst fails, the Bug is opened with the first two sections only.
+
+## 7. Release gate
+
+`release` publishes only a commit whose status `rig` is `success` ([`07-CI`](../basics/07-CI.md) §1).
+
+```text
+release commit on main → full rig run → green → tag v* → publish
+```
+
+If the rig itself is broken, the maintainer may set the status by hand and says why:
+
+```bash
+gh api -X POST repos/tomasKavan/kapsle/statuses/<sha> \
+  -f context=rig -f state=success -f description='by hand: relay board broken, rig02–rig05 checked manually'
+```
+
+`prerelease` has no such gate.

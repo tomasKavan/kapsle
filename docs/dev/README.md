@@ -10,7 +10,7 @@ One of the goals is to have rich web based tool to inspect, debug and control Un
 
 This is project of Unipi fan and enthusiastic - tomasKavan. To achieve the broad scope of this project, a heavily utilization of agentic support is in order. While most of the design, structer and pattern is man-made, research and coding is executed mainly by agents. 
 
-All PRs to main are carefully reviewed and tested on broad battery of test including real hardware test on custom made test rig - see [`/docs/dev/design/test-rig`](/docs/dev/design/test-rig/README.md).
+All PRs to main are carefully reviewed and tested by unit and simulator tests. Every release is also tested on real hardware - see [`/docs/dev/design/test-rig`](/docs/dev/design/test-rig/README.md).
 
 Agents are also involved in testing CI/CD and issues intake. Boundaries for each agentic role is set and maintained in [`/AGENTS.md`](/AGENTS.md) and referenced files. 
 
@@ -54,7 +54,7 @@ Testing is important part of the process and extensively described in [`design/b
 2. **[`design/basic`](./design/basics/README.md)** — How to work with repository and package, coding rules and principles.
 3. **[`design/kapsle`](./design/kapsle/README.md)** — The actual architecture and design of the app/daemon.
 4. **[`design/simulator`](./design/simulator/README.md)** — Helper to simulate Unipi hardware for testing purposes. TCP and RTU modbus mocks.
-5. **[`design/test-rig`](./design/test-rig/README.md)** — Design of real HW test rig.
+5. **[`design/test-rig`](./design/test-rig/README.md)** — The hardware rig: wiring, library, runs.
 6. **`design/tooling`** — Other tooling and misc. Does not exist until it is needed.
 7. **[`research/`](research/README.md)** — the input `design/kapsle` was written from. Collection of findings. Reference and context, **not design guidelines**.
 8. **[`modbus-reg-map/`](modbus-reg-map/README.md)** — official Unipi register maps. Ground truth, read-only, no prose.
