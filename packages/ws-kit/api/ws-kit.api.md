@@ -14,6 +14,7 @@ import type { Configurable } from '@kapsle/module-sdk';
 import type { Control } from '@kapsle/client';
 import type { DriverId } from '@kapsle/module-sdk';
 import type { DriverKitIntrospection } from '@kapsle/module-sdk';
+import type { KindDefinition } from '@kapsle/module-sdk';
 import type { KvClient } from '@kapsle/module-sdk';
 import type { Limits } from '@kapsle/client';
 import type { Logger } from '@kapsle/module-sdk';
@@ -284,6 +285,9 @@ export interface WsExtension {
 export interface WsExtensionDescriptor<Config> extends Configurable<Config> {
     create(ctx: ExtensionContext, config: Config): WsExtension;
 }
+
+// @public
+export const wsExtensionKind: KindDefinition<WsExtensionDescriptor<unknown>, WsKit>;
 
 // @public
 export type WsExtensionPlugin<C> = Plugin<WsExtensionDescriptor<C>, WsKit>;
