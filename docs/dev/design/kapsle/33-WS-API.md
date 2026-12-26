@@ -251,6 +251,7 @@ What ws-kit does with a request after the `beforeRequest` hooks (§7):
 | reserved tail (`$…`) | only as listed below — else `unknown-address` |
 | field marked `inClients: 'forbidden'` (09 §3.2) | `unknown-address`, as if it did not exist |
 | a `CALL` (not `$refs`) whose field was not in the introspection before the hooks | `not-ready` while the api has no introspection of the driver, else `unknown-address` |
+| a `CALL` (also `$refs`) with any key in `options` | `bad-payload`: no option is defined for a `CALL` (09 §3.7, §3.10), and `MessagingHandle.call` (05 §4) would lose it silently |
 | `{ "$upload": ref }` in the payload | replaced by the uploaded bytes (§9) |
 | `origin` | `{ instanceId: <apiId>, instanceType: 'api', client: <session id> }`: a `GET`, `SET` or `CALL` goes through `withClient(<session id>)` (05 §4). A subscription is shared by sessions (§6.1), so it has no `client` |
 | `deadline` | now + `timeoutMs` (`defaultTimeoutMs` if absent), clamped to `maxTimeoutMs` |
@@ -258,7 +259,7 @@ What ws-kit does with a request after the `beforeRequest` hooks (§7):
 | call progress | `<driver>:$getCallProgress.<client id>` becomes the internal id, `CallHandle.id` (05 §4, §7.2) |
 | response | `afterRequest` hooks in reverse order; errors as 29 §8 |
 
-`options` (09 §3.7's `returnFields`, `since`) are relayed as they are.
+The `options` of other methods (09 §3.7's `returnFields`, `since`) are relayed as they are.
 
 The reserved tails (05 §3) a client reaches:
 
@@ -526,7 +527,7 @@ Tier 1 (basics/03), with fixture drivers (09 §8.1), a fixture extension and a `
 - **`createClient`** (in `client`, §3.1): a request while not `open` rejects and is not sent after the hello; an event of a pattern and of a device tail reaches its handler; a refused `SUBSCRIBE` reaches its handler and is sent again after a reconnect; 4426 → `closed`, 4401 → reconnects; a second `proofNeeded` rejects.
 - **Connection:** no hello in 10 s → 4408 (`FakeClock`); wrong `v` → `unsupported`, 4426; a request before the server hello → 4400; extensions run in list order and a `WsRefusal` stops the next ones.
 - **`onClose`** (§7): once per extension when an open session ends; after a refusal, only the extensions reached, the refusing one included; a client that drops while an `onConnection` runs → that extension gets it after its `onConnection` settles, the next ones never.
-- **Relay:** `timeoutMs` clamped; `kv`, a private link, a driver outside driver-kit (absent from `$links` too) and an `inClients: 'forbidden'` field → `unknown-address`; a private link that `drivers:` holds too is relayed and in `$links`, its forbidden fields are not; a duplicate `id` refused; `origin.client` is the session id on `GET`, `SET` and `CALL`; call progress by the client's id, and `unknown-address` for a call of another session; each reserved tail of §5 with its methods, `$subscriptions` and another method → `unknown-address`.
+- **Relay:** `timeoutMs` clamped; `kv`, a private link, a driver outside driver-kit (absent from `$links` too) and an `inClients: 'forbidden'` field → `unknown-address`; a private link that `drivers:` holds too is relayed and in `$links`, its forbidden fields are not; a duplicate `id` refused; a `CALL` with a key in `options` → `bad-payload`, and the driver never sees it; `origin.client` is the session id on `GET`, `SET` and `CALL`; call progress by the client's id, and `unknown-address` for a call of another session; each reserved tail of §5 with its methods, `$subscriptions` and another method → `unknown-address`.
 - **Actor:** a client's `actor` member never reaches the driver, also with no extension; a hook finds it in `ctx.sent`, and what the hook writes reaches the driver; a `CALL` before the driver's introspection → `not-ready`.
 - **Hooks:** onion order; a throwing `beforeRequest` → `internal-error` with a ref; `onPush` returning `null` drops the event.
 - **Extension addresses:** an undeclared `$ext.…` address or method → `unknown-address`; a pattern outside the extension's prefix, an overlap or a repeated extension id fails `start`; `SUBSCRIBE` → a read through `onApiRequest`, then `publish` reaches only the sessions it selects; `ctx.kv` keys land under `ext.<id>.`.
