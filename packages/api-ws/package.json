@@ -23,6 +23,9 @@
     "@kapsle/module-sdk": "0.0.0",
     "@kapsle/ws-kit": "0.0.0"
   },
+  "devDependencies": {
+    "@kapsle/driver-kit": "0.0.0"
+  },
   "publishConfig": {
     "access": "public"
   },

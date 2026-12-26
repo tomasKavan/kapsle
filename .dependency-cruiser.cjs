@@ -76,7 +76,9 @@ const WORKSPACE_DEPS = {
  * Wherever the table lets a package import `P`, its tests may import `P/testing` with
  * no entry here. List an edge only when it would otherwise not exist.
  */
-const TEST_DEPS = {};
+const TEST_DEPS = {
+  'api-ws': ['driver-kit'], // FixtureDriver (32 §7)
+};
 
 /**
  * The instruments import no fake: they share no code with what they measure
