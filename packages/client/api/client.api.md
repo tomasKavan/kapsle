@@ -32,9 +32,46 @@ export interface ArraySchema extends Semantics {
 }
 
 // @public
+export interface CallOptions {
+    // (undocumented)
+    readonly options?: Readonly<Record<string, Value>>;
+    // (undocumented)
+    readonly timeoutMs?: number;
+}
+
+// @public
 export function checkValue(schema: ValueSchema, wire: Value, opts?: {
     limits?: 'advisory' | 'binding';
 }): Issue[];
+
+// @public
+export interface ClientConfig {
+    readonly hello?: () => Record<string, Value>;
+    readonly onClose?: (code: number) => void;
+    // (undocumented)
+    readonly onControl?: (msg: Control) => void;
+    readonly proof?: (need: ProofNeed) => Promise<WireProof>;
+    readonly reconnect?: {
+        readonly minMs: number;
+        readonly maxMs: number;
+    };
+    // (undocumented)
+    readonly url: string;
+}
+
+// @public
+export interface ClientDeps {
+    readonly connect?: (url: string) => ClientSocket;
+    readonly delay?: (ms: number, then: () => void) => () => void;
+    readonly random?: () => number;
+}
+
+// @public
+export class ClientError extends Error {
+    constructor(error: WireError);
+    // (undocumented)
+    readonly error: WireError;
+}
 
 // @public
 export type ClientHello = Readonly<Record<string, Value>> & {
@@ -44,12 +81,34 @@ export type ClientHello = Readonly<Record<string, Value>> & {
 };
 
 // @public
+export interface ClientSocket {
+    // (undocumented)
+    close(code?: number, reason?: string): void;
+    onClose(cb: (code: number) => void): void;
+    // (undocumented)
+    onFrame(cb: (frame: string) => void): void;
+    // (undocumented)
+    onOpen(cb: () => void): void;
+    // (undocumented)
+    send(frame: string): void;
+}
+
+// @public
+export type ClientState = 'connecting' | 'open' | 'reconnecting' | 'closed';
+
+// @public
 export interface Control {
     // (undocumented)
     readonly [key: string]: Value;
     // (undocumented)
     readonly type: string;
 }
+
+// @public
+export function covers(pattern: string, tail: string): boolean;
+
+// @public
+export function createClient(cfg: ClientConfig, deps?: ClientDeps): KapsleClient;
 
 // @public
 export type ErrorKind = 'unknown-address' | 'unsupported-method' | 'bad-payload' | 'not-subscribed' | 'not-ready' | 'unreachable' | 'timeout' | 'deadline-exceeded' | 'link-down' | 'internal-error' | 'domain-error';
@@ -77,6 +136,24 @@ export type IssueMessageRequest = {
 } | {
     readonly code: Exclude<IssueCode, 'min' | 'max' | 'max-length' | 'rule'>;
 };
+
+// @public
+export interface KapsleClient {
+    // (undocumented)
+    call(address: string, payload?: Value, opts?: CallOptions): Promise<Value>;
+    // (undocumented)
+    close(): void;
+    // (undocumented)
+    get(address: string, opts?: CallOptions): Promise<Value>;
+    readonly hello: ServerHello | null;
+    // (undocumented)
+    onState(fn: (s: ClientState) => void): () => void;
+    set(address: string, payload: Value, opts?: CallOptions): Promise<Value>;
+    // (undocumented)
+    readonly state: ClientState;
+    // (undocumented)
+    subscribe(address: string, on: (e: WireEvent) => void): () => void;
+}
 
 // @public
 export type LanguageTag = string;
@@ -109,6 +186,20 @@ export interface PrimitiveSchema extends Semantics {
     readonly format: PrimitiveFormat;
     // (undocumented)
     readonly type: 'primitive';
+}
+
+// @public
+export interface ProofNeed {
+    // (undocumented)
+    readonly address: string;
+    // (undocumented)
+    readonly exp: number;
+    // (undocumented)
+    readonly kinds: readonly WireProof['kind'][];
+    // (undocumented)
+    readonly method: Method;
+    // (undocumented)
+    readonly nonce: string;
 }
 
 // @public

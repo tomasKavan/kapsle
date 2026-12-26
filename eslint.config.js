@@ -133,9 +133,14 @@ export default tseslint.config(
     languageOptions: { parserOptions: { projectService: false } },
   },
 
-  // The tests of `client` are outside its tsconfig.json, which must not see the Node types.
+  // The tests and contract suites of `client` are outside its tsconfig.json, which must not see
+  // the Node types.
   {
-    files: ['packages/client/src/**/*.test.ts', 'packages/client/src/**/*.test-d.ts'],
+    files: [
+      'packages/client/src/**/*.test.ts',
+      'packages/client/src/**/*.test-d.ts',
+      'packages/client/src/testing/contract/**/*.ts',
+    ],
     languageOptions: {
       parserOptions: {
         projectService: false,
