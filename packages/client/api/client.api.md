@@ -21,6 +21,9 @@ export interface Annotations {
 }
 
 // @public
+export type ApiAddress = `$${string}`;
+
+// @public
 export interface ArraySchema extends Semantics {
     // (undocumented)
     readonly items: ValueSchema;
@@ -32,6 +35,24 @@ export interface ArraySchema extends Semantics {
 export function checkValue(schema: ValueSchema, wire: Value, opts?: {
     limits?: 'advisory' | 'binding';
 }): Issue[];
+
+// @public
+export type ClientHello = Readonly<Record<string, Value>> & {
+    readonly type: 'hello';
+    readonly v: 1;
+    readonly client?: string;
+};
+
+// @public
+export interface Control {
+    // (undocumented)
+    readonly [key: string]: Value;
+    // (undocumented)
+    readonly type: string;
+}
+
+// @public
+export type ErrorKind = 'unknown-address' | 'unsupported-method' | 'bad-payload' | 'not-subscribed' | 'not-ready' | 'unreachable' | 'timeout' | 'deadline-exceeded' | 'link-down' | 'internal-error' | 'domain-error';
 
 // @public
 export interface Issue {
@@ -61,7 +82,20 @@ export type IssueMessageRequest = {
 export type LanguageTag = string;
 
 // @public
+export interface Limits {
+    // (undocumented)
+    readonly defaultTimeoutMs: number;
+    readonly maxMessageBytes: number;
+    readonly maxSubscriptions: number;
+    // (undocumented)
+    readonly maxTimeoutMs: number;
+}
+
+// @public
 export type LocalizedText = string | Readonly<Record<LanguageTag, string>>;
+
+// @public
+export type Method = 'GET' | 'SET' | 'CALL' | 'SUBSCRIBE' | 'UNSUBSCRIBE';
 
 // @public
 export const packageName: string;
@@ -91,6 +125,18 @@ export interface RecordSchema extends Semantics {
 }
 
 // @public
+export type ResponseError = {
+    readonly kind: 'domain-error';
+    readonly domainErrorKind: string;
+    readonly detail: string;
+    readonly info?: unknown;
+} | {
+    readonly kind: Exclude<ErrorKind, 'domain-error'>;
+    readonly detail: string;
+    readonly info?: unknown;
+};
+
+// @public
 export interface Semantics extends Annotations {
     readonly enumLabels?: Readonly<Record<string, LocalizedText>>;
     // (undocumented)
@@ -109,6 +155,19 @@ export interface Semantics extends Annotations {
     // (undocumented)
     readonly step?: number;
     readonly unit?: string;
+}
+
+// @public
+export interface ServerHello {
+    readonly apiId: string;
+    readonly kapsleVersion: string;
+    // (undocumented)
+    readonly limits: Limits;
+    readonly session: string;
+    // (undocumented)
+    readonly type: 'hello';
+    // (undocumented)
+    readonly v: 1;
 }
 
 // @public
@@ -142,6 +201,62 @@ export interface VoidSchema {
     // (undocumented)
     readonly type: 'void';
 }
+
+// @public
+export type WireError = ResponseError | {
+    readonly kind: 'internal-error';
+    readonly ref: string;
+} | {
+    readonly kind: string;
+    readonly code: string;
+    readonly detail?: string;
+};
+
+// @public
+export interface WireEvent {
+    // (undocumented)
+    readonly address: string;
+    readonly error?: WireError;
+    readonly seq?: number;
+    // (undocumented)
+    readonly value?: Value;
+}
+
+// @public
+export interface WireProof {
+    readonly keyId?: string;
+    // (undocumented)
+    readonly kind: 'uv' | 'pin' | 'ack' | 'password';
+    readonly nonce: string;
+    readonly password?: string;
+    readonly pin?: string;
+    readonly sig?: string;
+}
+
+// @public
+export interface WireRequest {
+    readonly address: string;
+    readonly id: string;
+    // (undocumented)
+    readonly method: Method;
+    // (undocumented)
+    readonly options?: Readonly<Record<string, Value>>;
+    // (undocumented)
+    readonly payload?: Value;
+    readonly proof?: WireProof;
+    readonly timeoutMs?: number;
+}
+
+// @public
+export type WireResponse = {
+    readonly re: string;
+    readonly ok: true;
+    readonly body: Value;
+} | {
+    readonly re: string;
+    readonly ok: false;
+    readonly error: WireError;
+};
 
 // (No @packageDocumentation comment for this package)
 

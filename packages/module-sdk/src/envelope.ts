@@ -1,10 +1,9 @@
-import type { Value } from '@kapsle/client';
+import type { Method, ResponseError, Value } from '@kapsle/client';
 
 import type { Address } from './address.js';
 import type { ApiId } from './api-id.js';
 import type { Deadline } from './deadline.js';
 import type { DriverId } from './driver-id.js';
-import type { ErrorKind } from './error-kind.js';
 import type { MessageId } from './message-id.js';
 import type { Seq } from './seq.js';
 
@@ -21,8 +20,7 @@ export interface Origin {
   readonly client?: string;
 }
 
-/** What a request asks for. */
-export type Method = 'GET' | 'SET' | 'CALL' | 'SUBSCRIBE' | 'UNSUBSCRIBE';
+export type { Method, ResponseError };
 
 /** A request to a driver. */
 export interface Request {
@@ -37,20 +35,6 @@ export interface Request {
   readonly deadline: Deadline;
   readonly origin: Origin;
 }
-
-/** The failure a response carries. */
-export type ResponseError =
-  | {
-      readonly kind: 'domain-error';
-      readonly domainErrorKind: string;
-      readonly detail: string;
-      readonly info?: unknown;
-    }
-  | {
-      readonly kind: Exclude<ErrorKind, 'domain-error'>;
-      readonly detail: string;
-      readonly info?: unknown;
-    };
 
 /** The answer to a request; `re` is the request's id. */
 export type Response =

@@ -5,6 +5,8 @@
 ```ts
 
 import type { LocalizedText } from '@kapsle/client';
+import type { Method } from '@kapsle/client';
+import type { ResponseError } from '@kapsle/client';
 import type { Value } from '@kapsle/client';
 import type { ValueSchema } from '@kapsle/client';
 

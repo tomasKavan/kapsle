@@ -1,0 +1,13 @@
+{
+  // For the tests: vitest `typecheck` and eslint. `tsconfig.json` leaves them out, because
+  // importing `vitest` loads the Node types and would hide a use of a Node API.
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "composite": false,
+    "incremental": false,
+    "tsBuildInfoFile": null
+  },
+  "include": ["src/**/*.ts"],
+  "exclude": []
+}

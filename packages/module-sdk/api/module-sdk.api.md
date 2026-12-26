@@ -7,15 +7,18 @@
 import { Annotations } from '@kapsle/client';
 import { ArraySchema } from '@kapsle/client';
 import { checkValue } from '@kapsle/client';
+import type { ErrorKind } from '@kapsle/client';
 import { Issue } from '@kapsle/client';
 import { IssueCode } from '@kapsle/client';
 import { issueMessage } from '@kapsle/client';
 import { IssueMessageRequest } from '@kapsle/client';
 import { LanguageTag } from '@kapsle/client';
 import { LocalizedText } from '@kapsle/client';
+import type { Method } from '@kapsle/client';
 import { PrimitiveFormat } from '@kapsle/client';
 import { PrimitiveSchema } from '@kapsle/client';
 import { RecordSchema } from '@kapsle/client';
+import type { ResponseError } from '@kapsle/client';
 import { Semantics } from '@kapsle/client';
 import { StructSchema } from '@kapsle/client';
 import { UnionSchema } from '@kapsle/client';
@@ -331,8 +334,7 @@ export type EndpointType<T = unknown, TSet = T, E extends string = never> = Read
 // @public
 export type Envelope = Request_2 | Response_2 | Event_2;
 
-// @public
-export type ErrorKind = 'unknown-address' | 'unsupported-method' | 'bad-payload' | 'not-subscribed' | 'not-ready' | 'unreachable' | 'timeout' | 'deadline-exceeded' | 'link-down' | 'internal-error' | 'domain-error';
+export { ErrorKind }
 
 // @public
 interface Event_2 {
@@ -618,8 +620,7 @@ export interface MessagingHandle {
     unsubscribe(address: Address): void;
 }
 
-// @public
-export type Method = 'GET' | 'SET' | 'CALL' | 'SUBSCRIBE' | 'UNSUBSCRIBE';
+export { Method }
 
 // @public
 export function method<R, A = void, E extends string = never>(effect: 'none' | 'mutates', result: ValueType<R>, args?: ValueType<A>, opts?: {
@@ -905,17 +906,7 @@ type Response_2 = {
 };
 export { Response_2 as Response }
 
-// @public
-export type ResponseError = {
-    readonly kind: 'domain-error';
-    readonly domainErrorKind: string;
-    readonly detail: string;
-    readonly info?: unknown;
-} | {
-    readonly kind: Exclude<ErrorKind, 'domain-error'>;
-    readonly detail: string;
-    readonly info?: unknown;
-};
+export { ResponseError }
 
 // @public
 export function scheduleRepeating(clock: Clock, intervalMs: Millis, overrunPolicy: OverrunPolicy, task: (deadline: Deadline) => Promise<void>): RepeatingTask;
