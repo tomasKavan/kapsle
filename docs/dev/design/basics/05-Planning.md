@@ -156,7 +156,7 @@ startPlanner(i) = i.open && needs-planning && no planning | needs-human
 
 | Who sets `needs-planning` | When |
 |---|---|
-| maintainer | a new Feature (the issue template sets it) or Bug |
+| maintainer | a new Feature or Bug. The issue template sets it on a Feature; whoever creates one through the API adds it |
 | Tester | a Task is too big; it also clears `Stage` (06-Pipeline §1.2) |
 | any agent | it finds work that no Task covers, also from a design change; on the Feature, with a comment that says what is missing |
 
@@ -188,6 +188,7 @@ A Bug labelled `rig` comes from a rig run, with an analysis and a recommendation
 ```text
 open  not released                    the maintainer's backlog
 open  released, blocked               waiting
+open  needs-planning                  waiting for the Planner (§6)
 open  released, no stage              ready; the Project manager starts it
 open  Stage = scout … review         in progress, one stage at a time
 open  needs-human                     stuck, waiting for the Decider
