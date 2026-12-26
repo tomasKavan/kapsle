@@ -41,7 +41,15 @@ export interface LogPage {
   readonly older?: LogCursor | undefined;
 }
 
-const LEVELS: readonly Level[] = ['trace', 'debug', 'info', 'warn', 'error', 'fatal'];
+/** The levels of 07 §3.6, lowest first. */
+export const LEVELS: readonly ['trace', 'debug', 'info', 'warn', 'error', 'fatal'] = [
+  'trace',
+  'debug',
+  'info',
+  'warn',
+  'error',
+  'fatal',
+];
 
 const levelString = Values.string({ enumValues: LEVELS });
 
