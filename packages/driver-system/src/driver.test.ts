@@ -5,6 +5,7 @@ import { SystemNetwork } from './system-network.js';
 import { FakeSystemHost } from './testing/fake-system-host.js';
 import {
   boot,
+  call,
   create,
   emitted,
   goodHost,
@@ -50,6 +51,37 @@ describe('endpoints', () => {
     await pass(booted, 10_000);
     expect((await introspect()).generation).toEqual(first.generation);
     expect(booted.ctx.fatal).toEqual([]);
+  });
+});
+
+describe('method devices', () => {
+  it('[17 §2] processes and log are bound: five devices, flat, the table never changes', async () => {
+    const booted = await boot();
+    const introspect = async () => {
+      const body = await read(booted, '$introspect');
+      if (!isDriverKitIntrospection(body)) throw new Error('not an introspection');
+      return body;
+    };
+    const first = await introspect();
+
+    expect(first.devices.map((device) => device.tail).sort()).toEqual(
+      [...READINGS, 'log', 'processes'].sort(),
+    );
+    expect(first).not.toHaveProperty('groups');
+
+    await call(booted, 'processes');
+    await call(booted, 'log', { source: 'nope' });
+    await pass(booted, 10_000);
+    expect((await introspect()).generation).toEqual(first.generation);
+    expect(booted.ctx.fatal).toEqual([]);
+  });
+
+  it.each(['processes', 'log'])('[17 §8] SET on %s is refused', async (at) => {
+    const booted = await boot();
+
+    const res = await send(booted, 'SET', at, true);
+
+    expect(res).toMatchObject({ ok: false, error: { kind: 'unsupported-method' } });
   });
 });
 
