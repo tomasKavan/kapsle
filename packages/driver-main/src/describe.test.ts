@@ -1,7 +1,7 @@
-import { Values } from '@kapsle/module-sdk';
+import { millis, Values } from '@kapsle/module-sdk';
 import { describe, expect, it } from 'vitest';
 
-import { boot, call, deviceRegistry, failure } from './testing/main-fixtures.js';
+import { boot, call, callWithDeadline, deviceRegistry, failure } from './testing/main-fixtures.js';
 
 const META = { label: { en: 'WM3F' }, description: { en: 'A meter.' } };
 
@@ -59,5 +59,18 @@ describe('describe', () => {
     expect(booted.control.calls).toEqual([]);
     expect(booted.ctx.fatal).toEqual([]);
     expect(failure(await call(booted, 'describe', { kind: 'driver', id: 'acme.wm3f' }))).toBe('ok');
+  });
+
+  it('[03 §2.4] describe of a plugin still loading at the deadline is timeout', async () => {
+    const booted = await boot({}, await registry());
+    booted.ctx.plugins.describe = () => new Promise(() => undefined);
+    const args = { kind: 'driver', id: 'acme.wm3f' };
+
+    const { answer } = await callWithDeadline(booted, 'describe', args, 1000);
+    await booted.ctx.clock.advance(millis(999));
+    expect(answer()).toBeUndefined();
+    await booted.ctx.clock.advance(millis(1));
+
+    expect(answer()).toMatchObject({ ok: false, error: { kind: 'timeout' } });
   });
 });

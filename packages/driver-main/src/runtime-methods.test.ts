@@ -1,9 +1,10 @@
-import type { ConfigReading, ReloadProgress } from '@kapsle/module-sdk';
+import { millis, type ConfigReading, type ReloadProgress } from '@kapsle/module-sdk';
 import { describe, expect, it } from 'vitest';
 
 import {
   boot,
   call,
+  callWithDeadline,
   deviceRegistry,
   failure,
   instanceInfo,
@@ -68,6 +69,23 @@ describe('restart', () => {
 
     expect(failure(res)).toBe('unknown-instance');
     expect(booted.control.calls).toEqual([]);
+  });
+
+  it('[03 §2.4] restart not done by the deadline is timeout', async () => {
+    const booted = await boot({ instances: INSTANCES });
+    const restarted: string[] = [];
+    booted.control.restart = (key) => {
+      restarted.push(key);
+      return new Promise(() => undefined);
+    };
+
+    const { answer } = await callWithDeadline(booted, 'restart', { key: 'drivers.EXT' }, 1000);
+    await booted.ctx.clock.advance(millis(999));
+    expect(answer()).toBeUndefined();
+    await booted.ctx.clock.advance(millis(1));
+
+    expect(answer()).toMatchObject({ ok: false, error: { kind: 'timeout' } });
+    expect(restarted).toEqual(['drivers.EXT']);
   });
 });
 

@@ -6,12 +6,16 @@ import { driverKit } from '@kapsle/driver-kit';
 import {
   address,
   createKit,
+  deadlineFrom,
   driverId,
+  messageId,
+  millis,
   tail,
   type ControlSnapshot,
   type InstanceInfo,
   type ModuleDescriptor,
   type ModuleInstance,
+  type Request,
   type Response,
 } from '@kapsle/module-sdk';
 import { fakeContext, FakePluginRegistry, type FakeContext } from '@kapsle/module-sdk/testing';
@@ -77,6 +81,8 @@ export interface Booted {
   readonly ctx: FakeContext;
   readonly control: FakeMainControl;
   readonly instance: ModuleInstance<MainConfig>;
+  /** What the driver gave to `onRequest`. */
+  readonly handler: (req: Request) => Promise<Response>;
 }
 
 /** The `main` driver, configured and started. */
@@ -92,11 +98,48 @@ export async function boot(
     type: 'main',
     mainControl: control,
   });
+  let handler: Booted['handler'] | undefined;
+  const register = ctx.messaging.onRequest.bind(ctx.messaging);
+  ctx.messaging.onRequest = (given) => {
+    handler = given;
+    register(given);
+  };
   const instance = (await describePlugin(registry)).createInstance(ctx);
   await instance.configure({});
   await instance.start();
   await settle();
-  return { ctx, control, instance };
+  if (handler === undefined) throw new Error('the driver registered no onRequest');
+  return { ctx, control, instance, handler };
+}
+
+/**
+ * A `CALL` with its own deadline, given to the handler directly: `request()` would answer
+ * `deadline-exceeded` itself and hide what the driver answers. `answer()` is `undefined` until
+ * the driver has answered.
+ */
+export async function callWithDeadline(
+  { ctx, handler }: Booted,
+  at: string,
+  payload: Readonly<Record<string, string>>,
+  budgetMs: number,
+): Promise<{ answer: () => Response | undefined }> {
+  // The `address` a handler sees is the bare tail (05 §4), which `address()` cannot build.
+  const isBare = (value: string): value is Request['address'] => value.length > 0;
+  if (!isBare(at)) throw new RangeError('an empty tail');
+  let answered: Response | undefined;
+  void handler({
+    v: 1,
+    id: messageId('with-deadline'),
+    address: at,
+    method: 'CALL',
+    payload,
+    deadline: deadlineFrom(ctx.clock, millis(budgetMs)),
+    origin: { instanceId: driverId('ui'), instanceType: 'api' },
+  }).then((res) => {
+    answered = res;
+  });
+  await settle();
+  return { answer: () => answered };
 }
 
 /** Lets everything that waits for no timer run. */
