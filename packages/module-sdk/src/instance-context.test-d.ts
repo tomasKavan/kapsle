@@ -9,4 +9,10 @@ describe('InstanceContext: types', () => {
       readonly type: string;
     }>();
   });
+
+  it('[05 §10] stateDir is a readonly string', () => {
+    expectTypeOf<Pick<InstanceContext, 'stateDir'>>().toEqualTypeOf<{
+      readonly stateDir: string;
+    }>();
+  });
 });

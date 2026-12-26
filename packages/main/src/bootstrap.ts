@@ -156,6 +156,7 @@ function host(spawned: SpawnMessage, port: BootstrapPort, deps: BootstrapDeps): 
       calendar,
       messaging,
       plugins,
+      stateDir: spawned.stateDir,
       daemonLogFile: () => daemonLogFile,
       reportFatal: (detail: string) => {
         port.postMessage({ op: 'fatal', detail });

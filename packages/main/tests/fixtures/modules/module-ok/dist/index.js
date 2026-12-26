@@ -18,7 +18,8 @@ const never = () => new Promise(() => {});
  * record the config they got and the links of then; `failAt` and `hangAt` of the current config
  * govern `prepareReload`, those of the new one `reload`. `watchLinks` records each `onLink`, with
  * `private` of the link then, and in `configure` the links as `createInstance` saw them.
- * `follow` subscribes `di.01` of that driver and records each value.
+ * `follow` subscribes `di.01` of that driver and records each value. `watchStateDir` records in
+ * `configure` `ctx.stateDir` as `createInstance` saw it and as it is then.
  */
 function mockInstance(ctx) {
   const instance = randomUUID();
@@ -35,6 +36,14 @@ function mockInstance(ctx) {
     }
   };
   const logFileAtCreate = logFile();
+  const stateDir = () => {
+    try {
+      return ctx.stateDir;
+    } catch (error) {
+      return { threw: error.message };
+    }
+  };
+  const stateDirAtCreate = stateDir();
   const ownLinks = () =>
     ctx.messaging.links().map((link) => ({ driver: link.driver, private: link.private }));
   const linksAtCreate = ownLinks();
@@ -118,6 +127,9 @@ function mockInstance(ctx) {
       ctx.log.info('mock configure', { name: config.name });
       const own = await ctx.plugins.resolve('driver', 'module-ok');
       if (config.identity) record('identity', { id: ctx.id, type: ctx.type });
+      if (config.watchStateDir) {
+        record('stateDir', { atCreate: stateDirAtCreate, now: stateDir() });
+      }
       await run('configure', {
         config: summary(config),
         ctx: {
@@ -161,6 +173,7 @@ export default ({ Values }) => ({
     hooks: Values.optional(Values.string({ enumValues: ['both', 'reload', 'prepare'] })),
     watchLinks: Values.optional(Values.bool()),
     follow: Values.optional(Values.string()),
+    watchStateDir: Values.optional(Values.bool()),
   }),
   rules: (config) => [
     ...(config.name === 'forbidden' ? [broken('name-forbidden', ['name'])] : []),

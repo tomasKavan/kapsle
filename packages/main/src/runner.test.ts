@@ -31,6 +31,7 @@ import { FakeWorkerHandle } from './testing/fake-worker-handle.js';
 
 const MODULES = fileURLToPath(new URL('../tests/fixtures/modules/', import.meta.url));
 const RUNTIME_DIR = '/run/kapsle';
+const STATE_DIR = '/srv/kapsle-state';
 const EXT1 = driverId('ext1');
 const SOCKET = linkSocketPath(RUNTIME_DIR, EXT1);
 
@@ -62,7 +63,9 @@ interface MockEvent {
   readonly driver?: string;
   readonly up?: boolean;
   readonly private?: boolean;
-  readonly atCreate?: readonly { readonly driver: string; readonly private?: boolean }[];
+  /** The links in a `links` event, the directory in a `stateDir` one. */
+  readonly atCreate?: Value;
+  readonly now?: Value;
   readonly value?: Value;
 }
 
@@ -90,6 +93,7 @@ beforeEach(async () => {
   factory = createRunnerFactory(
     {
       runtimeDir: RUNTIME_DIR,
+      stateDir: STATE_DIR,
       clock,
       sinks: {
         log,
@@ -1428,6 +1432,50 @@ describe("Runner: the daemon's log file", () => {
 
     expect(handle.sent).toHaveLength(sent);
     expect(runner.state).toBe('failed');
+  });
+});
+
+describe('Runner: the state directory', () => {
+  const KNOBS = { watchStateDir: true };
+  const BOTH = { atCreate: STATE_DIR, now: STATE_DIR };
+
+  /** What each instance read of `ctx.stateDir`, in order. */
+  const read = (events: readonly MockEvent[]) =>
+    events
+      .filter(({ event }) => event === 'stateDir')
+      .map(({ atCreate, now }) => ({ atCreate, now }));
+
+  it('[02 §8] the spawn message holds stateDir', () => {
+    const { handle } = spawn();
+
+    expect(handle.sent[0]).toMatchObject({ stateDir: STATE_DIR });
+  });
+
+  it.each([
+    ['driver', 'ext1'],
+    ['api', 'ws'],
+  ] as const)(
+    '[05 §13] ctx.stateDir of the %s is the directory of the factory, from createInstance on',
+    async (kind, id) => {
+      const { events } = await running({ kind, id }, KNOBS);
+
+      await vi.waitFor(() => {
+        expect(read(events())).toEqual([BOTH]);
+      });
+    },
+  );
+
+  it('[05 §13] a fresh instance of commitReload reads ctx.stateDir too', async () => {
+    const { runner, decoded, events } = await running({}, KNOBS);
+    const next = decoded({ ...KNOBS, name: 'b' });
+
+    await runner.prepareReload(next, []);
+    await runner.commitReload(next, []);
+
+    await vi.waitFor(() => {
+      expect(read(events())).toEqual([BOTH, BOTH]);
+    });
+    expect(new Set(events().map(({ instance }) => instance)).size).toBe(2);
   });
 });
 
