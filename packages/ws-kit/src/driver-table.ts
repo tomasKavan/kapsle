@@ -1,3 +1,4 @@
+import { covers } from '@kapsle/client';
 import type {
   DeviceRef,
   DriverKitChange,
@@ -50,6 +51,20 @@ export class DriverTable {
   /** The bound field at `tail`. */
   field(tail: string): FieldEntry | undefined {
     return this.fields.get(tail);
+  }
+
+  /** Whether a subscription to `tail` may be held: a pattern, a device or a field not forbidden. */
+  offers(tail: string): boolean {
+    const field = this.fields.get(tail);
+    if (field !== undefined) return !isForbidden(field);
+    return tail.split('.').includes('*') || this.devices.has(tail);
+  }
+
+  /** The tails `pattern` covers whose value a subscriber gets: subscribable and not forbidden. */
+  covered(pattern: string): string[] {
+    return [...this.fields].flatMap(([tail, field]) =>
+      field.subscribe && !isForbidden(field) && covers(pattern, tail) ? [tail] : [],
+    );
   }
 
   /** The kind of the device bound at `tail`. */

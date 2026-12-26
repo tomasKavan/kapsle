@@ -6,6 +6,7 @@ import {
   isDriverKitIntrospection,
   reservedTails,
   type DriverId,
+  type Event,
   type IntrospectAnswer,
   type IntrospectionSource,
   type Logger,
@@ -23,19 +24,35 @@ export interface FollowedDriver {
   stop(): void;
 }
 
+/** What following a driver tells. */
+export interface FollowListener {
+  /** An event of the api's `$introspect` subscription, which clients share. */
+  introspected(event: Event): void;
+  /** The table is new or changed; `first` when there was none. */
+  tabled(first: boolean): void;
+  /** The driver turned out not to be built on driver-kit. */
+  ignored(): void;
+}
+
 const typed = z.object({ type: z.string() });
 // `followIntrospection` checks the header, the guards below the rest
 const answer = z.custom<IntrospectAnswer>((body) => typed.safeParse(body).success);
 
-/** Keeps the api's copy of one driver's table (29 §6). */
+/**
+ * Keeps the api's copy of one driver's table (29 §6).
+ *
+ * @param wasIgnored - what is known of the driver from before a lost link
+ */
 export function followDriver(
   messaging: MessagingHandle,
   driver: DriverId,
   log: Logger,
+  listener: FollowListener,
+  wasIgnored = false,
 ): FollowedDriver {
   const introspect = address(driver, reservedTails.introspect);
   let table: DriverTable | undefined;
-  let ignored = false;
+  let ignored = wasIgnored;
 
   const source: IntrospectionSource = {
     get: async (since) => {
@@ -46,7 +63,9 @@ export function followDriver(
     watch: (onAnswer) => {
       messaging.subscribe(introspect, (event) => {
         const parsed = answer.safeParse(event.value);
-        if (parsed.success) onAnswer(parsed.data);
+        if (!parsed.success) return;
+        onAnswer(parsed.data);
+        if (!ignored) listener.introspected(event);
       });
       return () => {
         messaging.unsubscribe(introspect);
@@ -60,13 +79,14 @@ export function followDriver(
     // the guards take a wire value, which the answer came as
     const value: Value = z.custom<Value>().parse(body);
     if (body.type !== 'driver-kit') {
-      if (!ignored) {
-        log.warn('a driver not built on driver-kit is not relayed', { driver, type: body.type });
-      }
-      ignored = true;
       table = undefined;
+      if (ignored) return;
+      log.warn('a driver not built on driver-kit is not relayed', { driver, type: body.type });
+      ignored = true;
+      listener.ignored();
       return;
     }
+    const first = table === undefined;
     ignored = false;
     if (isDriverKitIntrospection(value)) table = DriverTable.of(value);
     else if (isDriverKitChange(value)) table = table?.with(value);
@@ -74,6 +94,7 @@ export function followDriver(
       log.warn('a malformed introspection', { driver });
       table = undefined;
     }
+    if (table !== undefined) listener.tabled(first);
   };
 
   const stop = followIntrospection(source, take);

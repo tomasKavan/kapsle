@@ -19,9 +19,19 @@ function shortened(reason: string): string {
 
 /** A WebSocket as the session protocol sees it; a binary frame closes it with 1003 (33 §2). */
 export function socketConnection(socket: WebSocket): WireConnection {
+  const drained: (() => void)[] = [];
+  /** Runs once a frame has left the process, or could not. */
+  const sent = (error?: Error | null): void => {
+    if (error || socket.readyState !== WebSocket.OPEN || socket.bufferedAmount > 0) return;
+    for (const cb of drained) cb();
+  };
   return {
     send(frame) {
-      socket.send(frame);
+      socket.send(frame, sent);
+    },
+    bufferedBytes: () => socket.bufferedAmount,
+    onDrain(cb) {
+      drained.push(cb);
     },
     onFrame(cb) {
       socket.on('message', (data, isBinary) => {
