@@ -34,6 +34,7 @@ export type { Session } from './session.js';
 export type { SessionHost } from './session-host.js';
 export type { SessionHostOptions } from './session-host-options.js';
 export type { Upgrade } from './upgrade.js';
+export type { UploadOptions } from './upload-options.js';
 export type { WireConnection } from './wire-connection.js';
 export { ws } from './ws.js';
 export type { WsExtension } from './ws-extension.js';

@@ -928,6 +928,9 @@ export function signalFor(clock: Clock, deadline: Deadline): AbortSignal;
 export { StructSchema }
 
 // @public
+export const systemCalendar: CalendarClock;
+
+// @public
 export class SystemClock implements Clock {
     // (undocumented)
     now(): Millis;

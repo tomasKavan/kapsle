@@ -24,6 +24,8 @@ export type ListenerSetup = Partial<Omit<WsListenerOptions, 'extensions' | 'cloc
   readonly extensions?: readonly WsExtension[];
   /** Leaves `mdns` out of the options, so the listener's own default holds. */
   readonly defaultMdns?: boolean;
+  /** In place of a new one at 0. */
+  readonly clock?: FakeClock;
 };
 
 export interface Listening {
@@ -35,9 +37,8 @@ export interface Listening {
 }
 
 export async function startListener(setup: ListenerSetup = {}): Promise<Listening> {
-  const clock = new FakeClock();
   const log = new FakeLogger();
-  const { extensions = [], defaultMdns = false, ...options } = setup;
+  const { extensions = [], defaultMdns = false, clock = new FakeClock(), ...options } = setup;
   const listener = createWsListener({
     apiId: apiId('ws'),
     kapsleVersion: '1.2.3',

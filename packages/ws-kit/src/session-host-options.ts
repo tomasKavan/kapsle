@@ -1,8 +1,9 @@
 import type { Limits } from '@kapsle/client';
-import type { ApiId, Clock, Logger, MessagingHandle } from '@kapsle/module-sdk';
+import type { ApiId, CalendarClock, Clock, Logger, MessagingHandle } from '@kapsle/module-sdk';
 
 import type { ExtensionContexts } from './extension-contexts.js';
 import type { HostedExtension } from './hosted-extension.js';
+import type { UploadOptions } from './upload-options.js';
 
 /** What a session host is built from. */
 export interface SessionHostOptions {
@@ -20,7 +21,11 @@ export interface SessionHostOptions {
   readonly highWaterBytes?: number;
   /** This long above `highWaterBytes` closes with 4429; default 30 000 (33 §11). */
   readonly stallMs?: number;
-  /** Times the hello, `Session.receive` and `stallMs`. */
+  /** Absent: the api takes no uploads (33 §9). */
+  readonly upload?: UploadOptions;
+  /** For the `exp` of an upload's ref; default the system's. */
+  readonly calendar?: CalendarClock;
+  /** Times the hello, `Session.receive`, `stallMs` and the expiry of uploads. */
   readonly clock: Clock;
   readonly log: Logger;
 }

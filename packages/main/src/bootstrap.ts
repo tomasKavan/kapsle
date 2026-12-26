@@ -1,4 +1,10 @@
-import { apiId, createPluginRegistry, driverId, SystemClock } from '@kapsle/module-sdk';
+import {
+  apiId,
+  createPluginRegistry,
+  driverId,
+  SystemClock,
+  systemCalendar,
+} from '@kapsle/module-sdk';
 import type {
   CalendarClock,
   Clock,
@@ -22,7 +28,6 @@ import {
   type PlainEntry,
   type SpawnMessage,
 } from './runner-messages.js';
-import { systemCalendar } from './system-calendar.js';
 
 /** The bootstrap's end of the channel to its runner. */
 export interface BootstrapPort {
