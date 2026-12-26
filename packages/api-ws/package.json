@@ -30,6 +30,14 @@
     "node": ">=24.0.0"
   },
   "kapsle": {
-    "manifest": 2
+    "manifest": 2,
+    "contributes": [
+      {
+        "kind": "api",
+        "id": "ws",
+        "path": "./dist/index.js",
+        "export": "wsPlugin"
+      }
+    ]
   }
 }

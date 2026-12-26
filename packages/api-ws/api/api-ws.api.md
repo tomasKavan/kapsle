@@ -4,8 +4,72 @@
 
 ```ts
 
+import type { ModuleDescriptor } from '@kapsle/module-sdk';
+import type { Plugin } from '@kapsle/module-sdk';
+import type { PluginRef } from '@kapsle/module-sdk';
+import type { WsKit } from '@kapsle/ws-kit';
+
 // @public
 export const packageName: string;
+
+// @public
+export interface WsApiConfig {
+    readonly extensions: readonly PluginRef[];
+    // (undocumented)
+    readonly limits?: WsLimitsConfig | undefined;
+    // (undocumented)
+    readonly listen?: WsListenConfig | undefined;
+    // (undocumented)
+    readonly mdns: boolean;
+    // (undocumented)
+    readonly publicUrl?: string | undefined;
+    // (undocumented)
+    readonly trustedProxies: readonly string[];
+    // (undocumented)
+    readonly upload?: WsUploadConfig | undefined;
+}
+
+// @public
+export interface WsLimitsConfig {
+    // (undocumented)
+    readonly defaultTimeoutMs?: number | undefined;
+    // (undocumented)
+    readonly highWaterBytes?: number | undefined;
+    // (undocumented)
+    readonly maxMessageBytes?: number | undefined;
+    // (undocumented)
+    readonly maxSessions?: number | undefined;
+    // (undocumented)
+    readonly maxSubscriptions?: number | undefined;
+    // (undocumented)
+    readonly maxTimeoutMs?: number | undefined;
+    // (undocumented)
+    readonly stallMs?: number | undefined;
+}
+
+// @public
+export interface WsListenConfig {
+    // (undocumented)
+    readonly host: string;
+    // (undocumented)
+    readonly port: number;
+    // (undocumented)
+    readonly tls?: {
+        readonly certFile: string;
+        readonly keyFile: string;
+    } | undefined;
+}
+
+// @public
+export const wsPlugin: Plugin<ModuleDescriptor<WsApiConfig>, WsKit>;
+
+// @public
+export interface WsUploadConfig {
+    // (undocumented)
+    readonly maxBytes: number;
+    // (undocumented)
+    readonly maxRefs: number;
+}
 
 // (No @packageDocumentation comment for this package)
 
