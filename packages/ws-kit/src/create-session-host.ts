@@ -8,8 +8,10 @@ import { DEFAULT_LIMITS } from './default-limits.js';
 import { createGate } from './gate.js';
 import { createUploads, type Uploads } from './create-uploads.js';
 import type { HostedExtension } from './hosted-extension.js';
+import { RequestsInFlight } from './requests-in-flight.js';
 import type { SessionHostOptions } from './session-host-options.js';
 import type { SessionHost } from './session-host.js';
+import { settleWithin } from './settle-within.js';
 import { SubscriptionHub } from './subscription-hub.js';
 import type { WsExtension } from './ws-extension.js';
 
@@ -25,16 +27,9 @@ async function stopExtensions({ extensions, clock, log }: SessionHostOptions): P
       log.error('stop failed', error, { extension: id });
     }
   };
-  const done = new AbortController();
-  const late = clock.sleep(STOP_DEADLINE_MS, done.signal).then(
-    () => {
-      log.warn('an extension did not stop in time');
-    },
-    // aborted: all stopped
-    () => undefined,
-  );
-  await Promise.race([Promise.all(extensions.map(stop)), late]);
-  done.abort();
+  await settleWithin(clock, STOP_DEADLINE_MS, Promise.all(extensions.map(stop)), () => {
+    log.warn('an extension did not stop in time');
+  });
 }
 
 /** The session host of an api, and the uploads its listener receives the bytes of. */
@@ -89,7 +84,9 @@ export function createHost(options: SessionHostOptions): Host {
     detach = attachContexts(options.contexts, gate, hub, messaging);
   } else gate.watch(hub);
   const connections = new Set<Connection>();
+  const requests = new RequestsInFlight(clock);
   const shared = {
+    requests,
     gate,
     hub,
     options,
@@ -105,10 +102,15 @@ export function createHost(options: SessionHostOptions): Host {
 
   const sessions: SessionHost = {
     acceptConnection(conn, upgrade = { ip: '', headers: {} }) {
-      if (stopping !== undefined) conn.close(1001);
+      if (stopping !== undefined || requests.draining) conn.close(1001);
       else connections.add(new Connection(conn, upgrade, shared));
     },
-    drain: () => Promise.reject(new Error('NotImplemented')),
+    drain() {
+      // first, so nothing an `onClose` causes is taken as a new request
+      const drained = requests.drain();
+      for (const connection of connections) connection.closeUnlessOpen(1001);
+      return drained;
+    },
     stop() {
       if (stopping !== undefined) return stopping;
       for (const connection of connections) connection.close(1001);

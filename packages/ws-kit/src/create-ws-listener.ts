@@ -12,7 +12,9 @@ import { createHost } from './create-session-host.js';
 import { createUpgradeHandler } from './create-upgrade-handler.js';
 import { DEFAULT_LIMITS } from './default-limits.js';
 import { mdnsTxt } from './mdns.js';
+import { DRAIN_DEADLINE_MS, RequestsInFlight } from './requests-in-flight.js';
 import { createRoutes } from './routes.js';
+import { settleWithin } from './settle-within.js';
 import type { WsListenerDeps } from './ws-listener-deps.js';
 import type { WsListenerOptions } from './ws-listener-options.js';
 import type { WsListener } from './ws-listener.js';
@@ -74,12 +76,14 @@ export function createWsListener(options: WsListenerOptions, deps?: WsListenerDe
   const instance = `${apiId}-${hostname().replace(/\..*$/, '')}`.slice(0, MAX_INSTANCE_NAME);
   const mdns = deps?.mdns ?? createMdnsAdvertiser(instance, clock, log);
 
+  const http = new RequestsInFlight(clock);
   /** Every TCP connection, so `stop` can cut the ones that do not end. */
   const sockets = new Set<Socket>();
   let server: Server | undefined;
   let withdraw: (() => Promise<void>) | undefined;
   let starting: Promise<number> | undefined;
   let stopping: Promise<void> | undefined;
+  let unlisting: Promise<{ readonly closed: Promise<void> }> | undefined;
 
   const advertise = async (port: number): Promise<void> => {
     try {
@@ -106,13 +110,20 @@ export function createWsListener(options: WsListenerOptions, deps?: WsListenerDe
     const shared = { publicUrl, forwarded, clock, log };
     created.on(
       'request',
-      createRequestHandler({ ...shared, routes, uploads, maxBodyBytes: maxMessageBytes }),
+      createRequestHandler({
+        ...shared,
+        routes,
+        uploads,
+        maxBodyBytes: maxMessageBytes,
+        requests: http,
+      }),
     );
     created.on(
       'upgrade',
       createUpgradeHandler({
         ...shared,
         host: sessions,
+        draining: () => http.draining,
         maxSessions: options.maxSessions ?? DEFAULT_MAX_SESSIONS,
         maxMessageBytes,
       }),
@@ -121,37 +132,47 @@ export function createWsListener(options: WsListenerOptions, deps?: WsListenerDe
     return port;
   };
 
+  /** Closes the port and withdraws mDNS, once; `closed` resolves when every connection ended. */
+  const unlist = (): Promise<{ readonly closed: Promise<void> }> =>
+    (unlisting ??= (async () => {
+      // a failed `start` is its caller's to report
+      await starting?.catch(() => undefined);
+      const closed = new Promise<void>((resolve) => {
+        if (server === undefined) resolve();
+        else
+          server.close(() => {
+            resolve();
+          });
+      });
+      try {
+        await withdraw?.();
+      } catch (error) {
+        log.error('mDNS withdrawal failed', error);
+      }
+      return { closed };
+    })());
+
+  const drain = (): Promise<void> => {
+    // both at once, so they share the 2 s; the deadline here is for the mDNS withdrawal
+    const answered = Promise.all([sessions.drain(), http.drain()]);
+    return settleWithin(clock, DRAIN_DEADLINE_MS, Promise.all([answered, unlist()]));
+  };
+
   const close = async (): Promise<void> => {
-    // a failed `start` is its caller's to report
-    await starting?.catch(() => undefined);
-    try {
-      await withdraw?.();
-    } catch (error) {
-      log.error('mDNS withdrawal failed', error);
-    }
-    const closed = new Promise<void>((resolve) => {
-      if (server === undefined) resolve();
-      else
-        server.close(() => {
-          resolve();
-        });
-    });
+    const { closed } = await unlist();
     await sessions.stop();
-    const done = new AbortController();
-    clock.sleep(STOP_DEADLINE_MS, done.signal).then(
-      () => {
-        for (const socket of sockets) socket.destroy();
-      },
-      // aborted: everything closed in time
-      () => undefined,
-    );
+    // also those that fell idle after the port was closed
+    server?.closeIdleConnections();
+    await settleWithin(clock, STOP_DEADLINE_MS, closed, () => {
+      for (const socket of sockets) socket.destroy();
+    });
+    // the sockets may have been cut just now
     await closed;
-    done.abort();
   };
 
   return {
     start: () => (starting ??= open()),
-    drain: () => Promise.reject(new Error('NotImplemented')),
+    drain,
     stop: () => (stopping ??= close()),
   };
 }
