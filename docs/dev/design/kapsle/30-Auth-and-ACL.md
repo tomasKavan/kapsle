@@ -414,7 +414,7 @@ Close codes 4401, 4403, 4408 and 4410 are 33 §2's list.
 
 ### 9.2. `acl`
 
-§5.3 and §8.2. It also fills every `actor` member (29 §5) from `session.state.auth`, or from the PIN's user for that call, or — from a delegating peer — keeps the one it was sent (§11.4).
+§5.3 and §8.2. It also fills every `actor` member (29 §5) from `session.state.auth`, or from the PIN's user for that call, or — from a delegating peer — keeps the one it was sent (§11.4). ws-kit has removed these members before the hook runs, so `acl` reads the peer's from `ctx.sent` (33 §5). It checks the `argsHash` of a proof (§8.2) against `ctx.sent` too: the client made it over what it sent.
 
 ## 10. Enrolled clients
 

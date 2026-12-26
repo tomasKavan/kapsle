@@ -67,7 +67,7 @@ interface ClientHello {
 interface ServerHello {
   readonly type: 'hello';
   readonly v: 1;
-  readonly apiId: ApiId;                // the SPA warns before a change reloads this api (03 §7)
+  readonly apiId: string;               // the SPA warns before a change reloads this api (03 §7)
   readonly kapsleVersion: string;     // a remote's version, checked by 19 §7
   readonly session: string;             // the session id, sent inside as Origin.client (§5)
   readonly limits: Limits;
@@ -107,12 +107,12 @@ The messages of 05 §2, as JSON text frames, with three differences:
 | `v` | on every message | once, in the hello |
 
 ```ts
-// @kapsle/client — wire types
+// @kapsle/client — wire types; `Method` and `ResponseError` (05 §2) are defined here too
 type ApiAddress = `$${string}`;                                   // §4
 
 interface WireRequest {
   readonly id: string;
-  readonly address: Address | ApiAddress;
+  readonly address: string;                                       // a driver's address (05 §3) or an ApiAddress
   readonly method: Method;
   readonly payload?: Value;
   readonly options?: Readonly<Record<string, Value>>;
@@ -133,8 +133,8 @@ type WireResponse =
   | { readonly re: string; readonly ok: false; readonly error: WireError };
 
 interface WireEvent {
-  readonly address: Address | ApiAddress;
-  readonly seq?: Seq;                                             // absent: the api's own read (§6.2)
+  readonly address: string;
+  readonly seq?: number;                                          // absent: the api's own read (§6.2)
   readonly value?: Value;
   readonly error?: WireError;                                     // only on the api's own read
 }
@@ -154,6 +154,7 @@ type WireError =
 ```
 
 - **Kinds by their fields,** as inside: `type` → control, `method` → request, `re` → response, else an event.
+- **Plain strings and numbers.** A client passes an address as it is written. ws-kit makes the branded `Address` (05 §2) when it parses a frame (basics/02 §3.1); an address that is neither a driver's nor the api's → `unknown-address`.
 - **`id`** is the client's, unique among its requests in flight.
 - **Order.** Responses in any order. Events for one address in order.
 - **`maxMessageBytes`** limits what the client sends. What the api sends is not limited: an introspection can be larger.
@@ -173,10 +174,10 @@ What `@kapsle/client` gives a script or a browser module. One instance is one se
 interface KapsleClient {
   readonly state: ClientState;                                      // 'connecting' | 'open' | 'reconnecting' | 'closed'
   readonly hello: ServerHello | null;                               // null until the first server hello
-  get(address: Address | ApiAddress, opts?: CallOptions): Promise<Value>;
-  set(address: Address, payload: Value, opts?: CallOptions): Promise<Value>;
-  call(address: Address, payload?: Value, opts?: CallOptions): Promise<Value>;
-  subscribe(address: Address | ApiAddress, on: (e: WireEvent) => void): () => void;   // returns the unsubscribe
+  get(address: string, opts?: CallOptions): Promise<Value>;
+  set(address: string, payload: Value, opts?: CallOptions): Promise<Value>;
+  call(address: string, payload?: Value, opts?: CallOptions): Promise<Value>;
+  subscribe(address: string, on: (e: WireEvent) => void): () => void;   // returns the unsubscribe
   onState(fn: (s: ClientState) => void): () => void;
   close(): void;
 }
@@ -191,7 +192,7 @@ function createClient(cfg: {
   readonly reconnect?: { readonly minMs: number; readonly maxMs: number };   // default 500 … 10 000, jittered
 }): KapsleClient;
 
-interface ProofNeed { readonly address: Address; readonly method: Method; readonly kinds: readonly WireProof['kind'][]; readonly nonce: string; readonly exp: number }
+interface ProofNeed { readonly address: string; readonly method: Method; readonly kinds: readonly WireProof['kind'][]; readonly nonce: string; readonly exp: number }
 ```
 
 - **A failed request rejects with `ClientError`** carrying the `WireError`; a lost connection rejects what is in flight with `{ kind: 'ws', code: 'connection-lost' }`.
@@ -220,12 +221,22 @@ An address that starts with `$` and has no `:` belongs to the api, not to a driv
 
 ## 5. Relay
 
+**Before the hooks** ws-kit removes from a `CALL` every member its argument schema marks `actor` (29 §5), so a client's value is never relayed, with or without `acl`. It finds them in the api's copy of the driver's introspection. The hooks get the request as sent in `ctx.sent`; what a hook writes into `ctx.msg` is relayed.
+
+```jsonc
+→ { "id": "7", "address": "home:device.local.12.lock", "method": "CALL", "payload": { "by": { "realm": "idp", "id": "u-1" } } }
+// ctx.sent.payload           { "by": { "realm": "idp", "id": "u-1" } }
+// ctx.msg.payload            {}                                              // relayed like this without `acl`
+// ctx.msg.payload after acl  { "by": { "realm": "idp", "id": "u-42", … } }   // the session's user
+```
+
 What ws-kit does with a request after the `beforeRequest` hooks (§7):
 
 | Step | |
 |---|---|
 | driver | must be relayed: in `drivers:`, not `kv` (29 §6), not an extension's private link (§7), built on driver-kit — else `unknown-address` |
 | field marked `inClients: 'forbidden'` (09 §3.2) | `unknown-address`, as if it did not exist |
+| a `CALL` (not `$refs`) whose field was not in the introspection before the hooks | `not-ready` while the api has no introspection of the driver, else `unknown-address` |
 | `{ "$upload": ref }` in the payload | replaced by the uploaded bytes (§9) |
 | `origin` | `{ instanceId: <apiId>, instanceType: 'api', client: <session id> }` |
 | `deadline` | now + `timeoutMs` (`defaultTimeoutMs` if absent), clamped to `maxTimeoutMs` |
@@ -320,7 +331,12 @@ interface Session {
 
 interface WsRefusal extends Error { readonly code: number; readonly reason?: string }   // made by `ws.refusal(code, reason?)` — the `ws` kit
 
-interface RequestCtx  { readonly session: Session; msg: WireRequest; refuse(error: { kind: string; code: string; detail?: string }): void }
+interface RequestCtx {
+  readonly session: Session;
+  readonly sent: WireRequest;                       // as the client sent it, `actor` members included (§5)
+  msg: WireRequest;                                 // what is relayed
+  refuse(error: { kind: string; code: string; detail?: string }): void;
+}
 interface ResponseCtx { readonly session: Session; readonly msg: WireRequest; res: WireResponse }
 interface IntrospectCtx { readonly session: Session; readonly driver: DriverId; payload: Value }
 
@@ -353,7 +369,7 @@ interface ExtensionContext {
 - **Own addresses.** Every pattern starts with `$ext.<the extension's id>.`; another prefix, or two extensions' patterns overlapping, fail the api's `start`. A method not declared → `unknown-address`. `SUBSCRIBE` is ws-kit's: it records the session and answers with a read through `onApiRequest` (§6.2); later values come from `publish`.
 - **One entry per extension id** in an api's list; a second fails `start`, because both would share `ext.<id>.` in `kv`.
 - **Private links** (`declaredLinks`, 04 §8) join the api's links; they are never relayed (§5) and not in `$links`.
-- **A hook that throws:** in `onConnection` (not a `WsRefusal`) → close 1011; in `beforeRequest`/`afterRequest` → the request answers `internal-error` with a ref (29 §8); in `onPush` → the event is dropped. Each is logged.
+- **A hook that throws:** in `onConnection` (not a `WsRefusal`) → close 1011; in `beforeRequest`/`afterRequest` → the request answers `internal-error` with a ref (29 §8); in `onPush` → the event is dropped; in a route's `handle` (§8) → 500 with an empty body. Each is logged.
 - **Cleanup by ws-kit:** on drain and stop it drops every subscription and callback of an extension, then calls its `stop()`. An api has no reload (29 §3), so an extension has none either.
 - **In config:** `extensions: Values.array(Values.plugin('ws-extension'))` — list order is the onion order. `main` checks each one's config and adds its `declaredLinks` to the api's links (04 §8). The WS API takes its list from config (§1); the Home API fixes auth and acl (35).
 
@@ -370,7 +386,22 @@ One listener serves the WebSocket and a few HTTP routes. There is no REST copy o
 
 Anything else is 404.
 
-- **Two claims on one path** — ws-kit's or another extension's — fail the api's `start`.
+```ts
+// ws-kit — `Request` and `Response` are the web ones, Node's globals, not 05 §2's
+interface HttpRoute {
+  readonly method: 'GET' | 'POST';
+  readonly path: string;            // '/auth/login'; a trailing '*' matches the rest, also an empty one: '/ui/*'
+  handle(req: Request, from: { readonly ip: string }): Promise<Response>;   // `ip` as in session.upgrade
+}
+
+// a test needs no socket
+const res = await route.handle(new Request('https://byt3.t86.cz/auth/login?next=/ui/'), { ip: '10.0.0.7' });
+```
+
+- **`req.url`** has the scheme and host the client used, after `trustedProxies`: `https:` means TLS to us or to a trusted proxy (30 §3.4).
+- **The longest path wins** within one extension: `/ui/plugins.json` before `/ui/*`. The query is not part of the match.
+- **The body** is read before `handle` is called; above `maxMessageBytes` (§11) → 413.
+- **Two claims on one path** fail the api's `start`: the same method and path twice in one extension, or a path that overlaps ws-kit's or another extension's.
 - **`trustedProxies`** (IPs or CIDRs): only a request from one of them has its `X-Forwarded-For`, `-Proto` and `-Host` believed. `session.upgrade.ip` is the client after them.
 - **mDNS** (`mdns`, on by default): advertises `_kapsle._tcp` with TXT `apiId`, `v`, `path=/ws`, plus every extension's `mdnsTxt()`. An HTTP GET whose `Host` is a `.local` name gets 308 to the same path on `publicUrl` (30 §12); an upgrade is not redirected.
 
@@ -459,14 +490,17 @@ Tier 1 (basics/03), with fixture drivers (09 §8.1), a fixture extension and a `
 
 - **Connection:** no hello in 10 s → 4408 (`FakeClock`); wrong `v` → `unsupported`, 4426; a request before the server hello → 4400; extensions run in list order and a `WsRefusal` stops the next ones.
 - **Relay:** `timeoutMs` clamped; `kv`, a private link, a driver outside driver-kit (absent from `$links` too) and an `inClients: 'forbidden'` field → `unknown-address`; a duplicate `id` refused; call progress by the client's id; `$unreachable` is relayed for `GET` and `SUBSCRIBE`.
+- **Actor:** a client's `actor` member never reaches the driver, also with no extension; a hook finds it in `ctx.sent`, and what the hook writes reaches the driver; a `CALL` before the driver's introspection → `not-ready`.
 - **Hooks:** onion order; a throwing `beforeRequest` → `internal-error` with a ref; `onPush` returning `null` drops the event.
 - **Extension addresses:** an undeclared `$ext.…` address or method → `unknown-address`; a pattern outside the extension's prefix, an overlap or a repeated extension id fails `start`; `SUBSCRIBE` → a read through `onApiRequest`, then `publish` reaches only the sessions it selects; `ctx.kv` keys land under `ext.<id>.`.
+- **Routes:** the same route twice in one extension, or a path overlapping ws-kit's or another extension's, fails `start`.
 
 **Tier 2/3 (E2E)** — cases that join modules or touch a transport:
 
 With fixture drivers (09 §8.1), a fixture extension and a real WS client:
 
 - **Connection:** a foreign `Origin` → 403; a hello, a request and its response over a real socket.
+- **Routes:** the longest path wins; a body above `maxMessageBytes` → 413; `X-Forwarded-Proto: https` makes `req.url` `https:` only from a trusted proxy; a throwing `handle` → 500 with an empty body.
 - **Subscriptions:** two sessions on one address → one internal subscription, gone after both leave; `SUBSCRIBE` → a read without `seq`; a read older than a driver's event is dropped.
 - **Loss and return:** kill the fixture → `$links` down; respawn → `$links` up and a fresh read per subscription (29 §7).
 - **Backpressure:** a client that does not read gets only the newest value per address, then 4429 after `stallMs`.
@@ -481,9 +515,9 @@ In `client/testing` and `ws-kit/testing` (`basics/03-Testing.md` §1.1.6).
 ```ts
 class FakeKapsleClient implements KapsleClient {
   constructor(opts?: { hello?: Partial<ServerHello> })                       // starts 'open'
-  answer(address: Address | ApiAddress, op: 'get' | 'set' | 'call',
+  answer(address: string, op: 'get' | 'set' | 'call',
          reply: Value | ClientError | ((arg: Value) => Value | ClientError)): void   // what the api says; an introspection is a `get` answer
-  push(address: Address | ApiAddress, value: Value, seq?: number): void     // an event to the subscribers
+  push(address: string, value: Value, seq?: number): void                   // an event to the subscribers
   drop(): void                                                               // 'reconnecting'; in flight rejects { kind: 'ws', code: 'connection-lost' }
   restore(): void                                                            // 'open'; each live subscription gets the current value first
   readonly requests: readonly { op: 'get' | 'set' | 'call' | 'subscribe' | 'unsubscribe'; address: string; payload?: Value; opts?: CallOptions }[]
