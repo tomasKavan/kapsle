@@ -139,6 +139,7 @@ export function createGate(options: {
           watcher?.dropped(id);
           watcher?.linksChanged();
         },
+        relayedAgain: () => watcher?.linksChanged(),
       },
       ignored,
     );

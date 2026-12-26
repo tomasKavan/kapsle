@@ -32,6 +32,8 @@ export interface FollowListener {
   tabled(first: boolean): void;
   /** The driver turned out not to be built on driver-kit. */
   ignored(): void;
+  /** An ignored driver turned out to be built on driver-kit now. */
+  relayedAgain(): void;
 }
 
 const typed = z.object({ type: z.string() });
@@ -87,7 +89,10 @@ export function followDriver(
       return;
     }
     const first = table === undefined;
-    ignored = false;
+    if (ignored) {
+      ignored = false;
+      listener.relayedAgain();
+    }
     if (isDriverKitIntrospection(value)) table = DriverTable.of(value);
     else if (isDriverKitChange(value)) table = table?.with(value);
     else {
