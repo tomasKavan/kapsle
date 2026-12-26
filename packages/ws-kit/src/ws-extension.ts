@@ -40,6 +40,9 @@ export interface WsExtension {
   readonly apiAddresses?: readonly ApiAddressDecl[];
   /** Answers `GET`, `SET` and `CALL` on them, after every `beforeRequest`. */
   onApiRequest?(ctx: ApiRequestCtx): Promise<Value>;
-  /** On drain and stop, after ws-kit dropped its subscriptions and callbacks (33 §7). */
+  /**
+   * On the api's `stop`, not on `drain`: a request in flight may need the extension (33 §2.1). Runs
+   * after the sessions are closed and ws-kit dropped its subscriptions and callbacks (33 §7).
+   */
   stop?(): Promise<void>;
 }

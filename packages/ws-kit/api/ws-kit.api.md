@@ -193,6 +193,7 @@ export interface Session {
 // @public
 export interface SessionHost {
     acceptConnection(conn: WireConnection, upgrade?: Upgrade): void;
+    drain(): Promise<void>;
     stop(): Promise<void>;
 }
 
@@ -300,6 +301,7 @@ export interface WsKit {
 
 // @public
 export interface WsListener {
+    drain(): Promise<void>;
     start(): Promise<number>;
     stop(): Promise<void>;
 }

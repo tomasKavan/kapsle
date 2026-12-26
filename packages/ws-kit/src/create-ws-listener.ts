@@ -151,6 +151,7 @@ export function createWsListener(options: WsListenerOptions, deps?: WsListenerDe
 
   return {
     start: () => (starting ??= open()),
+    drain: () => Promise.reject(new Error('NotImplemented')),
     stop: () => (stopping ??= close()),
   };
 }

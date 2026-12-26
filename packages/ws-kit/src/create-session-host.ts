@@ -108,6 +108,7 @@ export function createHost(options: SessionHostOptions): Host {
       if (stopping !== undefined) conn.close(1001);
       else connections.add(new Connection(conn, upgrade, shared));
     },
+    drain: () => Promise.reject(new Error('NotImplemented')),
     stop() {
       if (stopping !== undefined) return stopping;
       for (const connection of connections) connection.close(1001);
