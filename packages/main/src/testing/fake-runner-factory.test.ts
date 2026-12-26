@@ -44,6 +44,20 @@ describe('FakeRunnerFactory', () => {
     expect(factory.runner('api', 'x').calls).toEqual([{ method: 'start', args: [] }]);
   });
 
+  it('[02 §10.9] records setDaemonLogFile in its calls alone; no args for undefined', () => {
+    const factory = new FakeRunnerFactory();
+    const a = spawn(factory, 'driver', 'a');
+
+    a.setDaemonLogFile('/var/log/kapsle.log');
+    a.setDaemonLogFile(undefined);
+
+    expect(factory.calls).toEqual([
+      { kind: 'driver', id: 'a', method: 'setDaemonLogFile', args: ['/var/log/kapsle.log'] },
+      { kind: 'driver', id: 'a', method: 'setDaemonLogFile', args: [] },
+    ]);
+    expect(factory.runner('driver', 'a').calls).toEqual([]);
+  });
+
   it('[02 §10.9] hold() keeps the call pending until released', async () => {
     const factory = new FakeRunnerFactory();
     spawn(factory, 'driver', 'a');

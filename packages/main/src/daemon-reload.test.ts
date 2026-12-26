@@ -870,3 +870,88 @@ describe('reload: main', () => {
     expect((await applied(daemon, BASE)).issues).toEqual([]);
   });
 });
+
+describe("reload: the daemon's log file", () => {
+  const fileA = () => join(root, 'a.log');
+  const fileB = () => join(root, 'b.log');
+  const logging = (file?: string, level = 'info'): Entry => ({
+    logging: { level, ...(file === undefined ? {} : { file }) },
+  });
+  const RUNNERS = [
+    ['api', 'ws'],
+    ['driver', 'EXT'],
+    ['driver', 'PLC'],
+    ['driver', 'kv'],
+  ] as const;
+  const EVERY_RUNNER = RUNNERS.map(([kind, id]) => `setDaemonLogFile ${kind} ${id}`);
+
+  it('[05 §13] a reload of only main.logging.file calls no prepareReload or reload', async () => {
+    const daemon = await started({ main: logging(fileA()), ...BASE });
+    const since = mark();
+
+    await applied(daemon, { main: logging(fileB()), ...BASE });
+
+    expect(since.calls().sort()).toEqual(EVERY_RUNNER);
+    expect(since.spawns()).toEqual([]);
+  });
+
+  it.each(['added', 'changed', 'removed'] as const)(
+    '[02 §10.7] main.logging.file %s: every runner gets it before any prepare, unchanged ones only that',
+    async (how) => {
+      const before = how === 'added' ? undefined : fileA();
+      const after = how === 'removed' ? undefined : fileB();
+      const daemon = await started({ main: logging(before), ...BASE });
+      const since = mark();
+
+      await applied(daemon, { main: logging(after), ...CHANGED });
+
+      expect(since.calls().slice(0, RUNNERS.length).sort()).toEqual(EVERY_RUNNER);
+      for (const [kind, id] of RUNNERS) {
+        expect(since.args(kind, id, 'setDaemonLogFile')).toEqual([
+          after === undefined ? [] : [after],
+        ]);
+        expect(since.of(kind, id)).toEqual(
+          id === 'PLC'
+            ? ['setDaemonLogFile', 'prepareReload', 'commitReload']
+            : ['setDaemonLogFile'],
+        );
+      }
+    },
+  );
+
+  it('[02 §10.7] main.logging.file not changed: no running instance gets it', async () => {
+    const daemon = await started({ main: logging(fileA()), ...BASE });
+    const since = mark();
+
+    await applied(daemon, { main: logging(fileA(), 'debug'), ...CHANGED });
+
+    expect(since.calls()).toEqual(['prepareReload driver PLC', 'commitReload driver PLC']);
+  });
+
+  it.each(['unchanged', 'changed'] as const)(
+    '[02 §10.7] an added or replaced instance gets the set path before configure, path %s',
+    async (how) => {
+      const file = () => (how === 'changed' ? fileB() : fileA());
+      const daemon = await started({ main: logging(fileA()), ...BASE });
+      const since = mark();
+
+      await applied(daemon, {
+        main: logging(file()),
+        drivers: { ...BASE.drivers, PLC: ok('plc', { run: 'child_process' }), NEW: ok('new') },
+        apis: BASE.apis,
+      });
+
+      expect(since.of('driver', 'NEW')).toEqual(['setDaemonLogFile', 'configure', 'start']);
+      expect(since.args('driver', 'NEW', 'setDaemonLogFile')).toEqual([[file()]]);
+      // what comes after the stop of the old runner is the new one's
+      const replaced = since.of('driver', 'PLC');
+      expect(replaced.slice(replaced.indexOf('stop'))).toEqual([
+        'stop',
+        'setDaemonLogFile',
+        'configure',
+        'start',
+      ]);
+      expect(since.args('driver', 'PLC', 'setDaemonLogFile').at(-1)).toEqual([file()]);
+    },
+  );
+});
