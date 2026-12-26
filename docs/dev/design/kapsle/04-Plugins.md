@@ -468,7 +468,7 @@ The code that builds and stages a generation is the package `plugin-stage`: the 
 function tryLock(pluginsDir: string): { release(): void } | undefined    // undefined: someone else holds it
 
 interface NpmRunner {                                     // the real one spawns `npm`; callers pass it only in tests
-  install(spec: string, dir: string, opts: { deadlineMs: number }): Promise<{ name: string; version: string; integrity: string }>
+  install(spec: string, dir: string, opts: { registry: string; deadlineMs: number }): Promise<{ name: string; version: string; integrity: string }>
 }
 ```
 
@@ -488,7 +488,7 @@ npm install --omit=dev --ignore-scripts --no-audit --no-fund --no-update-notifie
 - **No `npm ci`.** A generation is a directory and rollback only moves a pointer, so nothing is installed from a lock again. The lock of a generation is its record (§9.2).
 - **No `kapsle` or `@kapsle/*` in a generation.** A plugin uses them for types only (§5.1a), so they are `devDependencies` and never installed — there is no `peerDependencies` of them; a generation that ends up holding one is refused. A runtime `import` of one does not resolve, and the plugin is `load-failed`. One object per plugin is the registry's work, not a shared copy's: a template and the home driver both get a `DeviceType` from `resolve` (09 §3.6).
 - **Checked before staging.** After npm, the `main` driver runs assembly (§6.1) over the would-be roots. A package that would not be `active` is refused, and nothing is staged.
-- **The registry** is `main.plugins.registry` (02 §7 step 3), by default `https://registry.npmjs.org`. A private registry's credentials: not in v1.
+- **The registry** is `main.plugins.registry` (02 §7 step 3), by default `https://registry.npmjs.org`. The `main` driver gets it, `locked` and the roots in `ControlSnapshot.plugins` (03 §2.2). A private registry's credentials: not in v1.
 
 ### 9.4. Activation
 
@@ -595,7 +595,7 @@ Behavioural, implements `PluginRegistry` (§6.2): `has` and `list` answer from w
 class FakeNpm implements NpmRunner {
   publish(pkg: { name: string; version: string; files: Record<string, string>; integrity?: string }): void   // the registry knows it
   fail(kind: 'npm-failed' | 'timeout', times = 1): void                 // the next installs fail so
-  readonly runs: readonly { spec: string; dir: string }[]
+  readonly runs: readonly { spec: string; dir: string; registry: string }[]
 }
 ```
 
