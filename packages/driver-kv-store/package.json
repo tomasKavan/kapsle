@@ -13,7 +13,8 @@
   "types": "./dist/index.d.ts",
   "files": [
     "dist",
-    "!dist/**/*.test.*"
+    "!dist/**/*.test.*",
+    "!dist/testing/**"
   ],
   "scripts": {
     "build": "tsc -b",
@@ -30,6 +31,50 @@
     "node": ">=24.0.0"
   },
   "kapsle": {
-    "manifest": 2
+    "manifest": 2,
+    "contributes": [
+      {
+        "kind": "driver",
+        "id": "kv-store",
+        "path": "./dist/index.js",
+        "export": "kvStorePlugin"
+      },
+      {
+        "kind": "device",
+        "id": "kv.get",
+        "path": "./dist/kv-device-types.js",
+        "export": "kvGet"
+      },
+      {
+        "kind": "device",
+        "id": "kv.has",
+        "path": "./dist/kv-device-types.js",
+        "export": "kvHas"
+      },
+      {
+        "kind": "device",
+        "id": "kv.set",
+        "path": "./dist/kv-device-types.js",
+        "export": "kvSet"
+      },
+      {
+        "kind": "device",
+        "id": "kv.delete",
+        "path": "./dist/kv-device-types.js",
+        "export": "kvDelete"
+      },
+      {
+        "kind": "device",
+        "id": "kv.list",
+        "path": "./dist/kv-device-types.js",
+        "export": "kvList"
+      },
+      {
+        "kind": "device",
+        "id": "kv.batch",
+        "path": "./dist/kv-device-types.js",
+        "export": "kvBatch"
+      }
+    ]
   }
 }

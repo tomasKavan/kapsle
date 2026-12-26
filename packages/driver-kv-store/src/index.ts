@@ -6,3 +6,6 @@
  * first real export.
  */
 export const packageName: string = '@kapsle/driver-kv-store';
+
+export type { KvStoreConfig } from './kv-store-config.js';
+export { kvStorePlugin } from './kv-store-plugin.js';

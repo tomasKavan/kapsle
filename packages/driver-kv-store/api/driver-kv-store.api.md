@@ -4,6 +4,17 @@
 
 ```ts
 
+import type { ModuleDescriptor } from '@kapsle/module-sdk';
+import type { Plugin } from '@kapsle/module-sdk';
+
+// @public
+export interface KvStoreConfig {
+    readonly path: string;
+}
+
+// @public
+export const kvStorePlugin: Plugin<ModuleDescriptor<KvStoreConfig>>;
+
 // @public
 export const packageName: string;
 
