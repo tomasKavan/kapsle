@@ -15,11 +15,37 @@ import type { Logger } from '@kapsle/module-sdk';
 export function createSessionHost(options: SessionHostOptions): SessionHost;
 
 // @public
+export function createWsListener(options: WsListenerOptions, deps?: WsListenerDeps): WsListener;
+
+// @public
 export interface HostedExtension {
     // (undocumented)
     readonly extension: WsExtension;
     // (undocumented)
     readonly id: string;
+}
+
+// @public
+export interface HttpRoute {
+    handle(req: Request, from: {
+        readonly ip: string;
+    }): Promise<Response>;
+    // (undocumented)
+    readonly method: 'GET' | 'POST';
+    readonly path: string;
+}
+
+// @public
+export interface ListenOptions {
+    // (undocumented)
+    readonly host: string;
+    readonly port: number;
+    readonly tls?: TlsFiles;
+}
+
+// @public
+export interface MdnsAdvertiser {
+    advertise(port: number, txt: Readonly<Record<string, string>>): Promise<() => Promise<void>>;
 }
 
 // @public
@@ -61,6 +87,14 @@ export interface SessionHostOptions {
 }
 
 // @public
+export interface TlsFiles {
+    // (undocumented)
+    readonly certFile: string;
+    // (undocumented)
+    readonly keyFile: string;
+}
+
+// @public
 export interface Upgrade {
     // (undocumented)
     readonly headers: Readonly<Record<string, string>>;
@@ -85,6 +119,8 @@ export const ws: WsKit['ws'];
 
 // @public
 export interface WsExtension {
+    httpRoutes?(): readonly HttpRoute[];
+    mdnsTxt?(): Readonly<Record<string, string>>;
     readonly messageTypes?: readonly string[];
     onClose?(session: Session): void;
     onConnection?(session: Session): Promise<void>;
@@ -97,6 +133,28 @@ export interface WsKit {
     readonly ws: {
         refusal(code: number, reason?: string): WsRefusal;
     };
+}
+
+// @public
+export interface WsListener {
+    start(): Promise<number>;
+    stop(): Promise<void>;
+}
+
+// @public
+export interface WsListenerDeps {
+    // (undocumented)
+    readonly mdns?: MdnsAdvertiser;
+}
+
+// @public
+export interface WsListenerOptions extends SessionHostOptions {
+    // (undocumented)
+    readonly listen: ListenOptions;
+    readonly maxSessions?: number;
+    readonly mdns?: boolean;
+    readonly publicUrl?: string;
+    readonly trustedProxies?: readonly string[];
 }
 
 // @public

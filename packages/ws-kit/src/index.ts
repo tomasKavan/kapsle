@@ -8,7 +8,15 @@
 export const packageName: string = '@kapsle/ws-kit';
 
 export { createSessionHost } from './create-session-host.js';
+export { createWsListener } from './create-ws-listener.js';
 export type { HostedExtension } from './hosted-extension.js';
+export type { HttpRoute } from './http-route.js';
+export type { ListenOptions } from './listen-options.js';
+export type { MdnsAdvertiser } from './mdns-advertiser.js';
+export type { TlsFiles } from './tls-files.js';
+export type { WsListener } from './ws-listener.js';
+export type { WsListenerDeps } from './ws-listener-deps.js';
+export type { WsListenerOptions } from './ws-listener-options.js';
 export type { Session } from './session.js';
 export type { SessionHost } from './session-host.js';
 export type { SessionHostOptions } from './session-host-options.js';

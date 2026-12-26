@@ -1,17 +1,8 @@
-import type { Limits } from '@kapsle/client';
-
 import { Connection } from './connection.js';
+import { DEFAULT_LIMITS } from './default-limits.js';
 import type { SessionHostOptions } from './session-host-options.js';
 import type { SessionHost } from './session-host.js';
 import type { WsExtension } from './ws-extension.js';
-
-/** 33 §11 */
-const DEFAULT_LIMITS: Limits = {
-  maxMessageBytes: 2 ** 20,
-  maxSubscriptions: 10_000,
-  defaultTimeoutMs: 5_000,
-  maxTimeoutMs: 600_000,
-};
 
 /**
  * Builds the session host of an api, at its start.

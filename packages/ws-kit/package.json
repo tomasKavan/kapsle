@@ -26,8 +26,10 @@
   },
   "dependencies": {
     "@kapsle/client": "0.0.0",
-    "@kapsle/module-sdk": "0.0.0",
     "@kapsle/driver-kit": "0.0.0",
+    "@kapsle/module-sdk": "0.0.0",
+    "bonjour-service": "^1.4.4",
+    "ws": "^8.23.4",
     "zod": "^4.6.7"
   },
   "publishConfig": {
@@ -38,5 +40,8 @@
   },
   "kapsle": {
     "manifest": 2
+  },
+  "devDependencies": {
+    "@types/ws": "^8.18.2"
   }
 }
