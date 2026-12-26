@@ -11,6 +11,7 @@ export { createSessionHost } from './create-session-host.js';
 export { createWsListener } from './create-ws-listener.js';
 export type { HostedExtension } from './hosted-extension.js';
 export type { HttpRoute } from './http-route.js';
+export type { IntrospectCtx } from './introspect-ctx.js';
 export type { ListenOptions } from './listen-options.js';
 export type { MdnsAdvertiser } from './mdns-advertiser.js';
 export type { RequestCtx } from './request-ctx.js';

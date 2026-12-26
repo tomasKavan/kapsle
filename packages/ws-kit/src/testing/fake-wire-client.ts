@@ -20,11 +20,19 @@ export class FakeWireClient {
   private readonly closeListeners: ((code: number, reason: string) => void)[] = [];
   private end: { code: number; reason: string } | null = null;
   private lastId = 0;
+  /** Frames sent while paused; `null` while the client reads. */
+  private unread: string[] | null = null;
+  private unreadBytes = 0;
+  private readonly drainListeners: (() => void)[] = [];
 
   constructor(host: { acceptConnection(conn: WireConnection): void }) {
     host.acceptConnection({
       send: (frame) => {
-        this.take(frame);
+        this.arrive(frame);
+      },
+      bufferedBytes: () => this.unreadBytes,
+      onDrain: (cb) => {
+        this.drainListeners.push(cb);
       },
       onFrame: (cb) => {
         this.frameListeners.push(cb);
@@ -38,7 +46,7 @@ export class FakeWireClient {
     });
   }
 
-  /** Every frame from the server, in order. */
+  /** Every frame from the server that the client has read, in order. */
   get received(): readonly Value[] {
     return this.frames;
   }
@@ -76,6 +84,22 @@ export class FakeWireClient {
     return response;
   }
 
+  /** Stops reading: what the server sends stays in its buffer. */
+  pause(): void {
+    this.unread ??= [];
+  }
+
+  /** Reads all that waits, then tells the server that its buffer has emptied. */
+  resume(): void {
+    const waiting = this.unread;
+    if (waiting === null) return;
+    this.unread = null;
+    this.unreadBytes = 0;
+    for (const frame of waiting) this.take(frame);
+    if (this.end !== null) return;
+    for (const listener of this.drainListeners) listener();
+  }
+
   /** Closes the connection; the server's `onClose` follows, as on a socket. */
   close(code = 1000, reason = ''): void {
     if (this.end !== null) return;
@@ -85,6 +109,16 @@ export class FakeWireClient {
     queueMicrotask(() => {
       for (const listener of this.closeListeners) listener(code, reason);
     });
+  }
+
+  private arrive(frame: string): void {
+    if (this.end !== null) return;
+    if (this.unread === null) {
+      this.take(frame);
+      return;
+    }
+    this.unread.push(frame);
+    this.unreadBytes += Buffer.byteLength(frame);
   }
 
   private take(frame: string): void {

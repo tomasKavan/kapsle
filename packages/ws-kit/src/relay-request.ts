@@ -1,13 +1,24 @@
-import { randomUUID } from 'node:crypto';
-
 import type { Limits, WireError, WireRequest, WireResponse } from '@kapsle/client';
-import { deadlineFrom, millis, type Address, type Response } from '@kapsle/module-sdk';
+import {
+  deadlineFrom,
+  millis,
+  reservedTails,
+  type Address,
+  type CallHandle,
+  type DriverId,
+  type Response,
+} from '@kapsle/module-sdk';
 
-import type { Gate, Prepared } from './gate.js';
+import { progressAddress } from './calls-in-flight.js';
+import type { Gate, Prepared, Target } from './gate.js';
+import { internalError } from './internal-error.js';
+import { introspectFor } from './introspect-hooks.js';
 import type { RequestCtx } from './request-ctx.js';
 import type { ResponseCtx } from './response-ctx.js';
 import type { SessionHostOptions } from './session-host-options.js';
 import type { Session } from './session.js';
+import type { Subscriber } from './subscriber.js';
+import type { Reservation, SubscriptionHub } from './subscription-hub.js';
 
 /** What the relay of one session host works with. */
 export interface Relay extends Pick<
@@ -15,28 +26,36 @@ export interface Relay extends Pick<
   'messaging' | 'extensions' | 'clock' | 'log'
 > {
   readonly gate: Gate;
+  readonly hub: SubscriptionHub;
   readonly limits: Limits;
+}
+
+export interface Relayed {
+  readonly res: WireResponse;
+  /** A `SUBSCRIBE`'s: to activate once `res` is written. */
+  readonly subscription?: Reservation;
 }
 
 /** An answer without the client's id. */
 type Outcome =
-  | { readonly ok: true; readonly body: Extract<WireResponse, { ok: true }>['body'] }
+  | {
+      readonly ok: true;
+      readonly body: Extract<WireResponse, { ok: true }>['body'];
+      readonly subscription?: Reservation;
+    }
   | { readonly ok: false; readonly error: WireError };
 
 function refused(error: WireError): Outcome {
   return { ok: false, error };
 }
 
-/** Logs what stays inside the daemon and answers its reference (29 §8). */
 function internal(
   { log }: Relay,
   msg: string,
   cause: unknown,
   fields: Record<string, unknown>,
 ): Outcome {
-  const ref = randomUUID();
-  log.error(msg, cause, { ...fields, ref });
-  return refused({ kind: 'internal-error', ref });
+  return refused(internalError(log, msg, cause, fields));
 }
 
 /** No `answer`: no hook refused, `msg` goes on. */
@@ -92,9 +111,10 @@ function send(
   { messaging, clock, limits }: Relay,
   session: Session,
   msg: WireRequest,
+  method: 'GET' | 'SET' | 'CALL',
   address: Address,
-): PromiseLike<Response> | Outcome {
-  const { method, payload, options, timeoutMs = limits.defaultTimeoutMs } = msg;
+): Promise<Response> | CallHandle | Outcome {
+  const { payload, options, timeoutMs = limits.defaultTimeoutMs } = msg;
   const budget = millis(Math.max(0, Math.min(timeoutMs, limits.maxTimeoutMs)));
   const deadline = deadlineFrom(clock, budget);
   const client = messaging.withClient(session.id);
@@ -107,26 +127,79 @@ function send(
         : client.set(address, payload, deadline, options);
     case 'CALL':
       return client.call(address, payload, deadline);
-    // TODO(#317): subscriptions
-    case 'SUBSCRIBE':
-    case 'UNSUBSCRIBE':
-      return refused({ kind: 'unsupported-method', detail: `${method} is not relayed yet` });
+  }
+}
+
+function subscribe(
+  { hub }: Relay,
+  subscriber: Subscriber,
+  msg: WireRequest,
+  target: Target,
+): Outcome {
+  const introspect = target.kind === 'driver' && target.tail === reservedTails.introspect;
+  const options = introspect ? msg.options : undefined;
+  const reserved = hub.reserve(subscriber, msg.address, target, options);
+  return 'activate' in reserved
+    ? { ok: true, body: null, subscription: reserved }
+    : refused(reserved);
+}
+
+/**
+ * A `CALL` in flight. Its progress is there for the session until the response, which ends what the
+ * session subscribed of it (05 §7.2).
+ */
+async function followCall(
+  { hub }: Relay,
+  subscriber: Subscriber,
+  clientId: string,
+  driver: DriverId,
+  handle: CallHandle,
+): Promise<Response> {
+  subscriber.calls.set(clientId, { driver, id: handle.id });
+  try {
+    return await handle;
+  } finally {
+    subscriber.calls.delete(clientId);
+    hub.unsubscribe(subscriber, progressAddress(driver, clientId));
   }
 }
 
 /** The gate, then the driver (33 §5). */
 async function answer(
   relay: Relay,
-  session: Session,
+  subscriber: Subscriber,
+  clientId: string,
   msg: WireRequest,
   prepared: Prepared,
 ): Promise<Outcome> {
-  const checked = prepared.check(msg);
+  const { method } = msg;
+  // what a session holds it may always give up
+  if (method === 'UNSUBSCRIBE' && relay.hub.unsubscribe(subscriber, msg.address)) {
+    return { ok: true, body: null };
+  }
+  const checked = prepared.check(msg, subscriber.calls);
   if (!checked.ok) return refused(checked.error);
-  const sent = send(relay, session, msg, checked.address);
+  const { target } = checked;
+  if (method === 'UNSUBSCRIBE') {
+    return refused({ kind: 'not-subscribed', detail: `${msg.address} is not subscribed` });
+  }
+  if (method === 'SUBSCRIBE') return subscribe(relay, subscriber, msg, target);
+  if (target.kind === 'links') {
+    return method === 'GET'
+      ? { ok: true, body: relay.gate.links().map(({ driver, up }) => ({ driver, up })) }
+      : refused({ kind: 'unknown-address', detail: `nothing is at ${msg.address}` });
+  }
+  const { session } = subscriber;
+  const sent = send(relay, session, msg, method, target.address);
   if (!('then' in sent)) return sent;
-  const res = await sent;
-  if (res.ok) return { ok: true, body: checked.filter(res.body) };
+  const res = await ('id' in sent
+    ? followCall(relay, subscriber, clientId, target.driver, sent)
+    : sent);
+  if (res.ok) {
+    const body = checked.filter(res.body);
+    if (target.tail !== reservedTails.introspect) return { ok: true, body };
+    return { ok: true, body: introspectFor(relay.extensions, session, target.driver, body) };
+  }
   if (res.error.kind !== 'internal-error') return refused(res.error);
   const { detail, info } = res.error;
   return internal(relay, 'the driver failed', undefined, { address: msg.address, detail, info });
@@ -138,23 +211,38 @@ async function answer(
  */
 export async function relayRequest(
   relay: Relay,
-  session: Session,
+  subscriber: Subscriber,
   sent: WireRequest,
-): Promise<WireResponse> {
+): Promise<Relayed> {
+  const { session } = subscriber;
   const re = sent.id;
   const failed = (error: unknown): Outcome =>
     internal(relay, 'request failed', error, { address: sent.address });
+  let subscription: Reservation | undefined;
   try {
     const prepared = relay.gate.prepare(sent);
     const hooked = await beforeHooks(relay, session, sent, prepared.msg);
     let outcome = hooked.answer;
     try {
-      outcome ??= await answer(relay, session, hooked.msg, prepared);
+      outcome ??= await answer(relay, subscriber, re, hooked.msg, prepared);
     } catch (error) {
       outcome = failed(error);
     }
-    return afterHooks(relay, session, hooked.msg, { re, ...outcome });
+    let response: WireResponse;
+    if (outcome.ok) {
+      subscription = outcome.subscription;
+      response = { re, ok: true, body: outcome.body };
+    } else {
+      response = { re, ...outcome };
+    }
+    const res = afterHooks(relay, session, hooked.msg, response);
+    if (subscription === undefined) return { res };
+    if (res.ok) return { res, subscription };
+    subscription.cancel();
+    return { res };
   } catch (error) {
-    return { re, ...failed(error) };
+    subscription?.cancel();
+    const res: WireResponse = { re, ...failed(error) };
+    return { res };
   }
 }

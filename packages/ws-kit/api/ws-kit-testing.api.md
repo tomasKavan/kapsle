@@ -20,8 +20,10 @@ export class FakeWireClient {
     } | null;
     // (undocumented)
     hello(extra?: Record<string, Value>): void;
+    pause(): void;
     get received(): readonly Value[];
     request(address: string, op: Method, payload?: Value): Promise<WireResponse>;
+    resume(): void;
     send(msg: Value): void;
 }
 

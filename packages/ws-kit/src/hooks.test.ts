@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 
 import { house, relayRig } from './testing/relay-fixtures.js';
 import { deferred } from './testing/session-host-fixtures.js';
+import { events, mark, subscribe } from './testing/subscription-fixtures.js';
 import type { WsExtension } from './ws-extension.js';
 
 /** The `ref` of an `internal-error` response that holds nothing else (29 §8). */
@@ -37,6 +38,95 @@ function named(name: string, order: string[]): WsExtension {
     },
   };
 }
+
+/** Writes each push it saw and wraps its value in its name. */
+function wrapping(name: string, order: string[]): WsExtension {
+  return {
+    onPush: (_, push) => {
+      order.push(`${name} ${push.address}${push.seq === undefined ? '' : ' seq'}`);
+      return { ...push, value: { [name]: push.value ?? null } };
+    },
+  };
+}
+
+const level = 'd1:r1.level';
+
+describe('onPush', () => {
+  it("[33 §7] onPush runs in reverse list order, on driver events, the api's reads and $links", async () => {
+    const order: string[] = [];
+    const home = house();
+    const r = relayRig({ d1: home }, [wrapping('a', order), wrapping('b', order)]);
+    const first = await r.open();
+    const second = await r.open();
+    await subscribe(r, first, level);
+
+    order.length = 0;
+    let from = mark(second);
+    await subscribe(r, second, level);
+    expect(order).toEqual([`b ${level}`, `a ${level}`]);
+    expect(events(second, from)).toEqual([{ address: level, value: { a: { b: 7 } } }]);
+
+    order.length = 0;
+    from = mark(second);
+    home.devices.r1.set('level', 8);
+    await r.settle();
+    // once for each of the two sessions
+    expect(order).toEqual([`b ${level} seq`, `a ${level} seq`, `b ${level} seq`, `a ${level} seq`]);
+    expect(events(second, from)).toMatchObject([{ value: { a: { b: 8 } } }]);
+
+    order.length = 0;
+    from = mark(second);
+    await subscribe(r, second, '$links');
+    expect(order).toEqual(['b $links', 'a $links']);
+    expect(events(second, from)).toEqual([
+      { address: '$links', value: { a: { b: [{ driver: 'd1', up: true }] } } },
+    ]);
+  });
+
+  it('[33 §13] onPush returning null drops the event, only for that session', async () => {
+    const extension: WsExtension = {
+      onPush: (session, push) => (session.hello['mute'] === true ? null : push),
+    };
+    const home = house();
+    const r = relayRig({ d1: home }, [extension]);
+    const muted = await r.open({ mute: true });
+    const heard = await r.open();
+    await subscribe(r, muted, level);
+    await subscribe(r, heard, level);
+    const from = mark(heard);
+
+    home.devices.r1.set('level', 8);
+    await r.settle();
+
+    expect(events(muted)).toEqual([]);
+    expect(events(heard, from)).toMatchObject([{ address: level, value: 8 }]);
+  });
+
+  it('[33 §7] a throwing onPush drops the event and logs', async () => {
+    const extension: WsExtension = {
+      onPush: (_, push) => {
+        if (push.value === 8) throw new Error('secret of the hook');
+        return push;
+      },
+    };
+    const home = house();
+    const r = relayRig({ d1: home }, [extension]);
+    const client = await r.open();
+    await subscribe(r, client, level);
+    const from = mark(client);
+
+    home.devices.r1.set('level', 8);
+    home.devices.r1.set('level', 9);
+    await r.settle();
+
+    expect(events(client, from)).toMatchObject([{ address: level, value: 9 }]);
+    expect(events(client, from)).toHaveLength(1);
+    expect(client.closed).toBeNull();
+    expect(
+      r.log.entries.some(({ err }) => err instanceof Error && err.message === 'secret of the hook'),
+    ).toBe(true);
+  });
+});
 
 describe('request hooks', () => {
   it('[33 §13] beforeRequest runs in list order and is awaited, afterRequest in reverse', async () => {

@@ -3,6 +3,7 @@ import { DEFAULT_LIMITS } from './default-limits.js';
 import { createGate } from './gate.js';
 import type { SessionHostOptions } from './session-host-options.js';
 import type { SessionHost } from './session-host.js';
+import { SubscriptionHub } from './subscription-hub.js';
 import type { WsExtension } from './ws-extension.js';
 
 /**
@@ -21,14 +22,27 @@ export function createSessionHost(options: SessionHostOptions): SessionHost {
     }
   }
 
+  const { messaging, clock, log, extensions } = options;
+  const limits = { ...DEFAULT_LIMITS, ...options.limits };
   // after the check above: it subscribes at once, and a failed start leaves nothing behind
-  const gate = createGate({ messaging: options.messaging, log: options.log });
+  const gate = createGate({ messaging, log });
+  const hub = new SubscriptionHub({
+    gate,
+    messaging,
+    clock,
+    log,
+    extensions,
+    maxSubscriptions: limits.maxSubscriptions,
+    defaultTimeoutMs: limits.defaultTimeoutMs,
+  });
+  gate.watch(hub);
   const connections = new Set<Connection>();
   const shared = {
     gate,
+    hub,
     options,
     owners,
-    limits: { ...DEFAULT_LIMITS, ...options.limits },
+    limits,
     ended: (connection: Connection) => {
       connections.delete(connection);
     },

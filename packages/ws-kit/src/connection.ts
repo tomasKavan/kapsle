@@ -11,10 +11,13 @@ import type {
 import { millis } from '@kapsle/module-sdk';
 
 import type { HostedExtension } from './hosted-extension.js';
+import { Outbox } from './outbox.js';
 import { parseClientMessage } from './parse-client-message.js';
 import { PendingReceives } from './pending-receives.js';
 import type { Gate } from './gate.js';
 import { relayRequest } from './relay-request.js';
+import { Subscriber } from './subscriber.js';
+import type { SubscriptionHub } from './subscription-hub.js';
 import type { SessionHostOptions } from './session-host-options.js';
 import type { Session } from './session.js';
 import type { Upgrade } from './upgrade.js';
@@ -30,6 +33,7 @@ interface Shared {
   readonly options: SessionHostOptions;
   readonly limits: Limits;
   readonly gate: Gate;
+  readonly hub: SubscriptionHub;
   /** The extension that owns each control type. */
   readonly owners: ReadonlyMap<string, WsExtension>;
   /** Told once, when the connection ends. */
@@ -46,6 +50,9 @@ export class Connection {
   private state: State = { phase: 'awaiting-hello' };
   private readonly helloTimer = new AbortController();
   private readonly receives: PendingReceives;
+  private readonly outbox: Outbox;
+  /** Made with the session. */
+  private subscriber: Subscriber | undefined;
   /** How many extensions of the list were reached; each gets `onClose` (33 §7). */
   private reached = 0;
   /** The extension whose `onConnection` runs. */
@@ -60,6 +67,15 @@ export class Connection {
     private readonly shared: Shared,
   ) {
     this.receives = new PendingReceives(shared.options.clock);
+    const { clock, highWaterBytes, stallMs } = shared.options;
+    this.outbox = new Outbox(conn, {
+      clock,
+      highWaterBytes,
+      stallMs,
+      stalled: () => {
+        this.close(4429);
+      },
+    });
     conn.onFrame((frame) => {
       this.onFrame(frame);
     });
@@ -91,6 +107,8 @@ export class Connection {
     if (state.phase === 'ended') return;
     this.state = { phase: 'ended' };
     this.helloTimer.abort();
+    this.outbox.stop();
+    if (this.subscriber !== undefined) this.shared.hub.remove(this.subscriber);
     this.receives.rejectAll(this.gone);
     this.shared.ended(this);
     if (state.phase === 'awaiting-hello') return;
@@ -109,7 +127,7 @@ export class Connection {
   }
 
   private write(msg: object): void {
-    if (!this.isEnded()) this.conn.send(JSON.stringify(msg));
+    if (!this.isEnded()) this.outbox.write(msg);
   }
 
   private onFrame(frame: string): void {
@@ -133,7 +151,7 @@ export class Connection {
         return;
       case 'open':
         if (message.kind === 'control') void this.deliver(this.state.session, message.msg);
-        else void this.request(this.state.session, message.request);
+        else void this.request(message.request);
         return;
       case 'ended':
         return;
@@ -158,6 +176,8 @@ export class Connection {
       v,
       ...(client === undefined ? {} : { client }),
     });
+    const { extensions, log } = this.shared.options;
+    this.subscriber = new Subscriber(session, this.outbox, extensions, log);
     this.state = { phase: 'connecting', session };
     void this.open(session);
   }
@@ -227,7 +247,9 @@ export class Connection {
     this.close(1011);
   }
 
-  private async request(session: Session, sent: WireRequest): Promise<void> {
+  private async request(sent: WireRequest): Promise<void> {
+    const { subscriber } = this;
+    if (subscriber === undefined) return;
     const { id } = sent;
     if (this.inFlight.has(id)) {
       const error = { kind: 'ws', code: 'duplicate-id' };
@@ -235,13 +257,16 @@ export class Connection {
       return;
     }
     this.inFlight.add(id);
-    const { options, gate, limits } = this.shared;
-    const res = await relayRequest({ ...options, gate, limits }, session, sent);
+    const { options, gate, hub, limits } = this.shared;
+    const relay = { ...options, gate, hub, limits };
+    const { res, subscription } = await relayRequest(relay, subscriber, sent);
     this.inFlight.delete(id);
     try {
       this.write(res);
+      subscription?.activate();
     } catch (error) {
       // a hook can leave a response that is no JSON
+      subscription?.cancel();
       options.log.error('no response sent', error, { address: sent.address });
     }
   }

@@ -5,10 +5,14 @@ import {
   reservedTails,
   tail,
   type Address,
+  type DriverId,
+  type Event,
   type Logger,
   type MessagingHandle,
+  type Tail,
 } from '@kapsle/module-sdk';
 
+import { CALL_PROGRESS, type CallsInFlight } from './calls-in-flight.js';
 import { isForbidden, type DriverTable } from './driver-table.js';
 import { filterIntrospection } from './filter-introspection.js';
 import { followDriver, type FollowedDriver } from './follow-driver.js';
@@ -18,21 +22,52 @@ import { stripActors } from './strip-actors.js';
 /** What of a client's request may reach a driver (33 §5). */
 export interface Gate {
   prepare(sent: WireRequest): Prepared;
+  /** The drivers clients reach now, as `$links` lists them (33 §4). */
+  links(): readonly { readonly driver: DriverId; readonly up: boolean }[];
+  isUp(driver: DriverId): boolean;
+  /** The api's copy of the driver's table; absent until its introspection came. */
+  table(driver: DriverId): DriverTable | undefined;
+  /** The one listener of what changes. */
+  watch(watcher: GateWatcher): void;
   /** Ends every subscription of the gate. */
   stop(): void;
+}
+
+export interface GateWatcher {
+  /** An event of the api's `$introspect` subscription to `driver`. */
+  introspected(driver: DriverId, event: Event): void;
+  /** The table of `driver` is new or changed; `first` when there was none. */
+  tabled(driver: DriverId, first: boolean): void;
+  /** The driver is not relayed any more. */
+  dropped(driver: DriverId): void;
+  linksChanged(): void;
 }
 
 export interface Prepared {
   /** `sent` with every `actor` member removed from a CALL payload (33 §5). */
   readonly msg: WireRequest;
-  /** The checks of 33 §5 on what is relayed, after the hooks. */
-  check(msg: WireRequest): Checked;
+  /**
+   * The checks of 33 §5 on what is relayed, after the hooks.
+   *
+   * @param calls - those of the session, whose progress it may follow
+   */
+  check(msg: WireRequest, calls: CallsInFlight): Checked;
 }
+
+/** Where a relayed request leads. */
+export type Target =
+  | { readonly kind: 'links' }
+  | {
+      readonly kind: 'driver';
+      readonly driver: DriverId;
+      readonly tail: Tail;
+      readonly address: Address;
+    };
 
 export type Checked =
   | {
       readonly ok: true;
-      readonly address: Address;
+      readonly target: Target;
       /** What of an ok body the client may see. */
       filter(body: Value): Value;
     }
@@ -42,12 +77,12 @@ export type Checked =
 const KV = driverId('kv');
 
 /** The reserved tails a client reaches, and how (33 §5). */
-// TODO(#317): SUBSCRIBE of these, `$getCallProgress.<id>`
-const RESERVED = new Map<string, WireRequest['method']>([
-  [reservedTails.introspect, 'GET'],
-  [reservedTails.unreachable, 'GET'],
-  [reservedTails.health, 'GET'],
-  [reservedTails.refs, 'CALL'],
+const WATCHED: readonly WireRequest['method'][] = ['GET', 'SUBSCRIBE', 'UNSUBSCRIBE'];
+const RESERVED = new Map<string, readonly WireRequest['method'][]>([
+  [reservedTails.introspect, WATCHED],
+  [reservedTails.unreachable, WATCHED],
+  [reservedTails.health, WATCHED],
+  [reservedTails.refs, ['CALL']],
 ]);
 
 const refused = (
@@ -60,6 +95,8 @@ const refused = (
 
 /** One answer for all that is not there for a client, so that nothing tells them apart. */
 const unknown = (at: string): Checked => refused('unknown-address', `nothing is at ${at}`);
+
+const asIs = (body: Value): Value => body;
 
 /** The driver and the tail of an address; an api address has neither (33 §4). */
 function split(at: string): { readonly driver: string; readonly tail: string } | undefined {
@@ -84,6 +121,28 @@ export function createGate(options: {
 }): Gate {
   const { messaging, log } = options;
   const drivers = new Map<string, FollowedDriver>();
+  let watcher: GateWatcher | undefined;
+  /** The links that were lost and are not back yet. */
+  const down = new Set<DriverId>(
+    messaging.links().flatMap((link) => (link.up ? [] : [link.driver])),
+  );
+
+  const follow = (id: DriverId, ignored?: boolean): FollowedDriver =>
+    followDriver(
+      messaging,
+      id,
+      log,
+      {
+        introspected: (event) => watcher?.introspected(id, event),
+        tabled: (first) => watcher?.tabled(id, first),
+        ignored: () => {
+          watcher?.dropped(id);
+          watcher?.linksChanged();
+        },
+        relayedAgain: () => watcher?.linksChanged(),
+      },
+      ignored,
+    );
 
   /** `links()` is live: a link comes, goes or turns private on a running api. */
   const sync = (): void => {
@@ -94,38 +153,74 @@ export function createGate(options: {
         .map((link) => link.driver),
     );
     for (const [id, followed] of drivers) {
-      if (linked.has(driverId(id))) continue;
+      const driver = driverId(id);
+      if (linked.has(driver)) continue;
       drivers.delete(id);
       followed.stop();
+      watcher?.dropped(driver);
     }
     for (const id of linked) {
-      if (!drivers.has(id)) drivers.set(id, followDriver(messaging, id, log));
+      if (!drivers.has(id)) drivers.set(id, follow(id));
     }
   };
-  const offLink = messaging.onLink(sync);
+  const offLink = messaging.onLink((driver, up) => {
+    if (!up) down.add(driver);
+    sync();
+    const followed = drivers.get(driver);
+    // a driver that comes back is followed anew: its table may be another one (29 §7)
+    if (up && down.delete(driver) && followed !== undefined) {
+      followed.stop();
+      drivers.set(driver, follow(driver, followed.ignored()));
+    }
+    watcher?.linksChanged();
+  });
   sync();
 
-  const check = (msg: WireRequest, before: ReadonlyMap<string, DriverTable>): Checked => {
+  const check = (
+    msg: WireRequest,
+    before: ReadonlyMap<string, DriverTable>,
+    calls: CallsInFlight,
+  ): Checked => {
     const { method } = msg;
+    if (msg.address === '$links' && WATCHED.includes(method)) {
+      return { ok: true, target: { kind: 'links' }, filter: asIs };
+    }
     const target = split(msg.address);
-    // TODO(#317): the api's own addresses, `$links` first
     if (target === undefined) return unknown(msg.address);
     const followed = drivers.get(target.driver);
     if (followed === undefined || followed.ignored()) return unknown(msg.address);
-    // TODO(#317): subscriptions
-    if (method === 'SUBSCRIBE' || method === 'UNSUBSCRIBE') return unknown(msg.address);
+    const driver = driverId(target.driver);
+    const leadsTo = (at: Tail, filter: (body: Value) => Value): Checked => ({
+      ok: true,
+      target: { kind: 'driver', driver, tail: at, address: address(driver, at) },
+      filter,
+    });
+    // the client's id in the tail, the internal one behind it (33 §5)
+    if (target.tail.startsWith(CALL_PROGRESS)) {
+      const call = calls.get(target.tail.slice(CALL_PROGRESS.length));
+      return call?.driver === driver && WATCHED.includes(method)
+        ? leadsTo(reservedTails.getCallProgress(call.id), asIs)
+        : unknown(msg.address);
+    }
     const reserved = target.tail.startsWith('$');
-    if (reserved && RESERVED.get(target.tail) !== method) return unknown(msg.address);
+    if (reserved && RESERVED.get(target.tail)?.includes(method) !== true) {
+      return unknown(msg.address);
+    }
     const table = followed.table();
+    const accepted = (filter: (body: Value) => Value): Checked =>
+      leadsTo(tail(target.tail), filter);
+    if (method === 'SUBSCRIBE' || method === 'UNSUBSCRIBE') {
+      // accepted without a table: the table ends it later, and nothing goes out before
+      return reserved || table === undefined || table.offers(target.tail)
+        ? accepted(asIs)
+        : unknown(msg.address);
+    }
     if (table === undefined) {
       return refused('not-ready', `no introspection of ${target.driver} yet`);
     }
 
     const relayed = (filter: (body: Value) => Value): Checked =>
-      hasOptions(msg)
-        ? refused('bad-payload', 'a CALL takes no options')
-        : { ok: true, address: address(driverId(target.driver), tail(target.tail)), filter };
-    const asIs = (body: Value): Value => body;
+      hasOptions(msg) ? refused('bad-payload', 'a CALL takes no options') : accepted(filter);
 
     if (reserved) {
       return relayed(
@@ -182,7 +277,17 @@ export function createGate(options: {
         const table = followed.table();
         if (table !== undefined) before.set(id, table);
       }
-      return { msg: withoutActors(sent, before), check: (msg) => check(msg, before) };
+      return { msg: withoutActors(sent, before), check: (msg, calls) => check(msg, before, calls) };
+    },
+    links: () =>
+      messaging
+        .links()
+        .filter((link) => drivers.get(link.driver)?.ignored() === false)
+        .map(({ driver, up }) => ({ driver, up })),
+    isUp: (driver) => messaging.links().some((link) => link.driver === driver && link.up),
+    table: (driver) => drivers.get(driver)?.table(),
+    watch: (listener) => {
+      watcher = listener;
     },
     stop() {
       offLink();

@@ -6,6 +6,7 @@ import { createSessionHost } from '../create-session-host.js';
 import type { HostedExtension } from '../hosted-extension.js';
 import type { Session } from '../session.js';
 import type { SessionHost } from '../session-host.js';
+import type { SessionHostOptions } from '../session-host-options.js';
 import type { WsExtension } from '../ws-extension.js';
 import { FakeWireClient } from './fake-wire-client.js';
 
@@ -28,11 +29,15 @@ export interface World {
   readonly messaging: FakeMessaging;
 }
 
+/** The options of 33 §6.3 a test may set. */
+export type Backpressure = Pick<SessionHostOptions, 'highWaterBytes' | 'stallMs'>;
+
 /** A session host on a fake clock, with the extensions under the ids `ext0`, `ext1`, …. */
 export function rig(
   extensions: readonly WsExtension[] = [],
   limits?: Partial<Limits>,
   world?: World,
+  backpressure?: Backpressure,
 ): Rig {
   const clock = world?.clock ?? new FakeClock();
   const log = new FakeLogger();
@@ -45,6 +50,7 @@ export function rig(
       extension,
     })),
     ...(limits === undefined ? {} : { limits }),
+    ...backpressure,
     clock,
     log,
   });
