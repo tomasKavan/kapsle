@@ -7,7 +7,7 @@ reads, exposed through the same driver-kit contract every other driver uses (09)
 the filesystem and `/proc`, not a bus — 01 §2 already treats system configuration as a driver for
 exactly this reason, the same way 10 treats a KV store as one.
 
-**Sources are files only in v1** — `/proc`, `/sys`, `/etc/os-release`, `/etc/machine-id`, `/var/lib/dpkg/status` and configured plain log files. A systemd journal source needs a child process and is not part of the first batch.
+**Sources in v1 are files** — `/proc`, `/sys`, `/etc/os-release`, `/etc/machine-id`, `/var/lib/dpkg/status` and configured plain log files — **and two Node calls** for what no file holds: `fs.statfs` for the size of a filesystem (§4) and `os.networkInterfaces()` for addresses (§5). Neither starts a child process. A systemd journal source needs one and is not part of the first batch.
 
 **Every read is bounded:** at most 1 MB and 2 s; a longer one answers `timeout`. A log page is the last 200 lines at most.
 
@@ -20,8 +20,8 @@ other; §8 states why that stays one-directional for now.
 | Tail | Shape | Cadence | Notes |
 |---|---|---|---|
 | `info` | reading | once, at `configure`/`reload` | host + hardware identity, OS/package versions — §3 |
-| `load` | reading | scan loop | CPU, RAM, storage usage and mount layout together — §4 |
-| `network` | reading | scan loop | interfaces and addresses — §5 |
+| `load` | reading | at `start`, then every 5 s | CPU, RAM, storage usage and mount layout together — §4 |
+| `network` | reading | at `start`, then every 5 s | interfaces and addresses — §5 |
 | `processes` | method | on call | live process snapshot — §6 |
 | `log` | method | on call | pages of a log source, newest last, filtered by level and instance — §7 |
 
@@ -66,13 +66,25 @@ const SystemLoad = Values.struct({
   storage: Values.array(Values.struct({
     mount: Values.string(), device: Values.string(), fsType: Values.string(),
     totalKb: Values.uint32(), usedKb: Values.uint32(), freeKb: Values.uint32(),
-  })),   // one entry per mounted filesystem in /proc/mounts — layout and usage travel together, never two endpoints
+  })),   // one entry per mounted filesystem in /proc/mounts, sizes from fs.statfs — layout and usage travel together, never two endpoints
 });
 ```
 
-`subscribe: true`, refreshed by an ordinary `scheduleRepeating` scan (07 §5.2), `overrunPolicy:
+| | `totalKb` | `freeKb` | `usedKb` |
+|---|---|---|---|
+| `ram` | `MemTotal` | `MemAvailable` | total − free |
+| `storage`, as `df` | `blocks` | `bavail`, what a normal user can still write | `blocks` − `bfree` |
+
+```text
+MemTotal 1000, MemFree 100, MemAvailable 600  → freeKb 600, usedKb 400: the page cache is not used memory
+blocks 1000, bfree 300, bavail 250 (1 kB each) → freeKb 250, usedKb 700: 50 kB are reserved for root
+```
+
+A mount whose `statfs` fails or takes over 2 s (§1) is left out of that scan; the others stay.
+
+`subscribe: true`, refreshed by an ordinary `scheduleRepeating` scan (07 §5.2) every 5 s, `overrunPolicy:
 'skip'` — a late CPU/RAM read next tick is harmless, the same reasoning 08 §4 gives for any read-only
-scan. There is no separate "filesystem layout" endpoint: a mount's device/type and its usage numbers
+scan. The interval is fixed, with no config key. There is no separate "filesystem layout" endpoint: a mount's device/type and its usage numbers
 are one array entry, and a mount that disappears between scans simply drops out of the array on the
 next one, same as any other topology-shaped reading.
 
@@ -86,6 +98,9 @@ const SystemNetwork = Values.struct({
   })),
 });
 ```
+
+- **Interfaces** are the entries of `/sys/class/net`: `mac` is `address`, `up` is `operstate` `up` or `unknown` — `lo` reports `unknown`.
+- **Addresses** are joined by name from `os.networkInterfaces()`: `family` as Node gives it (`IPv4`, `IPv6`), `prefix` from `cidr`. Node lists only running interfaces that have an address, so any other one has `addresses: []`.
 
 `subscribe: true`, same scan-loop treatment as `load`. v1 is poll-only: no routes, no DNS
 resolvers, no netlink-driven refresh.
@@ -172,9 +187,9 @@ endpoint on this driver ever takes a filesystem path from a client.
 This driver reads more of the host than any other, and calls no hardware at all, so its whole risk is
 host-level, not bus-level:
 
-- **No exec.** Every fact above comes from a file this driver parses itself (`/proc`, `/etc/os-release`,
-  `/etc/machine-id`, `/var/lib/dpkg/status`) or a configured log source — never a spawned child
-  process. `basics/02-Coding.md` §5's "prefer a maintained library" applies to the parsing, not to
+- **No exec.** Every fact above comes from a file this driver parses itself (`/proc`, `/sys`, `/etc/os-release`,
+  `/etc/machine-id`, `/var/lib/dpkg/status`), the two Node calls of §1 or a configured log source — never a
+  spawned child process. `basics/02-Coding.md` §5's "prefer a maintained library" applies to the parsing, not to
   reaching for a shell instead of writing the parser.
 - **No arbitrary file access.** Log sources are a closed, admin-configured allowlist (§7.1); nothing
   else on this driver accepts a path, a unit name, or a PID filter from a caller.
@@ -198,7 +213,11 @@ a bus:
 
 - `info`/`load`/`network` parse fixed-format fixtures (a captured `/proc/meminfo`, `/etc/os-release`,
   a dpkg status db) into the exact struct shapes above; a malformed fixture is a parse failure, never
-  a crash.
+  a crash. `fs.statfs` and `os.networkInterfaces()` are injected and faked (basics/03 §1.1.6).
+- `load`: used and free of RAM and storage as in the examples of §4; a mount whose `statfs` fails or
+  hangs is left out, the others stay.
+- `network`: an interface that is down is listed with `up: false` and no addresses; `lo` is up.
+- `load` and `network` have a value after `start` without waiting for a tick, then are read every 5 s.
 - `processes` against a fixture `/proc`-shaped directory tree — never the real one.
 - `log`: additive read-then-resume against a fixture file, including the
   rotated-file case answering `cursor-invalid`; a `source` not in config answers `source-not-found`;
