@@ -54,6 +54,11 @@ export function rig(
     clock,
     log,
   });
+  return drive(host, clock, log);
+}
+
+/** A {@link Rig} around a host built on `clock` and `log`. */
+export function drive(host: SessionHost, clock: FakeClock, log: FakeLogger): Rig {
   const advance = (ms: number): Promise<void> => clock.advance(millis(ms));
   const settle = (): Promise<void> => advance(0);
   const connect = (): FakeWireClient => new FakeWireClient(host);

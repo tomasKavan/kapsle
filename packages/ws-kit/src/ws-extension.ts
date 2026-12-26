@@ -1,5 +1,7 @@
-import type { Control, WireEvent } from '@kapsle/client';
+import type { Control, Value, WireEvent } from '@kapsle/client';
 
+import type { ApiAddressDecl } from './api-address-decl.js';
+import type { ApiRequestCtx } from './api-request-ctx.js';
 import type { HttpRoute } from './http-route.js';
 import type { IntrospectCtx } from './introspect-ctx.js';
 import type { RequestCtx } from './request-ctx.js';
@@ -34,4 +36,10 @@ export interface WsExtension {
   httpRoutes?(): readonly HttpRoute[];
   /** Its keys of the mDNS TXT record (33 §8). */
   mdnsTxt?(): Readonly<Record<string, string>>;
+  /** Its own `$ext.<id>.…` addresses (33 §4). */
+  readonly apiAddresses?: readonly ApiAddressDecl[];
+  /** Answers `GET`, `SET` and `CALL` on them, after every `beforeRequest`. */
+  onApiRequest?(ctx: ApiRequestCtx): Promise<Value>;
+  /** On drain and stop, after ws-kit dropped its subscriptions and callbacks (33 §7). */
+  stop?(): Promise<void>;
 }

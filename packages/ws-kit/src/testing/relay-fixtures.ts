@@ -170,13 +170,14 @@ export interface RelayRig<K extends string> extends Rig {
   ask(client: FakeWireClient, asked: Asked): Promise<WireResponse>;
 }
 
-/** The host of the api `ws`, its drivers linked before it is built. */
-export function relayRig<K extends string>(
+/** The api's messaging on a fake clock, with a fixture driver behind each link. */
+export function linkDrivers<K extends string>(
   setups: Readonly<Record<K, LinkSetup>>,
-  extensions: readonly WsExtension[] = [],
-  limits?: Partial<Limits>,
-  backpressure?: Backpressure,
-): RelayRig<K> {
+): {
+  readonly clock: FakeClock;
+  readonly messaging: FakeMessaging;
+  readonly links: Readonly<Record<K, Linked>>;
+} {
   const clock = new FakeClock();
   const messaging = new FakeMessaging(clock, driverId('ws'));
   // `Object.fromEntries` forgets the keys
@@ -187,16 +188,31 @@ export function relayRig<K extends string>(
         Object.entries<LinkSetup>(setups).map(([id, setup]) => [id, link(id, setup, messaging)]),
       ),
     );
+  return { clock, messaging, links };
+}
+
+/** The host of the api `ws`, its drivers linked before it is built. */
+export function relayRig<K extends string>(
+  setups: Readonly<Record<K, LinkSetup>>,
+  extensions: readonly WsExtension[] = [],
+  limits?: Partial<Limits>,
+  backpressure?: Backpressure,
+): RelayRig<K> {
+  const { clock, messaging, links } = linkDrivers(setups);
   const r = rig(extensions, limits, { clock, messaging }, backpressure);
+  return { ...r, messaging, links, ask: asking(r) };
+}
+
+/** {@link RelayRig.ask} for the host of `r`. */
+export function asking(r: Rig): RelayRig<never>['ask'] {
   let asked = 0;
-  const ask = async (client: FakeWireClient, request: Asked): Promise<WireResponse> => {
+  return async (client, request) => {
     asked += 1;
     const { id = `c${String(asked)}`, method: op = 'GET', ...rest } = request;
     client.send(z.json().parse({ ...rest, id, method: op }));
     await r.settle();
     return responseTo(client, id);
   };
-  return { ...r, messaging, links, ask };
 }
 
 export interface House {

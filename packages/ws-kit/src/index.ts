@@ -7,6 +7,16 @@
  */
 export const packageName: string = '@kapsle/ws-kit';
 
+export type { ApiAddressDecl } from './api-address-decl.js';
+export type { ApiRequestCtx } from './api-request-ctx.js';
+export { createExtensionContexts } from './create-extension-contexts.js';
+export type { DriverAccess } from './driver-access.js';
+export type { ExtensionContext } from './extension-context.js';
+export type { ExtensionContexts } from './extension-contexts.js';
+export type { ExtensionContextsOptions } from './extension-contexts-options.js';
+export type { Subscription } from './subscription.js';
+export type { WsExtensionDescriptor } from './ws-extension-descriptor.js';
+export type { WsExtensionPlugin } from './ws-extension-plugin.js';
 export { createSessionHost } from './create-session-host.js';
 export { createWsListener } from './create-ws-listener.js';
 export type { HostedExtension } from './hosted-extension.js';

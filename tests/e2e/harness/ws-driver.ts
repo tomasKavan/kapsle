@@ -93,6 +93,10 @@ function linked(messaging: Dispatcher['messaging']): Promise<void> {
 /** What a test sets of the listener. */
 export type ApiSetup = Pick<WsListenerOptions, 'highWaterBytes' | 'stallMs'> & {
   readonly extensions?: readonly WsExtension[];
+  /** Builds, in place of `extensions`, those that have a context (33 §7). */
+  readonly hosted?: (
+    messaging: Dispatcher['messaging'],
+  ) => Pick<WsListenerOptions, 'extensions' | 'contexts'>;
 };
 
 /** The api `ws`, linked to `d1`, with its listener on a free loopback port. */
@@ -102,7 +106,7 @@ export async function startApi(
 ): Promise<{ readonly port: number; readonly messaging: Dispatcher['messaging'] }> {
   const { messaging } = await dispatcher(dir, driverId('ws'), 'api', [D1]);
   await linked(messaging);
-  const { extensions = [], ...options } = setup;
+  const { extensions = [], hosted, ...options } = setup;
   const listener = createWsListener({
     ...options,
     apiId: apiId('ws'),
@@ -110,7 +114,9 @@ export async function startApi(
     messaging,
     listen: { host: '127.0.0.1', port: 0 },
     mdns: false,
-    extensions: extensions.map((extension, i) => ({ id: `ext${String(i)}`, extension })),
+    ...(hosted?.(messaging) ?? {
+      extensions: extensions.map((extension, i) => ({ id: `ext${String(i)}`, extension })),
+    }),
     clock: new SystemClock(),
     log: new FakeLogger(),
   });
