@@ -1,32 +1,186 @@
-import type { InstanceContext, ModuleInstance } from '@kapsle/module-sdk';
+import { driverKit, type DriverKit } from '@kapsle/driver-kit';
+import {
+  tail,
+  type BoundEndpoint,
+  type CallOutcome,
+  type ControlSnapshot,
+  type InstanceContext,
+  type MainControl,
+  type ModuleInstance,
+  type PluginDescription,
+  type Request,
+} from '@kapsle/module-sdk';
 
 import type { MainConfig } from './main-config.js';
+import type { MainMethod, MainReading } from './main-devices.js';
+import { withinDeadline } from './within-deadline.js';
+
+const TOO_LATE = { ok: false, kind: 'timeout', detail: 'not done by the deadline' } as const;
+
+type Described = CallOutcome<PluginDescription, 'unknown-plugin' | 'load-failed'>;
+type Restarted = CallOutcome<void, 'unknown-instance'>;
 
 /** The `main` driver (03 §2): an adapter over `ctx.mainControl`. */
 export class MainDriver implements ModuleInstance<MainConfig> {
   readonly #ctx: InstanceContext;
+  readonly #kit: DriverKit;
+  #control: MainControl | undefined;
+  #snapshot: ControlSnapshot | undefined;
+  #readings: readonly (() => void)[] = [];
+  #drained = false;
 
   constructor(ctx: InstanceContext) {
     this.#ctx = ctx;
+    this.#kit = driverKit.create(ctx);
   }
 
-  configure(): Promise<void> {
-    return this.#notImplemented('configure');
+  async configure(): Promise<void> {
+    const control = this.#ctx.mainControl;
+    if (control === undefined) {
+      const detail = 'ctx.mainControl is not set';
+      this.#ctx.reportFatal(detail);
+      throw new Error(detail);
+    }
+    this.#control = control;
+    this.#snapshot = control.snapshot();
+    this.#readings = [
+      await this.#bindReading('config', (snapshot) => snapshot.config),
+      await this.#bindReading('instances', (snapshot) => snapshot.instances),
+    ];
+    await this.#bindMethods(control);
   }
 
   start(): Promise<void> {
-    return this.#notImplemented('start');
+    const control = this.#control;
+    if (control === undefined) return Promise.reject(new Error('start before configure'));
+    control.onChange((snapshot) => {
+      this.#snapshot = snapshot;
+      if (this.#drained) return;
+      for (const emit of this.#readings) emit();
+    });
+    // A change between `configure` and here is not lost.
+    this.#snapshot = control.snapshot();
+    this.#kit.attach();
+    return Promise.resolve();
   }
 
   drain(): Promise<void> {
-    return this.#notImplemented('drain');
+    this.#drained = true;
+    return Promise.resolve();
   }
 
   stop(): Promise<void> {
-    return this.#notImplemented('stop');
+    return this.drain();
   }
 
-  #notImplemented(method: string): Promise<never> {
-    return Promise.reject(new Error(`NotImplemented: ${this.#ctx.id} ${method}`));
+  /** Binds the reading of 03 §2.3 at `name`; returns what emits its current value. */
+  async #bindReading(
+    name: string,
+    pick: (snapshot: ControlSnapshot) => unknown,
+  ): Promise<() => void> {
+    const type = await this.#kit.resolveDeviceKind<MainReading<unknown>>(`main.${name}`);
+    const handle = this.#kit.bindDevice(tail(name), type, { '@': {} }).fields['@'];
+    if (handle === undefined) throw new Error(`tail ${name}: the field @ is not bound`);
+    const current = (): unknown => {
+      if (this.#snapshot === undefined) throw new Error(`no snapshot for ${name}`);
+      return pick(this.#snapshot);
+    };
+    this.#kit.onGet(handle, current);
+    return () => {
+      handle.emit(current());
+    };
+  }
+
+  /** Binds the methods of 03 §2.4. */
+  async #bindMethods(control: MainControl): Promise<void> {
+    const describe: BoundEndpoint<PluginDescription, 'unknown-plugin' | 'load-failed'> =
+      await this.#bindMethod('describe');
+    const restart: BoundEndpoint<void, 'unknown-instance'> = await this.#bindMethod('restart');
+    const reload: BoundEndpoint<void, 'busy'> = await this.#bindMethod('reload');
+    const restartDaemon: BoundEndpoint<void> = await this.#bindMethod('restartDaemon');
+
+    this.#kit.onCall(describe, (args: { kind: string; id: string }, req) =>
+      this.#describe(args.kind, args.id, req),
+    );
+    this.#kit.onCall(restart, (args: { key: string }, req) =>
+      this.#restart(control, args.key, req),
+    );
+    this.#kit.onCall(reload, () => this.#reload(control));
+    this.#kit.onCall(restartDaemon, () => {
+      this.#unawaited('restartDaemon', control.restartDaemon());
+      return Promise.resolve({ ok: true, result: undefined });
+    });
+  }
+
+  /** Binds the device `main.<name>`, a single method, at the tail `name`. */
+  async #bindMethod<R, E extends string>(name: string): Promise<BoundEndpoint<R, E>> {
+    // The arguments are typed by the handler, so the handle does not carry them.
+    const type = await this.#kit.resolveDeviceKind<MainMethod<R, unknown, E>>(`main.${name}`);
+    const handle = this.#kit.bindDevice(tail(name), type, { '@': {} }).fields['@'];
+    if (handle === undefined) throw new Error(`tail ${name}: the field @ is not bound`);
+    return handle;
+  }
+
+  async #describe(kind: string, id: string, req: Request): Promise<Described> {
+    const { plugins, clock, log } = this.#ctx;
+    if (!plugins.has(kind, id)) {
+      return {
+        ok: false,
+        kind: 'domain-error',
+        domainErrorKind: 'unknown-plugin',
+        detail: `there is no ${kind} plugin ${id}`,
+      };
+    }
+    const described = plugins.describe(kind, id).then(
+      (result): Described => ({ ok: true, result }),
+      (error: unknown): Described => {
+        log.warn('a plugin does not load', { kind, id, error: String(error) });
+        return {
+          ok: false,
+          kind: 'domain-error',
+          domainErrorKind: 'load-failed',
+          detail: `the ${kind} plugin ${id} does not load`,
+        };
+      },
+    );
+    return withinDeadline<Described>(clock, req.deadline, described, TOO_LATE);
+  }
+
+  async #restart(control: MainControl, key: string, req: Request): Promise<Restarted> {
+    const found = this.#snapshot?.instances.find((instance) => instance.key === key);
+    // The driver cannot restart itself this way (03 §2.4).
+    if (found === undefined || found.key === 'drivers.main') {
+      return {
+        ok: false,
+        kind: 'domain-error',
+        domainErrorKind: 'unknown-instance',
+        detail: `there is no instance ${key} to restart`,
+      };
+    }
+    const restarted = control
+      .restart(found.key)
+      .then((): Restarted => ({ ok: true, result: undefined }));
+    return withinDeadline<Restarted>(this.#ctx.clock, req.deadline, restarted, TOO_LATE);
+  }
+
+  #reload(control: MainControl): Promise<CallOutcome<void, 'busy'>> {
+    const phase = this.#snapshot?.config.reload?.phase;
+    if (phase === 'prepare' || phase === 'commit') {
+      return Promise.resolve({
+        ok: false,
+        kind: 'domain-error',
+        domainErrorKind: 'busy',
+        detail: 'a reload is running',
+      });
+    }
+    this.#unawaited('reload', control.reload());
+    return Promise.resolve({ ok: true, result: undefined });
+  }
+
+  /** `reload` and `restartDaemon` answer before they run (03 §2.4). */
+  #unawaited(method: string, run: Promise<void>): void {
+    run.catch((error: unknown) => {
+      this.#ctx.log.error(`${method} failed`, error);
+    });
   }
 }
