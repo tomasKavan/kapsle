@@ -42,7 +42,7 @@ export class FakeSystemHost implements SystemHost {
     return this.#calls;
   }
 
-  /** The file keeps its inode; one that was not there, or was removed, gets a new one. */
+  // The file keeps its inode; one that was not there, or was removed, gets a new one.
   setFile(path: string, content: string | Uint8Array): void {
     if (!this.#files.has(path)) this.#inodes.set(path, ++this.#lastInode);
     this.#files.set(

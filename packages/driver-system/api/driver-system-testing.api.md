@@ -20,6 +20,7 @@ export class FakeSystemHost implements SystemHost {
     readFileAt(path: string, offset: number, maxBytes: number): Promise<HostResult<FileRead>>;
     // (undocumented)
     removeFile(path: string): void;
+    // (undocumented)
     setFile(path: string, content: string | Uint8Array): void;
     setNetworkInterfaces(interfaces: Readonly<Record<string, readonly HostAddress[]>> | undefined): void;
     setStatfs(path: string, stats: FsStats | undefined): void;
