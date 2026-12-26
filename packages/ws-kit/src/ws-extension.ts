@@ -43,6 +43,8 @@ export interface WsExtension {
   /**
    * On the api's `stop`, not on `drain`: a request in flight may need the extension (33 §2.1). Runs
    * after the sessions are closed and ws-kit dropped its subscriptions and callbacks (33 §7).
+   * The api has 3 s for its whole `stop` (02 §8): ws-kit waits a part of it for all extensions
+   * together, then logs a `warn` and goes on.
    */
   stop?(): Promise<void>;
 }
