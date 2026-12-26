@@ -14,11 +14,12 @@ export type E2eTest = TestAPI<{ ctx: E2eContext }>;
 
 const e2eTest: E2eTest = test.extend<{ ctx: E2eContext }>({
   // Vitest reads what a fixture depends on from this pattern, so it must be written.
-  // eslint-disable-next-line no-empty-pattern
-  ctx: async ({}, use) => {
+  ctx: async ({ onTestFinished }, use) => {
     const ctx = await createE2eContext();
+    // Not after `use`: that runs before the test's `onTestFinished` hooks, which stop what may
+    // still write here. These hooks run last registered first, so this one runs after them.
+    onTestFinished(() => ctx.dispose());
     await use(ctx);
-    await ctx.dispose();
   },
 });
 
