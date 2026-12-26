@@ -94,6 +94,8 @@ async function world(ctx: E2eContext) {
     });
     onTestFinished(() => real.terminate());
     return {
+      ...(real.pid === undefined ? {} : { pid: real.pid }),
+      ...(real.threadId === undefined ? {} : { threadId: real.threadId }),
       postMessage: (msg) => {
         real.postMessage(msg);
       },
