@@ -2,6 +2,12 @@
   "name": "@kapsle/ui-sdk",
   "version": "0.0.0",
   "description": "Toolkit for Inspector browser plugins.",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/tomasKavan/kapsle.git",
+    "directory": "packages/ui-sdk"
+  },
   "type": "module",
   "exports": {
     ".": {

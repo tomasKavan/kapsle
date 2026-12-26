@@ -3,6 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "description": "Kapsle — a plugin platform that wraps drivers, devices and services behind one common interface for clients.",
+  "license": "Apache-2.0",
   "type": "module",
   "workspaces": [
     "packages/*"
