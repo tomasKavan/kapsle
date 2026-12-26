@@ -41,4 +41,4 @@ jobs:
           token: ${{ steps.app.outputs.token }}
           app-slug: ${{ steps.app.outputs.app-slug }}
           oauth-token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-          max-turns: '40'
+          max-turns: '60'
