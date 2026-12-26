@@ -186,6 +186,48 @@ describe('connection', () => {
     }
   });
 
+  it('[33 §3] a deeply nested frame within the limit is handled like any other', async () => {
+    const depth = 100_000;
+    // raw text: `JSON.stringify` of a value this deep overflows the stack
+    const nested = '['.repeat(depth) + ']'.repeat(depth);
+    const hello = `{"type":"hello","v":1,"deep":${nested}}`;
+    expect(Buffer.byteLength(hello)).toBeLessThan(MIB);
+    const recorder = sessionRecorder();
+    const r = rig([recorder.extension]);
+    const connect = () => {
+      const sent: string[] = [];
+      const codes: number[] = [];
+      const frames: ((frame: string) => void)[] = [];
+      r.host.acceptConnection({
+        send: (frame) => {
+          sent.push(frame);
+        },
+        onFrame: (cb) => {
+          frames.push(cb);
+        },
+        onClose: () => undefined,
+        close: (code) => {
+          codes.push(code);
+        },
+      });
+      return { sent, codes, frame: first(frames) };
+    };
+
+    const open = connect();
+    open.frame(hello);
+    await r.settle();
+    expect(open.codes).toEqual([]);
+    expect(open.sent.map((f): unknown => JSON.parse(f))).toEqual([serverHello]);
+    expect(first(recorder.sessions).hello).toHaveProperty('deep');
+
+    const early = connect();
+    early.frame(nested);
+    open.frame(nested);
+    await r.settle();
+    expect(early.codes).toEqual([4400]);
+    expect(open.codes).toEqual([4400]);
+  });
+
   it('[33 §11] limits have defaults, and configured values are sent', async () => {
     const defaults = {
       maxMessageBytes: MIB,

@@ -2,7 +2,14 @@ import type { Control } from '@kapsle/client';
 import { describe, expect, it } from 'vitest';
 
 import type { Session } from './session.js';
-import { deferred, first, rig, sessionRecorder } from './testing/session-host-fixtures.js';
+import type { FakeWireClient } from './testing/fake-wire-client.js';
+import {
+  deferred,
+  first,
+  type Rig,
+  rig,
+  sessionRecorder,
+} from './testing/session-host-fixtures.js';
 import type { WsExtension } from './ws-extension.js';
 import { ws } from './ws.js';
 
@@ -39,6 +46,20 @@ function owner(...types: string[]): {
   };
 }
 
+/** An extension that notes its `onClose` in `closed`, and runs `onConnection` when it has one. */
+function watched(
+  name: string,
+  closed: string[],
+  onConnection?: (session: Session) => Promise<void>,
+): WsExtension {
+  return {
+    ...(onConnection === undefined ? {} : { onConnection }),
+    onClose: () => {
+      closed.push(name);
+    },
+  };
+}
+
 describe('extensions at the connection', () => {
   it('[33 §13] extensions run in list order; a WsRefusal stops the next ones', async () => {
     const calls: string[] = [];
@@ -52,6 +73,49 @@ describe('extensions at the connection', () => {
 
     expect(calls).toEqual(['a', 'b']);
     expect(client.closed?.code).toBe(4403);
+  });
+
+  it('[33 §13] after a refusal, onClose reaches only the extensions reached, the refusing one too', async () => {
+    const closed: string[] = [];
+    const ok = (): Promise<void> => Promise.resolve();
+    const r = rig([
+      watched('a', closed, ok),
+      watched('b', closed, () => Promise.reject(ws.refusal(4403))),
+      watched('c', closed, ok),
+    ]);
+
+    const client = await r.open();
+    client.close();
+    await r.settle();
+
+    expect(closed.toSorted()).toEqual(['a', 'b']);
+  });
+
+  it('[33 §13] a client that drops during an onConnection: onClose once it settles, none for the next', async () => {
+    const outcomes = {
+      resolved: () => Promise.resolve(),
+      refused: () => Promise.reject(ws.refusal(4401)),
+      failed: () => Promise.reject(new Error('boom')),
+    };
+    for (const [outcome, settled] of Object.entries(outcomes)) {
+      const closed: string[] = [];
+      const slow = deferred();
+      const r = rig([
+        watched('a', closed, () => Promise.resolve()),
+        watched('b', closed, () => slow.promise.then(settled)),
+        watched('c', closed, () => Promise.resolve()),
+        watched('d', closed),
+      ]);
+      const client = await r.open();
+
+      client.close();
+      await r.settle();
+      expect(closed, outcome).not.toContain('b');
+
+      slow.resolve();
+      await r.settle();
+      expect(closed.toSorted(), outcome).toEqual(['a', 'b']);
+    }
   });
 
   it('[33 §2] only control messages are sent before the server hello', async () => {
@@ -315,6 +379,86 @@ describe('session', () => {
     expect(closed.toSorted()).toEqual([`a ${String(two)}`, `b ${String(two)}`]);
   });
 
+  it('[33 §7] when the server ends the connection during an onConnection, onClose waits for it', async () => {
+    const endings = [
+      {
+        code: 4400,
+        end: (_r: Rig, client: FakeWireClient) => {
+          void client.request('ONB:2.unipi.ro.04', 'GET');
+          return Promise.resolve();
+        },
+      },
+      { code: 1001, end: (r: Rig) => r.host.stop() },
+    ];
+    for (const { code, end } of endings) {
+      const closed: string[] = [];
+      const slow = deferred();
+      const r = rig([
+        watched('a', closed, () => Promise.resolve()),
+        watched('b', closed, () => slow.promise),
+        watched('c', closed),
+      ]);
+      const client = await r.open();
+
+      const ended = end(r, client);
+      await r.settle();
+      expect(client.closed?.code).toBe(code);
+      expect(closed, String(code)).not.toContain('b');
+
+      slow.resolve();
+      await ended;
+      await r.settle();
+      expect(closed.toSorted(), String(code)).toEqual(['a', 'b']);
+    }
+  });
+
+  it('[33 §7] an extension without onConnection gets onClose only when its place was reached', async () => {
+    const closed: string[] = [];
+    const r = rig([
+      watched('before', closed),
+      { onConnection: () => Promise.reject(ws.refusal(4403)) },
+      watched('after', closed),
+    ]);
+
+    await r.open();
+
+    expect(closed).toEqual(['before']);
+  });
+
+  it('[33 §7] a connection with no client hello reaches no extension and calls no onClose', async () => {
+    const closed: string[] = [];
+    const r = rig([watched('a', closed), watched('b', closed, () => Promise.resolve())]);
+    const client = r.connect();
+
+    await r.advance(10_000);
+
+    expect(client.closed?.code).toBe(4408);
+    expect(closed).toEqual([]);
+  });
+
+  it('[33 §7] an onClose that throws does not keep the others from theirs', async () => {
+    const thrower: WsExtension = {
+      onClose: () => {
+        throw new Error('boom');
+      },
+    };
+    const closed: string[] = [];
+    let refuse = false;
+    const last = (): Promise<void> =>
+      refuse ? Promise.reject(ws.refusal(4403)) : Promise.resolve();
+    const r = rig([watched('a', closed), thrower, watched('b', closed, last)]);
+
+    const client = await r.open();
+    client.close();
+    await r.settle();
+    expect(closed.toSorted(), 'open session').toEqual(['a', 'b']);
+
+    closed.length = 0;
+    refuse = true;
+    await r.open();
+    expect(closed.toSorted(), 'refusal').toEqual(['a', 'b']);
+  });
+
   it('[33 §7] ws.refusal makes an Error with code and reason', () => {
     const withReason = ws.refusal(4401, 'no auth');
     const bare = ws.refusal(4403);
@@ -323,6 +467,19 @@ describe('session', () => {
     expect(withReason).toMatchObject({ code: 4401, reason: 'no auth' });
     expect(bare.code).toBe(4403);
     expect(bare.reason).toBeUndefined();
+  });
+
+  it('[33 §7] after such a throw, onClose reaches the extensions reached, the thrower too', async () => {
+    const closed: string[] = [];
+    const r = rig([
+      watched('a', closed, () => Promise.resolve()),
+      watched('b', closed, () => Promise.reject(new Error('boom'))),
+      watched('c', closed),
+    ]);
+
+    await r.open();
+
+    expect(closed.toSorted()).toEqual(['a', 'b']);
   });
 
   it('[33 §7] an onConnection that throws something else closes with 1011 and is logged', async () => {
