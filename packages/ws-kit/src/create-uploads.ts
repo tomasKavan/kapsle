@@ -51,14 +51,29 @@ export interface UploadRef {
   readonly removed: AbortSignal;
   /** Changed by who receives the POST. */
   state: 'empty' | 'arriving' | 'stored';
+  /** Of the stored bytes; 0 before. Set by who receives the POST. */
+  size: number;
 }
 
 export type Granted =
   | { readonly ok: true; readonly body: { readonly ref: string; readonly exp: number } }
   | { readonly ok: false; readonly error: WireError };
 
+/** The uploaded bytes one relayed request carries, until its answer (33 §9). */
+export interface UploadHold {
+  /** The request is answered: its bytes count no more. */
+  free(): void;
+  /** Answered `deadline-exceeded`: the bytes of each ref count until that ref is removed. */
+  keepUntilRemoved(): void;
+}
+
 /** The refs of one session (33 §9). */
 export interface SessionUploads {
+  /**
+   * Counts the bytes of a request, before a file is read. `uses` is how often its payload names each
+   * ref; `undefined` when the request would pass the session's `maxBytes` × `maxRefs` in flight.
+   */
+  hold(uses: ReadonlyMap<string, number>): UploadHold | undefined;
   /** A new ref for the payload of a `$upload` call. */
   grant(payload: unknown): Granted;
   /** The stored bytes; `undefined` for a ref not of this session, expired or without bytes. */
@@ -151,6 +166,7 @@ export function createUploads(options: UploadOptions, context: UploadsContext): 
       sha512,
       removed: controller.signal,
       state: 'empty',
+      size: 0,
       expires: clock.now() + REF_LIFETIME_MS,
       controller,
       owner,
@@ -167,11 +183,47 @@ export function createUploads(options: UploadOptions, context: UploadsContext): 
     return { ok: true, body: { ref, exp } };
   };
 
+  /** {@link SessionUploads.hold} of the session that owns `owner` (33 §9). */
+  const holds = (owner: Set<string>): SessionUploads['hold'] => {
+    let unanswered = 0;
+    /** By ref: what requests answered `deadline-exceeded` carried. */
+    const kept = new Map<string, number>();
+    const inFlight = (): number => {
+      let total = unanswered;
+      for (const [ref, bytes] of kept) {
+        if (find(ref) === undefined) kept.delete(ref);
+        else total += bytes;
+      }
+      return total;
+    };
+    return (uses) => {
+      const carried = new Map<string, number>();
+      let total = 0;
+      for (const [ref, times] of uses) {
+        const bytes = times * ((owner.has(ref) ? find(ref)?.size : undefined) ?? 0);
+        carried.set(ref, bytes);
+        total += bytes;
+      }
+      if (inFlight() + total > largest * maxRefs) return undefined;
+      unanswered += total;
+      return {
+        free() {
+          unanswered -= total;
+        },
+        keepUntilRemoved() {
+          unanswered -= total;
+          for (const [ref, bytes] of carried) kept.set(ref, (kept.get(ref) ?? 0) + bytes);
+        },
+      };
+    };
+  };
+
   return {
     session() {
       const owner = new Set<string>();
       let ended = false;
       return {
+        hold: holds(owner),
         // a request can still be in its hooks when the connection ends
         grant: (payload) =>
           ended ? refused({ kind: 'ws', code: 'connection-lost' }) : grant(owner, payload),
