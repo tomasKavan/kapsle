@@ -136,7 +136,8 @@ describe('log: lines', () => {
     const [first] = (await page(booted, app)).lines;
 
     expect(first).toMatchObject({
-      time: new Date('2026-01-02T03:04:05.006Z'),
+      // a timestamp crosses the wire as whole seconds (06 §2)
+      time: new Date('2026-01-02T03:04:05Z'),
       text: 'started',
       level: 'warn',
       instanceId: 'ext1',
