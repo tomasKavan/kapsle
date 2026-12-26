@@ -469,9 +469,18 @@ POST /upload   X-Kapsle-Upload: u-81   (raw body)      → 200 { size: 4812931, 
 - **The ref** is 128 random bits, valid 10 min, and only for the session that asked. It travels in a header, never in a URL (30 §9.1).
 - **One stored POST per ref.** `Content-Length` is required and must not exceed `maxBytes`; a given `sha512` is checked. Only a 200 stores bytes, and they do not change after it. After 411, 413 or a cut connection nothing is kept and the ref can be POSTed again. While one POST is arriving, another gets 409.
 - **`sha512`** is `sha512-<base64>`, the form of npm's `integrity`, so a client can compare the answer with the `integrity` of the report (03 §2.5). Another form in `$upload` → `bad-payload`.
-- **Swap at relay** (§5): `{ "$upload": ref }` anywhere in a payload becomes the bytes, a `bytes` value (06). The driver never sees HTTP. The ref can be used any number of times until it expires.
-- **Where:** a temporary file in `<state dir>/tmp/uploads/<apiId>/` — flash, not tmpfs, and not `/tmp`, which a service has private (basics/01 §3.5). Removed when the ref expires, the session closes or the api stops; at start an api empties its own directory, never another api's.
+- **Swap at relay** (§5): `{ "$upload": ref }` anywhere in a payload becomes the bytes, a `bytes` value (06). The driver never sees HTTP. The ref can be used any number of times until it expires, within the next rule.
+- **Bytes in flight.** The unanswered requests of a session carry at most `upload.maxBytes` × `upload.maxRefs` uploaded bytes, each occurrence of a ref counted. A request that would pass it → `upload-limit`, before a file is read. An answer frees the bytes of its request, except `deadline-exceeded`: the driver may still hold them, so they count until the ref is removed.
+- **Where:** a temporary file in `<state dir>/tmp/uploads/<apiId>/` (`ctx.stateDir`, 05 §10) — flash, not tmpfs, and not `/tmp`, which a service has private (basics/01 §3.5). Removed when the ref expires, the session closes or the api stops; at start an api empties its own directory, never another api's.
 - **Inside the daemon** the bytes travel as a `bytes` value, up to `upload.maxBytes`: a message between two workers of one process has no other limit (05).
+
+```text
+maxBytes 50 MiB, maxRefs 2 → 100 MiB per session; u-81 holds 40 MiB
+a payload with u-81 three times                     → upload-limit (120 MiB)
+a payload with u-81 twice                           → relayed, 80 MiB in flight
+another with u-81, before the first is answered     → upload-limit
+the same after the answer                           → relayed
+```
 
 | POST answer | When |
 |---|---|
@@ -484,7 +493,7 @@ POST /upload   X-Kapsle-Upload: u-81   (raw body)      → 200 { size: 4812931, 
 | `{ kind: 'ws', code }` | When |
 |---|---|
 | `upload-too-large` | `$upload` with `maxBytes` above `upload.maxBytes` |
-| `upload-limit` | the session already holds `upload.maxRefs` refs |
+| `upload-limit` | the session already holds `upload.maxRefs` refs, or a request would pass its limit of bytes in flight |
 | `upload-unknown` | `{ "$upload": ref }` not of this session, expired, or without bytes |
 
 ## 10. Config
@@ -560,6 +569,7 @@ With fixture drivers (09 §8.1), a fixture extension and a real WS client:
 - **Loss and return:** kill the fixture → `$links` down; respawn → `$links` up and a fresh read per subscription (29 §7).
 - **Backpressure:** a client that does not read gets only the newest value per address, then 4429 after `stallMs`.
 - **Uploads:** a ref of another session → `upload-unknown`; a second POST → 409, also while the first is arriving; a POST after a cut one → 200; a wrong `sha512` → 422, one of another form → `bad-payload`; the file is gone after expiry and after the session closes; the start of one api leaves the files of another.
+- **Uploaded bytes in flight** (§9): one payload that repeats a ref above the limit → `upload-limit`, and the driver never sees it; the same for a second request while the first is unanswered, relayed after the answer; after `deadline-exceeded` the bytes count until the ref is removed; another session is not affected.
 
 ### 13.1. Fakes
 
