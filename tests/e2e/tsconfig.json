@@ -8,6 +8,7 @@
   "include": ["harness/**/*.ts", "sim/**/*.ts"],
   "references": [
     { "path": "../../packages/module-sdk" },
+    { "path": "../../packages/driver-kit" },
     { "path": "../../packages/main" },
     { "path": "../../packages/ws-kit" }
   ]
