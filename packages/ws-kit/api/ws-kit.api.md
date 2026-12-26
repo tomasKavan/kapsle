@@ -210,6 +210,7 @@ export interface SessionHostOptions {
     readonly log: Logger;
     readonly messaging: MessagingHandle;
     readonly stallMs?: number;
+    readonly upload?: UploadOptions;
 }
 
 // @public
@@ -232,6 +233,13 @@ export interface Upgrade {
     readonly headers: Readonly<Record<string, string>>;
     // (undocumented)
     readonly ip: string;
+}
+
+// @public
+export interface UploadOptions {
+    readonly dir: string;
+    readonly maxBytes?: number;
+    readonly maxRefs?: number;
 }
 
 // @public

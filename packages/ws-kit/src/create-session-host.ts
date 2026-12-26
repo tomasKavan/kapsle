@@ -6,6 +6,7 @@ import { Connection } from './connection.js';
 import { ContextRegistry } from './context-registry.js';
 import { DEFAULT_LIMITS } from './default-limits.js';
 import { createGate } from './gate.js';
+import { createUploads } from './create-uploads.js';
 import type { HostedExtension } from './hosted-extension.js';
 import type { SessionHostOptions } from './session-host-options.js';
 import type { SessionHost } from './session-host.js';
@@ -56,6 +57,9 @@ export function createSessionHost(options: SessionHostOptions): SessionHost {
   const { messaging, clock, log, extensions } = options;
   const addresses = createApiAddresses(extensions);
   const limits = { ...DEFAULT_LIMITS, ...options.limits };
+  if (options.upload !== undefined) {
+    createUploads(options.upload, { apiId: options.apiId, clock, log });
+  }
   // after the checks above: it subscribes at once, and a failed start leaves nothing behind
   const gate = createGate({ messaging, log });
   const hub = new SubscriptionHub({
