@@ -57,8 +57,21 @@ export type Granted =
   | { readonly ok: true; readonly body: { readonly ref: string; readonly exp: number } }
   | { readonly ok: false; readonly error: WireError };
 
+/** The uploaded bytes one relayed request carries, until its answer (33 §9). */
+export interface UploadHold {
+  /** The request is answered: its bytes count no more. */
+  free(): void;
+  /** Answered `deadline-exceeded`: the bytes of each ref count until that ref is removed. */
+  keepUntilRemoved(): void;
+}
+
 /** The refs of one session (33 §9). */
 export interface SessionUploads {
+  /**
+   * Counts the bytes of a request, before a file is read. `uses` is how often its payload names each
+   * ref; `undefined` when the request would pass the session's `maxBytes` × `maxRefs` in flight.
+   */
+  hold(uses: ReadonlyMap<string, number>): UploadHold | undefined;
   /** A new ref for the payload of a `$upload` call. */
   grant(payload: unknown): Granted;
   /** The stored bytes; `undefined` for a ref not of this session, expired or without bytes. */
@@ -172,6 +185,10 @@ export function createUploads(options: UploadOptions, context: UploadsContext): 
       const owner = new Set<string>();
       let ended = false;
       return {
+        // a stub until the build stage, which also has the relay call it
+        hold: () => {
+          throw new Error('NotImplemented: the limit of uploaded bytes in flight');
+        },
         // a request can still be in its hooks when the connection ends
         grant: (payload) =>
           ended ? refused({ kind: 'ws', code: 'connection-lost' }) : grant(owner, payload),
