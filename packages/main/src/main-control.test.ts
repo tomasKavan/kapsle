@@ -122,6 +122,28 @@ async function installVault(): Promise<void> {
   await writeFile(join(dir, 'dist', 'index.js'), VAULT);
 }
 
+/** A driver whose `isConfigEqual` throws, so that a reload of it fails after the checks. */
+async function installTouchy(): Promise<void> {
+  const dir = join(builtInRoot, 'module-touchy');
+  await mkdir(join(dir, 'dist'), { recursive: true });
+  await writeFile(
+    join(dir, 'package.json'),
+    JSON.stringify({
+      name: 'module-touchy',
+      version: '1.0.0',
+      type: 'module',
+      kapsle: {
+        manifest: 2,
+        contributes: [{ kind: 'driver', id: 'module-touchy', path: './dist/index.js' }],
+      },
+    }),
+  );
+  await writeFile(
+    join(dir, 'dist', 'index.js'),
+    VAULT.replace('() => false', "() => { throw new Error('no equality'); }"),
+  );
+}
+
 // JSON is YAML
 const writeStatic = (config: Config): Promise<void> =>
   writeFile(join(configDir, 'config.yaml'), JSON.stringify(config));
@@ -146,7 +168,7 @@ const factory: RunnerFactory = {
 };
 
 /** Starts the daemon on the files there are; `control` is what the runner factory got. */
-async function boot(options: Partial<DaemonOptions> = {}) {
+async function boot(options: Partial<DaemonOptions> = {}, exit?: () => void) {
   let given: MainControl | undefined;
   const result = await startDaemon(
     {
@@ -167,6 +189,7 @@ async function boot(options: Partial<DaemonOptions> = {}) {
       calendar,
       exit: () => {
         exits.push(fake.calls.length);
+        exit?.();
       },
       createRunnerFactory: (factoryOptions) => {
         given = factoryOptions.mainControl;
@@ -232,10 +255,14 @@ function hold(
   return release;
 }
 
-/** A `MainControl` whose snapshot a test changes. */
+/** A `MainControl` whose snapshot and answers a test sets. */
 class TestControl implements MainControl {
   readonly #listeners: ((s: ControlSnapshot) => void)[] = [];
   #revision = 1;
+  /** `restart <key>`, `reload` and `restartDaemon`, as they arrive. */
+  readonly made: string[] = [];
+  /** How a call ends from now on. */
+  answer: () => Promise<void> = () => Promise.resolve();
 
   snapshot(): ControlSnapshot {
     return {
@@ -256,9 +283,14 @@ class TestControl implements MainControl {
 
   validate = () => Promise.reject(new Error('not scripted'));
   apply = () => Promise.reject(new Error('not scripted'));
-  restart = () => Promise.resolve();
-  reload = () => Promise.resolve();
-  restartDaemon = () => Promise.resolve();
+  restart = (key: InstanceKey) => this.#make(`restart ${key}`);
+  reload = () => this.#make('reload');
+  restartDaemon = () => this.#make('restartDaemon');
+
+  #make(call: string): Promise<void> {
+    this.made.push(call);
+    return this.answer();
+  }
 }
 
 /** Real runners over `FakeWorkerHandle`, with `control` for the `main` driver. */
@@ -274,18 +306,27 @@ async function hosted(control: MainControl) {
   });
   const net = new FakeLinkNet({ joined: true });
   const clock = new FakeClock();
+  /** Per host: hands its runner a message, as if the thread had posted it. */
+  const receivers: ((msg: Value) => void)[] = [];
+  /** The lines the instances logged. */
+  const written: string[] = [];
   const runners = createRunnerFactory(
     {
       runtimeDir: '/run/kapsle',
       stateDir: '/srv/kapsle-state',
       clock,
-      sinks: { log: new FakeLogger(), write: () => undefined },
+      sinks: { log: new FakeLogger(), write: (_source, message) => written.push(message.msg) },
       mainControl: control,
     },
     {
       net,
       host: () => {
         const handle = new FakeWorkerHandle({ net, clock });
+        const listen = handle.onMessage.bind(handle);
+        handle.onMessage = (cb) => {
+          receivers.push(cb);
+          listen(cb);
+        };
         handles.push(handle);
         return handle;
       },
@@ -298,10 +339,14 @@ async function hosted(control: MainControl) {
   }
 
   /** `module-control`, configured and started. */
-  async function controlled(kind: InstanceKind, id: string) {
+  async function controlled(
+    kind: InstanceKind,
+    id: string,
+    keys: { readonly calls?: readonly string[]; readonly throws?: 'onChange' } = {},
+  ) {
     const events = join(root, `events-${kind}-${id}`);
     const runner = await spawn('module-control', kind, id);
-    const config = { name: id, events };
+    const config = { name: id, events, ...keys };
     await runner.configure(config);
     await runner.start();
     const lines = (): Record<string, unknown>[] =>
@@ -312,7 +357,7 @@ async function hosted(control: MainControl) {
     return { runner, config, lines };
   }
 
-  return { spawn, controlled };
+  return { spawn, controlled, receivers, written };
 }
 
 describe('the channel to the main driver', () => {
@@ -363,6 +408,92 @@ describe('the channel to the main driver', () => {
       const snapshots = main.lines().filter((line) => line['event'] === 'snapshot');
       expect(snapshots.map((line) => line['revision'])).toEqual([1, 3]);
     });
+  });
+});
+
+describe('calls from the main driver', () => {
+  const CALLS = ['restart drivers.A', 'reload', 'restartDaemon'];
+  const answered = (lines: Record<string, unknown>[]) =>
+    lines.filter(({ event }) => event === 'answer' || event === 'refused');
+
+  it('[02 §8] restart, reload and restartDaemon reach main and are answered', async () => {
+    const control = new TestControl();
+    const { controlled } = await hosted(control);
+
+    const main = await controlled('driver', 'main', { calls: CALLS });
+
+    await vi.waitFor(() => {
+      expect(answered(main.lines())).toEqual(CALLS.map((call) => ({ event: 'answer', call })));
+    });
+    expect(control.made).toEqual(CALLS);
+  });
+
+  it('[02 §8] a call that main refuses is rejected in the instance, with why', async () => {
+    const control = new TestControl();
+    const message = 'unknown-instance: drivers.A';
+    control.answer = () => Promise.reject(new Error(message));
+    const { controlled } = await hosted(control);
+
+    const main = await controlled('driver', 'main', { calls: CALLS });
+
+    await vi.waitFor(() => {
+      expect(answered(main.lines())).toEqual(
+        CALLS.map((call) => ({ event: 'refused', call, message })),
+      );
+    });
+  });
+
+  it('[02 §8] a call that is open or made when the instance stops is rejected', async () => {
+    const control = new TestControl();
+    control.answer = () => new Promise<void>(() => undefined);
+    const { controlled } = await hosted(control);
+    const main = await controlled('driver', 'main', { calls: ['restart drivers.A', 'reload'] });
+    await vi.waitFor(() => {
+      expect(control.made).toEqual(['restart drivers.A']);
+    });
+
+    await main.runner.stop();
+
+    await vi.waitFor(() => {
+      expect(answered(main.lines())).toEqual([
+        expect.objectContaining({ event: 'refused', call: 'restart drivers.A' }),
+        expect.objectContaining({ event: 'refused', call: 'reload' }),
+      ]);
+    });
+    expect(control.made).toEqual(['restart drivers.A']);
+  });
+
+  it('[02 §8] a call posted by another instance is not made', async () => {
+    const control = new TestControl();
+    const { controlled, receivers } = await hosted(control);
+    await controlled('driver', 'main');
+    await controlled('driver', 'ext1');
+    const call = { op: 'controlCall', id: 1, method: 'restartDaemon' };
+
+    receivers[1]?.(call);
+    expect(control.made).toEqual([]);
+
+    // the same message from `main` is a call
+    receivers[0]?.(call);
+    expect(control.made).toEqual(['restartDaemon']);
+  });
+
+  it('[03 §2.2] an onChange callback that throws in the instance does not stop the others', async () => {
+    const control = new TestControl();
+    const { controlled, written } = await hosted(control);
+    const main = await controlled('driver', 'main', { throws: 'onChange' });
+
+    control.change(2);
+    control.change(3);
+
+    await vi.waitFor(() => {
+      const changes = main.lines().filter(({ event }) => event === 'change');
+      expect(changes.map(({ revision }) => revision)).toEqual([2, 3]);
+    });
+    await vi.waitFor(() => {
+      expect(written).toContain('onChange of mainControl failed');
+    });
+    expect(main.runner.state).toBe('running');
   });
 });
 
@@ -449,6 +580,49 @@ describe('snapshot: plugins and config', () => {
     expect(drivers['PLC']).toMatchObject({ state: 'active' });
     expect(issues).toContainEqual(expect.objectContaining({ path: ['drivers', 'BAD', 'name'] }));
     expect(control.snapshot().instances.map(({ key }) => key)).not.toContain('drivers.BAD');
+  });
+
+  it('[03 §2.3] a dynamic entry with a bad head is in config.issues; the others are shown', async () => {
+    const out = ['drivers.TEXT', 'drivers.UNTYPED', 'drivers.RUN', 'apis.ws'];
+    await writeStatic({ main: DYNAMIC });
+    await writeFile(
+      join(stateDir, 'config.dynamic.yaml'),
+      JSON.stringify({
+        revision: 1,
+        drivers: {
+          TEXT: 'no mapping',
+          UNTYPED: { name: 'untyped' },
+          RUN: ok('run', { run: 'thread' }),
+          PLC: ok('plc'),
+        },
+        apis: { ws: ok('ws', { drivers: 5 }) },
+      }),
+    );
+
+    const { control } = await boot();
+
+    const { drivers, apis, issues } = control.snapshot().config;
+    const at = issues.map(({ path }) => path.slice(0, 2).join('.'));
+    expect(at).toEqual(expect.arrayContaining(out));
+    expect(drivers['PLC']).toMatchObject({ state: 'active' });
+    expect(drivers['RUN']).toMatchObject({ state: 'left-out', entry: { type: 'module-ok' } });
+    expect(apis['ws']).toMatchObject({ state: 'left-out', entry: { type: 'module-ok' } });
+    const keys = control.snapshot().instances.map(({ key }) => key);
+    expect(keys.filter((key) => out.includes(key))).toEqual([]);
+  });
+
+  it('[03 §2.2] an onChange callback that throws in main does not stop the others', async () => {
+    const { daemon, control } = await started({});
+    control.onChange(() => {
+      throw new Error('listener of the test');
+    });
+    const seen = pushed(control);
+
+    await writeStatic({ drivers: { PLC: ok('plc') } });
+
+    expect(await daemon.reload()).toMatchObject({ ok: true });
+    expect(seen.at(-1)?.instances.map(({ key }) => key)).toContain('drivers.PLC');
+    expect(stdout).toContain('onChange of mainControl failed');
   });
 
   it('[03 §2.3] a dynamic file that does not parse is an issue at [`dynamic`]', async () => {
@@ -766,6 +940,34 @@ describe('reload', () => {
     expect(exits).toEqual([]);
   });
 
+  it('[03 §2.4] a reload that adds an invalid dynamic entry is `rejected`, nothing touched', async () => {
+    const { control } = await started(BEFORE, { revision: 1 });
+    const from = fake.calls.length;
+    await writeDynamic({ revision: 2, drivers: { BAD: { type: 'module-ok' } } });
+
+    await control.reload();
+
+    await phase(control, 'rejected');
+    expect(control.snapshot().config.issues).toContainEqual(
+      expect.objectContaining({ path: ['drivers', 'BAD', 'name'] }),
+    );
+    expect(callsFrom(from)).toEqual([]);
+  });
+
+  it('[03 §2.4] a reload that fails after its answer is logged, nothing touched', async () => {
+    await installTouchy();
+    const { control } = await started({ drivers: { T: { type: 'module-touchy' } } });
+    const from = fake.calls.length;
+
+    await expect(control.reload()).resolves.toBeUndefined();
+
+    await vi.waitFor(() => {
+      expect(stdout).toContain('reload failed');
+    });
+    expect(callsFrom(from)).toEqual([]);
+    expect(info(control, 'drivers.T').state).toBe('running');
+  });
+
   it('[03 §2.4] reload() resolves before the first prepare', async () => {
     const { control } = await started(BEFORE, { revision: 1 });
     const release = hold('driver', 'PLC', 'prepareReload');
@@ -860,6 +1062,21 @@ describe('restart', () => {
   });
 });
 
+describe('restart while the daemon stops', () => {
+  it('[02 §8] restart is rejected and starts nothing once the daemon is stopping', async () => {
+    const { daemon, control } = await started({ drivers: { PLC: ok('plc') } });
+    const release = hold('driver', 'PLC', 'stop');
+    const from = fake.calls.length;
+
+    const stopping = daemon.stop();
+
+    await expect(control.restart('drivers.PLC')).rejects.toThrow();
+    release();
+    await stopping;
+    expect(callsFrom(from).filter((call) => !call.startsWith('stop '))).toEqual([]);
+  });
+});
+
 describe('restartDaemon', () => {
   const CONFIG = {
     drivers: { PLC: ok('plc') },
@@ -878,6 +1095,19 @@ describe('restartDaemon', () => {
     release();
     await vi.waitFor(() => {
       expect(exits).toHaveLength(1);
+    });
+  });
+
+  it('[02 §8] a restartDaemon that fails after its answer is logged', async () => {
+    await writeStatic(CONFIG);
+    const { control } = await boot({}, () => {
+      throw new Error('exit refused');
+    });
+
+    await expect(control.restartDaemon()).resolves.toBeUndefined();
+
+    await vi.waitFor(() => {
+      expect(stdout).toContain('restartDaemon failed');
     });
   });
 

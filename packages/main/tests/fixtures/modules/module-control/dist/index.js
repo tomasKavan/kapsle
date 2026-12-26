@@ -6,6 +6,7 @@ import { appendFileSync } from 'node:fs';
  * instance has `ctx.mainControl`. An instance with it then writes `snapshot` and, at each
  * `onChange`, `change`. `start` makes the `calls` one after another and does not wait for them:
  * `reload`, `restartDaemon` or `restart <key>`, each writing `answer` or `refused`.
+ * With `throws`, an `onChange` callback that throws is registered before the one that writes.
  * An instance without `ctx.mainControl` writes only `control`. No lifecycle call is recorded.
  */
 function controlInstance(ctx) {
@@ -50,6 +51,11 @@ function controlInstance(ctx) {
       config = next;
       record('control', { name: config.name, has: control !== undefined });
       if (control === undefined) return;
+      if (config.throws === 'onChange') {
+        control.onChange(() => {
+          throw new Error('listener of the fixture');
+        });
+      }
       control.onChange((snapshot) => record('change', summary(snapshot)));
       record('snapshot', summary(control.snapshot()));
     },
@@ -67,6 +73,7 @@ export default ({ Values }) => ({
     name: Values.string(),
     events: Values.optional(Values.string()),
     calls: Values.optional(Values.array(Values.string())),
+    throws: Values.optional(Values.string()),
   }),
   isConfigEqual: () => false,
   createInstance: controlInstance,
