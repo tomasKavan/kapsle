@@ -2,6 +2,7 @@
 name: Feature
 about: A deliverable of a Phase, planned into Tasks by the Planner
 type: Feature
+labels: needs-planning
 ---
 
 ## Goal

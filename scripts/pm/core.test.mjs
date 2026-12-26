@@ -104,40 +104,50 @@ test('ready: a blocker closed as not planned still blocks', () => {
   assert.equal(ready(issues[2], index(issues)), false);
 });
 
-test('a Feature with closed Designs and no Tasks starts the Planner, once', () => {
-  const feature = (o) => [issue(1, 'Feature', o), issue(2, 'Design', { parent: 1, ...done })];
-  assert.deepEqual(plan(feature({})), [{ type: 'startPlanner', issue: 1 }]);
-  assert.deepEqual(plan(feature({ labels: ['planning'] })), []);
-  assert.deepEqual(plan(feature({ devProcess: null })), []);
-  assert.deepEqual(plan(feature({ labels: ['needs-human'] })), []);
-  assert.deepEqual(plan([issue(1, 'Feature')]), [], 'no Design issue yet');
-  const open = [issue(1, 'Feature'), issue(2, 'Design', { parent: 1, devProcess: null })];
-  assert.deepEqual(plan(open), [], 'a Design issue is open');
-  const planned = [...feature({}), issue(3, 'Task', { parent: 1 })];
-  assert.deepEqual(
-    plan(planned).filter((a) => a.type === 'startPlanner'),
-    [],
-  );
-});
+const toPlan = { labels: ['needs-planning'] };
+const planned = (issues) => plan(issues).filter((a) => a.type === 'startPlanner');
 
-test('a Task labelled needs-split starts the Planner and is not ready', () => {
-  const t = (labels) => [issue(1, 'Feature'), issue(2, 'Task', { parent: 1, labels })];
-  assert.deepEqual(plan(t(['needs-split'])), [{ type: 'startPlanner', issue: 2 }]);
-  assert.deepEqual(plan(t(['needs-split', 'planning'])), []);
-});
-
-test('a Feature blocked by an open Feature waits; a Bug needs no Design', () => {
-  const issues = [
-    issue(1, 'Feature'),
+test('a Feature labelled needs-planning starts the Planner once its Designs are closed', () => {
+  const feature = (o) => [
+    issue(1, 'Feature', { ...toPlan, ...o }),
     issue(2, 'Design', { parent: 1, ...done }),
-    issue(3, 'Feature', { blockedBy: [1] }),
+  ];
+  assert.deepEqual(plan(feature({})), [{ type: 'startPlanner', issue: 1 }]);
+  assert.deepEqual(plan(feature({ labels: [] })), [], 'no label, no Planner');
+  assert.deepEqual(plan(feature({ labels: ['needs-planning', 'planning'] })), []);
+  assert.deepEqual(plan(feature({ labels: ['needs-planning', 'needs-human'] })), []);
+  assert.deepEqual(plan(feature({ devProcess: null })), []);
+  assert.deepEqual(plan([issue(1, 'Feature', toPlan)]), [], 'no Design issue yet');
+  const open = [issue(1, 'Feature', toPlan), issue(2, 'Design', { parent: 1, devProcess: null })];
+  assert.deepEqual(plan(open), [], 'a Design issue is open');
+});
+
+test('a Feature with a closed Task and needs-planning is planned, not closed (#157)', () => {
+  const issues = (o) => [
+    issue(1, 'Feature', o),
+    issue(2, 'Design', { parent: 1, ...done }),
+    issue(3, 'Task', { parent: 1, devProcess: null, ...done }),
+  ];
+  assert.deepEqual(plan(issues(toPlan)), [{ type: 'startPlanner', issue: 1 }]);
+  assert.deepEqual(plan(issues({})), [{ type: 'closeCompleted', issue: 1 }]);
+});
+
+test('a Task labelled needs-planning starts the Planner and is not ready', () => {
+  const t = (labels) => [issue(1, 'Feature'), issue(2, 'Task', { parent: 1, labels })];
+  assert.deepEqual(plan(t(['needs-planning'])), [{ type: 'startPlanner', issue: 2 }]);
+  assert.deepEqual(plan(t(['needs-planning', 'planning'])), []);
+});
+
+test('the Planner waits for an open blocking Feature; a Bug needs no Design', () => {
+  const issues = [
+    issue(1, 'Feature', toPlan),
+    issue(2, 'Design', { parent: 1, ...done }),
+    issue(3, 'Feature', { ...toPlan, blockedBy: [1] }),
     issue(4, 'Design', { parent: 3, ...done }),
-    issue(5, 'Bug'),
+    issue(5, 'Bug', toPlan),
   ];
   assert.deepEqual(
-    plan(issues)
-      .filter((a) => a.type === 'startPlanner')
-      .map((a) => a.issue),
+    planned(issues).map((a) => a.issue),
     [1, 5],
   );
 });
