@@ -582,7 +582,7 @@ describe('snapshot: plugins and config', () => {
     expect(control.snapshot().instances.map(({ key }) => key)).not.toContain('drivers.BAD');
   });
 
-  it('[03 §2.3] a dynamic entry with a bad head is in config.issues; the others are shown', async () => {
+  it('[03 §3.1] a dynamic entry that is no valid Entry has no view, only its issue', async () => {
     const out = ['drivers.TEXT', 'drivers.UNTYPED', 'drivers.RUN', 'apis.ws'];
     await writeStatic({ main: DYNAMIC });
     await writeFile(
@@ -605,8 +605,8 @@ describe('snapshot: plugins and config', () => {
     const at = issues.map(({ path }) => path.slice(0, 2).join('.'));
     expect(at).toEqual(expect.arrayContaining(out));
     expect(drivers['PLC']).toMatchObject({ state: 'active' });
-    expect(drivers['RUN']).toMatchObject({ state: 'left-out', entry: { type: 'module-ok' } });
-    expect(apis['ws']).toMatchObject({ state: 'left-out', entry: { type: 'module-ok' } });
+    expect(Object.keys(drivers)).toEqual(['PLC']);
+    expect(apis).toEqual({});
     const keys = control.snapshot().instances.map(({ key }) => key);
     expect(keys.filter((key) => out.includes(key))).toEqual([]);
   });
@@ -952,6 +952,66 @@ describe('reload', () => {
       expect.objectContaining({ path: ['drivers', 'BAD', 'name'] }),
     );
     expect(callsFrom(from)).toEqual([]);
+  });
+
+  /** `drivers.BAD` is left out: it has no `name`. */
+  const BAD: Dynamic = { revision: 1, drivers: { BAD: { type: 'module-ok' } } };
+  const issueAt = (path: readonly string[]): unknown => expect.objectContaining({ path });
+  const breakStatic = () => writeFile(join(configDir, 'config.yaml'), 'drivers: {\n');
+
+  /** Reloads and waits for the rejection with `issue`; returns the issues shown then. */
+  async function rejectedIssues(control: MainControl, issue: readonly string[]) {
+    await control.reload();
+    await vi.waitFor(() => {
+      expect(reloadOf(control)?.phase).toBe('rejected');
+      expect(control.snapshot().config.issues).toContainEqual(issueAt(issue));
+    });
+    return control.snapshot().config.issues;
+  }
+
+  it('[02 §7] a rejected reload keeps the issues of a left-out entry', async () => {
+    const { control } = await started({ main: DYNAMIC }, BAD);
+    await breakStatic();
+
+    const issues = await rejectedIssues(control, ['static']);
+
+    expect(issues).toContainEqual(issueAt(['drivers', 'BAD', 'name']));
+    expect(control.snapshot().config.drivers['BAD']).toMatchObject({ state: 'left-out' });
+  });
+
+  it('[02 §7] a rejected reload shows an issue of a left-out entry once', async () => {
+    const { control } = await started({ main: DYNAMIC }, BAD);
+    await writeDynamic({ revision: 2, drivers: { ...BAD.drivers, NEW: { type: 'module-ok' } } });
+
+    const issues = await rejectedIssues(control, ['drivers', 'NEW', 'name']);
+
+    const ofBad = issues.filter(({ path }) => path[1] === 'BAD');
+    expect(ofBad).toEqual([issueAt(['drivers', 'BAD', 'name'])]);
+  });
+
+  it('[02 §7] a second rejected reload drops the issues of the first one', async () => {
+    const { control } = await started({ main: DYNAMIC }, BAD);
+    await breakStatic();
+    await rejectedIssues(control, ['static']);
+    await writeStatic({ main: DYNAMIC, drivers: { PLC: { type: 'module-ok' } } });
+
+    const issues = await rejectedIssues(control, ['drivers', 'PLC', 'name']);
+
+    expect(issues).not.toContainEqual(issueAt(['static']));
+    expect(issues).toContainEqual(issueAt(['drivers', 'BAD', 'name']));
+  });
+
+  it('[02 §7.1] a rejected reload keeps `restart-needed`', async () => {
+    const { daemon, control } = await started({});
+    await writeStatic({ main: DYNAMIC });
+    expect(await daemon.reload()).toMatchObject({ ok: true });
+    await breakStatic();
+
+    const issues = await rejectedIssues(control, ['static']);
+
+    expect(issues).toContainEqual(
+      expect.objectContaining({ path: ['main', 'dynamicConfig'], rule: 'restart-needed' }),
+    );
   });
 
   it('[03 §2.4] a reload that fails after its answer is logged, nothing touched', async () => {
