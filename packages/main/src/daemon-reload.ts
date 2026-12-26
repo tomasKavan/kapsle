@@ -146,7 +146,7 @@ export async function reloadDaemon(
  * Whether a reload is accepted despite `issue`: its entry was left out already and is written as
  * before (02 §7.1). An issue of no entry, as a file that does not parse, always rejects.
  */
-function isTolerated(issue: Issue, before: CheckedFiles, next: CheckedFiles): boolean {
+export function isTolerated(issue: Issue, before: CheckedFiles, next: CheckedFiles): boolean {
   const [section, id] = issue.path;
   if ((section !== 'drivers' && section !== 'apis') || typeof id !== 'string') return false;
   return (
@@ -181,7 +181,7 @@ export function targetsOf({ drivers, apis }: ReloadConfig): ReadonlyMap<Instance
 }
 
 /** An instance with no runner counts as failed: it is spawned again. */
-function planOf(
+export function planOf(
   { config, runners }: RunningDaemon,
   next: CheckedFiles,
   registry: PluginRegistry,

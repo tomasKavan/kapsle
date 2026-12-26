@@ -1,29 +1,37 @@
 import { join } from 'node:path';
 import { createPluginRegistry, SystemClock, systemCalendar } from '@kapsle/module-sdk';
-import type { CalendarClock, InstanceKey, Issue, Logger, PluginRegistry } from '@kapsle/module-sdk';
+import type {
+  ApplyResult,
+  CalendarClock,
+  InstanceKey,
+  Issue,
+  Logger,
+  MainControl,
+  PluginRegistry,
+} from '@kapsle/module-sdk';
 
 import { adoptDynamicFile } from './adopt-dynamic-file.js';
 import { assemblePlugins, type AssemblePluginsInput } from './assemble-plugins.js';
-import { checkInstances } from './check-instances.js';
+import { checkContents, storedSecrets, type CheckedConfig } from './check-contents.js';
 import { ControlState } from './control-state.js';
+import { checkCandidate, writeCandidate, type ApplyDeps } from './daemon-apply.js';
 import {
   reloadDaemon,
   targetsOf,
-  type CheckedFiles,
   type DaemonReload,
   type ReloadSteps,
   type RunningDaemon,
   type Spawned,
 } from './daemon-reload.js';
 import { hostKits } from './host-kits.js';
-import { KV, linkInstances, privateLinks, type LinkedInstance } from './link-instances.js';
+import { KV, privateLinks, type LinkedInstance } from './link-instances.js';
 import { createLogSinks, type LogSinks, type LogSinksDeps } from './log-sinks.js';
 import type { LoggingConfig, MainConfig } from './main-config.js';
 import { createMainControl } from './main-control.js';
 import { mergeConfig } from './merge-config.js';
 import { promoteGeneration } from './promote-generation.js';
 import { readConfigFiles, type ConfigContents } from './read-config.js';
-import { readSecrets } from './read-secrets.js';
+import { ruleIssue } from './rule-issue.js';
 import {
   createRunnerFactory,
   type RunnerFactory,
@@ -31,7 +39,6 @@ import {
 } from './runner-factory.js';
 import type { Runner } from './runner.js';
 import { prepareRuntimeDir, type RuntimeDirOptions, type RuntimeDirResult } from './runtime-dir.js';
-import type { Secrets } from './secrets.js';
 import { dynamicPath, secretsPath } from './state-files.js';
 
 /** Where the daemon starts from (basics/01 §3.2). `stateDir` also holds `config.dynamic.yaml`. */
@@ -177,23 +184,96 @@ async function boot(
     markBooted = resolve;
   });
   const queue = serialized(booted);
-  const reload = (): Promise<DaemonReload> =>
-    queue.run(() =>
-      reloadDaemon(running, {
-        registry,
-        log,
-        checkFiles: (dynamicConfig) => checkFiles(options, registry, log, { dynamicConfig }),
-        report: (issues, accepted) => {
-          logIssues(issues, accepted ? warn : errorLine(log));
+  // the applies and reloads asked for and not ended: while there is one, an apply is `busy`
+  let pending = 0;
+  const claim = (): (() => void) => {
+    pending += 1;
+    let held = true;
+    return () => {
+      if (held) pending -= 1;
+      held = false;
+    };
+  };
+  /** One reload, to be run in the queue. `ended` runs before its end is shown. */
+  const reloadNow = (ended: () => void): Promise<DaemonReload> =>
+    reloadDaemon(running, {
+      registry,
+      log,
+      checkFiles: (dynamicConfig) => checkFiles(options, registry, log, { dynamicConfig }),
+      report: (issues, accepted) => {
+        logIssues(issues, accepted ? warn : errorLine(log));
+      },
+      shown: {
+        rejected: (issues) => {
+          ended();
+          state.rejected(issues);
         },
-        shown: state,
-        // without the key the settings are again those of before the config was read (07 §3.3.1)
-        applyLogging: ({ logging }) =>
-          applyLogging(sinks, logging ?? { level: 'info', pretty: false }),
-        spawn,
-        bringUp: (instances) => bringUp(instances, log),
-      }),
-    );
+        publish: (files, issues, progress) => state.publish(files, issues, progress),
+        progress: (progress) => {
+          if (progress.phase === 'done') ended();
+          state.progress(progress);
+        },
+      },
+      // without the key the settings are again those of before the config was read (07 §3.3.1)
+      applyLogging: ({ logging }) =>
+        applyLogging(sinks, logging ?? { level: 'info', pretty: false }),
+      spawn,
+      bringUp: (instances) => bringUp(instances, log),
+    });
+  const reload = (): Promise<DaemonReload> => {
+    const release = claim();
+    return queue.run(() => reloadNow(release)).finally(release);
+  };
+
+  const applyDeps: ApplyDeps = { stateDir, registry, log };
+  const validate: MainControl['validate'] = async (candidate) => {
+    const checked = await checkCandidate(running, state.snapshot().config, candidate, applyDeps);
+    return { issues: [...checked.issues], plan: checked.ok ? checked.plan : {} };
+  };
+  const refused = (rule: 'busy' | 'conflict', message: string): ApplyResult => ({
+    outcome: 'invalid',
+    issues: [ruleIssue([], rule, message)],
+  });
+  /** Resolves with the answer; the reload it starts runs after that (03 §3.1). */
+  const apply: MainControl['apply'] = (candidate, baseRevision) => {
+    if (!running.dynamicConfig) return Promise.reject(new Error('static-config'));
+    if (pending > 0) {
+      return Promise.resolve(refused('busy', 'Another apply or a reload is running'));
+    }
+    const release = claim();
+    return new Promise<ApplyResult>((resolve, reject) => {
+      let answered = false;
+      // released first: the caller's next apply is not `busy`
+      const end = (result: ApplyResult): void => {
+        release();
+        resolve(result);
+      };
+      queue
+        .run(async () => {
+          if (baseRevision !== running.config.revision) {
+            end(refused('conflict', 'The config has changed since it was read'));
+            return;
+          }
+          const reading = state.snapshot().config;
+          const checked = await checkCandidate(running, reading, candidate, applyDeps);
+          if (!checked.ok) {
+            end({ outcome: 'invalid', issues: checked.issues });
+            return;
+          }
+          const revision = await writeCandidate(running, checked, applyDeps);
+          answered = true;
+          resolve({ outcome: 'applied', revision, plan: checked.plan });
+          // what waits for the answer goes first: the reload may stop the api that relays it
+          await new Promise((next) => setImmediate(next));
+          await reloadNow(release);
+        })
+        .catch((error: unknown) => {
+          if (answered) log.error('the reload of an apply failed', error);
+          else reject(error instanceof Error ? error : new Error(String(error)));
+        })
+        .finally(release);
+    });
+  };
   const stop = (): Promise<void> => queue.stop(shutDown);
   const exit =
     deps.exit ??
@@ -202,18 +282,14 @@ async function boot(
     });
   let exiting: Promise<void> | undefined;
 
-  // TODO(#403): `validate` and `apply`.
-  const unimplemented = (member: string): Promise<never> =>
-    Promise.reject(new Error(`NotImplemented: MainControl.${member}`));
-
   const factory = (deps.createRunnerFactory ?? createRunnerFactory)({
     runtimeDir: runtime.path,
     stateDir,
     clock: new SystemClock(),
     sinks,
     mainControl: createMainControl(state, {
-      validate: () => unimplemented('validate'),
-      apply: () => unimplemented('apply'),
+      validate,
+      apply,
       restart: (key) => queue.run(() => restart(key)),
       reload,
       shutDown: () => (exiting ??= stop().finally(exit)),
@@ -281,10 +357,6 @@ function serialized(ready: Promise<void>) {
   };
 }
 
-type CheckedConfig =
-  | ({ readonly ok: true } & CheckedFiles)
-  | { readonly ok: false; readonly issues: readonly Issue[] };
-
 /**
  * Steps 2–5 of 02 §7. Logs the issues of a failed check; those of an accepted one are the caller's.
  * A hand edit of the dynamic file is stored first, whatever the checks then say (03 §5.1).
@@ -324,23 +396,15 @@ async function checkFiles(
     if (!merged.ok) return failed(merged.issues);
   }
   const secrets = contents.dynamic.state === 'off' ? {} : await storedSecrets(stateDir, log);
-  const checked = await checkInstances({ config: merged, registry, log, secrets });
-  if (!checked.ok) return failed(checked.issues);
-  await onChecked?.(merged.main);
-
-  const linked = linkInstances(checked);
-  if (!linked.ok) return failed(linked.issues);
-  const { dynamic } = contents;
-  return {
-    ok: true,
-    main: merged.main,
-    drivers: linked.drivers,
-    apis: linked.apis,
-    issues: linked.issues,
-    revision: merged.revision,
-    staticContent: read.contents.staticContent,
-    dynamic: dynamic.state === 'read' ? dynamic.content : undefined,
-  };
+  const checked = await checkContents({
+    contents,
+    merged,
+    registry,
+    log,
+    secrets,
+    ...(onChecked === undefined ? {} : { onChecked }),
+  });
+  return checked.ok ? checked : failed(checked.issues);
 }
 
 /** `contents` with what the dynamic file holds after `adoptDynamicFile`; itself when unchanged. */
@@ -363,15 +427,6 @@ async function adopt(
   }
   if (adopted.content === content) return contents;
   return { ...contents, dynamic: { state: 'read', content: adopted.content } };
-}
-
-/** A secrets file that does not parse gives no values: its refs are `sensitive-missing`. */
-async function storedSecrets(stateDir: string, log: Logger): Promise<Secrets> {
-  const path = secretsPath(stateDir);
-  const read = await readSecrets(path);
-  if (read.ok) return read.secrets;
-  log.error('the secrets file cannot be read', undefined, { path });
-  return {};
 }
 
 const errorLine =

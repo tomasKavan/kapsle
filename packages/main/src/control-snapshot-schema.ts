@@ -4,26 +4,8 @@ import { z } from 'zod';
 
 import { entrySchema } from './entry-schema.js';
 import { instanceKey } from './instance-key-schema.js';
+import { issue } from './issue-schema.js';
 import { value } from './value-schema.js';
-
-const issue = z.object({
-  path: z.array(z.union([z.string(), z.number()])).readonly(),
-  code: z.enum([
-    'required',
-    'type',
-    'union-tag',
-    'unknown-field',
-    'min',
-    'max',
-    'max-length',
-    'pattern',
-    'enum',
-    'sensitive-missing',
-    'rule',
-  ]),
-  message: z.union([z.string(), z.record(z.string(), z.string()).readonly()]),
-  rule: z.string().exactOptional(),
-});
 
 const entries = z.record(
   z.string(),
