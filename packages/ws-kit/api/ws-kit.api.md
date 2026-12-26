@@ -15,7 +15,7 @@ import type { Logger } from '@kapsle/module-sdk';
 export function createSessionHost(options: SessionHostOptions): SessionHost;
 
 // @public
-export function createWsListener(_options: WsListenerOptions, _deps?: WsListenerDeps): WsListener;
+export function createWsListener(options: WsListenerOptions, deps?: WsListenerDeps): WsListener;
 
 // @public
 export interface HostedExtension {
