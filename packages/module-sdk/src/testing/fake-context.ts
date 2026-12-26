@@ -1,5 +1,6 @@
 import { driverId, type DriverId } from '../driver-id.js';
 import type { InstanceContext } from '../instance-context.js';
+import type { MainControl } from '../main-control.js';
 import { FakeCalendarClock } from './fake-calendar-clock.js';
 import { FakeClock } from './fake-clock.js';
 import { FakeLogger } from './fake-logger.js';
@@ -24,7 +25,8 @@ export interface FakeContext extends InstanceContext {
  * @param opts `start` sets the calendar; without `plugins` the registry is empty; `id` is the
  *   module's driver id, `'self'` by default; `type` is `'fake'` by default; each
  *   `ctx.daemonLogFile()` asks `daemonLogFile`, and answers `undefined` without it; `stateDir` is
- *   `'/nonexistent'` by default, so a test that writes there gives a temp directory
+ *   `'/nonexistent'` by default, so a test that writes there gives a temp directory; without
+ *   `mainControl` the context has no such member
  */
 export function fakeContext(opts?: {
   start?: Date | string;
@@ -33,7 +35,9 @@ export function fakeContext(opts?: {
   type?: string;
   stateDir?: string;
   daemonLogFile?: () => string | undefined;
+  mainControl?: MainControl;
 }): FakeContext {
+  if (opts?.mainControl !== undefined) throw new Error('NotImplemented');
   const clock = new FakeClock();
   const fatal: string[] = [];
   const id = opts?.id ?? driverId('self');

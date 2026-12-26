@@ -3,6 +3,7 @@ import type { CalendarClock } from './calendar-clock.js';
 import type { Clock } from './clock.js';
 import type { DriverId } from './driver-id.js';
 import type { Logger } from './logger.js';
+import type { MainControl } from './main-control.js';
 import type { MessagingHandle } from './messaging-handle.js';
 import type { PluginRegistry } from './plugin-registry.js';
 
@@ -18,6 +19,8 @@ export interface InstanceContext {
   readonly calendar: CalendarClock;
   readonly messaging: MessagingHandle;
   readonly plugins: PluginRegistry;
+  /** Set for the `main` driver only (03 §2.2). */
+  readonly mainControl?: MainControl;
   /** The daemon's state directory, the same for every instance and fixed while the daemon runs. */
   readonly stateDir: string;
   /**
