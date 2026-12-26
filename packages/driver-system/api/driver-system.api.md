@@ -7,6 +7,7 @@
 import { Level } from '@kapsle/module-sdk';
 import type { ModuleDescriptor } from '@kapsle/module-sdk';
 import type { Plugin } from '@kapsle/module-sdk';
+import { Value } from '@kapsle/module-sdk';
 import { ValueType } from '@kapsle/module-sdk';
 
 // @public
@@ -66,7 +67,7 @@ export type LogCursor = string;
 export interface LogLine {
     // (undocumented)
     readonly correlationId?: string | undefined;
-    readonly fields?: Readonly<Record<string, unknown>> | undefined;
+    readonly fields?: Readonly<Record<string, Value>> | undefined;
     // (undocumented)
     readonly instanceId?: string | undefined;
     // (undocumented)

@@ -7,6 +7,8 @@ const MAX_LINES = 200;
 const WINDOW = 1024 * 1024;
 
 const NEWLINE = 0x0a;
+/** The most bytes a UTF-8 character has after its first one. */
+const MAX_CONTINUATION = 3;
 
 export type LogRead =
   | { readonly ok: true; readonly page: LogPage }
@@ -90,7 +92,7 @@ async function forward(reading: Reading, from: number): Promise<LogRead> {
   // A line over 1 MB is given in pieces (17 §7).
   if (done === 0 && reading.limit > 0 && bytes.length > WINDOW) {
     done = WINDOW;
-    while (isContinuation(bytes[done])) done -= 1;
+    while (done > WINDOW - MAX_CONTINUATION && isContinuation(bytes[done])) done -= 1;
     take(bytes.subarray(0, done));
   }
   return page(reading.inode, lines, from + done, from);
@@ -113,8 +115,9 @@ async function backward(reading: Reading, end: number): Promise<LogRead> {
 
   // No line starts in the window: a piece of a line over 1 MB.
   if (start > 0 && (newline < 0 || newline === bytes.length - 1)) {
-    let from = bytes.length - WINDOW;
-    while (isContinuation(bytes[from])) from += 1;
+    const cut = bytes.length - WINDOW;
+    let from = cut;
+    while (from < cut + MAX_CONTINUATION && isContinuation(bytes[from])) from += 1;
     take(from, bytes.length);
     return page(reading.inode, lines, end, start + from);
   }

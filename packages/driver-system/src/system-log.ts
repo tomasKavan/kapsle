@@ -1,4 +1,4 @@
-import { Values, type Level, type ValueType } from '@kapsle/module-sdk';
+import { Values, type Level, type Value, type ValueType } from '@kapsle/module-sdk';
 
 /** A point in one log source, opaque to a client (17 §7). */
 export type LogCursor = string;
@@ -28,7 +28,7 @@ export interface LogLine {
   readonly instanceId?: string | undefined;
   readonly correlationId?: string | undefined;
   /** The rest of a pino line. */
-  readonly fields?: Readonly<Record<string, unknown>> | undefined;
+  readonly fields?: Readonly<Record<string, Value>> | undefined;
 }
 
 /** The result of `log` (17 §7). */
@@ -68,6 +68,21 @@ const level: ValueType<Level | undefined> = Values.optional<Level>({
   },
 });
 
+const json = Values.json();
+
+/** `Values.json` decodes to `unknown`; what it accepts is the wire `Value` itself. */
+const jsonValue: ValueType<Value> = {
+  schema: json.schema,
+  codec: {
+    decode: (wire) => {
+      json.codec.decode(wire);
+      return wire;
+    },
+    encode: (value) => json.codec.encode(value),
+    validate: (wire) => json.codec.validate(wire),
+  },
+};
+
 /** The value type of the arguments of `log`. */
 export const LogQuery: ValueType<LogQuery> = Values.struct({
   source: Values.string({ ref: { type: 'system.logSource' } }),
@@ -87,7 +102,7 @@ export const LogPage: ValueType<LogPage> = Values.struct({
       level,
       instanceId: Values.optional(Values.string()),
       correlationId: Values.optional(Values.string()),
-      fields: Values.optional(Values.record(Values.json())),
+      fields: Values.optional(Values.record(jsonValue)),
     }),
   ),
   cursor: Values.string(),
