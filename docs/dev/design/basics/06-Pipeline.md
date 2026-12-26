@@ -59,7 +59,7 @@ The Tester lists every case, in the `scout` stage, in the Testing sections of th
 16 §10 the real `owserver` answers                      → Tier 3, rig: written, not run
 ```
 
-In a Task with `needs-rig` the Tester writes the rig case too ([`test-rig/02`](../test-rig/02-Library.md) §4). It is type-checked in the PR and runs in the next rig run. Its row counts as covered. In any other Task a Tier 3 case is listed as `not required`.
+In a Task with `needs-rig` the Tester writes the rig case too ([`test-rig/02`](../test-rig/02-Library.md) §4). It is type-checked in the PR and runs in the next rig run. Its row counts as covered. When the case is the work of another Feature, the row names that Feature. In any other Task a Tier 3 case is listed as `not required`.
 
 It lives in an issue comment and is copied into the PR body. Test titles start with the section they cover:
 

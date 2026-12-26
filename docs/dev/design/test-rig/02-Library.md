@@ -101,7 +101,7 @@ e2e(config, (test) => {
 - A failed file runs once more. The result says *always* or *sometimes*. The run stays failed.
 - No assertion on exact timing. A limit is a generous upper bound.
 
-First cases:
+### 4.1. Drivers
 
 | File | Shows |
 |---|---|
@@ -116,4 +116,58 @@ First cases:
 | `rig09-dali` | commissioning from zero finds exactly three gears; each takes a level and reads it back; the two whites dim as one group; bus supply off → `$health` says so, on → back |
 | `rig10-power-cut` | power off during a KV write → the DUT starts again, the store is readable |
 
-A case is written in the Task that delivers the driver it needs ([`06-Pipeline`](../basics/06-Pipeline.md) §2).
+### 4.2. Product
+
+`kapsle` as a user meets it. The host is the client; there is no browser on the rig.
+
+| File | Shows |
+|---|---|
+| `rig11-first-setup` | fresh install, no config → `/setup` → WS API → the first admin logs in; without a login the calls that need one are refused |
+| `rig12-config` | a config change applies; a wrong one is refused and changes nothing; both states survive a reboot |
+| `rig13-plugin` | a plugin installs from a file and from npm, works after the restart, and rolls back |
+| `rig14-upgrade` | the last release, or the last prerelease when there is none, with config, KV data and an adopted sensor → the new packages keep all of it |
+| `rig15-baseline` | §4.3 |
+
+`rig11` and `rig14` clean the DUT first and bring their own install.
+
+### 4.3. Baseline
+
+`rig15` measures with the base configuration: M527, xS51, xG18, 1-Wire and DALI, ten WS clients that subscribe to everything.
+
+| Value | How |
+|---|---|
+| CPU, idle | average of 5 minutes with no change on any input, all `kapsle` processes |
+| memory | sum of the same processes at the end of these 5 minutes |
+| scan interval | the real interval of the `fast` rate, median and p99 |
+| input → event | host relay on → event at a client, 200 times, median and p99. It holds the relay's own delay, so it is only compared with itself |
+| WS call | a `GET` of a cached value, 1000 times, p99 |
+| start | power on → the WS API answers |
+
+```jsonc
+// tests/e2e/rig/baseline.json
+{ "idleCpuPct": { "value": 6.0, "worse": 1.25 } }     // fails above value × worse
+```
+
+- The maintainer commits the values from a green run. With no value the case only reports, and is green.
+- A better value does not change the file by itself. A worse one is accepted only by a PR that says why.
+
+### 4.4. Soak
+
+`soak`, a suite of its own: 22 hours, one hour as a repeated round. It stays below 24 hours, the longest life of a job token.
+
+- Each round: inputs and outputs toggle, xS51 and sensor B are lost and return, the DALI bus loses its supply, clients connect and leave, one client stops reading.
+- It ends green when no process restarted by itself, every value is right after each fault, and the memory after the last round is at most 10 % above the memory after the second.
+
+### 4.5. By hand
+
+What only a person can see. The maintainer does it before a release and notes the result in the release's Phase issue.
+
+- [ ] Inspector on a desktop and on an iPhone: log in, dark and light mode
+- [ ] switch a relay in the Inspector and hear it; its state follows in the second client
+- [ ] dim the bulb and both whites; change the colour from warm to cold; no flicker
+- [ ] find a lost xS51 in the Inspector without reading a log
+- [ ] install on a clean controller with the user docs only
+
+### 4.6. New cases
+
+A case is written in the Task that delivers what it needs ([`06-Pipeline`](../basics/06-Pipeline.md) §2). When a case of this section is already the work of another Feature, the Task only names it.
