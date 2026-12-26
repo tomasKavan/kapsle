@@ -53,13 +53,19 @@ export interface StartedDriver {
 
 /**
  * A fixture driver `d1` with the relay outputs `r1` and `r2`, behind a real dispatcher. `kill`
- * closes its socket and links, as the death of its worker does for the api (05 §12).
+ * closes its socket and links, as the death of its worker does for the api (05 §12). `more` binds
+ * further devices.
  */
-export async function startDriver(dir: string, answering?: Answering): Promise<StartedDriver> {
+export async function startDriver(
+  dir: string,
+  answering?: Answering,
+  more?: (driver: FixtureDriver) => void,
+): Promise<StartedDriver> {
   const ctx = fakeContext({ id: D1 });
   const driver = new FixtureDriver(ctx);
   const r1 = driver.bind(tail('r1'), fixtureTypes.ro, { '@': false });
   const r2 = driver.bind(tail('r2'), fixtureTypes.ro, { '@': false });
+  more?.(driver);
   driver.attach();
   const { peer } = driver;
   if (typeof peer === 'function') throw new Error('the peer of a FixtureDriver is an object');
@@ -99,13 +105,19 @@ export type ApiSetup = Pick<WsListenerOptions, 'highWaterBytes' | 'stallMs'> & {
   ) => Pick<WsListenerOptions, 'extensions' | 'contexts'>;
 };
 
+/** The messaging of the api `ws`, once its link to `d1` is up. */
+export async function apiMessaging(dir: string): Promise<Dispatcher['messaging']> {
+  const { messaging } = await dispatcher(dir, driverId('ws'), 'api', [D1]);
+  await linked(messaging);
+  return messaging;
+}
+
 /** The api `ws`, linked to `d1`, with its listener on a free loopback port. */
 export async function startApi(
   dir: string,
   setup: ApiSetup = {},
 ): Promise<{ readonly port: number; readonly messaging: Dispatcher['messaging'] }> {
-  const { messaging } = await dispatcher(dir, driverId('ws'), 'api', [D1]);
-  await linked(messaging);
+  const messaging = await apiMessaging(dir);
   const { extensions = [], hosted, ...options } = setup;
   const listener = createWsListener({
     ...options,
