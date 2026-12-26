@@ -55,13 +55,13 @@ export async function startListener(setup: ListenerSetup = {}): Promise<Listenin
   return { port, clock, log, stop };
 }
 
-/** A new self-signed certificate for 127.0.0.1, as files in `dir`. */
+/** A new self-signed certificate for 127.0.0.1 and `node.example`, as files in `dir`. */
 export async function certificate(dir: string): Promise<TlsFiles> {
   const certFile = path.join(dir, 'cert.pem');
   const keyFile = path.join(dir, 'key.pem');
   await promisify(execFile)('openssl', [
     ...['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '1'],
-    ...['-subj', '/CN=localhost', '-addext', 'subjectAltName=IP:127.0.0.1'],
+    ...['-subj', '/CN=localhost', '-addext', 'subjectAltName=IP:127.0.0.1,DNS:node.example'],
     ...['-keyout', keyFile, '-out', certFile],
   ]);
   return { certFile, keyFile };
