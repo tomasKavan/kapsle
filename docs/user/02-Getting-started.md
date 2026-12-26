@@ -1,7 +1,43 @@
 # 02 — Getting started
 
-> Not implemented yet.
+> Not implemented yet. The setup page below is written, but the daemon does not start it.
 
 **Will cover:** setup common to every platform: first start, first login, first device. Platform pages below.
 
 **Source:** [basics/01 §3](../dev/design/basics/01-Package.md), [03 Main and bootstrap](../dev/design/kapsle/03-Main-driver-and-bootstrap.md)
+
+## 1. Create the first WS API
+
+A setup page in the browser creates your first [WS API](04-Configuration/04-01-WS-API.md). Turn it on in `/etc/kapsle/config.yaml`:
+
+```yaml
+main:
+  dynamicConfig: true
+  bootstrap:
+    enabled: auto
+```
+
+Open `http://<device>:8088/`, check the form and press **Create**. The new API reaches every driver and `main`.
+
+**The setup page and the new API have no login.** Anyone who reaches them controls the device. Use them only on a network you trust.
+
+| Field | If you leave it as it is |
+|---|---|
+| Listen host | all network interfaces |
+| Listen port | `8401` |
+| Certificate file, Key file | no TLS. Fill in both or none |
+| Public URL | made from the host and port |
+
+The browser then goes to the new API. There is no Inspector there yet.
+
+| `main.bootstrap` key | What it does |
+|---|---|
+| `enabled: auto` | the page is there only while no `ws` API lists `main` in its `drivers` |
+| `enabled: always` | port 8088 stays open and sends you to that API |
+| `enabled: off` | no setup page; the default |
+| `listen.host`, `listen.port` | where the page listens; `0.0.0.0`, `8088` |
+
+| The page says | What to do |
+|---|---|
+| The configuration is being changed | press **Create** again |
+| A WS API already exists | reload the page |
