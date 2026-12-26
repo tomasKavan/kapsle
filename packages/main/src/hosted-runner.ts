@@ -205,7 +205,10 @@ export class HostedRunner<Config> implements Runner<Config> {
     let error: string | undefined;
     try {
       if (call.method === 'restart') await control.restart(call.key);
-      else await control[call.method]();
+      else if (call.method === 'validate' || call.method === 'apply') {
+        // TODO(#403): answer with the `result`.
+        throw new Error(`NotImplemented: controlCall ${call.method}`);
+      } else await control[call.method]();
     } catch (thrown) {
       error = thrown instanceof Error ? thrown.message : String(thrown);
     }

@@ -202,12 +202,18 @@ async function boot(
     });
   let exiting: Promise<void> | undefined;
 
+  // TODO(#403): `validate` and `apply`.
+  const unimplemented = (member: string): Promise<never> =>
+    Promise.reject(new Error(`NotImplemented: MainControl.${member}`));
+
   const factory = (deps.createRunnerFactory ?? createRunnerFactory)({
     runtimeDir: runtime.path,
     stateDir,
     clock: new SystemClock(),
     sinks,
     mainControl: createMainControl(state, {
+      validate: () => unimplemented('validate'),
+      apply: () => unimplemented('apply'),
       restart: (key) => queue.run(() => restart(key)),
       reload,
       shutDown: () => (exiting ??= stop().finally(exit)),
