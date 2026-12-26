@@ -33,15 +33,15 @@ const { device, method, Values } = createKit('device');
 
 /** `d1:blob` takes bytes, `d1:bundle` takes them nested. */
 const uploadTypes = {
-  blob: device('fixture.blob', { '@': method('mutates', Values.bytes(), Values.string()) }),
+  blob: device('fixture.blob', { '@': method('mutates', Values.string(), Values.bytes()) }),
   bundle: device('fixture.bundle', {
     '@': method(
       'mutates',
+      Values.string(),
       Values.struct({
         source: Values.struct({ tarball: Values.bytes() }),
         list: Values.array(Values.bytes()),
       }),
-      Values.string(),
     ),
   }),
 };
