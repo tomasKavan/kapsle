@@ -57,12 +57,12 @@ acceptConnection(conn: WireConnection): void;     // the hello timer, extensions
 
 ```ts
 // @kapsle/client — wire types
-interface ClientHello {
+// an intersection: as an interface it fails for a user of the package without `exactOptionalPropertyTypes`
+type ClientHello = Readonly<Record<string, Value>> & {   // the extensions' keys, e.g. lang (32)
   readonly type: 'hello';
   readonly v: 1;                        // wire protocol version (§12)
   readonly client?: string;             // e.g. 'inspector/1.4.0' — for logs only
-  readonly [key: string]: Value;        // the extensions' keys, e.g. lang (32)
-}
+};
 
 interface ServerHello {
   readonly type: 'hello';
@@ -488,6 +488,7 @@ const WsApiConfig = Values.struct({
 
 Tier 1 (basics/03), with fixture drivers (09 §8.1), a fixture extension and a `FakeWireClient` (§13.1) — no socket:
 
+- **Wire types** (in `client`, data only): every message of §2 and §3 round-trips through JSON unchanged, optional fields set and absent (property test).
 - **Connection:** no hello in 10 s → 4408 (`FakeClock`); wrong `v` → `unsupported`, 4426; a request before the server hello → 4400; extensions run in list order and a `WsRefusal` stops the next ones.
 - **Relay:** `timeoutMs` clamped; `kv`, a private link, a driver outside driver-kit (absent from `$links` too) and an `inClients: 'forbidden'` field → `unknown-address`; a duplicate `id` refused; call progress by the client's id; `$unreachable` is relayed for `GET` and `SUBSCRIBE`.
 - **Actor:** a client's `actor` member never reaches the driver, also with no extension; a hook finds it in `ctx.sent`, and what the hook writes reaches the driver; a `CALL` before the driver's introspection → `not-ready`.
