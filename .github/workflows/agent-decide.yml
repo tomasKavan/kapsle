@@ -102,16 +102,17 @@ jobs:
           token: ${{ steps.controller.outputs.token }}
           app-slug: ${{ steps.controller.outputs.app-slug }}
           oauth-token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-          max-turns: '40'
+          max-turns: '80'
       - name: Merge once CI is green, when the Controller approved
-        if: steps.pr.outputs.number != ''
+        # also when the agent's step failed after it approved, for example at the turn limit
+        if: ${{ !cancelled() && steps.pr.outputs.number != '' }}
         env:
           GH_TOKEN: ${{ steps.agent.outputs.token }}
           PR: ${{ steps.pr.outputs.number }}
         run: |
-          decision=$(gh pr view "$PR" --json reviewDecision --jq .reviewDecision)
-          echo "review decision: $decision"
-          if [ "$decision" = APPROVED ]; then gh pr merge "$PR" --auto --squash; fi
+          sha=$(node scripts/pm/run.mjs approved-head "$PR")
+          echo "approved head: ${sha:-none}"
+          if [ -n "$sha" ]; then gh pr merge "$PR" --auto --squash --match-head-commit "$sha"; fi
           gh issue edit "$ISSUE" --remove-label deciding || true
 
   # Whatever the run left without a result goes to the maintainer, also when a job failed.

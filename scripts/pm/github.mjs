@@ -399,6 +399,16 @@ export async function designPrNumber(api, number) {
 }
 
 /**
+ * The head of a PR when its last review approved exactly that commit, or null. An approval can
+ * survive a rebase (06-Pipeline §1.1), so GitHub's review decision alone is not enough.
+ */
+export async function approvedHead(api, number) {
+  const { head } = await api.get(`/pulls/${number}`);
+  const last = lastDecision(await reviewsOf(api, number));
+  return last?.state === 'APPROVED' && last.commit_id === head.sha ? head.sha : null;
+}
+
+/**
  * The end of the job `agent-decide`: whatever the agents left behind without a result goes to
  * the maintainer now, so the Project manager does not start the same work again and again.
  */
