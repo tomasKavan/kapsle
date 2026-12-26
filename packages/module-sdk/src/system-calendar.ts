@@ -1,4 +1,4 @@
-import type { CalendarClock } from '@kapsle/module-sdk';
+import type { CalendarClock } from './calendar-clock.js';
 
 /** The wall clock of the system. */
 export const systemCalendar: CalendarClock = {

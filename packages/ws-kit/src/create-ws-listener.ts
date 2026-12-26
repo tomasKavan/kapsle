@@ -8,7 +8,7 @@ import { createForwarding } from './create-forwarding.js';
 import { createHttpServer } from './create-http-server.js';
 import { createMdnsAdvertiser } from './create-mdns-advertiser.js';
 import { createRequestHandler } from './create-request-handler.js';
-import { createSessionHost } from './create-session-host.js';
+import { createHost } from './create-session-host.js';
 import { createUpgradeHandler } from './create-upgrade-handler.js';
 import { DEFAULT_LIMITS } from './default-limits.js';
 import { mdnsTxt } from './mdns.js';
@@ -69,7 +69,7 @@ export function createWsListener(options: WsListenerOptions, deps?: WsListenerDe
     options.publicUrl === undefined ? undefined : parsePublicUrl(options.publicUrl);
   const forwarded = createForwarding(options.trustedProxies ?? [], tls !== undefined);
   const routes = createRoutes(extensions);
-  const sessions = createSessionHost(options);
+  const { sessions, uploads } = createHost(options);
   const maxMessageBytes = options.limits?.maxMessageBytes ?? DEFAULT_LIMITS.maxMessageBytes;
   const instance = `${apiId}-${hostname().replace(/\..*$/, '')}`.slice(0, MAX_INSTANCE_NAME);
   const mdns = deps?.mdns ?? createMdnsAdvertiser(instance, clock, log);
@@ -106,7 +106,7 @@ export function createWsListener(options: WsListenerOptions, deps?: WsListenerDe
     const shared = { publicUrl, forwarded, clock, log };
     created.on(
       'request',
-      createRequestHandler({ ...shared, routes, maxBodyBytes: maxMessageBytes }),
+      createRequestHandler({ ...shared, routes, uploads, maxBodyBytes: maxMessageBytes }),
     );
     created.on(
       'upgrade',

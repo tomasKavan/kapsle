@@ -1,4 +1,4 @@
-import { millis } from '@kapsle/module-sdk';
+import { millis, systemCalendar } from '@kapsle/module-sdk';
 
 import { createApiAddresses } from './api-addresses.js';
 import { attachContexts } from './attach-contexts.js';
@@ -6,6 +6,7 @@ import { Connection } from './connection.js';
 import { ContextRegistry } from './context-registry.js';
 import { DEFAULT_LIMITS } from './default-limits.js';
 import { createGate } from './gate.js';
+import { createUploads, type Uploads } from './create-uploads.js';
 import type { HostedExtension } from './hosted-extension.js';
 import type { SessionHostOptions } from './session-host-options.js';
 import type { SessionHost } from './session-host.js';
@@ -36,6 +37,12 @@ async function stopExtensions({ extensions, clock, log }: SessionHostOptions): P
   done.abort();
 }
 
+/** The session host of an api, and the uploads its listener receives the bytes of. */
+export interface Host {
+  readonly sessions: SessionHost;
+  readonly uploads: Uploads | undefined;
+}
+
 /**
  * Builds the session host of an api, at its start.
  *
@@ -43,6 +50,11 @@ async function stopExtensions({ extensions, clock, log }: SessionHostOptions): P
  *   address of an extension is outside its prefix or overlaps another (33 §7)
  */
 export function createSessionHost(options: SessionHostOptions): SessionHost {
+  return createHost(options).sessions;
+}
+
+/** {@link createSessionHost}, with the uploads. */
+export function createHost(options: SessionHostOptions): Host {
   const owners = new Map<string, WsExtension>();
   for (const { id, extension } of options.extensions) {
     for (const type of extension.messageTypes ?? []) {
@@ -56,6 +68,11 @@ export function createSessionHost(options: SessionHostOptions): SessionHost {
   const { messaging, clock, log, extensions } = options;
   const addresses = createApiAddresses(extensions);
   const limits = { ...DEFAULT_LIMITS, ...options.limits };
+  const { apiId, calendar = systemCalendar } = options;
+  const uploads =
+    options.upload === undefined
+      ? undefined
+      : createUploads(options.upload, { apiId, clock, calendar, log });
   // after the checks above: it subscribes at once, and a failed start leaves nothing behind
   const gate = createGate({ messaging, log });
   const hub = new SubscriptionHub({
@@ -79,13 +96,14 @@ export function createSessionHost(options: SessionHostOptions): SessionHost {
     owners,
     addresses,
     limits,
+    uploads,
     ended: (connection: Connection) => {
       connections.delete(connection);
     },
   };
   let stopping: Promise<void> | undefined;
 
-  return {
+  const sessions: SessionHost = {
     acceptConnection(conn, upgrade = { ip: '', headers: {} }) {
       if (stopping !== undefined) conn.close(1001);
       else connections.add(new Connection(conn, upgrade, shared));
@@ -95,8 +113,9 @@ export function createSessionHost(options: SessionHostOptions): SessionHost {
       for (const connection of connections) connection.close(1001);
       gate.stop();
       detach?.();
-      stopping = stopExtensions(options);
+      stopping = Promise.all([stopExtensions(options), uploads?.stop()]).then(() => undefined);
       return stopping;
     },
   };
+  return { sessions, uploads };
 }

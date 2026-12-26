@@ -1,5 +1,5 @@
 import { join } from 'node:path';
-import { createPluginRegistry, SystemClock } from '@kapsle/module-sdk';
+import { createPluginRegistry, SystemClock, systemCalendar } from '@kapsle/module-sdk';
 import type { Issue, Logger, PluginRegistry } from '@kapsle/module-sdk';
 
 import { assemblePlugins, type AssemblePluginsInput } from './assemble-plugins.js';
@@ -27,7 +27,6 @@ import {
 } from './runner-factory.js';
 import type { Runner } from './runner.js';
 import { prepareRuntimeDir, type RuntimeDirOptions, type RuntimeDirResult } from './runtime-dir.js';
-import { systemCalendar } from './system-calendar.js';
 
 /** Where the daemon starts from (basics/01 §3.2). `stateDir` also holds `config.dynamic.yaml`. */
 export interface DaemonOptions extends AssemblePluginsInput {
