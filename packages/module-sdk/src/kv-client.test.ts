@@ -46,12 +46,19 @@ const methods: readonly {
   name: string;
   run: (client: KvClient) => Promise<unknown>;
   args: Value | undefined;
+  /** A valid result of the method (10 §3). */
+  answer: Value;
 }[] = [
-  { name: 'get', run: (client) => client.get('a.b:c'), args: { key: 'a.b:c' } },
-  { name: 'has', run: (client) => client.has('a'), args: { key: 'a' } },
-  { name: 'set', run: (client) => client.set('a', [1, 2]), args: { key: 'a', value: [1, 2] } },
-  { name: 'delete', run: (client) => client.delete('a'), args: { key: 'a' } },
-  { name: 'list', run: (client) => client.list(), args: undefined },
+  { name: 'get', run: (client) => client.get('a.b:c'), args: { key: 'a.b:c' }, answer: 1 },
+  { name: 'has', run: (client) => client.has('a'), args: { key: 'a' }, answer: true },
+  {
+    name: 'set',
+    run: (client) => client.set('a', [1, 2]),
+    args: { key: 'a', value: [1, 2] },
+    answer: [1, 2],
+  },
+  { name: 'delete', run: (client) => client.delete('a'), args: { key: 'a' }, answer: true },
+  { name: 'list', run: (client) => client.list(), args: undefined, answer: ['a'] },
   {
     name: 'batch',
     run: (client) => client.batch(batch),
@@ -61,21 +68,22 @@ const methods: readonly {
         { op: 'delete', key: 'b' },
       ],
     },
+    answer: true,
   },
 ];
 
 describe('[10 §4] kvClient', () => {
-  it.each(methods)('[10 §4] $name is one CALL to kv:$name', async ({ name, run, args }) => {
-    const { messaging, client } = setup();
+  it.each(methods)('[10 §4] $name is one CALL to kv:$name', async ({ name, run, args, answer }) => {
+    const { messaging, client } = setup({ body: answer });
 
     await run(client);
 
     expect(sent(messaging)).toEqual([{ address: `kv:${name}`, method: 'CALL', payload: args }]);
   });
 
-  it.each(methods)('[10 §4] $name goes to a given driver', async ({ name, run }) => {
+  it.each(methods)('[10 §4] $name goes to a given driver', async ({ name, run, answer }) => {
     const messaging = new FakeMessaging(new FakeClock());
-    messaging.peer(archive, scripted({ body: true }));
+    messaging.peer(archive, scripted({ body: answer }));
 
     await run(kvClient(messaging, archive));
 
