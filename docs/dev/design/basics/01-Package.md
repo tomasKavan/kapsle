@@ -137,7 +137,7 @@ Notes:
 - `Conflicts: evok`
 
 ```sh
-# once: add the NodeSource repository for Node 24, then
+# once: add the NodeSource repository for Node 24 and the kapsle repository (08 §6), then
 apt install kapsle kapsle-unipi
 ```
 
