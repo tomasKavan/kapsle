@@ -109,6 +109,11 @@ function afterHooks(
   return ctx.res;
 }
 
+/** The time a request has (33 §5). */
+function budgetOf({ defaultTimeoutMs, maxTimeoutMs }: Limits, timeoutMs = defaultTimeoutMs) {
+  return millis(Math.max(0, Math.min(timeoutMs, maxTimeoutMs)));
+}
+
 /** An `Outcome` when nothing is sent to the driver. */
 function send(
   { messaging, clock, limits }: Relay,
@@ -117,9 +122,8 @@ function send(
   method: 'GET' | 'SET' | 'CALL',
   address: Address,
 ): Promise<Response> | CallHandle | Outcome {
-  const { payload, options, timeoutMs = limits.defaultTimeoutMs } = msg;
-  const budget = millis(Math.max(0, Math.min(timeoutMs, limits.maxTimeoutMs)));
-  const deadline = deadlineFrom(clock, budget);
+  const { payload, options } = msg;
+  const deadline = deadlineFrom(clock, budgetOf(limits, msg.timeoutMs));
   const client = messaging.withClient(session.id);
   switch (method) {
     case 'GET':
@@ -169,11 +173,12 @@ async function followCall(
 
 /** A request on an extension's own address (33 §7). */
 function answerOwn(
-  { hub, log }: Relay,
+  relay: Relay,
   subscriber: Subscriber,
   msg: WireRequest,
   claim: ApiAddressClaim,
 ): Outcome | Promise<Outcome> {
+  const { hub, limits } = relay;
   const { method, address } = msg;
   const { methods } = claim.decl;
   if (method === 'UNSUBSCRIBE' && methods.includes('SUBSCRIBE')) {
@@ -183,8 +188,13 @@ function answerOwn(
   if (method === 'UNSUBSCRIBE' || !methods.includes(method)) return unknown;
   const { session } = subscriber;
   const answers = claim.extension.onApiRequest !== undefined;
-  if (method !== 'SUBSCRIBE') return answers ? askExtension(log, claim, session, msg) : unknown;
-  const read = () => askExtension(log, claim, session, { ...msg, method: 'GET' });
+  if (method !== 'SUBSCRIBE') {
+    if (!answers) return unknown;
+    return askExtension(relay, claim, session, msg, budgetOf(limits, msg.timeoutMs));
+  }
+  // the read has the default, as a driver's (33 §6.2)
+  const read = () =>
+    askExtension(relay, claim, session, { ...msg, method: 'GET' }, budgetOf(limits));
   const reserved = hub.reserve(subscriber, address, {
     kind: 'api',
     address,

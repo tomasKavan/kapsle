@@ -1,5 +1,5 @@
 import type { Value, WireError, WireRequest } from '@kapsle/client';
-import type { Logger } from '@kapsle/module-sdk';
+import type { Clock, Logger, Millis } from '@kapsle/module-sdk';
 
 import type { ApiAddressClaim } from './api-addresses.js';
 import { internalError } from './internal-error.js';
@@ -15,8 +15,7 @@ class Refused extends Error {
   }
 }
 
-/** Runs `onApiRequest`; it does not reject. */
-export async function askExtension(
+async function runHook(
   log: Logger,
   { id, extension }: ApiAddressClaim,
   session: Session,
@@ -36,5 +35,30 @@ export async function askExtension(
     if (error instanceof Refused) return { ok: false, error: error.error };
     const fields = { extension: id, address: msg.address };
     return { ok: false, error: internalError(log, 'onApiRequest failed', error, fields) };
+  }
+}
+
+/**
+ * Runs `onApiRequest` for at most `budget` (33 §5); it does not reject. What comes later is dropped,
+ * a late failure is still logged.
+ */
+export async function askExtension(
+  { log, clock }: { readonly log: Logger; readonly clock: Clock },
+  claim: ApiAddressClaim,
+  session: Session,
+  msg: WireRequest,
+  budget: Millis,
+): Promise<ExtensionAnswer> {
+  const done = new AbortController();
+  const expired = (): ExtensionAnswer => ({
+    ok: false,
+    error: { kind: 'deadline-exceeded', detail: 'onApiRequest did not answer in time' },
+  });
+  // rejects only when aborted, after the race is over
+  const late = clock.sleep(budget, done.signal).then(expired, expired);
+  try {
+    return await Promise.race([runHook(log, claim, session, msg), late]);
+  } finally {
+    done.abort();
   }
 }
