@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 
 import { handMade, house, relayRig } from './testing/relay-fixtures.js';
-import { events, mark, send, subscribe } from './testing/subscription-fixtures.js';
+import { events, mark, respawn, send, subscribe, vaults } from './testing/subscription-fixtures.js';
 
 const links = z.array(z.strictObject({ driver: z.string(), up: z.boolean() }));
 
@@ -80,6 +80,25 @@ describe('$links', () => {
     expect(listed(await send(r, client, 'GET', '$links'))).toEqual([
       { driver: 'd1', up: true },
       { driver: 'd2', up: false },
+    ]);
+  });
+
+  it('[33 §4] a driver back as driver-kit after it was ignored: subscribers get the new list', async () => {
+    const r = relayRig({ d1: house(), d2: handMade });
+    const client = await r.open();
+    await subscribe(r, client, '$links');
+    r.messaging.linkDown(driverId('d2'));
+    await r.settle();
+    const from = mark(client);
+
+    respawn(r.messaging, 'd2', vaults({ r1: 1 }));
+    await r.settle();
+
+    const last = events(client, from).at(-1);
+    expect(last?.seq).toBeDefined();
+    expect(sorted(last?.value)).toEqual([
+      { driver: 'd1', up: true },
+      { driver: 'd2', up: true },
     ]);
   });
 });

@@ -1,8 +1,9 @@
 import type { WireResponse } from '@kapsle/client';
-import { driverId } from '@kapsle/module-sdk';
+import type { FixtureDevice } from '@kapsle/driver-kit/testing';
+import { createKit, driverId, tail } from '@kapsle/module-sdk';
 import { describe, expect, it } from 'vitest';
 
-import { handMade, house, relayRig } from './testing/relay-fixtures.js';
+import { handMade, house, relayRig, vault, type LinkSetup } from './testing/relay-fixtures.js';
 import { deferred } from './testing/session-host-fixtures.js';
 import {
   events,
@@ -26,6 +27,37 @@ const level = 'd1:r1.level';
 
 const code = (res: WireResponse): unknown => (res.ok ? 'ok' : res.error);
 const tooMany = { kind: 'ws', code: 'too-many-subscriptions' };
+
+/** `2.unipi.di` is above two of these devices (12 §4) and is none itself; `dix` is not under it. */
+function inputs(): LinkSetup & { readonly bound: FixtureDevice<(typeof vault)['fields']>[] } {
+  const bound: FixtureDevice<(typeof vault)['fields']>[] = [];
+  const levels = { '2.unipi.di.01': 1, '2.unipi.di.02': 2, '2.unipi.dix.01': 3 };
+  return {
+    bound,
+    bind: (driver) => {
+      for (const [at, level] of Object.entries(levels)) {
+        bound.push(driver.bind(tail(at), vault, { '@': { on: false }, level, pin: '1234' }));
+      }
+    },
+  };
+}
+
+const prefix = 'd1:2.unipi.di';
+/** What the prefix covers for a client. */
+const under = [
+  { address: 'd1:2.unipi.di.01', value: { on: false } },
+  { address: 'd1:2.unipi.di.01.level', value: 1 },
+  { address: 'd1:2.unipi.di.02', value: { on: false } },
+  { address: 'd1:2.unipi.di.02.level', value: 2 },
+];
+
+const { device, reading, channel, Values } = createKit('device');
+
+/** `limit` is not `subscribe`, so the device's tail does not pick it up (09 §7). */
+const limited = device('test.limited', {
+  '@': channel(Values.struct({ on: Values.bool() }), { subscribe: true }),
+  limit: reading(Values.uint16()),
+});
 
 describe('subscribe', () => {
   it('[33 §6.1] SUBSCRIBE answers ok with body null, then the current value follows', async () => {
@@ -229,5 +261,82 @@ describe('subscribe', () => {
     expect(eventsAt(client, level).at(-1)).toMatchObject({ value: 7 });
     expect(eventsAt(client, 'd1:r1.pin').filter((event) => event.value !== undefined)).toEqual([]);
     expect(JSON.stringify(events(client))).not.toContain('1234');
+  });
+
+  it('[33 §6.2] a prefix above devices: ok, one read per field covered, then its events', async () => {
+    const home = inputs();
+    const r = relayRig({ d1: home });
+    const first = await r.open();
+    const second = await r.open();
+    await subscribe(r, first, prefix);
+    const before = r.links.d1.requests.length;
+
+    await expect(send(r, second, 'SUBSCRIBE', prefix)).resolves.toEqual(ok);
+
+    const read = r.links.d1.requests.slice(before).map((req) => req.address);
+    expect(read.sort()).toEqual(under.map((event) => event.address));
+    expect(events(second).sort((a, b) => a.address.localeCompare(b.address))).toEqual(under);
+    const from = mark(second);
+    for (const input of home.bound) input.set('level', 8);
+    await r.settle();
+    const changed = events(second, from).map(({ address }) => address);
+    expect(changed.sort()).toEqual(['d1:2.unipi.di.01.level', 'd1:2.unipi.di.02.level']);
+    // what covers nothing is still not there (09 §7)
+    for (const address of ['d1:2.unipi.ro', 'd1:2.unipi.d']) {
+      await expect(send(r, second, 'SUBSCRIBE', address), address).resolves.toEqual(unknownAddress);
+    }
+  });
+
+  it('[33 §6.1] a prefix above devices, sent before the table is there, survives it', async () => {
+    const home = inputs();
+    const r = relayRig({ d1: { ...home, down: true } });
+    const client = await r.open();
+    await expect(send(r, client, 'SUBSCRIBE', prefix)).resolves.toEqual(ok);
+
+    r.messaging.linkUp(driverId('d1'));
+    await r.settle();
+
+    for (const { address, value } of under) {
+      expect(eventsAt(client, address).at(-1), address).toMatchObject({ value });
+    }
+    const from = mark(client);
+    home.bound[0]?.set('level', 8);
+    await r.settle();
+    expect(events(client, from)).toMatchObject([{ address: 'd1:2.unipi.di.01.level', value: 8 }]);
+    await expect(send(r, client, 'UNSUBSCRIBE', prefix)).resolves.toEqual(ok);
+  });
+
+  it('[29 §5] a forbidden field under a prefix above devices never goes out', async () => {
+    const home = inputs();
+    const r = relayRig({ d1: home });
+    const client = await r.open();
+    await subscribe(r, client, prefix);
+
+    home.bound[0]?.set('pin', '9999');
+    home.bound[0]?.set('level', 8);
+    await r.settle();
+
+    expect(eventsAt(client, 'd1:2.unipi.di.01.level').at(-1)).toMatchObject({ value: 8 });
+    expect(eventsAt(client, 'd1:2.unipi.di.01.pin')).toEqual([]);
+    // the events only: a random session id may hold such digits
+    expect(JSON.stringify(events(client))).not.toMatch(/1234|9999/);
+  });
+
+  it('[33 §6.1] a field that is not subscribe, asked by its tail: ok, then its current value', async () => {
+    const r = relayRig({
+      d1: {
+        bind: (driver) => {
+          driver.bind(tail('q1'), limited, { '@': { on: false }, limit: 5 });
+        },
+      },
+    });
+    const first = await r.open();
+    const second = await r.open();
+    await subscribe(r, first, 'd1:q1.limit');
+
+    await expect(send(r, second, 'SUBSCRIBE', 'd1:q1.limit')).resolves.toEqual(ok);
+
+    // the internal subscription is there already, so only the api's own read can bring this one
+    expect(events(second)).toEqual([{ address: 'd1:q1.limit', value: 5 }]);
   });
 });
