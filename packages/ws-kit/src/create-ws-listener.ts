@@ -44,6 +44,18 @@ function listen(server: Server, host: string, port: number): Promise<number> {
 }
 
 /**
+ * The configured `publicUrl`. Only an `http:` or `https:` URL has an origin to compare with: without
+ * a scheme, `host:port` still parses and its origin is the string `null` (33 §2).
+ */
+function parsePublicUrl(text: string): URL {
+  const url = new URL(text);
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') {
+    throw new Error(`publicUrl must be an http: or https: URL: ${text}`);
+  }
+  return url;
+}
+
+/**
  * Builds the listener of an api and its session host, at its start. Opens nothing until `start`.
  *
  * @throws Error when two extensions claim one control type (33 §7), two routes claim one path
@@ -53,7 +65,8 @@ export function createWsListener(options: WsListenerOptions, deps?: WsListenerDe
   const { apiId, extensions, clock, log } = options;
   const { host, port: wanted, tls } = options.listen;
   const scheme = tls === undefined ? 'http' : 'https';
-  const configured = options.publicUrl === undefined ? undefined : new URL(options.publicUrl);
+  const configured =
+    options.publicUrl === undefined ? undefined : parsePublicUrl(options.publicUrl);
   const forwarded = createForwarding(options.trustedProxies ?? [], tls !== undefined);
   const routes = createRoutes(extensions);
   const sessions = createSessionHost(options);
