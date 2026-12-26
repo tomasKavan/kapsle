@@ -47,6 +47,8 @@ export interface SuspendableDispatcher extends Dispatcher {
   resume(): Promise<void>;
   /** Replaces the links of `options.links` for a reload; a kept one stays as it is (05 §10). */
   setLinks(links: readonly DriverId[]): void;
+  /** The whole list of links that `links()` reports as `private` (05 §4). */
+  setPrivateLinks(drivers: readonly DriverId[]): void;
 }
 
 /**
@@ -113,6 +115,9 @@ export async function createSuspendableDispatcher(
     },
     setLinks(next) {
       client.setLinks(next);
+    },
+    setPrivateLinks(drivers) {
+      client.setPrivateLinks(drivers);
     },
   };
 }

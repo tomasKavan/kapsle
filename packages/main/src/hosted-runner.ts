@@ -56,6 +56,7 @@ export class HostedRunner<Config> implements Runner<Config> {
   readonly #sinks: Pick<LogSinks, 'log' | 'write'>;
   #handle: WorkerHandle;
   #daemonLogFile: string | undefined;
+  #privateLinks: readonly DriverId[] | undefined;
   readonly #clock: Clock;
   readonly #log: Logger;
   readonly #net: LinkNet;
@@ -139,8 +140,9 @@ export class HostedRunner<Config> implements Runner<Config> {
     if (!this.#isOver()) this.#postDaemonLogFile();
   }
 
-  setPrivateLinks(): void {
-    throw new Error('NotImplemented');
+  setPrivateLinks(drivers: readonly DriverId[]): void {
+    this.#privateLinks = [...drivers];
+    if (!this.#isOver()) this.#postPrivateLinks();
   }
 
   async stop(): Promise<void> {
@@ -169,12 +171,17 @@ export class HostedRunner<Config> implements Runner<Config> {
     });
     handle.postMessage(value.parse({ ...this.#spawn, links: [...links] }));
     if (this.#daemonLogFile !== undefined) this.#postDaemonLogFile(handle);
+    if (this.#privateLinks !== undefined) this.#postPrivateLinks(handle);
     return handle;
   }
 
   #postDaemonLogFile(handle = this.#handle): void {
     const path = this.#daemonLogFile;
     handle.postMessage({ op: 'daemonLogFile', ...(path === undefined ? {} : { path }) });
+  }
+
+  #postPrivateLinks(handle = this.#handle): void {
+    handle.postMessage({ op: 'privateLinks', links: [...(this.#privateLinks ?? [])] });
   }
 
   /** Stops the instance for good, as `stop` does, but leaves the runner to start another. */

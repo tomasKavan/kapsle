@@ -65,6 +65,11 @@ export interface LinkClient extends Pick<
    * to `connect` after a `disconnect`. A kept link is not touched.
    */
   setLinks(drivers: readonly DriverId[]): void;
+  /**
+   * Replaces the list of private links, which may name a driver with no link yet. `onLink` fires
+   * with the current `up` for each link whose `private` changes (05 §4).
+   */
+  setPrivateLinks(drivers: readonly DriverId[]): void;
 }
 
 export interface LinkClientOptions {
@@ -95,6 +100,8 @@ interface Extra {
   readonly options?: Readonly<Record<string, Value>> | undefined;
   readonly deadline?: Deadline | undefined;
   readonly id?: MessageId;
+  /** Sent as `origin.client`. */
+  readonly client?: string | undefined;
 }
 
 export function createLinkClient(options: LinkClientOptions, deps: LinkDeps = {}): LinkClient {
@@ -105,6 +112,7 @@ export function createLinkClient(options: LinkClientOptions, deps: LinkDeps = {}
   const listeners = new Set<(driver: DriverId, up: boolean) => void>();
   const failures = createRepeatCounter();
   let declared = new Set(options.links);
+  let privateLinks = new Set<DriverId>();
 
   const request = (method: Method, to: Address, extra: Extra = {}): Promise<Response> => {
     const { driverId, tail } = parseAddress(to);
@@ -136,7 +144,11 @@ export function createLinkClient(options: LinkClientOptions, deps: LinkDeps = {}
       ...(extra.options === undefined ? {} : { options: extra.options }),
       // The time left, not a point on this clock (07 §6.3).
       deadline: left,
-      origin: { instanceId, instanceType },
+      origin: {
+        instanceId,
+        instanceType,
+        ...(extra.client === undefined ? {} : { client: extra.client }),
+      },
     });
     return answer.response.finally(() => link.pending.delete(id));
   };
@@ -272,25 +284,26 @@ export function createLinkClient(options: LinkClientOptions, deps: LinkDeps = {}
   };
   connectAll();
 
-  return {
-    get: (to, deadline, given) => request('GET', to, { deadline, options: given }),
+  /** The requests of the module itself, or of its end client `client`. */
+  const requestsOf = (client?: string): Pick<LinkClient, 'get' | 'set' | 'call'> => ({
+    get: (to, deadline, given) => request('GET', to, { deadline, options: given, client }),
     set: (to, payload, deadline, given) =>
-      request('SET', to, { payload, deadline, options: given }),
+      request('SET', to, { payload, deadline, options: given, client }),
     call(to, payload, deadline) {
       const id = messageId(randomUUID());
-      const response = request('CALL', to, { id, payload, deadline });
+      const response = request('CALL', to, { id, payload, deadline, client });
       const progress = toAddress(parseAddress(to).driverId, reservedTails.getCallProgress(id));
       return {
-        get id(): MessageId {
-          throw new Error('NotImplemented');
-        },
+        id,
         then: (onfulfilled, onrejected) => response.then(onfulfilled, onrejected),
-        getProgress: () => request('GET', progress),
+        getProgress: () => request('GET', progress, { client }),
       };
     },
-    withClient() {
-      throw new Error('NotImplemented');
-    },
+  });
+
+  return {
+    ...requestsOf(),
+    withClient: requestsOf,
     introspect: (driver, since) =>
       request('GET', toAddress(driver, reservedTails.introspect), {
         options: since === undefined ? undefined : { since },
@@ -307,7 +320,12 @@ export function createLinkClient(options: LinkClientOptions, deps: LinkDeps = {}
       if (links.get(parseAddress(to).driverId)?.up === true) void sendUnsubscribe(to);
     },
     listSubscriptions: () => [...wanted.keys()],
-    links: () => [...links].map(([driver, { up }]) => ({ driver, up })),
+    links: () =>
+      [...links].map(([driver, { up }]) => ({
+        driver,
+        up,
+        ...(privateLinks.has(driver) ? { private: true as const } : {}),
+      })),
     onLink(onChange) {
       listeners.add(onChange);
       return () => {
@@ -333,6 +351,13 @@ export function createLinkClient(options: LinkClientOptions, deps: LinkDeps = {}
       if (!connected) return;
       for (const driver of declared) {
         if (!links.has(driver)) connect(driver);
+      }
+    },
+    setPrivateLinks(drivers) {
+      const before = privateLinks;
+      privateLinks = new Set(drivers);
+      for (const [driver, { up }] of links) {
+        if (before.has(driver) !== privateLinks.has(driver)) linkChanged(driver, up);
       }
     },
   };
