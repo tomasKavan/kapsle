@@ -26,7 +26,8 @@
   },
   "dependencies": {
     "@kapsle/module-sdk": "0.0.0",
-    "@kapsle/driver-kit": "0.0.0"
+    "@kapsle/driver-kit": "0.0.0",
+    "zod": "^4.6.7"
   },
   "publishConfig": {
     "access": "public"
@@ -60,6 +61,18 @@
         "id": "network",
         "path": "./dist/system-devices.js",
         "export": "networkDevice"
+      },
+      {
+        "kind": "device",
+        "id": "processes",
+        "path": "./dist/system-devices.js",
+        "export": "processesDevice"
+      },
+      {
+        "kind": "device",
+        "id": "log",
+        "path": "./dist/system-devices.js",
+        "export": "logDevice"
       }
     ]
   }

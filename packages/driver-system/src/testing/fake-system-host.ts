@@ -1,13 +1,27 @@
-import type { FsStats, HostAddress, HostResult, SystemHost } from '../system-host.js';
+import type {
+  FileRead,
+  FileStat,
+  FsStats,
+  HostAddress,
+  HostResult,
+  SystemHost,
+} from '../system-host.js';
 
 /** One call the fake received. */
 export type HostCall =
   | { readonly op: 'readFile'; readonly path: string; readonly maxBytes: number }
+  | { readonly op: 'statFile'; readonly path: string }
+  | {
+      readonly op: 'readFileAt';
+      readonly path: string;
+      readonly offset: number;
+      readonly maxBytes: number;
+    }
   | { readonly op: 'readDir'; readonly path: string }
   | { readonly op: 'statfs'; readonly path: string }
   | { readonly op: 'networkInterfaces' };
 
-type HangingOp = 'readFile' | 'readDir' | 'statfs';
+type HangingOp = 'readFile' | 'statFile' | 'readFileAt' | 'readDir' | 'statfs';
 
 function unreadable(detail: string): HostResult<never> {
   return { ok: false, kind: 'unreadable', detail };
@@ -16,6 +30,8 @@ function unreadable(detail: string): HostResult<never> {
 /** A scripted host: it answers what the test put in. Whatever was not put in is unreadable. */
 export class FakeSystemHost implements SystemHost {
   readonly #files = new Map<string, Uint8Array>();
+  readonly #inodes = new Map<string, number>();
+  #lastInode = 0;
   readonly #dirs = new Set<string>();
   readonly #stats = new Map<string, FsStats>();
   readonly #hanging = new Map<string, (() => void)[]>();
@@ -26,7 +42,9 @@ export class FakeSystemHost implements SystemHost {
     return this.#calls;
   }
 
+  // The file keeps its inode; one that was not there, or was removed, gets a new one.
   setFile(path: string, content: string | Uint8Array): void {
+    if (!this.#files.has(path)) this.#inodes.set(path, ++this.#lastInode);
     this.#files.set(
       path,
       typeof content === 'string' ? new TextEncoder().encode(content) : content,
@@ -79,6 +97,27 @@ export class FakeSystemHost implements SystemHost {
       : { ok: true, value: content.slice(0, maxBytes) };
   }
 
+  async statFile(path: string): Promise<HostResult<FileStat>> {
+    this.#calls.push({ op: 'statFile', path });
+    await this.#wait('statFile', path);
+    const file = this.#file(path);
+    return file === undefined
+      ? unreadable(`no file ${path}`)
+      : { ok: true, value: { inode: file.inode, size: file.content.length } };
+  }
+
+  async readFileAt(path: string, offset: number, maxBytes: number): Promise<HostResult<FileRead>> {
+    this.#calls.push({ op: 'readFileAt', path, offset, maxBytes });
+    await this.#wait('readFileAt', path);
+    const file = this.#file(path);
+    return file === undefined
+      ? unreadable(`no file ${path}`)
+      : {
+          ok: true,
+          value: { inode: file.inode, bytes: file.content.slice(offset, offset + maxBytes) },
+        };
+  }
+
   async readDir(path: string): Promise<HostResult<readonly string[]>> {
     this.#calls.push({ op: 'readDir', path });
     await this.#wait('readDir', path);
@@ -103,6 +142,12 @@ export class FakeSystemHost implements SystemHost {
     return this.#interfaces === undefined
       ? unreadable('no network interfaces')
       : { ok: true, value: this.#interfaces };
+  }
+
+  #file(path: string): { readonly inode: number; readonly content: Uint8Array } | undefined {
+    const content = this.#files.get(path);
+    const inode = this.#inodes.get(path);
+    return content === undefined || inode === undefined ? undefined : { inode, content };
   }
 
   async #wait(op: HangingOp, path: string): Promise<void> {

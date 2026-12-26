@@ -4,12 +4,29 @@
 
 ```ts
 
+import { Level } from '@kapsle/module-sdk';
 import type { ModuleDescriptor } from '@kapsle/module-sdk';
 import type { Plugin } from '@kapsle/module-sdk';
+import { Value } from '@kapsle/module-sdk';
 import { ValueType } from '@kapsle/module-sdk';
 
 // @public
 export function createSystemPlugin(deps?: SystemDeps): Plugin<ModuleDescriptor<SystemConfig>>;
+
+// @public
+export interface FileRead {
+    // (undocumented)
+    readonly bytes: Uint8Array;
+    // (undocumented)
+    readonly inode: number;
+}
+
+// @public
+export interface FileStat {
+    readonly inode: number;
+    // (undocumented)
+    readonly size: number;
+}
 
 // @public
 export interface FsStats {
@@ -44,6 +61,46 @@ export type HostResult<T> = {
 };
 
 // @public
+export type LogCursor = string;
+
+// @public
+export interface LogLine {
+    // (undocumented)
+    readonly correlationId?: string | undefined;
+    readonly fields?: Readonly<Record<string, Value>> | undefined;
+    // (undocumented)
+    readonly instanceId?: string | undefined;
+    // (undocumented)
+    readonly level?: Level | undefined;
+    readonly text: string;
+    // (undocumented)
+    readonly time?: Date | undefined;
+}
+
+// @public
+export interface LogPage {
+    readonly cursor: LogCursor;
+    readonly lines: readonly LogLine[];
+    readonly older?: LogCursor | undefined;
+}
+
+// @public
+export const LogPage: ValueType<LogPage>;
+
+// @public
+export interface LogQuery {
+    readonly before?: LogCursor | undefined;
+    readonly instanceId?: string | undefined;
+    readonly limit?: number | undefined;
+    readonly minLevel?: Level | undefined;
+    readonly since?: LogCursor | undefined;
+    readonly source: string;
+}
+
+// @public
+export const LogQuery: ValueType<LogQuery>;
+
+// @public
 export interface LogSourceConfig {
     // (undocumented)
     readonly id: string;
@@ -57,6 +114,20 @@ export interface LogSourceConfig {
 
 // @public
 export const packageName: string;
+
+// @public
+export interface Process {
+    readonly cpuPct: number;
+    // (undocumented)
+    readonly name: string;
+    // (undocumented)
+    readonly pid: number;
+    // (undocumented)
+    readonly rssKb: number;
+}
+
+// @public
+export const Process: ValueType<Process>;
 
 // @public
 export interface SystemConfig {
@@ -77,6 +148,9 @@ export interface SystemHost {
     networkInterfaces(): HostResult<Readonly<Record<string, readonly HostAddress[]>>>;
     readDir(path: string): Promise<HostResult<readonly string[]>>;
     readFile(path: string, maxBytes: number): Promise<HostResult<Uint8Array>>;
+    readFileAt(path: string, offset: number, maxBytes: number): Promise<HostResult<FileRead>>;
+    // (undocumented)
+    statFile(path: string): Promise<HostResult<FileStat>>;
     // (undocumented)
     statfs(path: string): Promise<HostResult<FsStats>>;
 }

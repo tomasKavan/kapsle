@@ -1,4 +1,4 @@
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -41,10 +41,14 @@ describe('nodeSystemHost', () => {
       'networkInterfaces',
       'readDir',
       'readFile',
+      'readFileAt',
+      'statFile',
       'statfs',
     ]);
 
     expect(await nodeSystemHost.readFile(file, CONTENT.length)).toMatchObject({ ok: true });
+    expect(await nodeSystemHost.statFile(file)).toMatchObject({ ok: true });
+    expect(await nodeSystemHost.readFileAt(file, 0, 10)).toMatchObject({ ok: true });
     expect(await nodeSystemHost.readDir(dir)).toEqual({ ok: true, value: ['source'] });
     expect(await nodeSystemHost.statfs(dir)).toMatchObject({ ok: true });
     expect(nodeSystemHost.networkInterfaces()).toMatchObject({ ok: true });
@@ -64,7 +68,29 @@ describe('nodeSystemHost', () => {
   });
 
   it.each([
+    ['at most maxBytes from the offset', 1_000, 100_000, 100_000],
+    ['the rest of the file', CONTENT.length - 10, 100, 10],
+    ['nothing at the end of the file', CONTENT.length, 100, 0],
+    ['nothing after the end of the file', CONTENT.length + 10, 100, 0],
+  ])('[17 §1] readFileAt returns %s', async (_name, offset, maxBytes, length) => {
+    const result = await nodeSystemHost.readFileAt(file, offset, maxBytes);
+    if (!result.ok) throw new Error(result.detail);
+    const expected = CONTENT.subarray(offset, offset + length);
+    expect(Buffer.from(result.value.bytes).equals(expected)).toBe(true);
+    expect(result.value.inode).toBe((await stat(file)).ino);
+  });
+
+  it('[17 §7] statFile gives the inode and the size', async () => {
+    expect(await nodeSystemHost.statFile(file)).toEqual({
+      ok: true,
+      value: { inode: (await stat(file)).ino, size: CONTENT.length },
+    });
+  });
+
+  it.each([
     ['readFile', (path: string) => nodeSystemHost.readFile(path, 100)],
+    ['statFile', (path: string) => nodeSystemHost.statFile(path)],
+    ['readFileAt', (path: string) => nodeSystemHost.readFileAt(path, 0, 100)],
     ['readDir', (path: string) => nodeSystemHost.readDir(path)],
     ['statfs', (path: string) => nodeSystemHost.statfs(path)],
   ])('[17 §2] %s of a missing path answers unreadable', async (_name, call) => {

@@ -2,6 +2,7 @@ import { isDeepStrictEqual } from 'node:util';
 
 import type { ModuleDescriptor, Plugin } from '@kapsle/module-sdk';
 
+import { DAEMON_SOURCE_ID } from './log-sources.js';
 import { nodeSystemHost } from './node-system-host.js';
 import type { SystemConfig } from './system-config.js';
 import type { SystemDeps } from './system-deps.js';
@@ -25,6 +26,20 @@ export function createSystemPlugin(deps: SystemDeps = {}): Plugin<ModuleDescript
         }),
       ),
     }),
+    // 17 §7.1: the id of the built-in source is taken.
+    rules: (config) =>
+      (config.log?.sources ?? []).flatMap(({ id }, index) =>
+        id === DAEMON_SOURCE_ID
+          ? [
+              {
+                path: ['log', 'sources', index, 'id'],
+                code: 'rule' as const,
+                rule: 'reserved-source-id',
+                message: { en: `The id ${DAEMON_SOURCE_ID} is taken by the daemon's own log` },
+              },
+            ]
+          : [],
+      ),
     isConfigEqual: isDeepStrictEqual,
     createInstance: (ctx) => new SystemDriver(ctx, deps.host ?? nodeSystemHost),
   });

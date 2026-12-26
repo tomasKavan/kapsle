@@ -1,8 +1,8 @@
 import { createReadStream } from 'node:fs';
-import { readdir, statfs } from 'node:fs/promises';
+import { open, readdir, stat, statfs } from 'node:fs/promises';
 import { networkInterfaces } from 'node:os';
 
-import type { HostResult, SystemHost } from './system-host.js';
+import type { FileRead, HostResult, SystemHost } from './system-host.js';
 
 function unreadable(error: unknown): HostResult<never> {
   return { ok: false, kind: 'unreadable', detail: String(error) };
@@ -25,9 +25,34 @@ async function readStart(path: string, maxBytes: number): Promise<Uint8Array> {
   return Buffer.concat(chunks);
 }
 
+async function readFrom(path: string, offset: number, maxBytes: number): Promise<FileRead> {
+  const handle = await open(path, 'r');
+  try {
+    // Of the open file: the path may name another one by now.
+    const { ino, size } = await handle.stat();
+    const buffer = Buffer.alloc(Math.max(0, Math.min(maxBytes, size - offset)));
+    let filled = 0;
+    while (filled < buffer.length) {
+      const rest = buffer.length - filled;
+      const { bytesRead } = await handle.read(buffer, filled, rest, offset + filled);
+      if (bytesRead === 0) break;
+      filled += bytesRead;
+    }
+    return { inode: ino, bytes: buffer.subarray(0, filled) };
+  } finally {
+    await handle.close();
+  }
+}
+
 /** The real host: `node:fs` and `node:os`. */
 export const nodeSystemHost: SystemHost = {
   readFile: (path, maxBytes) => answer(() => readStart(path, maxBytes)),
+  statFile: (path) =>
+    answer(async () => {
+      const { ino, size } = await stat(path);
+      return { inode: ino, size };
+    }),
+  readFileAt: (path, offset, maxBytes) => answer(() => readFrom(path, offset, maxBytes)),
   readDir: (path) => answer(() => readdir(path)),
   statfs: (path) => answer(() => statfs(path)),
   networkInterfaces: () => {

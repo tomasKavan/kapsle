@@ -8,6 +8,7 @@ import {
   millis,
   tail,
   type Millis,
+  type ModuleDescriptor,
   type ModuleInstance,
   type Response,
 } from '@kapsle/module-sdk';
@@ -146,15 +147,31 @@ export interface Booted {
   readonly instance: ModuleInstance<SystemConfig>;
 }
 
-/** The driver over `host`, not yet configured. */
-export async function create(host: FakeSystemHost = goodHost()): Promise<Booted> {
-  const plugins = await deviceRegistry();
-  const ctx = fakeContext({ plugins });
+/** The descriptor `main` gets from the plugin of the driver. */
+export async function describePlugin(
+  host: FakeSystemHost = goodHost(),
+  plugins: FakePluginRegistry = new FakePluginRegistry(),
+): Promise<ModuleDescriptor<SystemConfig>> {
   const kit = createKit<{ readonly driverKit: typeof driverKit }>('driver', {
     hostKits: { driver: { driverKit, modbus: {}, line: {} }, api: { ws: {} } },
     plugins,
   });
-  const descriptor = await createSystemPlugin({ host })(kit);
+  return createSystemPlugin({ host })(kit);
+}
+
+export interface Surroundings {
+  /** What `ctx.daemonLogFile()` answers; without it there is no daemon log file. */
+  readonly daemonLogFile?: () => string | undefined;
+}
+
+/** The driver over `host`, not yet configured. */
+export async function create(
+  host: FakeSystemHost = goodHost(),
+  { daemonLogFile }: Surroundings = {},
+): Promise<Booted> {
+  const plugins = await deviceRegistry();
+  const ctx = fakeContext({ plugins, ...(daemonLogFile === undefined ? {} : { daemonLogFile }) });
+  const descriptor = await describePlugin(host, plugins);
   return { ctx, host, instance: descriptor.createInstance(ctx) };
 }
 
@@ -162,8 +179,9 @@ export async function create(host: FakeSystemHost = goodHost()): Promise<Booted>
 export async function boot(
   host: FakeSystemHost = goodHost(),
   config: SystemConfig = {},
+  surroundings: Surroundings = {},
 ): Promise<Booted> {
-  const booted = await create(host);
+  const booted = await create(host, surroundings);
   await within(booted.ctx, booted.instance.configure(config));
   await within(booted.ctx, booted.instance.start());
   return booted;
@@ -207,6 +225,70 @@ export function emitted({ ctx }: Booted, at: string): Value[] {
   return ctx.messaging.events
     .filter((event) => event.address === wanted)
     .map((event) => event.value);
+}
+
+/** Lets everything that waits for no timer run. */
+export function settle(): Promise<void> {
+  return new Promise((done) => setImmediate(done));
+}
+
+type Payload = Readonly<Record<string, string | number>>;
+
+/** A `CALL` the caller has to move the clock for. */
+export function request({ ctx }: Booted, at: string, payload?: Payload): Promise<Response> {
+  return ctx.messaging.request({
+    address: address(driverId('self'), tail(at)),
+    method: 'CALL',
+    ...(payload === undefined ? {} : { payload }),
+  });
+}
+
+/** A `CALL`, with the clock moved until it answers. */
+export function call(booted: Booted, at: string, payload?: Payload): Promise<Response> {
+  return within(booted.ctx, request(booted, at, payload));
+}
+
+/** The body of a response that has to be a success. */
+export function body(res: Response): Value {
+  if (!res.ok) throw new Error(`${res.error.kind}: ${res.error.detail}`);
+  return res.body;
+}
+
+/** The error kind of a response, the domain kind for a `domain-error`; `'ok'` for a success. */
+export function failure(res: Response): string {
+  if (res.ok) return 'ok';
+  return res.error.kind === 'domain-error' ? res.error.domainErrorKind : res.error.kind;
+}
+
+export interface FakeProcess {
+  readonly name?: string;
+  readonly utime?: number;
+  readonly stime?: number;
+  /** Ticks of children, which `cpuPct` does not count. */
+  readonly cutime?: number;
+  readonly starttime?: number;
+  /** Left out: no `VmRSS`, as a kernel thread. */
+  readonly rssKb?: number;
+}
+
+/** `/proc/<pid>/stat` and `/proc/<pid>/status` as the kernel writes them. */
+export function setProcess(host: FakeSystemHost, pid: number, process: FakeProcess = {}): void {
+  const { name = 'init', utime = 0, stime = 0, cutime = 0, starttime = 100, rssKb } = process;
+  const id = String(pid);
+  // Fields 3 to 21 of proc(5), then starttime, vsize and rss.
+  const fields = ['S', 1, 1, 1, 0, -1, 0, 0, 0, 0, 0, utime, stime, cutime, 0, 20, 0, 1, 0];
+  const stat = [...fields, starttime, 1_000_000, 50].join(' ');
+  host.setFile(`/proc/${id}/stat`, `${id} (${name}) ${stat}\n`);
+  const memory = rssKb === undefined ? '' : `VmSize:\t 99999 kB\nVmRSS:\t ${String(rssKb)} kB\n`;
+  host.setFile(
+    `/proc/${id}/status`,
+    `Name:\t${name}\nState:\tS (sleeping)\nPid:\t${id}\n${memory}Threads:\t1\n`,
+  );
+}
+
+export function removeProcess(host: FakeSystemHost, pid: number): void {
+  host.removeFile(`/proc/${String(pid)}/stat`);
+  host.removeFile(`/proc/${String(pid)}/status`);
 }
 
 /** Lets `ms` pass. */
