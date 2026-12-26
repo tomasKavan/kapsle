@@ -19,6 +19,14 @@ export interface ClockHarness {
 }
 
 // @public
+export function kvContract(make: () => KvHarness | Promise<KvHarness>): void;
+
+// @public
+export interface KvHarness {
+    readonly messaging: MessagingHandle;
+}
+
+// @public
 export function messagingContract(make: () => MessagingHarness | Promise<MessagingHarness>): void;
 
 // @public

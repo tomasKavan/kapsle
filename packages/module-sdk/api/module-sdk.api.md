@@ -514,6 +514,35 @@ export interface KindEntry {
     readonly fields: Readonly<Record<string, FieldEntry>>;
 }
 
+// @public
+export interface KvClient {
+    batch(ops: readonly KvOp[]): Promise<void>;
+    // (undocumented)
+    delete(key: string): Promise<void>;
+    get(key: string): Promise<Value | undefined>;
+    // (undocumented)
+    has(key: string): Promise<boolean>;
+    // (undocumented)
+    list(): Promise<readonly string[]>;
+    set(key: string, value: Value, options?: {
+        readonly sensitive?: boolean;
+    }): Promise<void>;
+}
+
+// @public
+export function kvClient(messaging: MessagingHandle, driver?: DriverId): KvClient;
+
+// @public
+export type KvOp = {
+    readonly op: 'set';
+    readonly key: string;
+    readonly value: Value;
+    readonly sensitive?: boolean;
+} | {
+    readonly op: 'delete';
+    readonly key: string;
+};
+
 export { LanguageTag }
 
 // @public
