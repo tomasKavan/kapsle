@@ -1,10 +1,4 @@
-/**
- * This package's own npm name.
- *
- * A placeholder so the package has a real export, a real declaration and a
- * resolvable entrypoint before any implementation lands. Delete it with the
- * first real export.
- */
+/** This package's own npm name. */
 export const packageName: string = '@kapsle/driver-system';
 
 export type { LogSourceConfig, SystemConfig } from './system-config.js';
