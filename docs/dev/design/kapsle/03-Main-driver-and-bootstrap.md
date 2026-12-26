@@ -23,7 +23,7 @@ It assumes 02 (config, merge §4, startup §7, reload §7.1), 04 (plugins, packa
 // main ⇄ the main driver, over its runner's channel (02 §8). Never an envelope, never to anyone else.
 interface MainControl {
   snapshot(): ControlSnapshot;                                              // on start; then pushed by onChange
-  onChange(cb: (s: ControlSnapshot) => void): void;                         // config, runner states, reload progress
+  onChange(cb: (s: ControlSnapshot) => void): void;                         // config, runner states, reload progress, main.plugins
   validate(candidate: DynamicFile): Promise<{ issues: Issue[]; plan: ReloadPlan }>;   // 02 §7 steps 3–5, nothing touched
   apply(candidate: DynamicFile, baseRevision: number): Promise<ApplyResult>;          // §3.1
   restart(key: InstanceKey): Promise<void>;
@@ -31,7 +31,16 @@ interface MainControl {
   restartDaemon(): Promise<void>;                                           // stop every instance and exit — 04 §9.4
 }
 
-type ControlSnapshot = { config: ConfigReading; instances: readonly InstanceInfo[] };   // the readings `config` and `instances` of §2.3, ready to show: no secret in them (§4)
+type ControlSnapshot = {
+  config: ConfigReading; instances: readonly InstanceInfo[];   // the readings of §2.3, ready to show: no secret in them (§4)
+  plugins: PluginSettings;                                     // what §2.5 works with
+};
+type PluginSettings = {                                        // main.plugins, defaults filled in (02 §7 step 3), and where the packages are
+  registry: string;
+  locked: boolean;
+  packages?: Readonly<Record<string, string>>;
+  roots: { builtin: string; system?: string };                 // 04 §9.1; `system` on Debian only. Fixed while the daemon runs; the user root is under `ctx.stateDir`
+};
 type DynamicFile = { revision: number; drivers: Record<Id, Entry>; apis: Record<Id, Entry> };
 type InstanceKey = `drivers.${string}` | `apis.${string}`;   // as in config paths — a driver and an api may share an id (10 §2)
 type Entry = { type: string; run?: Placement; drivers?: readonly string[]; [body: string]: Value };   // head + body, 02 §7 step 3
@@ -134,6 +143,8 @@ type ApplyResult =
 - `main`'s own cross-instance checks report `code: 'rule'` with these ids: `static-entry`, `reserved-id`, `reserved-type`, `id-collision`, `unknown-type`, `load-failed`, `unknown-link`, `cycle`, `bootstrap-needs-dynamic`, `restart-needed` (a changed `dynamicConfig`, 02 §7.1), `packages-need-lock` and `plugins-drift` (04 §9.5), `plugins-json-invalid` (04 §9.2).
 
 ### 2.5. Packages
+
+**Settings come from the snapshot** (§2.2): `locked` and `declared` of the reading, `--registry` of npm, and the roots of the assembly check (04 §9.3). A reload that changes `main.plugins` reaches the driver through `onChange`, so the next call already follows it.
 
 `packages` imports nothing. `describe` resolves one plugin in this worker, on demand, so a picker ("add a driver") gets labels and a form only for what it shows. A plugin that fails answers `load-failed`, and its status in `packages` turns `load-failed`.
 
@@ -383,6 +394,7 @@ Tier 1 (unit; `basics/03-Testing.md`), against a `FakeMainControl` (§8.1), `Fak
 - A fixture plugin that throws on import: `describe` answers `load-failed`, its status in `packages` turns `load-failed`, and `FakeMainControl` never resolves it.
 - `usedBy` in `packages` follows the config: a dynamic entry's type puts its key in the package's list, a nested plugin too; `keptOutside` follows the kind; `hasPrevious` is false until a generation was replaced.
 - Packages (§2.5), against `FakeNpm` (04 §11): `installPackage` stages `next` and never writes `current`; a would-be `conflict` answers `not-active` and stages nothing; removing a package a static entry uses is `in-use`, one a dynamic entry uses is staged with `usedBy`; a built-in is `builtin`; a second install while one runs is `busy`; `discardStaged` and `rollbackPackages` move only `next`.
+- Package settings (§2.5): `packages.locked` and `declared` follow the snapshot; after an `onChange` with `locked: true` the next package write is `plugins-locked`; an install runs with the snapshot's `registry`, also after it changed; a package that conflicts with one in the built-in or system root answers `not-active`.
 - Write order (§5.2): stopped after each step, the files on disk read back consistent; the missing revision copy is written at startup.
 - Revisions: `revision` returns a kept revision's file with refs only and `unknown-revision` for a pruned one; `changed` lists the entries that differ from the revision before; pruning beyond `keepRevisions`; a secret survives while a kept revision refers to it; `rollback` makes a new revision.
 - Secrets (§4): a ref keeps the value, a plain value gets a new ref, a left-out optional member is removed; a ref from another entry is `sensitive-missing`; no reading, issue or log line ever holds a stored value.
@@ -407,7 +419,7 @@ In `driver-main/testing` (`basics/03-Testing.md` §1.1.6).
 ```ts
 class FakeMainControl implements MainControl {
   constructor(initial?: Partial<ControlSnapshot>)
-  set(patch: Partial<ControlSnapshot>): void                  // the world changes: config, runner states, reload progress; `onChange` fires
+  set(patch: Partial<ControlSnapshot>): void                  // the world changes: config, runner states, reload progress, main.plugins; `onChange` fires
   onValidate(reply: { issues: Issue[]; plan: ReloadPlan } | ((c: DynamicFile) => { issues: Issue[]; plan: ReloadPlan })): void
   onApply(reply: ApplyResult | ((c: DynamicFile, baseRevision: number) => ApplyResult | Promise<ApplyResult>)): void   // a promise left pending is an apply that is running
   readonly calls: readonly { method: 'validate' | 'apply' | 'restart' | 'reload' | 'restartDaemon'; args: readonly Value[] }[]
