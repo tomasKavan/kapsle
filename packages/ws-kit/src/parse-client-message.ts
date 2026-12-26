@@ -1,11 +1,10 @@
-import type { Control, Value } from '@kapsle/client';
+import type { Control, Value, WireProof, WireRequest } from '@kapsle/client';
 import { z } from 'zod';
 
 /** A frame from a client, by its kind (33 §3). */
 export type ClientMessage =
   | { readonly kind: 'control'; readonly msg: Control }
-  // TODO(#316): carry the request, for the relay
-  | { readonly kind: 'request' }
+  | { readonly kind: 'request'; readonly request: WireRequest }
   | { readonly kind: 'invalid' };
 
 // JSON.parse made it, so it is a Value; z.json() recurses and overflows on a deeply nested frame.
@@ -32,6 +31,45 @@ const request = z.object({
     .optional(),
 });
 
+/** A key JSON did not have stays absent in the request. */
+function wireProof({
+  nonce,
+  kind,
+  keyId,
+  sig,
+  pin,
+  password,
+}: NonNullable<z.infer<typeof request>['proof']>): WireProof {
+  return {
+    nonce,
+    kind,
+    ...(keyId === undefined ? {} : { keyId }),
+    ...(sig === undefined ? {} : { sig }),
+    ...(pin === undefined ? {} : { pin }),
+    ...(password === undefined ? {} : { password }),
+  };
+}
+
+function wireRequest({
+  id,
+  address,
+  method,
+  payload,
+  options,
+  timeoutMs,
+  proof,
+}: z.infer<typeof request>): WireRequest {
+  return {
+    id,
+    address,
+    method,
+    ...(payload === undefined ? {} : { payload }),
+    ...(options === undefined ? {} : { options }),
+    ...(timeoutMs === undefined ? {} : { timeoutMs }),
+    ...(proof === undefined ? {} : { proof: wireProof(proof) }),
+  };
+}
+
 function parseJson(frame: string): unknown {
   try {
     return JSON.parse(frame);
@@ -47,5 +85,8 @@ export function parseClientMessage(frame: string): ClientMessage {
   // `type` first: the kinds are told apart by their fields (33 §3)
   const asControl = control.safeParse(json);
   if (asControl.success) return { kind: 'control', msg: asControl.data };
-  return request.safeParse(json).success ? { kind: 'request' } : { kind: 'invalid' };
+  const asRequest = request.safeParse(json);
+  return asRequest.success
+    ? { kind: 'request', request: wireRequest(asRequest.data) }
+    : { kind: 'invalid' };
 }

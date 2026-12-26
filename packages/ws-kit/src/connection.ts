@@ -1,11 +1,19 @@
 import { randomUUID } from 'node:crypto';
 
-import type { ClientHello, Control, Limits, ServerHello } from '@kapsle/client';
+import type {
+  ClientHello,
+  Control,
+  Limits,
+  ServerHello,
+  WireRequest,
+  WireResponse,
+} from '@kapsle/client';
 import { millis } from '@kapsle/module-sdk';
 
 import type { HostedExtension } from './hosted-extension.js';
 import { parseClientMessage } from './parse-client-message.js';
 import { PendingReceives } from './pending-receives.js';
+import type { Gate } from './gate.js';
 import { relayRequest } from './relay-request.js';
 import type { SessionHostOptions } from './session-host-options.js';
 import type { Session } from './session.js';
@@ -21,6 +29,7 @@ const HELLO_TIMEOUT_MS = millis(10_000);
 interface Shared {
   readonly options: SessionHostOptions;
   readonly limits: Limits;
+  readonly gate: Gate;
   /** The extension that owns each control type. */
   readonly owners: ReadonlyMap<string, WsExtension>;
   /** Told once, when the connection ends. */
@@ -42,6 +51,8 @@ export class Connection {
   /** The extension whose `onConnection` runs. */
   private running: HostedExtension | undefined;
   private readonly gone = new Error('the connection ended');
+  /** The client's ids of the requests in flight (33 §3). */
+  private readonly inFlight = new Set<string>();
 
   constructor(
     private readonly conn: WireConnection,
@@ -122,7 +133,7 @@ export class Connection {
         return;
       case 'open':
         if (message.kind === 'control') void this.deliver(this.state.session, message.msg);
-        else relayRequest();
+        else void this.request(this.state.session, message.request);
         return;
       case 'ended':
         return;
@@ -214,6 +225,25 @@ export class Connection {
     }
     this.shared.options.log.error('onConnection failed', error, { extension });
     this.close(1011);
+  }
+
+  private async request(session: Session, sent: WireRequest): Promise<void> {
+    const { id } = sent;
+    if (this.inFlight.has(id)) {
+      const error = { kind: 'ws', code: 'duplicate-id' };
+      this.write({ re: id, ok: false, error } satisfies WireResponse);
+      return;
+    }
+    this.inFlight.add(id);
+    const { options, gate, limits } = this.shared;
+    const res = await relayRequest({ ...options, gate, limits }, session, sent);
+    this.inFlight.delete(id);
+    try {
+      this.write(res);
+    } catch (error) {
+      // a hook can leave a response that is no JSON
+      options.log.error('no response sent', error, { address: sent.address });
+    }
   }
 
   private async deliver(session: Session, msg: Control): Promise<void> {

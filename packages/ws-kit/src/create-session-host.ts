@@ -1,5 +1,6 @@
 import { Connection } from './connection.js';
 import { DEFAULT_LIMITS } from './default-limits.js';
+import { createGate } from './gate.js';
 import type { SessionHostOptions } from './session-host-options.js';
 import type { SessionHost } from './session-host.js';
 import type { WsExtension } from './ws-extension.js';
@@ -20,8 +21,11 @@ export function createSessionHost(options: SessionHostOptions): SessionHost {
     }
   }
 
+  // after the check above: it subscribes at once, and a failed start leaves nothing behind
+  const gate = createGate({ messaging: options.messaging, log: options.log });
   const connections = new Set<Connection>();
   const shared = {
+    gate,
     options,
     owners,
     limits: { ...DEFAULT_LIMITS, ...options.limits },
@@ -39,6 +43,7 @@ export function createSessionHost(options: SessionHostOptions): SessionHost {
     stop() {
       stopped = true;
       for (const connection of connections) connection.close(1001);
+      gate.stop();
       return Promise.resolve();
     },
   };
