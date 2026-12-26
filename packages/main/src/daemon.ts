@@ -8,6 +8,7 @@ import {
   reloadDaemon,
   type CheckedFiles,
   type DaemonReload,
+  type ReloadSteps,
   type RunningDaemon,
   type Spawned,
 } from './daemon-reload.js';
@@ -133,16 +134,20 @@ async function boot(
     clock: new SystemClock(),
     sinks,
   });
-  const spawn = (kind: 'driver' | 'api', id: string, instance: LinkedInstance): Spawned => {
+  const spawn: ReloadSteps['spawn'] = (kind, id, instance, daemonLogFile) => {
     const { module, type, run, links, config: decoded } = instance;
     const runner = factory.spawn(module, kind, id, type, run, links, assembly.manifest);
+    if (daemonLogFile !== undefined) runner.setDaemonLogFile(daemonLogFile);
     return { runner, config: decoded };
   };
   const spawnAll = (
     kind: 'driver' | 'api',
     entries: Readonly<Record<string, LinkedInstance>>,
   ): [InstanceKey, Spawned][] =>
-    Object.entries(entries).map(([id, instance]) => [`${kind}s.${id}`, spawn(kind, id, instance)]);
+    Object.entries(entries).map(([id, instance]) => [
+      `${kind}s.${id}`,
+      spawn(kind, id, instance, config.main.logging?.file),
+    ]);
   const spawned = [...spawnAll('driver', config.drivers), ...spawnAll('api', config.apis)];
   await bringUp(
     spawned.map(([, instance]) => instance),

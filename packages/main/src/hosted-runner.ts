@@ -55,6 +55,7 @@ export class HostedRunner<Config> implements Runner<Config> {
   readonly #host: () => WorkerHandle;
   readonly #sinks: Pick<LogSinks, 'log' | 'write'>;
   #handle: WorkerHandle;
+  #daemonLogFile: string | undefined;
   readonly #clock: Clock;
   readonly #log: Logger;
   readonly #net: LinkNet;
@@ -133,8 +134,9 @@ export class HostedRunner<Config> implements Runner<Config> {
     await this.#call({ op: 'relink', seq: ++this.#seq, links: [...links], phase });
   }
 
-  setDaemonLogFile(): void {
-    throw new Error('NotImplemented');
+  setDaemonLogFile(path: string | undefined): void {
+    this.#daemonLogFile = path;
+    if (!this.#isOver()) this.#postDaemonLogFile();
   }
 
   async stop(): Promise<void> {
@@ -162,7 +164,13 @@ export class HostedRunner<Config> implements Runner<Config> {
       if (current()) this.#crashed(new Error(`exit code ${String(code)}`));
     });
     handle.postMessage(value.parse({ ...this.#spawn, links: [...links] }));
+    if (this.#daemonLogFile !== undefined) this.#postDaemonLogFile(handle);
     return handle;
+  }
+
+  #postDaemonLogFile(handle = this.#handle): void {
+    const path = this.#daemonLogFile;
+    handle.postMessage({ op: 'daemonLogFile', ...(path === undefined ? {} : { path }) });
   }
 
   /** Stops the instance for good, as `stop` does, but leaves the runner to start another. */
