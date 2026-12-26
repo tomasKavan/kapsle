@@ -634,3 +634,22 @@ test('a CI run of a fork branch is not counted', async () => {
   assert.equal(await counted('x/r'), 0);
   assert.equal(await counted('o/r'), 1);
 });
+
+test('a step that starts at scout again does not take the clock of the earlier start', async () => {
+  // needs-spec cleared `Stage` and left the clock running
+  const stale = '<!-- pm-status -->\nStage: scout since 2026-12-24T13:32:00Z\nDecided: 1 of 1';
+  const saved = [];
+  const api = {
+    repo: 'o/r',
+    list: async () => [{ id: 7, user: app, body: stale }],
+    post: async () => ({}),
+    patch: async (path, body) => saved.push(body.body),
+  };
+  await execute(api, { type: 'setStage', issue: 4, stage: 'scout' }, []);
+  assert.equal(saved.length, 1);
+  assert.match(saved[0], /Stage: none since none/);
+  assert.match(saved[0], /Decided: 1 of 1/, 'the counters stay');
+
+  await execute(api, { type: 'setStage', issue: 4, stage: 'build' }, []);
+  assert.equal(saved.length, 1, 'a later stage keeps the clock to its trackStage');
+});
