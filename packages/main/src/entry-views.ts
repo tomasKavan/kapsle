@@ -1,7 +1,7 @@
 // The `drivers` and `apis` of the `config` reading (03 §2.3).
-import type { Entry, EntryView, PluginRegistry, Value } from '@kapsle/module-sdk';
+import type { EntryView, PluginRegistry, Value } from '@kapsle/module-sdk';
 
-import { entryHead, entrySchema } from './entry-schema.js';
+import { entrySchema } from './entry-schema.js';
 import type { EntrySource } from './merge-config.js';
 import { isMapping, type Mapping } from './mapping.js';
 import { showEntry } from './show-entry.js';
@@ -37,7 +37,8 @@ export async function entryViews(input: EntryViewsInput): Promise<Record<string,
         ...(copy !== undefined && isMapping(copy) ? { revisionEntry: copy } : {}),
         registry,
       });
-      const entry = asEntry(shown);
+      // one that is no `Entry` is only an issue: a hand edit removes it (03 §3.1)
+      const entry = entrySchema.safeParse(shown).data;
       if (entry === undefined) continue;
       const state = accepted[id]?.source === source ? 'active' : 'left-out';
       views.set(id, { source, state, entry });
@@ -49,13 +50,4 @@ export async function entryViews(input: EntryViewsInput): Promise<Record<string,
 function sectionOf(content: Value | undefined, section: string): Mapping {
   const entries = content !== undefined && isMapping(content) ? content[section] : undefined;
   return entries !== undefined && isMapping(entries) ? entries : {};
-}
-
-/** A head member that is not valid is left out; its issue says why. No `type`, no entry. */
-function asEntry(shown: Mapping): Entry | undefined {
-  const members = Object.entries(shown).filter(([name, member]) => {
-    if (name !== 'run' && name !== 'drivers') return true;
-    return entryHead[name].safeParse(member).success;
-  });
-  return entrySchema.safeParse(Object.fromEntries(members)).data;
 }

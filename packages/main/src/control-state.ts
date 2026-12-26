@@ -1,4 +1,5 @@
 // What `main` shows the `main` driver, kept up to date (03 §2.2, §2.3).
+import { isDeepStrictEqual } from 'node:util';
 import type {
   CalendarClock,
   ConfigReading,
@@ -41,7 +42,14 @@ export class ControlState {
   readonly #options: ControlStateOptions;
   readonly #listeners: ((s: ControlSnapshot) => void)[] = [];
   readonly #tracked = new WeakMap<Runner<unknown>, Tracked>();
-  #current: { readonly files: CheckedFiles; readonly reading: ConfigReading } | undefined;
+  /** `reading.issues` also holds those of a rejected reload; `issues` only those of `files`. */
+  #current:
+    | {
+        readonly files: CheckedFiles;
+        readonly issues: readonly Issue[];
+        readonly reading: ConfigReading;
+      }
+    | undefined;
 
   constructor(options: ControlStateOptions) {
     this.#options = options;
@@ -68,15 +76,18 @@ export class ControlState {
       issues,
       ...(reload === undefined ? {} : { reload }),
     };
-    this.#current = { files, reading };
+    this.#current = { files, issues, reading };
     this.changed();
   }
 
-  /** A reload failed a check: the config shown stays, with why. */
+  /** A reload failed a check: the config shown and its issues stay, with why it failed. */
   rejected(issues: readonly Issue[]): void {
-    this.#update((reading) => ({
+    this.#update((reading, kept) => ({
       ...reading,
-      issues,
+      issues: [
+        ...kept,
+        ...issues.filter((issue) => !kept.some((one) => isDeepStrictEqual(one, issue))),
+      ],
       reload: { revision: reading.revision, phase: 'rejected', results: {} },
     }));
   }
@@ -122,9 +133,10 @@ export class ControlState {
     };
   }
 
-  #update(change: (reading: ConfigReading) => ConfigReading): void {
+  #update(change: (reading: ConfigReading, issues: readonly Issue[]) => ConfigReading): void {
     if (this.#current === undefined) return;
-    this.#current = { ...this.#current, reading: change(this.#current.reading) };
+    const { reading, issues } = this.#current;
+    this.#current = { ...this.#current, reading: change(reading, issues) };
     this.changed();
   }
 
