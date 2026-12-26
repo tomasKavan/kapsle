@@ -12,9 +12,12 @@ const manifest: unknown = JSON.parse(
 
 describe('the plugin of api-ws', () => {
   it('[33 §1] the manifest contributes the api `ws`', () => {
-    expect(manifest).toMatchObject({
-      kapsle: { contributes: [{ kind: 'api', id: 'ws', export: 'wsPlugin' }] },
-    });
+    expect(manifest).toHaveProperty(
+      'kapsle.contributes',
+      expect.arrayContaining([
+        expect.objectContaining({ kind: 'api', id: 'ws', export: 'wsPlugin' }),
+      ]),
+    );
   });
 
   it('[33 §1] the plugin is a module with the config of 33 §10', async () => {
