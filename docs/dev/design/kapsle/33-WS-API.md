@@ -136,7 +136,7 @@ interface WireEvent {
   readonly address: string;
   readonly seq?: number;                                          // absent: the api's own read (§6.2)
   readonly value?: Value;
-  readonly error?: WireError;                                     // only on the api's own read
+  readonly error?: WireError;                                     // only on the api's own read; and from the client itself, §3.1
 }
 
 interface Control { readonly type: string; readonly [key: string]: Value }   // hello, extensions' messages
@@ -163,7 +163,7 @@ type WireError =
 |---|---|
 | `duplicate-id` | `id` of a request still in flight |
 | `too-many-subscriptions` | above `maxSubscriptions` (§6.1) |
-| `connection-lost` | client side only: the connection ended before the response |
+| `connection-lost` | client side only: the connection ended before the response, or was not open (§3.1) |
 
 ### 3.1. `KapsleClient`
 
@@ -172,7 +172,7 @@ What `@kapsle/client` gives a script or a browser module. One instance is one se
 ```ts
 // @kapsle/client
 interface KapsleClient {
-  readonly state: ClientState;                                      // 'connecting' | 'open' | 'reconnecting' | 'closed'
+  readonly state: ClientState;                                      // 'connecting' (until the first server hello) | 'open' | 'reconnecting' | 'closed'
   readonly hello: ServerHello | null;                               // null until the first server hello
   get(address: string, opts?: CallOptions): Promise<Value>;
   set(address: string, payload: Value, opts?: CallOptions): Promise<Value>;
@@ -193,10 +193,23 @@ function createClient(cfg: {
 }): KapsleClient;
 
 interface ProofNeed { readonly address: string; readonly method: Method; readonly kinds: readonly WireProof['kind'][]; readonly nonce: string; readonly exp: number }
+
+function covers(pattern: string, tail: string): boolean;            // 05 §7, on plain strings
+```
+
+```ts
+const client = createClient({ url: 'wss://byt3.t86.cz:8401/ws' });
+client.subscribe('ONB:2.unipi.di', (e) => log(e.address, e.value));   // at once; ONB:2.unipi.di.01 false
+client.onState((s) => { if (s === 'open') void readAll(client); });   // a get waits for 'open'
 ```
 
 - **A failed request rejects with `ClientError`** carrying the `WireError`; a lost connection rejects what is in flight with `{ kind: 'ws', code: 'connection-lost' }`.
+- **A request needs `open`.** In any other state `get`, `set` and `call` reject at once with `connection-lost` and are never sent later, as `link-down` inside (05 §8). `subscribe` does not wait: its `SUBSCRIBE` goes out after the server hello.
 - **Subscriptions survive a reconnect:** the client subscribes again and the api sends the current value first (§6.2), so a handler sees the gap as one event.
+- **An event reaches every handler whose address covers it:** the same driver, and `covers` on the tails. An address of the api (§4) covers only itself.
+- **A refused `SUBSCRIBE`** calls the handler with `{ address, error }`, the address as subscribed. The subscription stays and is sent again after a reconnect.
+- **After close code 4426 the client is `closed`;** after any other it reconnects. `onClose` hears every code, and the app may call `close()`. Example: 4403 → reconnect → 4401 → the login page (34 §3).
+- **`proof` is called once per request.** The request rejects with the `proofNeeded` error when there is no `proof`, when it rejects, or when the api answers `proofNeeded` again.
 - **No optimistic state.** `set` resolves with the echo of the driver, as 09 §3.1 says.
 
 ## 4. Api addresses
@@ -489,6 +502,7 @@ const WsApiConfig = Values.struct({
 Tier 1 (basics/03), with fixture drivers (09 §8.1), a fixture extension and a `FakeWireClient` (§13.1) — no socket:
 
 - **Wire types** (in `client`, data only): every message of §2 and §3 round-trips through JSON unchanged, optional fields set and absent (property test).
+- **`createClient`** (in `client`, §3.1): a request while not `open` rejects and is not sent after the hello; an event of a pattern and of a device tail reaches its handler; a refused `SUBSCRIBE` reaches its handler and is sent again after a reconnect; 4426 → `closed`, 4401 → reconnects; a second `proofNeeded` rejects.
 - **Connection:** no hello in 10 s → 4408 (`FakeClock`); wrong `v` → `unsupported`, 4426; a request before the server hello → 4400; extensions run in list order and a `WsRefusal` stops the next ones.
 - **Relay:** `timeoutMs` clamped; `kv`, a private link, a driver outside driver-kit (absent from `$links` too) and an `inClients: 'forbidden'` field → `unknown-address`; a duplicate `id` refused; call progress by the client's id; `$unreachable` is relayed for `GET` and `SUBSCRIBE`.
 - **Actor:** a client's `actor` member never reaches the driver, also with no extension; a hook finds it in `ctx.sent`, and what the hook writes reaches the driver; a `CALL` before the driver's introspection → `not-ready`.
@@ -531,6 +545,8 @@ client.answer('ONB.2.ro.04', 'call', new ClientError(forbidden))
 ```
 
 - The current value of an address is the last `get` answer or `push`. A request nobody answered throws in the test, naming the address and the op.
+- A subscription to a pattern or a device tail starts with the current value of each address it covers. A `get` answered with a `ClientError` reaches a new subscriber as `error`.
+- While not `open`, requests reject as in §3.1.
 - `kapsleClientContract` — the rules above and §3.1's (`set` resolves with the echo, a lost connection rejects what is in flight, a reconnect gives the current value first) — runs against the fake and, in Tier 2, against `createClient` + `api-ws` + a `FixtureDriver`.
 
 **`FakeWireClient`** plays a client against ws-kit's session protocol through `acceptConnection` (§2), with no socket. It is a caller, not a stand-in for something the code under test depends on, so it has no contract suite.

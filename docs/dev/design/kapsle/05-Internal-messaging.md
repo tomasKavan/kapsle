@@ -207,6 +207,8 @@ covers('DI.01', 'DI.01.debounce');   // true — a device tail covers its fields
 covers('DI.01', 'DI.010');           // false
 ```
 
+The rule is written once, in `@kapsle/client` on plain strings, because a WS client needs it too (33 §3.1); this one calls it.
+
 ### 7.1. Delivery
 
 `subscribe`/`unsubscribe` (§4) are how a module asks for events; underneath, they still travel as ordinary `SUBSCRIBE`/`UNSUBSCRIBE` requests. This layer resolves them on its own — a `SUBSCRIBE` never reaches the driver author's `onRequest` — the same bookkeeping split as `$subscriptions`/`$getCallProgress.<id>` (§3). A driver's code only ever calls `emit(tail, value)` on a literal tail when a value changes. The dispatcher sends it to each link that has a subscription covering it, once, however many cover it. The consumer's handle calls every handler whose address covers the event's.
