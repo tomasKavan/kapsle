@@ -13,7 +13,7 @@ import { z } from 'zod';
 import type { BootstrapConfig } from './config.js';
 import { errorAnswer, internalErrorAnswer, jsonAnswer, type CallError } from './http-answers.js';
 import type { CreateHttpServer, HttpRequest, HttpResponse, HttpServer } from './http-server.js';
-import { wsApisSeeingMain, wsSeesMain } from './listen.js';
+import { wsApisSeeingMain, wsSeesMain, type SeenInstance } from './listen.js';
 import {
   applyAnswer,
   configAnswer,
@@ -65,6 +65,8 @@ export class BootstrapApi implements ModuleInstance<BootstrapConfig> {
   #config: BootstrapConfig | undefined;
   /** The latest `main:config`; absent until `main` has answered once. */
   #reading: ConfigReading | undefined;
+  /** Of `main:instances`. */
+  readonly #instances: readonly SeenInstance[] = [];
   #server: HttpServer | undefined;
   #draining = false;
   /** Listening and closing run one after another. */
@@ -128,7 +130,9 @@ export class BootstrapApi implements ModuleInstance<BootstrapConfig> {
     const config = this.#config;
     if (config === undefined) throw new Error('start before configure');
     const replaced =
-      config.enabled === 'auto' && this.#reading !== undefined && wsSeesMain(this.#reading);
+      config.enabled === 'auto' &&
+      this.#reading !== undefined &&
+      wsSeesMain(this.#reading, this.#instances);
     const wanted = !this.#draining && !replaced;
     if (wanted && this.#server === undefined) {
       const { host, port } = config.listen;
@@ -195,7 +199,7 @@ export class BootstrapApi implements ModuleInstance<BootstrapConfig> {
       if (!read.ok) return errorAnswer(this.#ctx.log, read.error);
       reading = read.value;
     }
-    if (wsSeesMain(reading)) return jsonAnswer(409, { error: 'ws-exists' });
+    if (wsSeesMain(reading, this.#instances)) return jsonAnswer(409, { error: 'ws-exists' });
 
     const { host, port, tls, publicUrl } = body.data;
     const listen = {
