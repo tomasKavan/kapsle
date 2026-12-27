@@ -493,6 +493,74 @@ describe('a move that fails', () => {
   );
 });
 
+describe('a left-out entry the move rewrites', () => {
+  /** `BAD` is left out for its `host`; it has a value to move all the same. */
+  const bad = (host = 5): Entry => entry('bad-pa55', { host });
+
+  /** Starts with a move that fails, then lets the secrets file be written again. */
+  async function startUnmoved(): Promise<Awaited<ReturnType<ApplyHarness['start']>>> {
+    await v1({ A: entry('old-pa55'), BAD: bad() });
+    await block(h.files.secrets);
+    const daemon = await h.start();
+    expect(h.control.snapshot().config.drivers['BAD']).toMatchObject({ state: 'left-out' });
+    await unblock(h.files.secrets);
+    return daemon;
+  }
+
+  /** A hand edit while the file still holds the plain values. */
+  const editUnmoved = (a: Readonly<Record<string, Value>>, b: Entry = bad()): Promise<void> =>
+    h.files.writeDynamic({ revision: 5, drivers: { A: entry('old-pa55', a), BAD: b } });
+
+  /** `BAD` is still left out, and an apply of `A` goes through. */
+  async function expectNotBlocked(): Promise<void> {
+    expect(h.control.snapshot().config.drivers['BAD']).toMatchObject({ state: 'left-out' });
+    const a = h.control.snapshot().config.drivers['A']?.entry;
+    if (a === undefined) throw new Error('no entry A');
+
+    const result = await h.apply({ drivers: { set: { A: { ...a, host: 'applied' } } } });
+
+    expect(result).toMatchObject({ outcome: 'applied' });
+  }
+
+  it('[02 §7.1] it does not reject the reload that moves it and reads a hand edit', async () => {
+    const daemon = await startUnmoved();
+    await editUnmoved({ host: 'edited' });
+
+    expect(await daemon.reload()).toMatchObject({ ok: true });
+
+    expect(unmoved()).toBeUndefined();
+    await expectNotBlocked();
+  });
+
+  it('[02 §7.1] nor a reload after the one that moved it was rejected', async () => {
+    const daemon = await startUnmoved();
+    await editUnmoved({ host: 7 });
+    expect(await daemon.reload()).toMatchObject({ ok: false });
+    expect(unmoved()).toBeUndefined();
+    const moved = await h.files.readDynamic();
+    const drivers = z.record(z.string(), entrySchema).parse(at(moved, 'drivers'));
+    const revision = z.number().parse(at(moved, 'revision'));
+    await h.files.writeDynamic({
+      revision,
+      drivers: { ...drivers, A: { ...drivers['A'], type: 'module-secret', host: 'fixed' } },
+    });
+
+    expect(await daemon.reload()).toMatchObject({ ok: true });
+
+    await expectNotBlocked();
+  });
+
+  it('[02 §7.1] changed by hand in that reload and still invalid, it rejects it', async () => {
+    const daemon = await startUnmoved();
+    await editUnmoved({}, bad(6));
+
+    const result = await daemon.reload();
+
+    expect(result).toMatchObject({ ok: false });
+    expect(result.issues.map(({ path }) => path)).toContainEqual(['drivers', 'BAD', 'host']);
+  });
+});
+
 describe('what shows the value', () => {
   it.each([
     ['moved', 'old-pa55', () => Promise.resolve()],
