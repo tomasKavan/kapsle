@@ -14,6 +14,7 @@
     { "path": "../../packages/driver-kit" },
     { "path": "../../packages/line-kit" },
     { "path": "../../packages/main" },
+    { "path": "../../packages/modbus-kit" },
     { "path": "../../packages/simulator" },
     { "path": "../../packages/ws-kit" }
   ]

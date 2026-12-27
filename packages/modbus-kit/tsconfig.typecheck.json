@@ -11,6 +11,7 @@
     "paths": {
       "@kapsle/client": ["../client/src/index.ts"],
       "@kapsle/driver-kit": ["../driver-kit/src/index.ts"],
+      "@kapsle/line-kit": ["../line-kit/src/index.ts"],
       "@kapsle/module-sdk": ["../module-sdk/src/index.ts"],
       "@kapsle/module-sdk/testing": ["../module-sdk/src/testing/index.ts"]
     }
