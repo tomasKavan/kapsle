@@ -119,7 +119,23 @@ t.health(4).state   // 'offline'
 t.health().state    // 'degraded'
 ```
 
-**Limits** are checked before the wire, with `kind: 'bad-payload'` (05 §8): `unitId` 0–255; a read ≤ 125 registers or ≤ 2000 coils; a write ≤ 123 registers or ≤ 1968 coils; `address + count ≤ 65536`. The args codecs of §6 carry the same bounds.
+**Limits** are checked first, before the breaker and before a facade forwards anything. A request outside them is a bug of the caller, not an outcome of the wire: the method rejects with `RejectedPayload` (09 §3.6) and nothing is sent.
+
+| What, always an integer | Allowed |
+|---|---|
+| `unitId` | 0–255 |
+| `address` | 0–65535 |
+| `count` of a read | 1–125 registers, 1–2000 coils or discrete inputs |
+| length of `values` | 1–123 registers, 1–1968 coils |
+| `address` + `count` or length | at most 65536 |
+| a register's `value`, each of its `values`, `mask` | 0–65535 |
+
+```ts
+await t.readHoldingRegisters({ unitId: 1, address: 0, count: 126 })                   // rejects with RejectedPayload
+// CALL rs485-1:raw.readHoldingRegisters { unitId: 1, address: 0, count: 126 }        → bad-payload
+```
+
+`MODBUS_RAW` answers `bad-payload` (05 §8) for all of them: its codecs refuse what a `uint16` cannot hold, the engine refuses the rest (06 §5.1).
 
 Every register is a `number` — a 16-bit unsigned value, exactly what Modbus itself defines it as — and every coil a `boolean`, never a `Buffer`. What a register's bytes *mean* — signed or not, which two registers form a wider value, word order — is never decided here; that's a hardware definition's job (14, 15), and this file stops exactly at the wire's own unit of transfer.
 
@@ -355,6 +371,7 @@ Tier 1, `packages/modbus-kit`, against a `FakeLineTransport` scripted with frame
 - Per-unit breaker isolation: one unit answering nothing must not affect calls addressed to a different unit on the same line.
 - Health (§4): a unit goes through every state, `probing` while the probe is on the wire; the line for each mix of units; an exception is an answer, a `gateway-…` one is not; a request that never had its turn changes nothing.
 - `maxFailures` and `probeMs` of the config replace the defaults.
+- Limits (§4): a request at each bound is sent; one step outside rejects with `RejectedPayload`, also for an `offline` unit, with nothing on the wire and `health()` unchanged. A `modbus-relay` facade rejects the same way and sends no `CALL`; a `CALL` on `MODBUS_RAW` answers `bad-payload`.
 - Target check of a `modbus-relay` facade, over `FakeMessaging`: `open()` resolves with the owner not started; until `raw` matches, a request answers `unreachable` and no `CALL` is sent; no match gives `offline` and one logged error; a matching table later lets requests through.
 - Health of a `modbus-relay` facade, over `FakeMessaging`: `unknown` at first; `offline` is there when the failed request resolves; an answered one sets `online`; a failed health read gives `offline`; a health read that does not answer holds the request no longer than its deadline.
 
