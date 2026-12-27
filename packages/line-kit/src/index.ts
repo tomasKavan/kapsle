@@ -6,3 +6,8 @@
  * first real export.
  */
 export const packageName: string = '@kapsle/line-kit';
+
+export { createLineTransport } from './create-line-transport.js';
+export type { LineHealth } from './line-health.js';
+export type { LineTransportConfig } from './line-transport-config.js';
+export type { LineTransport } from './line-transport.js';
