@@ -50,7 +50,7 @@ drivers:
     unitId: 1
 ```
 
-- Fatal at `configure()`: `unitId` outside 1–247; a `modbus-relay` `driverId` that is not a Raw Relay Driver (11 §4).
+- Fatal at `configure()`: `unitId` outside 1–247. A `modbus-relay` `driverId` that is not a Raw Relay Driver is not fatal: the unit is as one not answering (11 §4).
 - The line runs at the unit's settings; its other members must share them. The unit's board terminates the line (research/16 §2).
 
 ## 3. Registers and polling

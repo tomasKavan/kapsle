@@ -19,7 +19,7 @@ What it doesn't do safely, and what this file's own wrapper supplies:
 - A strict unit-id, function-code and CRC gate on every match, before any byte is consumed from the buffer.
 - t3.5 inter-transaction pacing on RTU, derived from baud rate — no maintained library implements this.
 - An outer deadline via the same `Deadline`/`AbortSignal` machinery every other call in this codebase uses (07 §6) — the library's own cancellation clears timers without rejecting, which would otherwise leave a promise permanently unsettled.
-- A reconnect supervisor driven by consecutive-failure counts, never the library's own `isOpen()` or `close` event.
+- Reconnecting: `line-kit` does it (13 §5), never the engine, and the library's own `isOpen()` and `close` event are not used. A line that is open while no unit answers is not reopened; the probes of §4 find the units again.
 - No retry behind the caller's back: a failed request is answered as failed (§4), and a write is never sent twice.
 
 TCP needs almost none of this on top: MBAP framing is length-prefixed and unambiguous, and the library's own handling of it is correct.
@@ -96,7 +96,7 @@ await t.updateRegister({ unitId: 1, address: 0, mask: 0b01, value: 0b01 })   // 
 | probe of an `offline` unit | one request every 5 s; success → `online` |
 | retries | none inside the engine; a caller that wants one asks again |
 
-Example: a dead unit on a 19200 baud line costs one timeout, then nothing until the next probe — a healthy unit on the same line is not slowed for more than one timeout.
+Example: a dead unit on a 19200 baud line costs two timeouts, then one at each probe — a healthy unit on the same line is not slowed for more than that.
 
 **Health.** `health(unitId)` is one unit, `health()` the whole line:
 
@@ -125,14 +125,25 @@ Every register is a `number` — a 16-bit unsigned value, exactly what Modbus it
 
 `createModbusTransport` takes the owning instance's whole `ctx` (05 §10), not just `{clock, log}` — `kind: 'modbus-relay'` needs `ctx.messaging` to forward calls; `reportFatal` still has no legitimate use here. `clock` stays load-bearing for both direct kinds: every default timeout and t3.5's own pacing read it; `lastSuccessAt` reads `ctx.calendar`, and it has to be the same clock the rest of the owning instance uses, so a `FakeClock` swap in a test reaches this file too (07 §4).
 
-For `kind: 'modbus-relay'`, the `ModbusTransport` returned is a facade, not a wire: every request method forwards as a `CALL` to `driverId`'s own `MODBUS_RAW` device (§6) at its static `raw` tail, trivial precisely because that device's bound methods already share the exact same `CallOutcome` shape these methods return — no translation layer, every one a 1:1 forward. `open()`/`close()` on this facade only flip a local ready flag; the wire's actual lifecycle belongs to the Raw Relay Driver instance `driverId` names, shared across however many facades point at it, and is never itself opened or closed by any one of them. A `driverId` that doesn't resolve to a Raw Relay Driver instance is fatal at `configure()`, same tier as any other unresolvable reference.
+For `kind: 'modbus-relay'`, the `ModbusTransport` returned is a facade, not a wire: every request method forwards as a `CALL` to `driverId`'s own `MODBUS_RAW` device (§6) at its static `raw` tail, trivial precisely because that device's bound methods already share the exact same `CallOutcome` shape these methods return — no translation layer, every one a 1:1 forward. The wire's actual lifecycle belongs to the Raw Relay Driver instance `driverId` names, shared across however many facades point at it, and is never itself opened or closed by any one of them.
+
+**Check of the target.** A `driverId` that is not a Raw Relay Driver is not fatal, because `configure()` never waits for another driver (02 §8). `open()` starts a `watchDevice` (09 §6) on `<driverId>:raw`, which must match `MODBUS_RAW` (09 §5), and resolves at once; `close()` ends it, and requests then answer `unreachable`. An owner that starts later, or comes back as another type, is checked then.
+
+| Check | Requests | `health()` |
+|---|---|---|
+| no result yet | `unreachable`, nothing is sent | the copy, below |
+| no match | `unreachable`, nothing is sent; an error is logged once | `offline`, for every unit and the line |
+| match | forwarded | the copy, below |
+
+An id that names no driver at all is an issue of the config: the driver that holds the facade declares the link (05 §9).
 
 `health()` of a facade answers at once from its own copy, one per unit, `unknown` before the unit's first request:
 
 - An answered request sets the copy `online`.
-- A failed one reads the unit's health from the owner (`MODBUS_RAW`'s `health`, §6) before it resolves, so whoever asks next sees `offline` at once (12 §9). It waits for that no longer than its own deadline; a later answer still updates the copy.
+- One that the check held back sets it `offline`.
+- One that was sent and failed reads the unit's health from the owner (`MODBUS_RAW`'s `health`, §6) before it resolves, so whoever asks next sees `offline` at once (12 §9). It waits for that no longer than its own deadline; a later answer still updates the copy.
 - When that read fails, the copy is `offline`: the owner of the wire is not there.
-- `health()` without a unit combines the copies as the table above does. It knows only the units this facade asked.
+- `health()` without a unit combines the copies as the table of **Health** does. It knows only the units this facade asked.
 
 `writeSingleCoil`/`writeSingleRegister` return the value the slave actually echoed — FC5/FC6's own response carries it. `writeMultipleCoils`/`writeMultipleRegisters` return nothing on success — FC15/FC16's response is only an address-and-count echo of what the caller already sent, so there's genuinely nothing new to hand back; `CallOutcome<void, ...>` says that honestly rather than repeating the caller's own input.
 
@@ -168,7 +179,7 @@ drivers:
 | Check fails | `health()` is `offline` |
 | Link up | `health()` is a copy, kept as for `modbus-relay` (§4) |
 
-Unlike `modbus-relay`, a `driverId` that doesn't resolve is not fatal at `configure()`: PLC1 may be off when PLC2 starts. The check runs every time the link comes up instead.
+As for `modbus-relay`, a `driverId` that is not a Raw Relay Driver is not fatal at `configure()`. Neither is one that names no driver: PLC1 may be off when PLC2 starts. The check runs every time the link comes up.
 
 What this adds to the line: PLC1 still serializes every transaction behind its own per-line mutex and t3.5 pacing, so arbitration doesn't change. Every transaction costs one more network round trip — PLC2's scan rates must budget for it.
 
@@ -344,6 +355,7 @@ Tier 1, `packages/modbus-kit`, against a `FakeLineTransport` scripted with frame
 - Per-unit breaker isolation: one unit answering nothing must not affect calls addressed to a different unit on the same line.
 - Health (§4): a unit goes through every state, `probing` while the probe is on the wire; the line for each mix of units; an exception is an answer, a `gateway-…` one is not; a request that never had its turn changes nothing.
 - `maxFailures` and `probeMs` of the config replace the defaults.
+- Target check of a `modbus-relay` facade, over `FakeMessaging`: `open()` resolves with the owner not started; until `raw` matches, a request answers `unreachable` and no `CALL` is sent; no match gives `offline` and one logged error; a matching table later lets requests through.
 - Health of a `modbus-relay` facade, over `FakeMessaging`: `unknown` at first; `offline` is there when the failed request resolves; an answered one sets `online`; a failed health read gives `offline`; a health read that does not answer holds the request no longer than its deadline.
 
 **Tier 2/3 (E2E)** — cases that join modules or touch a transport:
