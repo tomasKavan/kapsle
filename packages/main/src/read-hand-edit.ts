@@ -44,7 +44,6 @@ export async function readHandEdit(input: ReadHandEditInput): Promise<HandEdit> 
     keepRevisions,
     registry,
     content: file.content,
-    deletable: true,
   });
   if (!adopted.ok) {
     log.error('the hand edit is not stored: the secrets file cannot be read', undefined, {
