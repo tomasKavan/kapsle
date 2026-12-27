@@ -1,6 +1,6 @@
 import type { DeviceFields, DeviceHandlers } from '@kapsle/driver-kit';
 import type { ResolvedChannel, ResolvedNode } from '@kapsle/hw-definitions';
-import type { BindHandlers, ChannelType, ReadingType } from '@kapsle/module-sdk';
+import type { BindHandlers, ChannelType, ReadingType, Request } from '@kapsle/module-sdk';
 
 import { decodeValue } from './decode-value.js';
 import type { WireBindCtx } from './wire-bind-ctx.js';
@@ -34,8 +34,8 @@ function valueHandlers(
   const codec = type.setCodec ?? type.codec;
   return {
     onGet,
-    onSet: async (value: unknown) => {
-      await writeValue(type.setSchema ?? type.schema, node, codec.encode(value), ctx);
+    onSet: async (value: unknown, { deadline }: Request) => {
+      await writeValue(type.setSchema ?? type.schema, node, codec.encode(value), ctx, deadline);
       return value;
     },
   };

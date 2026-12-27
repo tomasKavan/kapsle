@@ -5,7 +5,7 @@ import {
   type ResolvedNode,
   type ResolvedValueNode,
 } from '@kapsle/hw-definitions';
-import type { CallOutcome, Value, ValueSchema } from '@kapsle/module-sdk';
+import type { CallOutcome, Deadline, Value, ValueSchema } from '@kapsle/module-sdk';
 
 import type { ModbusExceptionKind } from '../modbus-exception-kind.js';
 import type { ModbusTransport } from '../modbus-transport.js';
@@ -36,7 +36,7 @@ interface Leaves {
 
 /**
  * Writes one `SET` (12 §7). `value` is the wire value, after the field's codec.
- * The cache is patched only when every write succeeded.
+ * Every write ends by `deadline`. The cache is patched only when every write succeeded.
  *
  * @throws RejectedPayload before anything is sent, or when the unit refuses the first write
  * @throws SourceUnreachable when the first write was not sent
@@ -47,11 +47,12 @@ export async function writeValue(
   node: ResolvedNode,
   value: Value,
   ctx: WireBindCtx,
+  deadline: Deadline,
 ): Promise<void> {
   const leaves: Leaves = { values: [], tags: [] };
   collect(schema, node, value, leaves);
   // Planned apart, so that a mode never shares a request with a value.
-  const sends = [...plan(leaves.values, ctx), ...plan(leaves.tags, ctx)];
+  const sends = [...plan(leaves.values, ctx, deadline), ...plan(leaves.tags, ctx, deadline)];
   for (const [index, send] of sends.entries()) {
     const outcome = await send();
     if (!outcome.ok) throw failure(outcome, index > 0);
@@ -118,19 +119,24 @@ function mapping(value: Value): Readonly<Record<string, Value>> {
 }
 
 /** The requests for `leaves`. Encodes all of them, so that a bad value sends nothing. */
-function plan(leaves: readonly Leaf[], { tx, unitId }: WireBindCtx): readonly Send[] {
+function plan(
+  leaves: readonly Leaf[],
+  { tx, unitId }: WireBindCtx,
+  deadline: Deadline,
+): readonly Send[] {
+  const to = { unitId, deadline };
   const singles: Send[] = [];
   const registers: Registers[] = [];
   for (const { address, value } of leaves) {
     const { space, addr, bitOffset } = address;
     if (space === 'coil') {
       if (typeof value !== 'boolean') throw new RejectedPayload('a coil takes a bool');
-      singles.push(() => tx.writeSingleCoil({ unitId, address: addr, value }));
+      singles.push(() => tx.writeSingleCoil({ ...to, address: addr, value }));
     } else if (bitOffset !== undefined) {
       if (typeof value !== 'boolean') throw new RejectedPayload('a bit takes a bool');
       const mask = 1 << bitOffset;
       singles.push(() =>
-        tx.updateRegister({ unitId, address: addr, mask, value: value ? mask : 0 }),
+        tx.updateRegister({ ...to, address: addr, mask, value: value ? mask : 0 }),
       );
     } else {
       const words = encode(address, value);
@@ -139,7 +145,7 @@ function plan(leaves: readonly Leaf[], { tx, unitId }: WireBindCtx): readonly Se
       registers.push({ address: addr, words: words.value });
     }
   }
-  return [...singles, ...batch(registers).map((run) => writeRegisters(tx, unitId, run))];
+  return [...singles, ...batch(registers).map((run) => writeRegisters(tx, to, run))];
 }
 
 /** Joins neighbours into one request, never splitting the words of one value. */
@@ -160,11 +166,15 @@ function batch(registers: readonly Registers[]): readonly Registers[] {
   return runs;
 }
 
-function writeRegisters(tx: ModbusTransport, unitId: number, { address, words }: Registers): Send {
+function writeRegisters(
+  tx: ModbusTransport,
+  to: { readonly unitId: number; readonly deadline: Deadline },
+  { address, words }: Registers,
+): Send {
   const [first, ...rest] = words;
   return first !== undefined && rest.length === 0
-    ? () => tx.writeSingleRegister({ unitId, address, value: first })
-    : () => tx.writeMultipleRegisters({ unitId, address, values: [...words] });
+    ? () => tx.writeSingleRegister({ ...to, address, value: first })
+    : () => tx.writeMultipleRegisters({ ...to, address, values: [...words] });
 }
 
 /** The first row of the table of 12 §7 that fits. */

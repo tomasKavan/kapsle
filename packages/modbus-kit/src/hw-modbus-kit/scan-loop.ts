@@ -4,6 +4,7 @@ import {
   scheduleRepeating,
   type CallOutcome,
   type Clock,
+  type Logger,
   type Millis,
   type RepeatingTask,
 } from '@kapsle/module-sdk';
@@ -36,6 +37,7 @@ export function scheduleOf(
 
 /**
  * Reads every block at its rate into `cache` (12 §9). Returns `stop()`.
+ * A read that rejects is logged and counts as a failed scan.
  *
  * @param onScan after every scan, good or failed; `changed` is what the cache answered
  */
@@ -45,6 +47,7 @@ export function startScanLoop(
   scheduled: readonly ScheduledBlock[],
   cache: DefaultScanCache,
   clock: Clock,
+  log: Logger,
   onScan: (block: ResolvedBlock, changed: boolean) => void,
 ): () => void {
   const shortest = Math.min(...scheduled.map(({ rate }) => rate));
@@ -65,13 +68,22 @@ export function startScanLoop(
     const scan = async (): Promise<void> => {
       if (reading) return;
       reading = true;
-      const read = await readBlock(tx, unitId, block);
-      reading = false;
-      if (stopped.signal.aborted) return;
-      const changed = read.ok
-        ? cache.updateFromScan(block, read.result)
-        : cache.markScanFailed(block.id);
-      onScan(block, changed);
+      try {
+        const read = await readBlock(tx, unitId, block).catch((error: unknown) => {
+          log.error('a block read rejected', error, { block: block.id });
+          return undefined;
+        });
+        if (stopped.signal.aborted) return;
+        const changed =
+          read?.ok === true
+            ? cache.updateFromScan(block, read.result)
+            : cache.markScanFailed(block.id);
+        onScan(block, changed);
+      } catch (error) {
+        log.error('a scan was not processed', error, { block: block.id });
+      } finally {
+        reading = false;
+      }
     };
     tasks.push(scheduleRepeating(clock, rate, 'skip', scan));
     await scan();

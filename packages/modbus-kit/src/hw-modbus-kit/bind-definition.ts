@@ -151,7 +151,7 @@ export function bindDefinition(
     health: () => tx.health(unitId),
     markReady: () => {
       if (unbound || stop !== undefined) return;
-      stop = startScanLoop(tx, unitId, schedule, cache, clock, (block, changed) => {
+      stop = startScanLoop(tx, unitId, schedule, cache, clock, log, (block, changed) => {
         if (tx.health(unitId).state === 'offline') reachability.setUnit(false);
         else if (!cache.polledStatus(block.id).stale) reachability.setUnit(true);
         reachability.update();
