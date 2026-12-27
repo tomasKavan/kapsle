@@ -17,7 +17,7 @@ type Kind = 'driver' | 'api';
 type Script = (runner: FakeRunner) => void;
 type Line = Readonly<Record<string, unknown>>;
 
-const MODULES = ['module-host', 'module-kv-store', 'module-ok'];
+const MODULES = ['module-host', 'module-kv-store', 'module-main', 'module-ok'];
 const logLine = z.record(z.string(), z.unknown());
 
 let root: string;
@@ -155,7 +155,7 @@ drivers:
 apis:
   ws: { type: module-ok, name: ws, drivers: [PLC] }
 `;
-const ALL = ['api ws', 'driver EXT', 'driver PLC', 'driver kv'];
+const ALL = ['api ws', 'driver EXT', 'driver PLC', 'driver kv', 'driver main'];
 
 /** Lets a started start run as far as it can while a call is held. */
 async function until(check: () => void): Promise<void> {
@@ -246,7 +246,7 @@ describe('steps 1 to 5', () => {
 
     expect(await generations.target('current')).toBe('gen-0002');
     expect(await generations.target('next')).toBeUndefined();
-    expect(spawned()).toEqual(['driver NEW', 'driver kv']);
+    expect(spawned()).toEqual(['driver NEW', 'driver kv', 'driver main']);
   });
 
   it.each([
@@ -313,7 +313,7 @@ describe('steps 1 to 5', () => {
 
       await started();
 
-      expect(spawned()).toEqual(['driver kv']);
+      expect(spawned()).toEqual(['driver kv', 'driver main']);
     },
   );
 });
@@ -331,7 +331,7 @@ drivers:
 
     await started();
 
-    expect(spawned()).toEqual(['driver PLC', 'driver kv']);
+    expect(spawned()).toEqual(['driver PLC', 'driver kv', 'driver main']);
     expect(callsOf('driver', 'PLC')).toEqual(['configure', 'start']);
   });
 
@@ -348,7 +348,13 @@ apis:
 
     await started();
 
-    expect(spawned()).toEqual(['api extra', 'driver EXT', 'driver PLC', 'driver kv']);
+    expect(spawned()).toEqual([
+      'api extra',
+      'driver EXT',
+      'driver PLC',
+      'driver kv',
+      'driver main',
+    ]);
   });
 
   it('[02 §10.4] dynamic-id-collision: the static entry is spawned once', async () => {
@@ -357,7 +363,7 @@ apis:
 
     await started();
 
-    expect(spawned()).toEqual(['driver PLC', 'driver kv']);
+    expect(spawned()).toEqual(['driver PLC', 'driver kv', 'driver main']);
     expect(fake.runner('driver', 'PLC').calls[0]?.args[0]).toMatchObject({ name: 'plc' });
   });
 
@@ -374,7 +380,13 @@ apis:
 
     await started();
 
-    expect(spawned()).toEqual(['api mqtt', 'driver HOME', 'driver PLC', 'driver kv']);
+    expect(spawned()).toEqual([
+      'api mqtt',
+      'driver HOME',
+      'driver PLC',
+      'driver kv',
+      'driver main',
+    ]);
     expect(linksOf('driver', 'HOME')).toContain('GONE');
     expect(linksOf('api', 'mqtt')).toContain('GONE');
     expect(callsOf('driver', 'HOME')).toEqual(['configure', 'start']);
@@ -423,6 +435,7 @@ describe('spawn, configure, start', () => {
       const manifest = manifests.get(name);
       expect([...(manifest?.plugins.get('driver')?.keys() ?? [])].sort()).toEqual([
         'kv-store',
+        'main',
         'module-ok',
       ]);
       expect([...(manifest?.plugins.get('api')?.keys() ?? [])]).toEqual(['module-ok']);
@@ -467,7 +480,7 @@ describe('spawn, configure, start', () => {
     release();
     await starting;
 
-    expect(calls()).toHaveLength(8);
+    expect(calls()).toHaveLength(10);
   });
 
   it('[02 §7] a rejected kv configure: the others are still configured and started', async () => {
@@ -490,13 +503,13 @@ describe('spawn, configure, start', () => {
 
     const starting = start();
     await until(() => {
-      expect(calls().filter((call) => call.startsWith('configure'))).toHaveLength(4);
+      expect(calls().filter((call) => call.startsWith('configure'))).toHaveLength(5);
     });
     expect(calls().filter((call) => call.startsWith('start'))).toEqual([]);
     release();
     await starting;
 
-    expect(calls().filter((call) => call.startsWith('start'))).toHaveLength(4);
+    expect(calls().filter((call) => call.startsWith('start'))).toHaveLength(5);
   });
 
   it('[02 §7] all instances are spawned before the first configure', async () => {
@@ -512,7 +525,7 @@ describe('spawn, configure, start', () => {
 
     await started();
 
-    expect(spawnedAtFirstCall).toBe(4);
+    expect(spawnedAtFirstCall).toBe(5);
   });
 
   it.each(['configure', 'start'] as const)(
@@ -556,7 +569,7 @@ describe("the daemon's log file", () => {
     await started();
 
     expect(fake.calls.filter((call) => call.method === 'setDaemonLogFile')).toEqual([]);
-    expect(calls()).toHaveLength(8);
+    expect(calls()).toHaveLength(10);
   });
 });
 
@@ -651,7 +664,7 @@ describe('stop', () => {
     await stopping;
 
     expect(stops().slice(0, 2).sort()).toEqual(['stop api second', 'stop api ws']);
-    expect(stops()).toHaveLength(5);
+    expect(stops()).toHaveLength(6);
   });
 
   it('[02 §8] kv stops only after every other driver has stopped', async () => {
@@ -668,7 +681,7 @@ describe('stop', () => {
     await stopping;
 
     expect(stops().at(-1)).toBe('stop driver kv');
-    expect(stops()).toHaveLength(4);
+    expect(stops()).toHaveLength(5);
   });
 
   it.each(['configure', 'start'] as const)(
@@ -687,6 +700,7 @@ describe('stop', () => {
         'stop driver EXT',
         'stop driver PLC',
         'stop driver kv',
+        'stop driver main',
       ]);
     },
   );

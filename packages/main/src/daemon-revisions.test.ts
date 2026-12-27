@@ -32,7 +32,7 @@ beforeEach(async () => {
   files = stateFiles(stateDir);
   await mkdir(stateDir);
   await mkdir(configDir);
-  await installModules(builtInRoot, ['module-host', 'module-kv-store']);
+  await installModules(builtInRoot, ['module-host', 'module-kv-store', 'module-main']);
   stdout = '';
   daemons = [];
 });

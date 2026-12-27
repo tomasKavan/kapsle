@@ -44,7 +44,7 @@ beforeEach(async () => {
   configDir = join(root, 'config');
   await mkdir(stateDir);
   await mkdir(configDir);
-  await installModules(builtInRoot, ['module-host', 'module-kv-store', 'module-ok']);
+  await installModules(builtInRoot, ['module-host', 'module-kv-store', 'module-main', 'module-ok']);
   // the fixture `kv-store` is never equal to itself; here `kv` changes only with its entry (02 §5)
   const kvModule = join(builtInRoot, 'module-kv-store', 'dist', 'index.js');
   const source = await readFile(kvModule, 'utf8');
@@ -421,6 +421,7 @@ describe('reload: the checks', () => {
     await applied(daemon, { drivers: { ...BASE.drivers, NEW: ok('new') }, apis: { ws: WS } });
     expect([...(manifests.get('driver NEW')?.plugins.get('driver')?.keys() ?? [])].sort()).toEqual([
       'kv-store',
+      'main',
       'module-ok',
     ]);
   });
@@ -780,6 +781,7 @@ describe('reload: prepare and commit', () => {
       'stop driver EXT',
       'stop driver NEW',
       'stop driver PLC',
+      'stop driver main',
     ]);
     expect(since.calls().at(-1)).toBe('stop driver kv');
   });
@@ -978,6 +980,7 @@ describe("reload: the daemon's log file", () => {
     ['driver', 'EXT'],
     ['driver', 'PLC'],
     ['driver', 'kv'],
+    ['driver', 'main'],
   ] as const;
   const EVERY_RUNNER = RUNNERS.map(([kind, id]) => `setDaemonLogFile ${kind} ${id}`);
 

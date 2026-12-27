@@ -43,6 +43,7 @@ async function world(ctx: E2eContext) {
   for (const [name, target] of [
     ['module-host', '@kapsle/module-sdk'],
     ['module-kv-store', 'module-kv-store'],
+    ['module-main', 'module-main'],
     ['module-ok', 'module-ok'],
     ['module-control', 'module-control'],
   ] as const) {
@@ -116,7 +117,18 @@ async function world(ctx: E2eContext) {
     writeFile(path.join(configDir, 'config.yaml'), JSON.stringify({ drivers }));
   const ok = (name: string, keys: Line = {}) => ({ type: 'module-ok', name, events, ...keys });
 
-  async function start(drivers: Record<string, unknown>) {
+  /**
+   * Starts the daemon. With `main`, the `main` driver it spawns is the fixture `module-control`,
+   * which makes `calls`; `beforeConfigure` runs once the daemon has read its files.
+   */
+  async function start(
+    drivers: Record<string, unknown>,
+    main?: {
+      readonly run: Placement;
+      readonly calls?: readonly string[];
+      readonly beforeConfigure?: () => Promise<void>;
+    },
+  ) {
     await writeStatic(drivers);
     const options = {
       builtInRoot,
@@ -125,8 +137,10 @@ async function world(ctx: E2eContext) {
       kapsleVersion: '1.4.0',
       runtime: { mode: 'user' as const, override: ctx.env.KAPSLE_RUNTIME_DIR },
     };
-    let factory: RunnerFactory | undefined;
     let control: MainControl | undefined;
+    const { manifest } = await assemblePlugins(options);
+    const registry = createPluginRegistry(manifest, hostKits);
+    const fixture = await registry.resolve<ModuleDescriptor<unknown>>('driver', 'module-control');
     const result = await startDaemon(options, {
       stdout: new Writable({
         write(chunk, _encoding, done) {
@@ -139,39 +153,30 @@ async function world(ctx: E2eContext) {
       },
       createRunnerFactory: (given: RunnerFactoryOptions) => {
         control = given.mainControl;
-        factory = createRunnerFactory(given, { host });
+        const real = createRunnerFactory(given, { host });
+        if (main === undefined) return real;
+        const factory: RunnerFactory = {
+          spawn: (descriptor, kind, id, type, placement, links, all) => {
+            if (kind !== 'driver' || id !== 'main') {
+              return real.spawn(descriptor, kind, id, type, placement, links, all);
+            }
+            const runner = real.spawn(fixture, kind, id, 'module-control', main.run, links, all);
+            const configure = runner.configure.bind(runner);
+            runner.configure = async () => {
+              await main.beforeConfigure?.();
+              await configure({ name: 'main', events, calls: [...(main.calls ?? [])] });
+            };
+            return runner;
+          },
+        };
         return factory;
       },
     });
     if (!result.ok) throw new Error(`not started: ${JSON.stringify(result)}\n${log}`);
     onTestFinished(() => result.daemon.stop());
 
-    /**
-     * `main` does not spawn the `main` driver yet: this spawns a fixture as it, with the factory,
-     * and so the `mainControl`, of the daemon.
-     */
-    async function spawnMain(placement: Placement, calls: readonly string[] = []) {
-      const { manifest } = await assemblePlugins(options);
-      const registry = createPluginRegistry(manifest, hostKits);
-      const module = await registry.resolve<ModuleDescriptor<unknown>>('driver', 'module-control');
-      if (factory === undefined) throw new Error('no factory');
-      const runner = factory.spawn(
-        module,
-        'driver',
-        'main',
-        'module-control',
-        placement,
-        [],
-        manifest,
-      );
-      onTestFinished(() => runner.stop());
-      await runner.configure({ name: 'main', events, calls: [...calls] });
-      await runner.start();
-    }
-
     return {
       daemon: result.daemon,
-      spawnMain,
       control: (): MainControl => {
         if (control === undefined) throw new Error('the factory got no mainControl');
         return control;
@@ -198,11 +203,7 @@ e2e(config, (test) => {
       TIMEOUT,
       async ({ ctx }) => {
         const { start, seen, events } = await world(ctx);
-        const { spawnMain } = await start({
-          OTHER: { type: 'module-control', name: 'OTHER', events, run },
-        });
-
-        await spawnMain(run);
+        await start({ OTHER: { type: 'module-control', name: 'OTHER', events, run } }, { run });
 
         await seen({ event: 'control', name: 'main', has: true });
         await seen({ event: 'control', name: 'OTHER', has: false });
@@ -214,13 +215,12 @@ e2e(config, (test) => {
       TIMEOUT,
       async ({ ctx }) => {
         const { start, writeStatic, ok, lines, seen } = await world(ctx);
-        const { daemon, spawnMain } = await start({ A: ok('A') });
-        await spawnMain(run);
+        const { daemon } = await start({ A: ok('A') }, { run });
 
         expect(await seen({ event: 'snapshot' })).toMatchObject({
           mode: 'static',
           revision: 0,
-          keys: ['drivers.A', 'drivers.kv'],
+          keys: ['drivers.A', 'drivers.kv', 'drivers.main'],
           dates: true,
           registry: 'https://registry.npmjs.org',
         });
@@ -229,7 +229,7 @@ e2e(config, (test) => {
 
         await vi.waitFor(() => {
           expect(lines().findLast((line) => line['event'] === 'change')).toMatchObject({
-            keys: ['drivers.A', 'drivers.B', 'drivers.kv'],
+            keys: ['drivers.A', 'drivers.B', 'drivers.kv', 'drivers.main'],
             dates: true,
           });
         }, WAIT);
@@ -241,10 +241,15 @@ e2e(config, (test) => {
       TIMEOUT,
       async ({ ctx }) => {
         const { start, writeStatic, ok, lines, seen } = await world(ctx);
-        const { spawnMain } = await start({ A: ok('A') });
-        await writeStatic({ A: ok('A'), B: ok('B') });
-
-        await spawnMain(run, ['restart drivers.A', 'restart drivers.NOPE', 'reload']);
+        await start(
+          { A: ok('A') },
+          {
+            run,
+            calls: ['restart drivers.A', 'restart drivers.NOPE', 'reload'],
+            // the reload then has something to add
+            beforeConfigure: () => writeStatic({ A: ok('A'), B: ok('B') }),
+          },
+        );
 
         await seen({ event: 'answer', call: 'restart drivers.A' });
         await seen({ event: 'refused', call: 'restart drivers.NOPE' });
@@ -263,16 +268,13 @@ e2e(config, (test) => {
       TIMEOUT,
       async ({ ctx }) => {
         const { start, ok, lines, seen, exitCalls, running } = await world(ctx);
-        const { spawnMain } = await start({ A: ok('A', { run }) });
-
-        await spawnMain(run, ['restartDaemon']);
+        await start({ A: ok('A', { run }) }, { run, calls: ['restartDaemon'] });
 
         await seen({ event: 'answer', call: 'restartDaemon' });
         await vi.waitFor(() => {
           expect(exitCalls()).toBe(1);
           expect(lines().filter((line) => line['event'] === 'stop:done')).toHaveLength(1);
-          // only the fixture spawned as `main`, which is no instance of the daemon
-          expect(running()).toBe(1);
+          expect(running()).toBe(0);
         }, WAIT);
       },
     );

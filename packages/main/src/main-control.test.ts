@@ -80,7 +80,7 @@ beforeEach(async () => {
   configDir = join(root, 'config');
   await mkdir(join(stateDir, 'config', 'revisions'), { recursive: true });
   await mkdir(configDir);
-  await installModules(builtInRoot, ['module-host', 'module-kv-store', 'module-ok']);
+  await installModules(builtInRoot, ['module-host', 'module-kv-store', 'module-main', 'module-ok']);
   // the fixture `kv-store` is never equal to itself; here `kv` changes only with its entry (02 §5)
   const kvModule = join(builtInRoot, 'module-kv-store', 'dist', 'index.js');
   const source = readFileSync(kvModule, 'utf8');
@@ -857,7 +857,7 @@ describe('snapshot: instances', () => {
       placement: 'worker_thread',
     });
     expect(info(control, 'drivers.kv')).toMatchObject({ type: 'kv-store', state: 'running' });
-    expect(control.snapshot().instances).toHaveLength(4);
+    expect(control.snapshot().instances).toHaveLength(5);
   });
 
   it('[03 §2.3] source is static, dynamic, or builtin for a `kv` in no file', async () => {
@@ -1326,14 +1326,15 @@ describe('restartDaemon', () => {
       expect(callsFrom(from)).toEqual(stops('api ws'));
     });
     api();
+    // `PLC` and `main` stop in either order
     await vi.waitFor(() => {
-      expect(callsFrom(from)).toEqual(stops('api ws', 'driver PLC'));
+      expect(callsFrom(from).sort()).toEqual(stops('api ws', 'driver PLC', 'driver main'));
     });
     expect(exits).toEqual([]);
     driver();
     await vi.waitFor(() => {
-      expect(exits).toEqual([from + 3]);
+      expect(exits).toEqual([from + 4]);
     });
-    expect(callsFrom(from)).toEqual(stops('api ws', 'driver PLC', 'driver kv'));
+    expect(callsFrom(from).at(-1)).toBe('stop driver kv');
   });
 });
