@@ -4,15 +4,79 @@
 
 ```ts
 
+import type { CalendarClock } from '@kapsle/module-sdk';
 import type { CallOutcome } from '@kapsle/module-sdk';
+import type { Clock } from '@kapsle/module-sdk';
 import type { Deadline } from '@kapsle/module-sdk';
+import type { DeviceFields } from '@kapsle/driver-kit';
+import type { DeviceHandlers } from '@kapsle/driver-kit';
+import type { DeviceType } from '@kapsle/module-sdk';
+import type { DriverKit } from '@kapsle/driver-kit';
 import type { InstanceContext } from '@kapsle/module-sdk';
+import type { KindDefinition } from '@kapsle/module-sdk';
 import type { LineTransport } from '@kapsle/line-kit';
+import type { Loaded } from '@kapsle/hw-definitions';
+import type { LocalizedText } from '@kapsle/module-sdk';
+import type { Logger } from '@kapsle/module-sdk';
+import type { Millis } from '@kapsle/module-sdk';
+import type { PluginMeta } from '@kapsle/module-sdk';
+import type { PluginRegistry } from '@kapsle/module-sdk';
+import type { ReadingType } from '@kapsle/module-sdk';
+import type { ResolvedAddress } from '@kapsle/hw-definitions';
+import type { ResolvedDefinition } from '@kapsle/hw-definitions';
+import type { ResolvedFeature } from '@kapsle/hw-definitions';
+import type { UnresolvedDefinition } from '@kapsle/hw-definitions';
+
+// @public
+export const binderKind: KindDefinition<ModbusKindBinder>;
+
+// @public
+export interface BoundDefinition {
+    health(): ModbusHealth;
+    markReady(): void;
+    unbind(): void;
+    // (undocumented)
+    readonly unitId: number;
+}
+
+// @public
+export function createHwModbusKit(kit: DriverKit, tx: ModbusTransport, deps: {
+    readonly clock: Clock;
+    readonly calendar: CalendarClock;
+    readonly log: Logger;
+    readonly plugins: PluginRegistry;
+}): HwModbusKit;
 
 // @public
 export function createModbusTransport(config: ModbusTransportConfig, ctx: InstanceContext, deps?: {
     readonly line?: LineTransport;
 }): ModbusTransport;
+
+// @public
+export type HandshakeFn = (tx: ModbusTransport, unitId: number, def: UnresolvedDefinition) => Promise<HandshakeResult>;
+
+// @public
+export const handshakeKind: KindDefinition<ModbusHandshake>;
+
+// @public
+export interface HandshakeResult {
+    // (undocumented)
+    readonly detail?: string;
+    // (undocumented)
+    readonly ok: boolean;
+    // (undocumented)
+    readonly reason?: 'unreachable' | 'timeout' | 'hardware-id-mismatch' | 'census-mismatch' | 'firmware-below-floor';
+}
+
+// @public
+export interface HwModbusKit {
+    bindDefinition(unitId: number, def: ResolvedDefinition, rates: RateTable, unitLabel: LocalizedText): BoundDefinition;
+    bindTypeInfo(unitId: number, def: UnresolvedDefinition, unitLabel: LocalizedText): void;
+    handshake(unitId: number, def: UnresolvedDefinition): Promise<HandshakeResult>;
+    resolveBinder(kind: string): Promise<ModbusKindBinder>;
+    resolveDefinition(def: UnresolvedDefinition): Promise<Loaded<ResolvedDefinition>>;
+    resolveHandshake(name: string): Promise<ModbusHandshake>;
+}
 
 // @public
 export const MODBUS_EXCEPTION_KINDS: readonly ModbusExceptionKind[];
@@ -21,12 +85,28 @@ export const MODBUS_EXCEPTION_KINDS: readonly ModbusExceptionKind[];
 export type ModbusExceptionKind = 'illegal-function' | 'illegal-data-address' | 'illegal-data-value' | 'slave-device-failure' | 'acknowledge' | 'slave-device-busy' | 'negative-acknowledge' | 'memory-parity-error' | 'gateway-path-unavailable' | 'gateway-target-device-failed-to-respond' | 'unknown-exception';
 
 // @public
+export interface ModbusHandshake {
+    readonly meta?: PluginMeta;
+    readonly name: string;
+    // (undocumented)
+    readonly run: HandshakeFn;
+}
+
+// @public
 export interface ModbusHealth {
     // (undocumented)
     readonly consecutiveFailures: number;
     readonly lastSuccessAt: Date | null;
     // (undocumented)
     readonly state: 'unknown' | 'probing' | 'online' | 'degraded' | 'offline';
+}
+
+// @public
+export interface ModbusKindBinder<F extends DeviceFields = DeviceFields> {
+    // (undocumented)
+    bind(ctx: WireBindCtx, feature: ResolvedFeature, deviceType: DeviceType<F>): DeviceHandlers<F>;
+    readonly kind: string;
+    readonly meta?: PluginMeta;
 }
 
 // @public
@@ -107,6 +187,39 @@ export type ModbusTransportConfig = {
 
 // @public
 export const packageName: string;
+
+// @public
+export type RateTable = Readonly<Record<string, Millis>>;
+
+// @public
+export interface ScanCache {
+    get(addr: ResolvedAddress): number | boolean | undefined;
+    patch(addr: ResolvedAddress, value: number | boolean): void;
+    polledStatus(blockId: string): {
+        readonly readAt: Date;
+        readonly stale: boolean;
+    };
+}
+
+// @public
+export type TypeInfoDevice = DeviceType<{
+    readonly '@': ReadingType<{
+        readonly definition: string;
+        readonly vendor: string;
+        readonly device: string;
+        readonly name: string;
+    }>;
+}>;
+
+// @public
+export interface WireBindCtx {
+    // (undocumented)
+    readonly cache: ScanCache;
+    // (undocumented)
+    readonly tx: ModbusTransport;
+    // (undocumented)
+    readonly unitId: number;
+}
 
 // (No @packageDocumentation comment for this package)
 
