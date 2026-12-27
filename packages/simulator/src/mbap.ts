@@ -12,6 +12,13 @@ const HEADER_BYTES = 7;
 // The length counts the unit id and the PDU, so it starts after these bytes.
 const UNCOUNTED_BYTES = 6;
 
+/** The length of the frame a byte stream starts with; `undefined`: the header is not there yet. */
+export function mbapFrameLength(stream: Uint8Array): number | undefined {
+  if (stream.length < UNCOUNTED_BYTES) return undefined;
+  const header = new DataView(stream.buffer, stream.byteOffset, UNCOUNTED_BYTES);
+  return UNCOUNTED_BYTES + header.getUint16(4);
+}
+
 /** `undefined`: not one whole Modbus frame (protocol id not 0, or a length that does not fit). */
 export function decodeMbap(frame: Uint8Array): MbapFrame | undefined {
   // A PDU has at least its function code.

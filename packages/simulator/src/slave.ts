@@ -35,8 +35,11 @@ export interface Slave {
   /** Throws for an id the slave does not serve. */
   unit(id: number): SimUnit;
   readonly requests: readonly SimRequest[];
-  /** Takes one whole request frame. The reply, if any, goes to the wire. */
-  receive(frame: Uint8Array): void;
+  /**
+   * Takes one whole request frame. The reply, if any, goes to `send`, by default the wire's: a
+   * line with several connections answers on the one that asked.
+   */
+  receive(frame: Uint8Array, send?: Wire['send']): void;
   /** Drops the replies still waiting. */
   close(): void;
 }
@@ -148,10 +151,10 @@ export function createSlave(options: SlaveOptions): Slave {
   const waiting = new Set<NodeJS.Timeout>();
   let closed = false;
 
-  function sendLater(bytes: Uint8Array, ms: number): void {
+  function sendLater(send: Wire['send'], bytes: Uint8Array, ms: number): void {
     const timer = setTimeout(() => {
       waiting.delete(timer);
-      wire.send(bytes);
+      send(bytes);
     }, ms);
     waiting.add(timer);
   }
@@ -184,7 +187,12 @@ export function createSlave(options: SlaveOptions): Slave {
         },
       };
     },
-    receive(frame) {
+    receive(
+      frame,
+      send = (bytes) => {
+        wire.send(bytes);
+      },
+    ) {
       if (closed) return;
       const incoming = unframe(framing, frame);
       if (!incoming) return;
@@ -205,7 +213,7 @@ export function createSlave(options: SlaveOptions): Slave {
       const fault = takeFault(target.faults, request);
       if (fault?.kind === 'exception') {
         const code = fault.opts.code ?? SERVER_DEVICE_FAILURE;
-        wire.send(incoming.reply(incoming.unit, exception(fn, code)));
+        send(incoming.reply(incoming.unit, exception(fn, code)));
         return;
       }
 
@@ -213,24 +221,24 @@ export function createSlave(options: SlaveOptions): Slave {
       const reply = incoming.reply(incoming.unit, pdu);
       switch (fault?.kind) {
         case undefined:
-          wire.send(reply);
+          send(reply);
           break;
         case 'timeout':
           break;
         case 'late-response':
-          sendLater(reply, fault.opts.ms ?? 0);
+          sendLater(send, reply, fault.opts.ms ?? 0);
           break;
         case 'truncated':
-          wire.send(reply.subarray(0, Math.floor(reply.length / 2)));
+          send(reply.subarray(0, Math.floor(reply.length / 2)));
           break;
         case 'bad-crc':
-          wire.send(reply.map((byte, index) => (index === reply.length - 1 ? byte ^ 0xff : byte)));
+          send(reply.map((byte, index) => (index === reply.length - 1 ? byte ^ 0xff : byte)));
           break;
         case 'wrong-unit':
-          wire.send(incoming.reply((incoming.unit % LAST_UNIT) + 1, pdu));
+          send(incoming.reply((incoming.unit % LAST_UNIT) + 1, pdu));
           break;
         case 'garbage':
-          wire.send(randomBytes(reply.length));
+          send(randomBytes(reply.length));
           break;
         case 'disconnect':
           wire.drop(fault.opts.ms ?? 0);
