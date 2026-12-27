@@ -44,7 +44,7 @@ const OUTPUT = definition(
 );
 
 /** `acme.output` in mode `bool`, on; its duty register holds 4000. */
-const outputMemory = { coils: { 0: true }, holdingRegisters: { 1: 1, 2: 0, 30: 4000 } };
+const outputMemory = { coils: { 0: true }, holdingRegisters: { 0: 0, 1: 1, 2: 0, 30: 4000 } };
 
 const scanOutput = (mode = 0) =>
   scanned(OUTPUT, (tx) => {

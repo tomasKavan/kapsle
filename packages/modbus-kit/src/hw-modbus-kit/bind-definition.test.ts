@@ -12,11 +12,11 @@ import {
   definition,
   flag,
   get,
+  load,
   nextScan,
   RATE,
   RATES,
   request,
-  resolved,
   scanned,
 } from '../testing/hw-fixtures.js';
 import { binderKind } from './binder-kind.js';
@@ -80,7 +80,7 @@ describe('tails and labels', () => {
     );
     const { hw, kit } = await boot();
     hw.bindTypeInfo(2, def, { en: 'Unit 2' });
-    hw.bindDefinition(2, resolved(def), RATES, { en: 'Unit 2' });
+    hw.bindDefinition(2, await load(hw, def), RATES, { en: 'Unit 2' });
 
     const labels = kit
       .list()
@@ -100,7 +100,7 @@ describe('groups', () => {
     const { ctx, kit, hw } = await boot();
     for (const unit of [1, 2]) {
       hw.bindTypeInfo(unit, GROUPED, { en: `Unit ${String(unit)}` });
-      hw.bindDefinition(unit, resolved(GROUPED), RATES, { en: `Unit ${String(unit)}` });
+      hw.bindDefinition(unit, await load(hw, GROUPED), RATES, { en: `Unit ${String(unit)}` });
     }
     kit.attach();
 
@@ -134,7 +134,7 @@ describe('groups', () => {
       name: 'Acme box',
     });
     expect(tx.calls).toEqual([]);
-    hw.bindDefinition(1, resolved(GROUPED), RATES, { en: 'Unit 1' });
+    hw.bindDefinition(1, await load(hw, GROUPED), RATES, { en: 'Unit 1' });
     expect(kit.list()[0]?.tail).toBe('1.typeInfo');
   });
 

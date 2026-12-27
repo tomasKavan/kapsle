@@ -2,7 +2,6 @@ import { setImmediate } from 'node:timers/promises';
 
 import { createDriverKit, type DriverKit } from '@kapsle/driver-kit';
 import {
-  resolveDefinition,
   type RawFeature,
   type ResolvedBlock,
   type ResolvedDefinition,
@@ -155,9 +154,12 @@ export function definition(
   };
 }
 
-/** The addresses of `def`, computed by `hw-definitions` itself. */
-export function resolved(def: UnresolvedDefinition): ResolvedDefinition {
-  const result = resolveDefinition(def, new Map(TYPES.map((type) => [type.kind, type])));
+/** `def` as a driver gets it for `bindDefinition()`: from `resolveDefinition()` (12 §13). */
+export async function load(
+  hw: HwModbusKit,
+  def: UnresolvedDefinition,
+): Promise<ResolvedDefinition> {
+  const result = await hw.resolveDefinition(def);
   if (!result.ok) throw new Error(`fixture rejected: ${JSON.stringify(result.issues)}`);
   return result.value;
 }
@@ -199,7 +201,7 @@ export async function bound(
   const world = await boot();
   seed(world.tx);
   world.hw.bindTypeInfo(1, def, { en: 'Unit 1' });
-  const binding = world.hw.bindDefinition(1, resolved(def), RATES, { en: 'Unit 1' });
+  const binding = world.hw.bindDefinition(1, await load(world.hw, def), RATES, { en: 'Unit 1' });
   world.kit.attach();
   await setImmediate();
   return { ...world, binding };
