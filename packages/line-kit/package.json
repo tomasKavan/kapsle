@@ -29,7 +29,9 @@
     "clean": "tsc -b --clean"
   },
   "dependencies": {
-    "@kapsle/module-sdk": "0.0.0"
+    "@kapsle/module-sdk": "0.0.0",
+    "@serialport/bindings-cpp": "13.0.0",
+    "serialport": "^13.0.0"
   },
   "publishConfig": {
     "access": "public"
