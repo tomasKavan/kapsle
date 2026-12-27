@@ -30,6 +30,8 @@ export interface ControlStateOptions {
   readonly log: Logger;
   /** The runners of the daemon, as they are at each call. */
   readonly runners: ReadonlyMap<InstanceKey, Runner<unknown>>;
+  /** The `unmoved` of the snapshot, as it is at each call (03 §2.2). */
+  readonly unmoved: () => readonly number[];
 }
 
 /** What is remembered of a runner: its instance may already be out of the config. */
@@ -130,10 +132,12 @@ export class ControlState {
     const current = this.#current;
     if (current === undefined) throw new Error('no config is published');
     const { main } = current.files;
+    const unmoved = this.#options.unmoved();
     return {
       config: current.reading,
       instances: this.#instances(current.files),
       plugins: this.#plugins(main),
+      ...(unmoved.length === 0 ? {} : { unmoved }),
     };
   }
 

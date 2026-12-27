@@ -58,12 +58,31 @@ export async function writeConfig(
     await write(path, stringify({ ...stored.secrets, ...secrets }), SECRETS_MODE);
   }
 
-  const path = dynamicPath(stateDir);
-  // a mode the user has narrowed stays
-  await write(path, HEADER + yamlOf(content), await modeOf(path));
+  await replaceDynamicFile(stateDir, content, deps);
   await writeRevisionCopy(input, deps);
   await pruneRevisions(input, deps);
   return { ok: true };
+}
+
+/** Step 2 of 03 §5.2. A mode the user has narrowed stays. */
+export async function replaceDynamicFile(
+  stateDir: string,
+  content: Mapping,
+  deps: ConfigWriteDeps = {},
+): Promise<void> {
+  const path = dynamicPath(stateDir);
+  await (deps.replaceFile ?? replaceFile)(path, HEADER + yamlOf(content), await modeOf(path));
+}
+
+/** Rewrites a kept copy: its modification time, the `at` of `revisions`, stays (03 §4). */
+export async function replaceCopy(
+  stateDir: string,
+  revision: number,
+  content: Mapping,
+): Promise<void> {
+  const path = revisionPath(stateDir, revision);
+  const { mode, mtime } = await stat(path);
+  await replaceFile(path, yamlOf(content), mode & 0o777, mtime);
 }
 
 /** Step 3 of 03 §5.2: the copy of `content.revision`, with `hidden` values (03 §4). */

@@ -3,6 +3,7 @@ import type { PluginRegistry, Value } from '@kapsle/module-sdk';
 
 import { checkSkeleton } from './check-skeleton.js';
 import { deepFreeze } from './deep-freeze.js';
+import { mapEntries } from './map-entries.js';
 import { isMapping, type Mapping } from './mapping.js';
 import { pruneRevisions, type PruneRevisionsInput } from './prune-revisions.js';
 import { revisionView } from './revision-view.js';
@@ -16,6 +17,8 @@ import { writeConfig, writeRevisionCopy } from './write-config.js';
 export interface AdoptDynamicFileInput extends PruneRevisionsInput {
   readonly content: Value;
   readonly registry: PluginRegistry;
+  /** Stands for the newest copy when a failed move left that one behind (03 §4). */
+  readonly compare?: { readonly newest: Value | undefined };
 }
 
 /** `content` is what the file holds now. `secrets-unreadable` is that of `writeConfig`. */
@@ -53,7 +56,10 @@ export async function adoptDynamicFile(input: AdoptDynamicFileInput): Promise<Ad
       return unchanged;
     }
   } else {
-    const copy = await readStored(revisionPath(stateDir, newest));
+    const copy =
+      input.compare?.newest === undefined
+        ? await readStored(revisionPath(stateDir, newest))
+        : ({ state: 'read', content: input.compare.newest } as const);
     if (copy.state === 'read') {
       // a plain value typed into a `sensitive` member differs from anything a copy holds
       const view = await revisionView(content, copy.content, registry, (value) =>
@@ -77,21 +83,10 @@ async function moveSecrets(
   registry: PluginRegistry,
 ): Promise<{ readonly content: Mapping; readonly secrets: Secrets }> {
   const secrets: Record<string, Secret> = {};
-  const moved: Record<string, Value> = { ...content };
-  for (const section of ['drivers', 'apis'] as const) {
-    const entries = content[section];
-    if (!isMapping(entries)) continue;
-    const stored: [string, Value][] = [];
-    for (const [id, entry] of Object.entries(entries)) {
-      if (!isMapping(entry)) {
-        stored.push([id, entry]);
-        continue;
-      }
-      const one = await storeSecrets({ key: `${section}.${id}`, entry, registry });
-      Object.assign(secrets, one.secrets);
-      stored.push([id, one.entry]);
-    }
-    moved[section] = Object.fromEntries(stored);
-  }
+  const moved = await mapEntries(content, async (key, entry) => {
+    const one = await storeSecrets({ key, entry, registry });
+    Object.assign(secrets, one.secrets);
+    return one.entry;
+  });
   return { content: moved, secrets };
 }

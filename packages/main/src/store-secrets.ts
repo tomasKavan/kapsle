@@ -21,6 +21,9 @@ export interface StoredEntry {
   readonly secrets: Secrets;
 }
 
+/** A new random ref: hex, so never `static` or `hidden`. */
+export const newSecretRef = (): string => randomBytes(10).toString('hex');
+
 /**
  * Moves every plain `sensitive` value of an entry, nested plugins included, under a new random ref
  * (03 §4, §5.1). A ref, and a member no schema describes, stay as they are. Nothing is checked.
@@ -32,8 +35,7 @@ export async function storeSecrets(input: StoreSecretsInput): Promise<StoredEntr
     secret: (value) => {
       // anything else is left for the check to report
       if (typeof value !== 'string') return value;
-      // hex, so never `static` or `hidden`
-      const ref = randomBytes(10).toString('hex');
+      const ref = newSecretRef();
       secrets[ref] = { owner: key, value };
       return { $secret: ref };
     },

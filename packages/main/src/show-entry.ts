@@ -36,11 +36,11 @@ export async function showEntry(input: ShowEntryInput): Promise<Mapping> {
     const hide = () => ({ $secret: 'static' });
     return mapEntry(key, entry, registry, { secret: hide, undescribed: hide });
   }
-  // `main` wrote the copy, so its secrets are refs already
-  if (isDeepStrictEqual(entry, revisionEntry)) return entry;
+  // `main` wrote the copy, so what no schema describes holds no secret
+  const written = isDeepStrictEqual(entry, revisionEntry);
   return mapEntry(key, entry, registry, {
     // a plain value not yet moved to the secrets file is never shown
     secret: (value) => (isSecretRef(value) ? value : plain(value)),
-    undescribed: () => HIDDEN,
+    undescribed: written ? (value) => value : () => HIDDEN,
   });
 }

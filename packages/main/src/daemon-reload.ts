@@ -11,6 +11,7 @@ import type {
 
 import { privateLinks, type LinkedInstance } from './link-instances.js';
 import type { MainConfig } from './main-config.js';
+import { mapEntries } from './map-entries.js';
 import { isMapping } from './mapping.js';
 import {
   computeReloadPlan,
@@ -165,6 +166,25 @@ export function isTolerated(issue: Issue, before: CheckedFiles, next: CheckedFil
     before.issues.some(({ path }) => path[0] === section && path[1] === id) &&
     isDeepStrictEqual(written(before.dynamic, section, id), written(next.dynamic, section, id))
   );
+}
+
+/**
+ * The running dynamic file after a move of newly `sensitive` values (03 §4) from `before` to
+ * `after`. The move is no edit: an entry written in `before` as it runs takes its form in `after`, so
+ * `isTolerated` does not see it as changed (02 §7.1).
+ */
+export async function followMove(
+  running: Value | undefined,
+  before: Value | undefined,
+  after: Value | undefined,
+): Promise<Value | undefined> {
+  if (!isMapping(running)) return running;
+  return mapEntries(running, (key, entry) => {
+    const [section = '', id = ''] = key.split('.');
+    const moved = written(after, section, id);
+    const unedited = isDeepStrictEqual(entry, written(before, section, id));
+    return Promise.resolve(unedited && isMapping(moved) ? moved : entry);
+  });
 }
 
 function written(content: Value | undefined, section: string, id: string): Value | undefined {
