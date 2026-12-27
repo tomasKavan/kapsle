@@ -1,6 +1,7 @@
 // The `ctx.mainControl` inside the thread or process of the `main` driver (02 §8, 03 §2.2).
-import type { ControlSnapshot, Logger, MainControl } from '@kapsle/module-sdk';
+import type { ControlSnapshot, Logger, MainControl, Value } from '@kapsle/module-sdk';
 
+import { applyResult, validateResult } from './control-result-schema.js';
 import type { ControlCall } from './runner-messages.js';
 
 /** The instance's end of the control channel. */
@@ -9,7 +10,7 @@ export interface ControlPort {
   /** A later snapshot of `main`. */
   update(snapshot: ControlSnapshot): void;
   /** The answer of the call `id`. */
-  settle(id: number, error?: string): void;
+  settle(id: number, error?: string, result?: Value): void;
   /** Rejects the calls that are open, and every later one. */
   close(): void;
 }
@@ -23,28 +24,29 @@ export function createControlPort(
   let closed = false;
   let last = 0;
   const listeners: ((s: ControlSnapshot) => void)[] = [];
-  const open = new Map<number, (error?: string) => void>();
+  const open = new Map<number, (error?: string, result?: Value) => void>();
   const gone = 'the control channel is closed';
 
-  const call = (make: (id: number) => ControlCall): Promise<void> =>
+  const call = (make: (id: number) => ControlCall): Promise<Value | undefined> =>
     new Promise((resolve, reject) => {
       if (closed) {
         reject(new Error(gone));
         return;
       }
       last += 1;
-      open.set(last, (error) => {
-        if (error === undefined) resolve();
+      open.set(last, (error, result) => {
+        if (error === undefined) resolve(result);
         else reject(new Error(error));
       });
       post(make(last));
     });
-  const settle = (id: number, error?: string): void => {
-    open.get(id)?.(error);
+  const settle = (id: number, error?: string, result?: Value): void => {
+    open.get(id)?.(error, result);
     open.delete(id);
   };
-  const unimplemented = (member: keyof MainControl): Promise<never> =>
-    Promise.reject(new Error(`NotImplemented: MainControl.${member}`));
+  const done = async (make: (id: number) => ControlCall): Promise<void> => {
+    await call(make);
+  };
 
   return {
     control: Object.freeze<MainControl>({
@@ -52,12 +54,23 @@ export function createControlPort(
       onChange: (cb) => {
         listeners.push(cb);
       },
-      // TODO(#403): carry these two over the channel.
-      validate: () => unimplemented('validate'),
-      apply: () => unimplemented('apply'),
-      restart: (key) => call((id) => ({ op: 'controlCall', id, method: 'restart', key })),
-      reload: () => call((id) => ({ op: 'controlCall', id, method: 'reload' })),
-      restartDaemon: () => call((id) => ({ op: 'controlCall', id, method: 'restartDaemon' })),
+      validate: async (candidate) =>
+        validateResult.parse(
+          await call((id) => ({ op: 'controlCall', id, method: 'validate', candidate })),
+        ),
+      apply: async (candidate, baseRevision) =>
+        applyResult.parse(
+          await call((id) => ({
+            op: 'controlCall',
+            id,
+            method: 'apply',
+            candidate,
+            baseRevision,
+          })),
+        ),
+      restart: (key) => done((id) => ({ op: 'controlCall', id, method: 'restart', key })),
+      reload: () => done((id) => ({ op: 'controlCall', id, method: 'reload' })),
+      restartDaemon: () => done((id) => ({ op: 'controlCall', id, method: 'restartDaemon' })),
     }),
     update(snapshot) {
       latest = snapshot;

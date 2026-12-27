@@ -5,7 +5,8 @@ import { appendFileSync } from 'node:fs';
  * Appends JSON lines to the file `events`. `configure` writes `control`: the name and whether the
  * instance has `ctx.mainControl`. An instance with it then writes `snapshot` and, at each
  * `onChange`, `change`. `start` makes the `calls` one after another and does not wait for them:
- * `reload`, `restartDaemon` or `restart <key>`, each writing `answer` or `refused`.
+ * `reload`, `restartDaemon`, `restart <key>`, or `validate` and `apply` of `candidate` (the latter
+ * on `baseRevision`), each writing `answer`, with the `result` if there is one, or `refused`.
  * With `throws`, an `onChange` callback that throws is registered before the one that writes.
  * An instance without `ctx.mainControl` writes only `control`. No lifecycle call is recorded.
  */
@@ -32,14 +33,16 @@ function controlInstance(ctx) {
     if (method === 'restart') return control.restart(key);
     if (method === 'reload') return control.reload();
     if (method === 'restartDaemon') return control.restartDaemon();
+    if (method === 'validate') return control.validate(config.candidate);
+    if (method === 'apply') return control.apply(config.candidate, config.baseRevision);
     return Promise.reject(new Error(`unknown call ${call}`));
   };
 
   const makeAll = async (calls) => {
     for (const call of calls) {
       try {
-        await make(call);
-        record('answer', { call });
+        const result = await make(call);
+        record('answer', { call, result });
       } catch (error) {
         record('refused', { call, message: error.message });
       }
@@ -74,6 +77,8 @@ export default ({ Values }) => ({
     events: Values.optional(Values.string()),
     calls: Values.optional(Values.array(Values.string())),
     throws: Values.optional(Values.string()),
+    candidate: Values.optional(Values.json()),
+    baseRevision: Values.optional(Values.uint32()),
   }),
   isConfigEqual: () => false,
   createInstance: controlInstance,

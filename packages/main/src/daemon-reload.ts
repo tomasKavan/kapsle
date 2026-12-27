@@ -48,6 +48,16 @@ export interface CheckedFiles extends ReloadConfig {
   readonly dynamic: Value | undefined;
 }
 
+/** The files as last read, also by a reload that was then rejected (03 §3.1). */
+export interface LastRead {
+  /** The static file as written. */
+  readonly staticContent: Value;
+  /** The dynamic file as written; `undefined` when it was not read or does not parse. */
+  readonly dynamic: Value | undefined;
+  /** The dynamic file's; 0 without one. */
+  readonly revision: number;
+}
+
 /** A spawned runner and the config it is to be configured with. */
 export interface Spawned {
   readonly runner: Runner<unknown>;
@@ -59,6 +69,8 @@ export interface RunningDaemon {
   /** `main.dynamicConfig` of startup: a change takes effect at a restart only. */
   readonly dynamicConfig: boolean;
   config: CheckedFiles;
+  /** Ahead of `config` after a rejected reload: what an apply starts from. */
+  read: LastRead;
   /** One per instance of `config`, but for one whose spawn failed. */
   readonly runners: Map<InstanceKey, Runner<unknown>>;
 }
@@ -146,7 +158,7 @@ export async function reloadDaemon(
  * Whether a reload is accepted despite `issue`: its entry was left out already and is written as
  * before (02 §7.1). An issue of no entry, as a file that does not parse, always rejects.
  */
-function isTolerated(issue: Issue, before: CheckedFiles, next: CheckedFiles): boolean {
+export function isTolerated(issue: Issue, before: CheckedFiles, next: CheckedFiles): boolean {
   const [section, id] = issue.path;
   if ((section !== 'drivers' && section !== 'apis') || typeof id !== 'string') return false;
   return (
@@ -181,7 +193,7 @@ export function targetsOf({ drivers, apis }: ReloadConfig): ReadonlyMap<Instance
 }
 
 /** An instance with no runner counts as failed: it is spawned again. */
-function planOf(
+export function planOf(
   { config, runners }: RunningDaemon,
   next: CheckedFiles,
   registry: PluginRegistry,

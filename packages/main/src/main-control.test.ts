@@ -7,7 +7,9 @@ import { fileURLToPath } from 'node:url';
 import {
   assembleManifest,
   createPluginRegistry,
+  type ApplyResult,
   type ControlSnapshot,
+  type DynamicFile,
   type InstanceInfo,
   type InstanceKey,
   type InstanceKind,
@@ -281,8 +283,8 @@ class TestControl implements MainControl {
     for (const listener of this.#listeners) listener(this.snapshot());
   }
 
-  validate = () => Promise.reject(new Error('not scripted'));
-  apply = () => Promise.reject(new Error('not scripted'));
+  validate: MainControl['validate'] = () => Promise.reject(new Error('not scripted'));
+  apply: MainControl['apply'] = () => Promise.reject(new Error('not scripted'));
   restart = (key: InstanceKey) => this.#make(`restart ${key}`);
   reload = () => this.#make('reload');
   restartDaemon = () => this.#make('restartDaemon');
@@ -342,7 +344,12 @@ async function hosted(control: MainControl) {
   async function controlled(
     kind: InstanceKind,
     id: string,
-    keys: { readonly calls?: readonly string[]; readonly throws?: 'onChange' } = {},
+    keys: {
+      readonly calls?: readonly string[];
+      readonly throws?: 'onChange';
+      readonly candidate?: DynamicFile;
+      readonly baseRevision?: number;
+    } = {},
   ) {
     const events = join(root, `events-${kind}-${id}`);
     const runner = await spawn('module-control', kind, id);
@@ -461,6 +468,90 @@ describe('calls from the main driver', () => {
       ]);
     });
     expect(control.made).toEqual(['restart drivers.A']);
+  });
+
+  const CANDIDATE: DynamicFile = {
+    revision: 4,
+    drivers: { A: { type: 'module-ok', run: 'child_process', name: 'a', list: [{ n: 1 }] } },
+    apis: { ws: { type: 'module-ok', drivers: ['*'], name: 'ws' } },
+  };
+  const CHANGE_CALLS = { calls: ['validate', 'apply'], candidate: CANDIDATE, baseRevision: 4 };
+
+  it('[03 §2.2] validate and apply reach main; its answers come back', async () => {
+    const control = new TestControl();
+    const validation: Awaited<ReturnType<MainControl['validate']>> = {
+      issues: [{ path: ['drivers', 'A'], code: 'rule', rule: 'cycle', message: { en: 'cycle' } }],
+      plan: { 'drivers.A': 'start' },
+    };
+    const result: ApplyResult = { outcome: 'applied', revision: 5, plan: { 'apis.ws': 'links' } };
+    const got: unknown[] = [];
+    control.validate = (candidate) => {
+      got.push(['validate', candidate]);
+      return Promise.resolve(validation);
+    };
+    control.apply = (candidate, baseRevision) => {
+      got.push(['apply', candidate, baseRevision]);
+      return Promise.resolve(result);
+    };
+    const { controlled } = await hosted(control);
+
+    const main = await controlled('driver', 'main', CHANGE_CALLS);
+
+    await vi.waitFor(() => {
+      expect(answered(main.lines())).toEqual([
+        { event: 'answer', call: 'validate', result: validation },
+        { event: 'answer', call: 'apply', result },
+      ]);
+    });
+    expect(got).toEqual([
+      ['validate', CANDIDATE],
+      ['apply', CANDIDATE, 4],
+    ]);
+  });
+
+  it('[02 §8] a validate or apply that main refuses is rejected in the instance', async () => {
+    const control = new TestControl();
+    control.validate = () => Promise.reject(new Error('validate broke'));
+    control.apply = () => Promise.reject(new Error('apply broke'));
+    const { controlled } = await hosted(control);
+
+    const main = await controlled('driver', 'main', CHANGE_CALLS);
+
+    await vi.waitFor(() => {
+      expect(answered(main.lines())).toEqual([
+        { event: 'refused', call: 'validate', message: 'validate broke' },
+        { event: 'refused', call: 'apply', message: 'apply broke' },
+      ]);
+    });
+  });
+
+  it('[02 §8] a validate open and an apply made when the instance stops are rejected', async () => {
+    const control = new TestControl();
+    const made: string[] = [];
+    control.validate = () => {
+      made.push('validate');
+      return new Promise(() => undefined);
+    };
+    control.apply = () => {
+      made.push('apply');
+      return new Promise(() => undefined);
+    };
+    const { controlled } = await hosted(control);
+    const main = await controlled('driver', 'main', CHANGE_CALLS);
+    await vi.waitFor(() => {
+      expect(made).toEqual(['validate']);
+    });
+
+    await main.runner.stop();
+
+    const closed: unknown = expect.stringContaining('closed');
+    await vi.waitFor(() => {
+      expect(answered(main.lines())).toEqual([
+        { event: 'refused', call: 'validate', message: closed },
+        { event: 'refused', call: 'apply', message: closed },
+      ]);
+    });
+    expect(made).toEqual(['validate']);
   });
 
   it('[02 §8] a call posted by another instance is not made', async () => {

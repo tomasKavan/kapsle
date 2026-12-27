@@ -295,7 +295,7 @@ function host(spawned: SpawnMessage, port: BootstrapPort, deps: BootstrapDeps): 
           break;
         }
         case 'controlResult':
-          control?.settle(message.id, message.error);
+          control?.settle(message.id, message.error, message.result);
           break;
       }
     },

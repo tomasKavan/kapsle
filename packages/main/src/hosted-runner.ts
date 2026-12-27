@@ -203,9 +203,14 @@ export class HostedRunner<Config> implements Runner<Config> {
   /** Makes a call of `ctx.mainControl` and answers the thread or process that asked. */
   async #serve(control: MainControl, call: ControlCall, handle: WorkerHandle): Promise<void> {
     let error: string | undefined;
+    let result: Value | undefined;
     try {
       if (call.method === 'restart') await control.restart(call.key);
-      else await control[call.method]();
+      else if (call.method === 'validate') {
+        result = value.parse(await control.validate(call.candidate));
+      } else if (call.method === 'apply') {
+        result = value.parse(await control.apply(call.candidate, call.baseRevision));
+      } else await control[call.method]();
     } catch (thrown) {
       error = thrown instanceof Error ? thrown.message : String(thrown);
     }
@@ -213,6 +218,7 @@ export class HostedRunner<Config> implements Runner<Config> {
       op: 'controlResult',
       id: call.id,
       ...(error === undefined ? {} : { error }),
+      ...(result === undefined ? {} : { result }),
     });
   }
 
