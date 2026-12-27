@@ -124,7 +124,7 @@ Same two-class split `14 §6` already establishes, restated at the level a share
 
 ## 10. Binding and rates
 
-Delegated entirely to `hw-modbus-kit`, identically to `14 §8`: this driver opens one `ModbusTransport` per instance, calls `resolveDefinition(def)` and `bindDefinition(unit, resolved, rates, unitLabel, onChange)` once per unit, runs the handshake loop (§9), calls `markReady()` on success, and holds whatever `BoundDefinition` comes back until `stop()`. The built-in `RateTable` defaults are §5's `{ fast: 200, slow: 5000 }`; config's `rates:` (§2) overrides only the names it names.
+Delegated entirely to `hw-modbus-kit`, identically to `14 §8`: this driver opens one `ModbusTransport` per instance, calls `resolveDefinition(def)` and `bindDefinition(unit, resolved, rates, unitLabel)` once per unit, runs the handshake loop (§9), calls `markReady()` on success, and holds whatever `BoundDefinition` comes back until `stop()`. The built-in `RateTable` defaults are §5's `{ fast: 200, slow: 5000 }`; config's `rates:` (§2) overrides only the names it names.
 
 ## 11. Testing
 

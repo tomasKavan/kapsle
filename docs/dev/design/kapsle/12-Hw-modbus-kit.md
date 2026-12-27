@@ -297,12 +297,12 @@ class DefaultScanCache implements ScanCache {
 
 function startScanLoop(
   tx: ModbusTransport, unitId: number, blocks: readonly ResolvedBlock[], cache: DefaultScanCache,
-  rates: RateTable, clock: Clock, onChange: (block: ResolvedBlock) => void,   // onChange: the owning driver `emit`s the block's devices
+  rates: RateTable, clock: Clock, onChange: (block: ResolvedBlock) => void,   // onChange: internal — the kit emits what changed on the block, see Events below
 ): () => void {
   const tasks = blocks.map((b, i) => scheduleRepeating(clock, rates[b.rate], 'skip', async () => {   // 'skip': a slow line never piles scans up in the line mutex (13)
     const raw = await readBlock(tx, unitId, b);       // by b.type: coil → readCoils, discreteInput → readDiscreteInputs, holdingReg → readHoldingRegisters, inputReg → readInputRegisters
     const changed = raw.ok ? cache.updateFromScan(b, raw.result) : cache.markScanFailed(b.id);
-    if (changed) onChange(b);                         // a change of value, or fresh→stale, is an event; an unchanged scan is silent
+    if (changed) onChange(b);                         // a changed word, or fresh↔stale; an unchanged scan is silent
     // the prior snapshot is never discarded on failure — only marked stale. Nothing is ever thrown out of
     // the scheduler itself, matching 05 §8's "never fails silently into a wrong value" extended to a
     // background loop that has no caller to answer directly.
@@ -311,13 +311,27 @@ function startScanLoop(
 }
 ```
 
-A scan decides "changed" by comparing values, never read times — a scan that returns the same words emits nothing. `onChange` is the one place a scan becomes an event (05 §4); 14 and 15 pass a callback that `emit`s the devices bound on that block.
+**Events.** The kit emits the values; the owning driver has no part in it. After a scan, a failed scan or a `SET` changed a block in the cache, the kit `emit`s (09 §3.6) each subscribeable field that reads from this block and whose value is not the same as before:
+
+```text
+2.unipi.ro.01 … 04 (channels) on one block, 2.unipi.di.01 … 04 (readings) on another
+a scan changes the bit of ro.01        → event of ro.01 only
+a scan returns the same words          → no event
+SET 2.unipi.ro.01                      → event of ro.01 at once; the next scan reads the same, no event
+a scan of the di block fails           → events of di.01 … 04: `polled.stale` is now true; none when the next scan fails too
+a scan of the ro block fails           → no event: a channel has no `polled`
+```
+
+- The value is what a `GET` of the field answers, also when a binder's `onGet` (§8) gives it. A field without a value sends no event; its first value is a change.
+- A new `polled.readAt` alone is not a change; otherwise every scan would send every reading.
+- A `SET` of several writes emits after the last one, never a half-written value. A failed `SET` does not patch the cache, so it emits nothing.
+- A device that becomes reachable again also sends its current values (09 §3.15).
 
 Block `i` of `n` starts `i × (shortest rate ÷ n)` after the loop starts, so the blocks of a unit do not all hit the line in one burst.
 
 **Before the first scan** a `get` has no value: `ScanCache.get` returns `undefined` and the endpoint answers `unreachable` (09 §3.4), never a made-up `0`. After a successful `SET` the cache is patched, so a read right after a write shows the new state without waiting for the next scan.
 
-**Reachability** (09 §3.15). `bindDefinition()` marks every device it binds unreachable; the unit's first successful read after `markReady()` marks them reachable. After each block the scan loop reads `tx.health(unitId)` (11): `offline` ⇒ the unit's devices are unreachable, until the next successful read. Each change goes out before that block's `onChange`. `typeInfo` is never listed.
+**Reachability** (09 §3.15). `bindDefinition()` marks every device it binds unreachable; the unit's first successful read after `markReady()` marks them reachable. After each block the scan loop reads `tx.health(unitId)` (11): `offline` ⇒ the unit's devices are unreachable, until the next successful read. Each change goes out before the events of that block. `typeInfo` is never listed.
 
 **A mode code without an option.** A mode register can hold a code that is not among the options of its channel, for example after another Modbus master wrote it. The device then has no value, and is unreachable like one with a malformed source (17 §2), also while its unit answers:
 
@@ -448,7 +462,7 @@ interface HwModbusKit {
   resolveBinder(kind: string): Promise<ModbusKindBinder>;                         // §8 — ctx.plugins.resolve('modbus-binder', kind)
   resolveHandshake(name: string): Promise<ModbusHandshake>;                       // §10 — ctx.plugins.resolve('modbus-handshake', name)
   handshake(unitId: number, def: UnresolvedDefinition): Promise<HandshakeResult>;  // §10 — one attempt; the owning driver retries
-  bindDefinition(unitId: number, def: ResolvedDefinition, rates: RateTable, unitLabel: LocalizedText, onChange: (block: ResolvedBlock) => void): BoundDefinition;   // §4/§7/§8/§9 combined — the one call 14 and 15 share; binds every device at once, handlers answer `unreachable` until `markReady()`; every tail starts with `<unitId>.`; the unit is group `<unitId>` labelled `unitLabel`
+  bindDefinition(unitId: number, def: ResolvedDefinition, rates: RateTable, unitLabel: LocalizedText): BoundDefinition;   // §4/§7/§8/§9 combined — the one call 14 and 15 share; binds every device at once, handlers answer `unreachable` until `markReady()`; emits their values itself (§9); every tail starts with `<unitId>.`; the unit is group `<unitId>` labelled `unitLabel`
   bindTypeInfo(unitId: number, def: UnresolvedDefinition, unitLabel: LocalizedText): void;     // §11.4 — `<unitId>.typeInfo`, config facts only, no wire call; defines group `<unitId>` (§4)
 }
 
@@ -468,6 +482,7 @@ Tier 1, against a fixture `ResolvedDefinition` and a `FakeModbusTransport` (11 �
 - Schema-walk roundtrip: a struct with a nested struct field, and a union whose active variant is picked from a live `mode` register, both decode and encode correctly; a union field path that doesn't match the current variant is never fabricated.
 - `polled` synthesis: a `reading`-shaped fixture kind built with `polled()` never sees `polled` as a YAML key; a fixture `channel` (or `setSchema`) declaring a `polled` member is fatal at `bindDevice()` time, before `attach()`.
 - Stale-after-failure: a block's first scan succeeds, then a later scan attempt fails — the next `onGet`'s `polled.stale` is `true`, while `polled.readAt` still reports the last *successful* snapshot's time, never the failed attempt's. This is the case §9's `stale = lastScanAt === null` design would have missed.
+- Events (§9): a scan that changes one channel of a block emits that one only, the first scan every subscribeable field that got a value, the same words nothing; the first failed scan emits the block's readings with `stale: true` and none of its channels, the next failed one nothing; a `SET` emits the new value once and the scan after it nothing; a failed `SET` emits nothing; a field on two blocks is emitted when either changes its value.
 - Reachability (§9): bound devices are unreachable until the first successful read; a unit going `offline` lists all its devices but `typeInfo`, one failed block of an online unit lists none; a successful read clears the list.
 - A mode code without an option (§9): `GET` answers `unreachable`, a scan emits no value, only that device of the unit is listed, and two scans log one warning; a scan that reads a known code, or a `SET`, makes it reachable again.
 - A failed write (§7): each row of the table gives its answer, with the exception in `detail`; the cache keeps the old value; when the first write fails, the second is not sent.
