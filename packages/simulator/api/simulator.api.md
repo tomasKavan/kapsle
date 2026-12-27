@@ -26,6 +26,18 @@ export interface FaultOpts {
 }
 
 // @public
+export interface RawLine {
+    // (undocumented)
+    close(): Promise<void>;
+    drop(): Promise<void>;
+    // (undocumented)
+    readonly endpoint: Endpoint;
+    readonly received: Uint8Array;
+    restore(): Promise<void>;
+    send(bytes: Uint8Array): void;
+}
+
+// @public
 export interface Sim {
     close(): Promise<void>;
     // (undocumented)
@@ -56,6 +68,11 @@ export interface SimUnit {
     onWrite(cb: (name: string, value: number | boolean) => void): void;
     set(name: string, value: number | boolean): void;
 }
+
+// @public
+export function startRawLine(opts: {
+    readonly transport: 'tcp' | 'serial';
+}): Promise<RawLine>;
 
 // @public
 export function startSim(opts: {
