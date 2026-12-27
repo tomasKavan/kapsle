@@ -117,6 +117,7 @@ instances        → drivers.A, drivers.B, as before
 So a tab sees the edit before it replaces it, and can fix or remove `BAD`.
 
 - **`active`**: the running config has this entry, from the same file, maybe with an older body.
+- **`left-out`**: the running config does not have it. One that the last start or successful reload left out has an issue (02 §7). One that a hand edit added or changed since then has an issue only when a check found one; without an issue it is just not loaded yet.
 - **A dynamic file that does not parse** gives `revision: 0` and its issue. The entries stay those last read; after a start there are none.
 - **A static file that does not parse** gives only its issue: the dynamic file is not read either, so entries and `revision` stay.
 
@@ -154,8 +155,8 @@ type ApplyResult =
 
 - **Access** (09 §3.2): `describe`, `validate`, `revisions` and `revision` need `manage`; `apply`, `rollback`, `restart` and `reload` need `administer`, and `apply` and `rollback` also `proof`. The readings keep the default `view`: they hold refs and `hidden` (§4), never a secret.
 - `set` replaces a whole entry, never merges into it (02 §4). A static id in `set` or `remove` is an issue.
-- Every entry the changeset adds or changes must be valid, and so must the cross-instance checks. A left-out entry the changeset does not touch stays left out (02 §7.1).
-- For these checks and the `plan`, `main` compares with the running config, not with the reading. So an entry that a hand edit added or changed and no reload has accepted (§2.3) is in the `plan`, and must be valid or removed before an apply succeeds.
+- Every entry the changeset adds or changes must be valid, and so must the cross-instance checks. An entry that the last start or successful reload left out, and that neither a hand edit nor the changeset has touched since, stays left out (02 §7.1).
+- For these checks and the `plan`, `main` compares with the running config, not with the reading. So an entry that a hand edit added or changed and no reload has accepted (§2.3) must be valid or removed before an apply succeeds, and is then in the `plan`.
 - `revisions` reads the revision copies (§5.1). `at` is the copy's modification time. `changed` holds the entries added, changed or removed since the next older kept copy; without an older one it is `[]`, but revision 1 lists all its entries. A copy in the snapshot's `unmoved` counts as not kept (§4).
 - `restartDaemon` answers its caller first, then stops every instance (02 §8's stop order) and exits.
 - `restart` is 02 §7.1's explicit restart: the runner stops and starts the instance. `drivers.main` cannot be restarted this way (`unknown-instance`).
@@ -471,8 +472,8 @@ Tier 1 (unit; `basics/03-Testing.md`), against a `FakeMainControl` (§8.1), `Fak
 - `apply`: a stale `baseRevision` is `conflict`; a second apply while one runs is `busy`; `invalid` writes nothing; the answer precedes the first prepare. An `invalid` of `main` with the rule `busy` or `conflict` is that error for the caller.
 - The probe (§2.2): a left-out entry whose plugin throws, not changed, is in the candidate `main` gets and does not stop the apply; the same entry changed is an issue, and `main` is not asked. A rollback probes only what differs from the reading.
 - The candidate (§3.1): a dynamic entry whose id the static file also has, and one with no `type`, stay in the file after an apply of another entry; a file that does not parse is replaced by an apply and by a rollback, with a revision above the newest copy. A rollback to a revision with an id the static file has now sends no entry for that id.
-- A rejected reload of a hand edit that changes A, removes B and adds an invalid BAD (§2.3): `config` shows the edited A `active`, BAD `left-out` with its issue and no B; `instances` is as before. An apply of another entry is `invalid` with BAD's issue. With BAD removed it is applied, and its `plan` has A and B. A rollback to the revision before the edit is applied. The same edit with a static file that fails step 3 of 02 §7 gets a new revision too.
-- A dynamic file that stops parsing (§2.3, §3.1), then a rejected reload: `revision` is 0 and the entries stay; an apply of another entry keeps them, with their values shown as `hidden`. A static file that does not parse: entries and `revision` stay.
+- A rejected reload of a hand edit that changes A, removes B and adds an invalid BAD (§2.3): `config` shows the edited A `active`, BAD `left-out` with its issue and no B; `instances` is as before. An apply of another entry is `invalid` with BAD's issue. With BAD removed it is applied, and its `plan` has A and B. A valid entry the same edit adds is `left-out` without an issue. A rollback to the revision before the edit is applied. The same edit with a static file that fails step 3 of 02 §7 gets a new revision too.
+- A dynamic file that stops parsing (§2.3, §3.1), then a rejected reload: `revision` is 0 and the entries stay. An apply of another entry writes them with the content read before; a value the reading shows as `hidden` (§4) is written as its real value. A static file that does not parse: entries and `revision` stay.
 - A hand edit no reload has read (§5.1): an apply is `conflict`, the edit has its own revision and copy, the reading shows it, and no runner is called. The next apply on that revision is applied, with the edit in its `plan`. An edit that does not parse: `conflict` and `revision: 0`, then an apply replaces it. A change of comments only is no edit.
 - A fixture plugin that throws on import: `describe` answers `load-failed`, its status in `packages` turns `load-failed`, and `FakeMainControl` never resolves it.
 - `usedBy` in `packages` follows the config: a dynamic entry's type puts its key in the package's list, a nested plugin too; `keptOutside` follows the kind; `hasPrevious` is false until a generation was replaced.
