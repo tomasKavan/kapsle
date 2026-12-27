@@ -96,14 +96,14 @@ await t.updateRegister({ unitId: 1, address: 0, mask: 0b01, value: 0b01 })   // 
 | probe of an `offline` unit | one request every 5 s; success → `online` |
 | retries | none inside the engine; a caller that wants one asks again |
 
-The **nominal time** is the bytes of the request and of its normal reply × the bits of a character / `baudRate`, without t3.5. A character has 1 start bit, `dataBits`, 1 parity bit unless `parity` is `none`, and `stopBits`.
+The **nominal time** is the bytes of the request and of its normal reply × the bits of a character / `baudRate`, without t3.5. A character has 1 start bit, `dataBits`, 1 parity bit unless `parity` is `none`, and `stopBits`; the defaults are 8, `none` and 1.
 
 ```text
 read 10 holding registers, 19200 baud, 8N1
 (8 + 25) bytes × 10 bits / 19200 = 17.2 ms   →   timeout 5 × 17.2 + 50 = 136 ms
 ```
 
-The timeout, default or `timeoutMs`, starts when the request goes on the wire: waiting for the mutex does not count. `updateRegister` has one timeout for both of its requests, and its nominal time is the sum of the two.
+The timeout, default or `timeoutMs`, starts when the request goes on the wire: waiting for the mutex does not count. A caller's `deadline` can only shorten it: the request ends at whichever comes first (07 §6.2). `updateRegister` has one timeout for both of its requests, and its nominal time is the sum of the two.
 
 Example: a dead unit on a 19200 baud line costs two timeouts, then one at each probe — a healthy unit on the same line is not slowed for more than that.
 
@@ -232,7 +232,7 @@ const MODBUS_EXCEPTION_KINDS: readonly ModbusExceptionKind[] = [
 
 These are the standard Modbus exception codes (1–8, 10, 11), named rather than left as bare numbers, with `unknown-exception` as the fallback for a vendor-specific code outside that set — `info: { code: number }` on the `CallOutcome` carries the raw value either way, so nothing is lost even in the fallback case.
 
-Every other failure is one of the two generic kinds, both directly returnable from a handler per `09 §3.6`:
+Every other failure is one of the two generic kinds, both directly returnable from a handler per `09 §3.6`. For the engine that owns the wire (`modbus-tcp`, `modbus-rtu`):
 
 | What happened | Kind |
 |---|---|
@@ -240,7 +240,9 @@ Every other failure is one of the two generic kinds, both directly returnable fr
 | no reply, a late one, or one that fails the gate of §2 (cut short, wrong CRC, another unit, garbage) | `timeout`, at the deadline |
 | the line drops while the request waits for its reply | `timeout`, at the deadline |
 
-A request that went out is never `unreachable`: on a write that kind means "not sent" (05 §8), and after a bad reply or a dropped line the unit may have applied it.
+Here a request that went out is never `unreachable`: on a write that kind means "not sent" (05 §8), and after a bad reply or a dropped line the unit may have applied it.
+
+A facade hands on the owner's answer unchanged. What it answers itself is in §4 (`modbus-relay`) and §4.1 (`modbus-remote`, where a link that drops follows 09 §3.12).
 
 ## 6. The Raw Relay Driver
 
@@ -382,7 +384,7 @@ Tier 1, `packages/modbus-kit`, against a `FakeLineTransport` scripted with frame
 
 - Stale-frame flush: a response arriving after its own request already timed out must never be returned as the next request's answer. On RTU the line is flushed before every request.
 - t3.5 pacing: consecutive RTU transactions are never closer together than the baud-derived minimum gap, 1.75 ms above 19200 baud.
-- Default timeout (§4): on RTU it follows the frame lengths and the character format, on TCP it is 500 ms; the wait for the mutex does not count; `updateRegister` has one for both requests.
+- Default timeout (§4): on RTU it follows the frame lengths and the character format, on TCP it is 500 ms; the wait for the mutex does not count; a caller's shorter `deadline` ends the request earlier, a longer one does not extend it; `updateRegister` has one for both requests.
 - Bad reply (§5), on RTU and TCP: each way to fail the gate gives `timeout` at the deadline, not before; a right reply that follows one of another unit in time is still the answer; the next request succeeds.
 - Dropped line (§5): the waiting request gives `timeout`; one made while the line is down gives `unreachable`, with nothing on the wire.
 - The per-line mutex, on RTU and on TCP: two overlapping calls against the same transport are never in flight on the wire at once, regardless of call order.
