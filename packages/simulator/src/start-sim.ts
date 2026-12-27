@@ -1,4 +1,5 @@
 import { loadMap } from './load-map.js';
+import { createSerialLine } from './serial-line.js';
 import type { Sim } from './sim.js';
 import { createSlave, type Slave } from './slave.js';
 import { createTcpLine } from './tcp-line.js';
@@ -6,6 +7,7 @@ import { createUnit } from './unit.js';
 
 /**
  * Starts the units on one line (simulator/01 §1, §2). `tcp` listens on `127.0.0.1`, on a free port.
+ * `serial` is Modbus RTU on a virtual serial port; it needs `socat`.
  * `map` as in simulator/03 §1; `section` is 1 by default.
  */
 export async function startSim(opts: {
@@ -16,13 +18,15 @@ export async function startSim(opts: {
     readonly section?: number;
   }[];
 }): Promise<Sim> {
-  if (opts.transport === 'serial') throw new Error('NotImplemented: startSim over serial');
   const units = new Map(opts.units.map((unit) => [unit.id, createUnit(loadMap(unit))]));
 
-  const line = createTcpLine((frame, send) => {
+  const serial = opts.transport === 'serial';
+  const createLine = serial ? createSerialLine : createTcpLine;
+  const line = createLine((frame, send) => {
     slave.receive(frame, send);
   });
-  const slave: Slave = createSlave({ framing: 'mbap', units, wire: line.wire });
+  const framing = serial ? 'rtu' : 'mbap';
+  const slave: Slave = createSlave({ framing, units, wire: line.wire });
   const endpoint = await line.listen();
 
   return {
