@@ -25,13 +25,21 @@ export interface MoveSensitiveInput {
   readonly registry: PluginRegistry;
 }
 
+/**
+ * `running`, the dynamic file of the running config, with the refs the move gave its plain values,
+ * also in an entry edited since. The move is no edit, so such an entry written back as it was then
+ * still compares as that (02 §7.1).
+ */
+export type FollowMove = (running: Value | undefined) => Promise<Value | undefined>;
+
 /** `content` is what the dynamic file holds now. */
 export type MoveSensitive =
-  | { readonly ok: true; readonly content: Value | undefined }
+  | { readonly ok: true; readonly content: Value | undefined; readonly follow: FollowMove }
   | {
       readonly ok: false;
       readonly kind: 'secrets-unreadable' | 'write-failed' | 'copy-unreadable';
       readonly content: Value | undefined;
+      readonly follow: FollowMove;
       /** The revisions whose copy still holds a plain value (03 §2.2). */
       readonly unmoved: readonly number[];
       /**
@@ -144,6 +152,8 @@ export async function moveSensitive(input: MoveSensitiveInput): Promise<MoveSens
     ok: false,
     kind,
     content: input.content,
+    // no ref is in the file yet
+    follow: (running) => Promise.resolve(running),
     unmoved: [...unreadable, ...moved.filter(({ plain }) => plain).map((copy) => copy.revision)],
     ...(fileChanged ? {} : { compare: newest }),
     error,
@@ -161,6 +171,14 @@ export async function moveSensitive(input: MoveSensitiveInput): Promise<MoveSens
   }
   const now = fileChanged ? deepFreeze(nextContent) : input.content;
 
+  const follow: FollowMove = async (running) => {
+    if (running === undefined || !isMapping(running)) return running;
+    return map(running, () => (value, at) => {
+      const ref = typeof value === 'string' ? known.get(memberValue(at, value)) : undefined;
+      return ref === undefined ? value : { $secret: ref };
+    });
+  };
+
   // each on its own: one that cannot be written does not hold back the others
   const unmoved = [...unreadable];
   let failure: { readonly error: unknown } | undefined;
@@ -173,11 +191,12 @@ export async function moveSensitive(input: MoveSensitiveInput): Promise<MoveSens
       if (plain) unmoved.push(revision);
     }
   }
-  if (failure === undefined && unreadable.length === 0) return { ok: true, content: now };
+  if (failure === undefined && unreadable.length === 0) return { ok: true, content: now, follow };
   return {
     ok: false,
     kind: failure === undefined ? 'copy-unreadable' : 'write-failed',
     content: now,
+    follow,
     unmoved,
     compare: newest,
     ...failure,
