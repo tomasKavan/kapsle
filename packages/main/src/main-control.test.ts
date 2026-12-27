@@ -379,6 +379,22 @@ describe('the channel to the main driver', () => {
     );
   });
 
+  it("[03 §2.2] `unmoved` of the snapshot reaches the `main` driver's instance", async () => {
+    const control = new TestControl();
+    const snapshot = control.snapshot.bind(control);
+    control.snapshot = () => ({ ...snapshot(), unmoved: [6, 7] });
+    const { controlled } = await hosted(control);
+
+    const main = await controlled('driver', 'main');
+    control.change(2);
+
+    const unmoved = [6, 7];
+    await vi.waitFor(() => {
+      expect(main.lines()).toContainEqual(expect.objectContaining({ event: 'snapshot', unmoved }));
+      expect(main.lines()).toContainEqual(expect.objectContaining({ event: 'change', unmoved }));
+    });
+  });
+
   it('[02 §8] no other instance gets it: other drivers, `kv`, apis', async () => {
     const { controlled } = await hosted(new TestControl());
 

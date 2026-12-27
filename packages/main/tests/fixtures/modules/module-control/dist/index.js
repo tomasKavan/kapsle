@@ -20,7 +20,8 @@ function controlInstance(ctx) {
   };
 
   // `dates`: `since` of every instance has arrived as a `Date`
-  const summary = ({ config: { mode, revision }, instances, plugins }) => ({
+  const summary = ({ config: { mode, revision }, instances, plugins, unmoved }) => ({
+    unmoved,
     mode,
     revision,
     keys: instances.map(({ key }) => key).sort(),
