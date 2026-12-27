@@ -28,13 +28,34 @@ const MAX_BYTES = 256;
  * request starts here.
  */
 export function rtuFrameLength(stream: Uint8Array): number | 'none' | undefined {
+  const length = lengthAtStart(stream);
+  // Bytes of a broken frame may read as the start of a longer one, which would hold every request
+  // behind it. A whole request further on shows that they are not.
+  if (length === undefined && wholeRequestLater(stream)) return 'none';
+  return length;
+}
+
+/** Only known layouts: with any length allowed, a right CRC turns up by chance too often. */
+function wholeRequestLater(stream: Uint8Array): boolean {
+  for (let from = 1; from < stream.length; from += 1) {
+    const rest = stream.subarray(from);
+    if (hasKnownLayout(rest[1]) && typeof lengthAtStart(rest) === 'number') return true;
+  }
+  return false;
+}
+
+// Request layouts: Modbus application protocol V1.1b3 §6.
+function hasKnownLayout(fn: number | undefined): boolean {
+  return fn !== undefined && ((fn >= 1 && fn <= 6) || fn === 15 || fn === 16);
+}
+
+function lengthAtStart(stream: Uint8Array): number | 'none' | undefined {
   const fn = stream[1];
   if (fn === undefined) return undefined;
   // Never a request's function code (Modbus application protocol V1.1b3 §4.1): resyncs sooner.
   if (fn === 0 || fn >= 0x80) return 'none';
-  // Request layouts: Modbus application protocol V1.1b3 §6.
-  if (fn <= 6) return checked(stream, 8);
-  if (fn === 15 || fn === 16) {
+  if (hasKnownLayout(fn)) {
+    if (fn <= 6) return checked(stream, 8);
     const count = stream[6];
     return count === undefined ? undefined : checked(stream, 9 + count);
   }
