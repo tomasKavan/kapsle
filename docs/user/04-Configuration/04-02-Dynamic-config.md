@@ -35,6 +35,14 @@ revision: 1
 - It works only in its own entry. If you rename `METER`, type the password again.
 - If the plugin is not installed, kapsle cannot know what is secret: the password **stays in plain text** in this file until the plugin is back.
 
+## If kapsle does not take your edit
+
+**A reload is rejected**, for example because an entry is not valid: what runs does not change. The log says why. Fix the file and reload again. Until then, the `config` reading of the `main` driver shows your file, and `instances` shows what runs.
+
+**You edit the file and do not reload.** The next change sent with `apply` of the `main` driver (the setup page uses it) finds your edit. kapsle writes the file back as above and refuses the change with `conflict`. Nothing restarts. Read `config` again and send the change again: your edit then starts to run with it. If your edit is not valid, fix or remove that entry first.
+
+**Your file is not valid YAML:** fix it before anyone sends a change. A change can replace the file, and your edit is lost.
+
 ## Go back to an old version
 
 Copy it over the dynamic file, then restart or reload the daemon. It becomes a new revision.
