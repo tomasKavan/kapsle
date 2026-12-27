@@ -27,10 +27,8 @@ export interface FaultOpts {
 
 // @public
 export interface RawLine {
-    // (undocumented)
     close(): Promise<void>;
     drop(): Promise<void>;
-    // (undocumented)
     readonly endpoint: Endpoint;
     readonly received: Uint8Array;
     restore(): Promise<void>;
