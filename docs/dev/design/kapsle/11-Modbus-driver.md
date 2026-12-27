@@ -15,7 +15,7 @@ This package also hosts `hw-modbus-kit` (12) — the binder that turns a `hw-def
 What it doesn't do safely, and what this file's own wrapper supplies:
 
 - A per-line async mutex — one per physical bus, never per slave or per caller; the library has no queue of its own, and its internal state is single mutable slots a second overlapping request destroys.
-- RX flush before every request, via a subclassed port. Without it, a response that arrives late for a request that already timed out gets silently returned as the *next* request's answer — valid CRC, matching unit id, matching function code, wrong data.
+- RX flush before every RTU request: `flush()` of the line (13 §2), then this package's own receive buffer is emptied. Without it, a response that arrives late for a request that already timed out gets silently returned as the *next* request's answer — valid CRC, matching unit id, matching function code, wrong data.
 - A strict unit-id, function-code and CRC gate on every match, before any byte is consumed from the buffer.
 - t3.5 inter-transaction pacing on RTU, derived from baud rate — no maintained library implements this.
 - An outer deadline via the same `Deadline`/`AbortSignal` machinery every other call in this codebase uses (07 §6) — the library's own cancellation clears timers without rejecting, which would otherwise leave a promise permanently unsettled.
@@ -27,7 +27,7 @@ TCP needs almost none of this on top: MBAP framing is length-prefixed and unambi
 
 ## 3. Serial ports are not a separate decision
 
-RTU's serial-port handling comes from `line-kit` (`@kapsle/line-kit`, 13) — a small, protocol-agnostic serial/TCP byte transport this package shares with `driver-dali` rather than wrapping `serialport` a second, independent time. This file never opens a serial port itself. The one thing it does add is a subclass layered on `line-kit`'s own serial implementation, for the RX-flush behaviour §2 already requires; nothing else about serial I/O is this file's to reimplement.
+RTU's serial-port handling comes from `line-kit` (`@kapsle/line-kit`, 13) — a small, protocol-agnostic serial/TCP byte transport this package shares with `driver-dali` rather than wrapping `serialport` a second, independent time. This file never opens a serial port itself, and it subclasses nothing of `line-kit`: `modbus-serial` gets a port object built on a `LineTransport`, and the RX flush of §2 is a call of its `flush()`.
 
 ## 4. The engine
 
@@ -306,7 +306,7 @@ How likely that is in practice is a separate question from whether it's possible
 
 Tier 1, `packages/modbus-kit`, against a `FakeLineTransport` scripted with frames and a `FakeClock` — no simulator, no hardware, no real serial port:
 
-- Stale-frame flush: a response arriving after its own request already timed out must never be returned as the next request's answer.
+- Stale-frame flush: a response arriving after its own request already timed out must never be returned as the next request's answer. On RTU the line is flushed before every request.
 - t3.5 pacing: consecutive RTU transactions are never closer together than the baud-derived minimum gap.
 - The per-line mutex: two overlapping calls against the same transport are never in flight on the wire at once, regardless of call order.
 - Deadline behaviour: a call whose deadline elapses resolves `{ok:false, kind:'timeout', ...}`, never hangs, never leaves a promise unsettled.
