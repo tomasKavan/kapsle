@@ -1,10 +1,14 @@
 import { randomBytes } from 'node:crypto';
 
+import { z } from 'zod';
+
 import type { FaultKind, FaultOpts } from './fault.js';
 import { decodeMbap, encodeMbap } from './mbap.js';
+import { createMemoryUnit } from './memory-unit.js';
 import { modbusAddress } from './modbus-address.js';
-import { decodeRequest, spaceOf, type Request } from './request-pdu.js';
+import { decodeRequest, isWrite, spaceOf, type Request } from './request-pdu.js';
 import { decodeRtu, encodeRtu } from './rtu.js';
+import type { SimMemory } from './sim-memory.js';
 import type { SimUnit } from './sim-unit.js';
 import type { Unit } from './unit.js';
 
@@ -34,6 +38,8 @@ export interface SlaveOptions {
 export interface Slave {
   /** Throws for an id the slave does not serve. */
   unit(id: number): SimUnit;
+  /** As `Sim.addUnit`. */
+  addUnit(id: number, memory: SimMemory): void;
   readonly requests: readonly SimRequest[];
   /**
    * Takes one whole request frame. The reply, if any, goes to `send`, by default the wire's: a
@@ -52,6 +58,9 @@ const SERVER_DEVICE_FAILURE = 4;
 
 /** The highest unit address: Modbus over serial line V1.02, §2.2. */
 const LAST_UNIT = 247;
+
+/** A unit id is one byte of the frame. */
+const unitId = z.int().min(0).max(255);
 
 interface Fault {
   readonly kind: FaultKind;
@@ -108,7 +117,7 @@ function readReply(fn: number, unit: Unit, request: Request & { kind: 'read' }):
     { length: request.count },
     (_, index) => unit.read(request.space, modbusAddress(request.address + index)) ?? 0,
   );
-  if (request.space === 'coil') {
+  if (request.space === 'coil' || request.space === 'discrete') {
     const packed = new Uint8Array(Math.ceil(values.length / 8));
     values.forEach((value, index) => {
       packed[index >> 3] = (packed[index >> 3] ?? 0) | (value << (index & 7));
@@ -161,6 +170,10 @@ export function createSlave(options: SlaveOptions): Slave {
 
   return {
     requests,
+    addUnit(id, memory) {
+      if (served.has(unitId.parse(id))) throw new Error(`unit ${String(id)} is already served`);
+      served.set(id, { unit: createMemoryUnit(memory), faults: [], gone: false });
+    },
     unit(id) {
       const found = served.get(id);
       if (!found) throw new Error(`no unit ${String(id)}`);
@@ -196,7 +209,6 @@ export function createSlave(options: SlaveOptions): Slave {
       if (closed) return;
       const incoming = unframe(framing, frame);
       if (!incoming) return;
-      // Unit 0, the broadcast, is never served: its writes are ignored.
       const target = served.get(incoming.unit);
       const fn = incoming.pdu[0];
       if (!target || fn === undefined) return;
@@ -208,7 +220,8 @@ export function createSlave(options: SlaveOptions): Slave {
         address: request?.address ?? 0,
         count: request ? countOf(request) : 0,
       });
-      if (target.gone) return;
+      // A write to unit 0, the broadcast, is ignored, also when unit 0 is served.
+      if (target.gone || (incoming.unit === 0 && isWrite(fn))) return;
 
       const fault = takeFault(target.faults, request);
       if (fault?.kind === 'exception') {

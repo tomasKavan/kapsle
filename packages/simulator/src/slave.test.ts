@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
 import { loadMap } from './load-map.js';
-import { encodeMbap } from './mbap.js';
+import { decodeMbap, encodeMbap } from './mbap.js';
 import { modbusAddress } from './modbus-address.js';
 import { decodeRtu, encodeRtu } from './rtu.js';
+import type { SimMemory } from './sim-memory.js';
 import { createSlave, type SlaveOptions } from './slave.js';
 import type { MapItem, RegisterSpace, UnitMap } from './unit-map.js';
 import { createUnit } from './unit.js';
@@ -144,7 +145,6 @@ describe('function codes', () => {
 
 describe('refused requests', () => {
   it.each([
-    ['02 00 13 00 01', '82 01'],
     ['17 00 01 00 01 00 01 00 01 02 00 01', '97 01'],
     ['2B 0E 01 00', 'AB 01'],
   ])('[01 §3] another function code (%s) is `illegal-function`', (request, reply) => {
@@ -245,6 +245,12 @@ describe('refused requests', () => {
     },
   );
 
+  it('[simulator/01 §3] FC 2 on a vendor map unit is `illegal-function`', () => {
+    const { ask } = setup(loadMap({ map: 'patron/Patron_S107' }));
+
+    expect(ask('02 00 00 00 01')).toEqual(pdu('82 01'));
+  });
+
   it('[01 §1] `unit` throws for an id the slave does not serve', () => {
     const { slave } = setup();
 
@@ -323,4 +329,392 @@ describe('onWrite and the request log', () => {
     expect(unit.get('Digital Output 1.1')).toBe(true);
     expect(unit.get('Firmware Version')).toBe(0x0600);
   });
+});
+
+/** A slave without units; `add` serves one from a memory (simulator/01 §1.1). */
+function bare(framing: Framing = 'rtu') {
+  const sent: Uint8Array[] = [];
+  const slave = createSlave({
+    framing,
+    units: new Map(),
+    wire: { send: (frame) => sent.push(frame), drop: () => undefined },
+  });
+  const receive = (request: string, id = 1): void => {
+    slave.receive(
+      framing === 'rtu'
+        ? encodeRtu({ unit: id, pdu: bytes(request) })
+        : encodeMbap({ transaction: 7, unit: id, pdu: bytes(request) }),
+    );
+  };
+  /** Sends a request and returns the PDU of the one reply, as numbers. */
+  const ask = (request: string, id = 1): number[] => {
+    const before = sent.length;
+    receive(request, id);
+    expect(sent).toHaveLength(before + 1);
+    const frame = sent[before] ?? new Uint8Array();
+    const reply = framing === 'rtu' ? decodeRtu(frame) : decodeMbap(frame);
+    expect(reply?.unit).toBe(id);
+    return [...(reply?.pdu ?? [])];
+  };
+  const add = (memory: SimMemory, id = 1): void => {
+    slave.addUnit(id, memory);
+  };
+
+  return { slave, sent, receive, ask, add };
+}
+
+/** The same value at each address. */
+const filled = <T>(addresses: readonly number[], value: T): Record<number, T> =>
+  Object.fromEntries(addresses.map((address) => [address, value]));
+
+/** All four spaces, each with the addresses given. */
+const allSpaces = (addresses: readonly number[]) => ({
+  coils: filled(addresses, false),
+  discreteInputs: filled(addresses, false),
+  holdingRegisters: filled(addresses, 0),
+  inputRegisters: filled(addresses, 0),
+});
+
+describe('a unit from a memory', () => {
+  it('[simulator/01 §1.1] coils: read with FC 1; written with FC 5 and 15, then read back', () => {
+    const { ask, add } = bare();
+    add({ coils: { 19: true, 20: false, 21: true } });
+
+    expect(ask('01 00 13 00 03')).toEqual(pdu('01 01 05'));
+    expect(ask('05 00 14 FF 00')).toEqual(pdu('05 00 14 FF 00'));
+    expect(ask('01 00 13 00 03')).toEqual(pdu('01 01 07'));
+    expect(ask('0F 00 13 00 03 01 02')).toEqual(pdu('0F 00 13 00 03'));
+    expect(ask('01 00 13 00 03')).toEqual(pdu('01 01 02'));
+  });
+
+  it('[simulator/01 §1.1] discrete inputs: FC 2 reads the first values', () => {
+    const { ask, add } = bare();
+    // The FC 2 example of the Modbus application protocol: 22 inputs from 196.
+    const states = bytes('AC DB 35');
+    add({
+      discreteInputs: Object.fromEntries(
+        Array.from({ length: 22 }, (_, index) => [
+          196 + index,
+          (((states[index >> 3] ?? 0) >> (index & 7)) & 1) === 1,
+        ]),
+      ),
+    });
+
+    expect(ask('02 00 C4 00 16')).toEqual(pdu('02 03 AC DB 35'));
+  });
+
+  it('[simulator/01 §1.1] holding registers: FC 3; written with FC 6 and 16, then read back', () => {
+    const { ask, add } = bare();
+    add({ holdingRegisters: { 107: 0x022b, 108: 0, 109: 0x0064 } });
+
+    expect(ask('03 00 6B 00 03')).toEqual(pdu('03 06 02 2B 00 00 00 64'));
+    expect(ask('06 00 6C 00 03')).toEqual(pdu('06 00 6C 00 03'));
+    expect(ask('03 00 6C 00 01')).toEqual(pdu('03 02 00 03'));
+    expect(ask('10 00 6B 00 02 04 00 0A 01 02')).toEqual(pdu('10 00 6B 00 02'));
+    expect(ask('03 00 6B 00 03')).toEqual(pdu('03 06 00 0A 01 02 00 64'));
+  });
+
+  it('[simulator/01 §1.1] input registers: FC 4', () => {
+    const { ask, add } = bare();
+    add({ inputRegisters: { 8: 0x000a } });
+
+    expect(ask('04 00 08 00 01')).toEqual(pdu('04 02 00 0A'));
+  });
+
+  it('[simulator/01 §1.1] addresses 0 and 65535 in each of the four spaces', () => {
+    const { ask, add } = bare();
+    add({
+      coils: { 0: true, 65535: false },
+      discreteInputs: { 0: false, 65535: true },
+      holdingRegisters: { 0: 10, 65535: 11 },
+      inputRegisters: { 0: 12, 65535: 13 },
+    });
+
+    expect(ask('01 00 00 00 01')).toEqual(pdu('01 01 01'));
+    expect(ask('01 FF FF 00 01')).toEqual(pdu('01 01 00'));
+    expect(ask('02 00 00 00 01')).toEqual(pdu('02 01 00'));
+    expect(ask('02 FF FF 00 01')).toEqual(pdu('02 01 01'));
+    expect(ask('03 00 00 00 01')).toEqual(pdu('03 02 00 0A'));
+    expect(ask('03 FF FF 00 01')).toEqual(pdu('03 02 00 0B'));
+    expect(ask('04 00 00 00 01')).toEqual(pdu('04 02 00 0C'));
+    expect(ask('04 FF FF 00 01')).toEqual(pdu('04 02 00 0D'));
+
+    expect(ask('05 00 00 00 00')).toEqual(pdu('05 00 00 00 00'));
+    expect(ask('05 FF FF FF 00')).toEqual(pdu('05 FF FF FF 00'));
+    expect(ask('06 00 00 00 14')).toEqual(pdu('06 00 00 00 14'));
+    expect(ask('06 FF FF 00 15')).toEqual(pdu('06 FF FF 00 15'));
+    expect(ask('01 00 00 00 01')).toEqual(pdu('01 01 00'));
+    expect(ask('01 FF FF 00 01')).toEqual(pdu('01 01 01'));
+    expect(ask('03 00 00 00 01')).toEqual(pdu('03 02 00 14'));
+    expect(ask('03 FF FF 00 01')).toEqual(pdu('03 02 00 15'));
+  });
+
+  it('[simulator/01 §1.1] values 0 and 65535 in holding and input registers', () => {
+    const { ask, add } = bare();
+    add({ holdingRegisters: { 0: 0, 1: 65535 }, inputRegisters: { 0: 0, 1: 65535 } });
+
+    expect(ask('03 00 00 00 02')).toEqual(pdu('03 04 00 00 FF FF'));
+    expect(ask('04 00 00 00 02')).toEqual(pdu('04 04 00 00 FF FF'));
+    expect(ask('10 00 00 00 02 04 FF FF 00 00')).toEqual(pdu('10 00 00 00 02'));
+    expect(ask('03 00 00 00 02')).toEqual(pdu('03 04 FF FF 00 00'));
+  });
+
+  it.each([
+    [1, '81 02'],
+    [2, '82 02'],
+    [3, '83 02'],
+    [4, '84 02'],
+  ])('[simulator/01 §3] FC %i of a missing address is `illegal-data-address`', (fn, refusal) => {
+    const { ask, add } = bare();
+    add(allSpaces([0, 1, 3, 65535]));
+
+    // A gap, a block across the gap, past a block, and a block past 65535.
+    for (const range of ['00 02 00 01', '00 00 00 04', '00 04 00 01', 'FF FF 00 02']) {
+      expect(ask(`0${String(fn)} ${range}`)).toEqual(pdu(refusal));
+    }
+  });
+
+  it.each([
+    ['05 00 02 FF 00', '85 02'],
+    ['06 00 02 00 01', '86 02'],
+    ['0F 00 00 00 04 01 0F', '8F 02'],
+    ['0F FF FF 00 02 01 03', '8F 02'],
+    ['10 00 00 00 04 08 00 01 00 01 00 01 00 01', '90 02'],
+    ['10 FF FF 00 02 04 00 01 00 01', '90 02'],
+  ])('[simulator/01 §3] a refused write changes nothing: %s', (request, reply) => {
+    const { ask, add } = bare();
+    add(allSpaces([0, 1, 3, 65535]));
+
+    expect(ask(request)).toEqual(pdu(reply));
+
+    expect(ask('01 00 00 00 02')).toEqual(pdu('01 01 00'));
+    expect(ask('01 00 03 00 01')).toEqual(pdu('01 01 00'));
+    expect(ask('01 FF FF 00 01')).toEqual(pdu('01 01 00'));
+    expect(ask('03 00 00 00 02')).toEqual(pdu('03 04 00 00 00 00'));
+    expect(ask('03 00 03 00 01')).toEqual(pdu('03 02 00 00'));
+    expect(ask('03 FF FF 00 01')).toEqual(pdu('03 02 00 00'));
+  });
+
+  it.each([
+    ['coils', ['01 00 00 00 01', '05 00 00 FF 00', '0F 00 00 00 01 01 01']],
+    ['discreteInputs', ['02 00 00 00 01']],
+    ['holdingRegisters', ['03 00 00 00 01', '06 00 00 00 01', '10 00 00 00 01 02 00 01']],
+    ['inputRegisters', ['04 00 00 00 01']],
+  ] as const)(
+    '[simulator/01 §1.1] without %s its requests are `illegal-function`',
+    (space, all) => {
+      const { ask, add } = bare();
+      const others = Object.entries(allSpaces([0])).filter(([name]) => name !== space);
+      add(Object.fromEntries(others));
+
+      for (const request of all) {
+        const fn = bytes(request)[0] ?? 0;
+        expect(ask(request)).toEqual([fn | 0x80, 1]);
+      }
+    },
+  );
+
+  it('[simulator/01 §1.1] it is served from the next request on, and listed in `requests`', () => {
+    const { slave, sent, receive, ask, add } = bare();
+
+    receive('02 00 00 00 01');
+    expect(sent).toEqual([]);
+
+    add({ discreteInputs: { 0: true } });
+
+    expect(ask('02 00 00 00 01')).toEqual(pdu('02 01 01'));
+    expect(slave.requests).toEqual([{ unit: 1, fn: 2, address: 0, count: 1 }]);
+  });
+
+  it('[simulator/01 §1.1] it has no names: `set` and `get` throw', () => {
+    const { slave, add } = bare();
+    add(allSpaces([0]));
+    const unit = slave.unit(1);
+
+    expect(() => {
+      unit.set('Digital Output 1.1', true);
+    }).toThrow();
+    expect(() => unit.get('Digital Output 1.1')).toThrow();
+  });
+
+  it('[simulator/01 §1.1] `onWrite` never calls back, also after a write of a master', () => {
+    const { slave, ask, add } = bare();
+    add(allSpaces([0]));
+    const writes: unknown[] = [];
+    slave.unit(1).onWrite((name, value) => writes.push([name, value]));
+
+    expect(ask('05 00 00 FF 00')).toEqual(pdu('05 00 00 FF 00'));
+    expect(ask('06 00 00 00 01')).toEqual(pdu('06 00 00 00 01'));
+    expect(ask('0F 00 00 00 01 01 00')).toEqual(pdu('0F 00 00 00 01'));
+    expect(ask('10 00 00 00 01 02 00 02')).toEqual(pdu('10 00 00 00 01'));
+
+    expect(writes).toEqual([]);
+  });
+});
+
+describe('addUnit throws', () => {
+  it('[simulator/01 §1.1] for an id an added unit has; the first unit stays', () => {
+    const { ask, add } = bare();
+    add({ holdingRegisters: { 0: 1 } });
+
+    expect(() => {
+      add({ holdingRegisters: { 0: 2 } });
+    }).toThrow();
+
+    expect(ask('03 00 00 00 01')).toEqual(pdu('03 02 00 01'));
+  });
+
+  it('[simulator/01 §1.1] for an id a map unit has; the first unit stays', () => {
+    const { slave, unit, ask } = setup();
+    slave.addUnit(2, { holdingRegisters: { 1: 2 } });
+    unit.set('H 1', 1);
+
+    expect(() => {
+      slave.addUnit(1, { holdingRegisters: { 1: 2 } });
+    }).toThrow();
+
+    expect(ask('03 00 01 00 01')).toEqual(pdu('03 02 00 01'));
+    expect(unit.get('H 1')).toBe(1);
+  });
+
+  it.each([-1, 256])('[simulator/01 §1.1] for the id %i; 0 and 255 are accepted', (id) => {
+    const { slave, ask, add } = bare();
+    add({ holdingRegisters: { 0: 1 } }, 0);
+    add({ holdingRegisters: { 0: 2 } }, 255);
+
+    expect(() => {
+      add({ holdingRegisters: { 0: 3 } }, id);
+    }).toThrow();
+
+    expect(() => slave.unit(id)).toThrow();
+    expect(ask('03 00 00 00 01', 0)).toEqual(pdu('03 02 00 01'));
+    expect(ask('03 00 00 00 01', 255)).toEqual(pdu('03 02 00 02'));
+  });
+
+  it.each<[string, SimMemory]>(
+    [-1, 65536].flatMap((address): [string, SimMemory][] => [
+      [`coil at ${String(address)}`, { coils: { 0: true, [address]: true } }],
+      [`discrete input at ${String(address)}`, { discreteInputs: { 0: true, [address]: true } }],
+      [`holding register at ${String(address)}`, { holdingRegisters: { 0: 1, [address]: 1 } }],
+      [`input register at ${String(address)}`, { inputRegisters: { 0: 1, [address]: 1 } }],
+    ]),
+  )('[simulator/01 §1.1] because of the %s, and adds no unit', (_, memory) => {
+    const { slave, ask, add } = bare();
+
+    expect(() => {
+      add(memory);
+    }).toThrow();
+    expect(() => slave.unit(1)).toThrow();
+
+    // The id is still free.
+    add({ holdingRegisters: { 0: 1 } });
+    expect(ask('03 00 00 00 01')).toEqual(pdu('03 02 00 01'));
+  });
+
+  it.each<[string, SimMemory]>(
+    [-1, 65536].flatMap((value): [string, SimMemory][] => [
+      [`holding register of ${String(value)}`, { holdingRegisters: { 0: 1, 1: value } }],
+      [`input register of ${String(value)}`, { inputRegisters: { 0: 1, 1: value } }],
+    ]),
+  )('[simulator/01 §1.1] because of the %s, and adds no unit', (_, memory) => {
+    const { slave, ask, add } = bare();
+
+    expect(() => {
+      add(memory);
+    }).toThrow();
+    expect(() => slave.unit(1)).toThrow();
+
+    add({ holdingRegisters: { 0: 1 } });
+    expect(ask('03 00 00 00 01')).toEqual(pdu('03 02 00 01'));
+  });
+});
+
+describe('FC 2 quantity', () => {
+  const inputs = filled(
+    Array.from({ length: 2001 }, (_, index) => index),
+    true,
+  );
+
+  // Exception 03 for a quantity out of range: Modbus application protocol V1.1b3, §6.2.
+  it.each(['00 00', '07 D1'])('[simulator/01 §3] a quantity of %s is refused', (quantity) => {
+    const { ask, add } = bare();
+    add({ discreteInputs: inputs });
+
+    expect(ask(`02 00 00 ${quantity}`)).toEqual(pdu('82 03'));
+  });
+
+  it('[simulator/01 §3] 2000 discrete inputs are read', () => {
+    const { ask, add } = bare();
+    add({ discreteInputs: inputs });
+
+    expect(ask('02 00 00 07 D0')).toEqual([2, 250, ...new Array<number>(250).fill(0xff)]);
+  });
+});
+
+/** One write with each write function code, all inside the items of `MAP`. */
+const WRITES = [
+  '05 00 AC FF 00',
+  '06 00 01 00 03',
+  '0F 00 13 00 01 01 01',
+  '10 00 02 00 01 02 00 05',
+];
+
+describe('unit 0', () => {
+  it.each(['rtu', 'mbap'] as const)(
+    '[simulator/01 §3] %s: a write to a served unit 0 is ignored: a map unit',
+    (framing) => {
+      const sent: Uint8Array[] = [];
+      const slave = createSlave({
+        framing,
+        units: new Map([[0, createUnit(MAP)]]),
+        wire: { send: (frame) => sent.push(frame), drop: () => undefined },
+      });
+      const unit = slave.unit(0);
+      const writes: unknown[] = [];
+      unit.onWrite((name, value) => writes.push([name, value]));
+
+      for (const request of WRITES) {
+        slave.receive(
+          framing === 'rtu'
+            ? encodeRtu({ unit: 0, pdu: bytes(request) })
+            : encodeMbap({ transaction: 7, unit: 0, pdu: bytes(request) }),
+        );
+      }
+
+      expect(sent).toEqual([]);
+      expect(writes).toEqual([]);
+      expect(unit.get('Coil 172')).toBe(false);
+      expect(unit.get('Coil 19')).toBe(false);
+      expect(unit.get('H 1')).toBe(0);
+      expect(unit.get('H 2')).toBe(0);
+    },
+  );
+
+  it.each(['rtu', 'mbap'] as const)(
+    '[simulator/01 §3] %s: a write to a served unit 0 is ignored: a memory unit',
+    (framing) => {
+      const { sent, receive, ask, add } = bare(framing);
+      add({ coils: { 19: false, 172: false }, holdingRegisters: { 1: 0, 2: 0 } }, 0);
+
+      for (const request of WRITES) receive(request, 0);
+
+      expect(sent).toEqual([]);
+      expect(ask('01 00 13 00 01', 0)).toEqual(pdu('01 01 00'));
+      expect(ask('01 00 AC 00 01', 0)).toEqual(pdu('01 01 00'));
+      expect(ask('03 00 01 00 02', 0)).toEqual(pdu('03 04 00 00 00 00'));
+    },
+  );
+
+  it.each(['rtu', 'mbap'] as const)(
+    '[simulator/01 §3] %s: a read of a served unit 0 is answered',
+    (framing) => {
+      const { ask, add } = bare(framing);
+      add(allSpaces([0]), 0);
+
+      expect(ask('01 00 00 00 01', 0)).toEqual(pdu('01 01 00'));
+      expect(ask('02 00 00 00 01', 0)).toEqual(pdu('02 01 00'));
+      expect(ask('03 00 00 00 01', 0)).toEqual(pdu('03 02 00 00'));
+      expect(ask('04 00 00 00 01', 0)).toEqual(pdu('04 02 00 00'));
+    },
+  );
 });
