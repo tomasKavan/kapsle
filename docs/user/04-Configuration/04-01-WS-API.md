@@ -9,7 +9,7 @@ drivers:
 apis:
   ws:
     type: ws
-    drivers: [SYS]    # what clients reach; '*' is every driver
+    drivers: [SYS]    # what clients reach; '*' is every driver but main
 ```
 
 **The API is open:** it has no login yet. Anyone who reaches the port can use every driver listed here. Allow only trusted hosts, with a firewall or `listen.host: 127.0.0.1`.

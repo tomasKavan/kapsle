@@ -144,6 +144,24 @@ drivers:
     ]);
   });
 
+  it.each([
+    [
+      'a bad body',
+      'main: { dynamicConfig: true, bootstrap: { enabled: auto, listen: { port: 0 } } }\n',
+      { path: ['main', 'bootstrap', 'listen', 'port'] },
+    ],
+    [
+      'no `dynamicConfig`',
+      'main: { bootstrap: { enabled: auto, listen: {} } }\n',
+      { path: ['main', 'bootstrap'], rule: 'bootstrap-needs-dynamic' },
+    ],
+  ])('[02 §7] returns the issue of `bootstrap` with %s', async (_what, text, issue) => {
+    await installModules(roots.input().builtInRoot, ['module-main', 'module-bootstrap']);
+    await config.writeStatic(text);
+
+    expect(await check()).toMatchObject([issue]);
+  });
+
   it('[02 §7] returns the issues of both files', async () => {
     await config.writeStatic(
       'main: { dynamicConfig: true }\napis:\n  ws: { type: module-ok, name: ws, drivers: [NOPE] }\n',

@@ -1,6 +1,6 @@
 # 02 — Getting started
 
-> Not implemented yet. The setup page below is written, but the daemon does not start it.
+> Not implemented yet, except the setup page in section 1.
 
 **Will cover:** setup common to every platform: first start, first login, first device. Platform pages below.
 
@@ -16,6 +16,8 @@ main:
   bootstrap:
     enabled: auto
 ```
+
+The page needs `dynamicConfig: true`. Without it the daemon does not start (`bootstrap-needs-dynamic`).
 
 Open `http://<device>:8088/`, check the form and press **Create**. The new API reaches every driver and `main`.
 

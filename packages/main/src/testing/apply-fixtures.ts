@@ -69,6 +69,7 @@ export class ApplyHarness {
     await installModules(harness.builtInRoot, [
       'module-host',
       'module-kv-store',
+      'module-main',
       'module-ok',
       'module-secret',
       'module-load-fails',

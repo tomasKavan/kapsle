@@ -356,7 +356,10 @@ async function boot(
   /** The explicit restart of 02 §7.1: a stopped runner is done for, so a new one is spawned. */
   const restart = async (key: InstanceKey): Promise<void> => {
     const target = targetsOf(running.config).get(key);
-    if (target === undefined) throw new Error(`unknown-instance: ${key}`);
+    // `drivers.main` cannot be restarted (03 §2.4)
+    if (target === undefined || key === 'drivers.main') {
+      throw new Error(`unknown-instance: ${key}`);
+    }
     const old = running.runners.get(key);
     if (old !== undefined) await stopAll([old], log);
     running.runners.delete(key);
@@ -366,6 +369,8 @@ async function boot(
   const spawned = [...targetsOf(config)].map(([key, { kind, id, instance }]) =>
     launch(key, kind, id, instance),
   );
+  // the `main` driver got its first snapshot at its own spawn, before the later ones
+  state.changed();
   await bringUp(spawned, log);
   markBooted();
 

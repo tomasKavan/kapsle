@@ -3,6 +3,7 @@ import { createPluginRegistry } from '@kapsle/module-sdk';
 import type { Issue, Logger } from '@kapsle/module-sdk';
 
 import { assembleGeneration, type AssemblePluginsInput } from './assemble-plugins.js';
+import { checkBuiltins } from './check-builtins.js';
 import { checkGeneration } from './check-generation.js';
 import { checkInstances } from './check-instances.js';
 import { hostKits } from './host-kits.js';
@@ -44,5 +45,10 @@ export async function checkConfig(input: CheckConfigInput): Promise<readonly Iss
   const secrets = stored?.ok === true ? stored.secrets : {};
   const checked = await checkInstances({ config, registry, log, secrets });
   if (!checked.ok) return withAssembly(checked.issues);
-  return withAssembly(linkInstances(checked).issues);
+  const { issues } = linkInstances(checked);
+  // the `main` driver has no config, so only `bootstrap` can add an issue
+  const { bootstrap } = config.main;
+  if (bootstrap === undefined || bootstrap.enabled === 'off') return withAssembly(issues);
+  const builtins = await checkBuiltins(config.main, registry);
+  return withAssembly(builtins.ok ? issues : [...issues, ...builtins.issues]);
 }
