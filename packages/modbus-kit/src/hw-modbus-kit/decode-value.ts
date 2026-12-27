@@ -3,6 +3,7 @@ import type { ResolvedAddress, ResolvedNode } from '@kapsle/hw-definitions';
 import type { Value, ValueSchema } from '@kapsle/module-sdk';
 
 import type { ScanCache } from './scan-cache.js';
+import { schemaOf, variantNodes } from './schema-of.js';
 
 /**
  * The wire value of one field, from the cache (12 §7); the caller applies the field's codec.
@@ -14,28 +15,28 @@ export function decodeValue(schema: ValueSchema, node: ResolvedNode, cache: Scan
     case 'value':
       return read(node.read, cache);
     case 'struct':
-      if (schema.type !== 'struct') throw new Error(`a struct node for a ${schema.type} schema`);
       return Object.fromEntries(
-        Object.entries(schema.fields).flatMap(([name, field]): [string, Value][] => {
-          // Never in the YAML: the scan cache makes it (12 §3).
-          if (name === 'polled') return [[name, polled(node, cache)]];
-          const member = node.members[name];
-          return member === undefined ? [] : [[name, decodeValue(field, member, cache)]];
-        }),
+        Object.entries(schemaOf(schema, 'struct').fields).flatMap(
+          ([name, field]): [string, Value][] => {
+            // Never in the YAML: the scan cache makes it (12 §3).
+            if (name === 'polled') return [[name, polled(node, cache)]];
+            const member = node.members[name];
+            return member === undefined ? [] : [[name, decodeValue(field, member, cache)]];
+          },
+        ),
       );
     case 'union': {
-      if (schema.type !== 'union') throw new Error(`a union node for a ${schema.type} schema`);
+      const { tag, variants } = schemaOf(schema, 'union');
       const code = read(node.tag.read, cache);
       const option = node.options.find((o) => o.code === code);
       if (option === undefined) {
         throw new SourceUnreachable(`no option for mode code ${String(code)}`);
       }
-      const variant = schema.variants[option.variant];
-      if (variant?.type !== 'struct') throw new Error(`no struct variant "${option.variant}"`);
-      const members = node.variants[option.variant] ?? {};
+      const { fields } = schemaOf(variants[option.variant], 'struct');
+      const members = variantNodes(node, option.variant);
       return Object.fromEntries([
-        [schema.tag, option.variant],
-        ...Object.entries(variant.fields).flatMap(([name, field]): [string, Value][] => {
+        [tag, option.variant],
+        ...Object.entries(fields).flatMap(([name, field]): [string, Value][] => {
           const member = members[name];
           return member === undefined ? [] : [[name, decodeValue(field, member, cache)]];
         }),

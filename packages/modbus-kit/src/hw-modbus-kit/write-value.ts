@@ -9,6 +9,7 @@ import type { CallOutcome, Value, ValueSchema } from '@kapsle/module-sdk';
 
 import type { ModbusExceptionKind } from '../modbus-exception-kind.js';
 import type { ModbusTransport } from '../modbus-transport.js';
+import { schemaOf, variantNodes } from './schema-of.js';
 import type { WireBindCtx } from './wire-bind-ctx.js';
 
 /** The most registers one write takes (11 §4). */
@@ -66,20 +67,18 @@ function collect(schema: ValueSchema, node: ResolvedNode, value: Value, into: Le
       addLeaf(node, value, into.values);
       return;
     case 'struct':
-      if (schema.type !== 'struct') throw new Error(`a struct node for a ${schema.type} schema`);
-      collectMembers(schema.fields, node.members, mapping(value), into);
+      collectMembers(schemaOf(schema, 'struct').fields, node.members, mapping(value), into);
       return;
     case 'union': {
-      if (schema.type !== 'union') throw new Error(`a union node for a ${schema.type} schema`);
+      const { tag, variants } = schemaOf(schema, 'union');
       const members = mapping(value);
-      const name = members[schema.tag];
+      const name = members[tag];
       const option = node.options.find((o) => o.variant === name);
       if (option === undefined) {
         throw new RejectedPayload(`this channel has no option ${JSON.stringify(name)}`);
       }
-      const variant = schema.variants[option.variant];
-      if (variant?.type !== 'struct') throw new Error(`no struct variant "${option.variant}"`);
-      collectMembers(variant.fields, node.variants[option.variant] ?? {}, members, into);
+      const { fields } = schemaOf(variants[option.variant], 'struct');
+      collectMembers(fields, variantNodes(node, option.variant), members, into);
       addLeaf(node.tag, option.code, into.tags);
       return;
     }

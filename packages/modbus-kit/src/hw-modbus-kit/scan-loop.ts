@@ -13,26 +13,40 @@ import type { ModbusTransport } from '../modbus-transport.js';
 import type { DefaultScanCache } from './default-scan-cache.js';
 import type { RateTable } from './rate-table.js';
 
+export interface ScheduledBlock {
+  readonly block: ResolvedBlock;
+  readonly rate: Millis;
+}
+
 /**
- * Reads every block at its rate into `cache` (12 §9). Returns `stop()`.
+ * Every block with the period of its rate.
  *
- * @param onScan after every scan, good or failed; `changed` is what the cache answered
  * @throws Error when a block names a rate `rates` does not have
  */
-export function startScanLoop(
-  tx: ModbusTransport,
-  unitId: number,
+export function scheduleOf(
   blocks: readonly ResolvedBlock[],
-  cache: DefaultScanCache,
   rates: RateTable,
-  clock: Clock,
-  onScan: (block: ResolvedBlock, changed: boolean) => void,
-): () => void {
-  const scheduled = blocks.map((block) => {
+): readonly ScheduledBlock[] {
+  return blocks.map((block) => {
     const rate: Millis | undefined = rates[block.rate];
     if (rate === undefined) throw new Error(`block "${block.id}": unknown rate "${block.rate}"`);
     return { block, rate };
   });
+}
+
+/**
+ * Reads every block at its rate into `cache` (12 §9). Returns `stop()`.
+ *
+ * @param onScan after every scan, good or failed; `changed` is what the cache answered
+ */
+export function startScanLoop(
+  tx: ModbusTransport,
+  unitId: number,
+  scheduled: readonly ScheduledBlock[],
+  cache: DefaultScanCache,
+  clock: Clock,
+  onScan: (block: ResolvedBlock, changed: boolean) => void,
+): () => void {
   const shortest = Math.min(...scheduled.map(({ rate }) => rate));
   const stopped = new AbortController();
   const tasks: RepeatingTask[] = [];
