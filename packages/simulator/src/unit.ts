@@ -2,13 +2,21 @@ import type { ModbusAddress } from './modbus-address.js';
 import type { SimUnit } from './sim-unit.js';
 import type { RegisterSpace, Space, UnitMap } from './unit-map.js';
 
-/** A unit seen also by address, as a Modbus master sees it. */
-export interface Unit extends SimUnit {
+/** A unit seen also by address, as a Modbus master sees it. Faults are the slave's. */
+export interface Unit extends Pick<SimUnit, 'set' | 'get' | 'onWrite'> {
+  /** Whether the map has anything in this space. */
+  has(space: Space): boolean;
+  /**
+   * `false` for a read-only item and for an address outside the map. A reserved register takes
+   * writes; a word of bits does when one of its bits does.
+   */
+  writable(space: Space, address: ModbusAddress): boolean;
   /** A register word, or 0 or 1 for a coil. `undefined`: the address is not in the map. */
   read(space: Space, address: ModbusAddress): number | undefined;
   /**
    * A master's write of one coil (0 or 1) or one holding register. It does not count edges of
-   * inputs. Throws when the address is not in the map: ask `read` first.
+   * inputs. Throws when the address is not in the map: ask `read` first. It does not refuse a
+   * read-only item: ask `writable` first.
    */
   write(space: Exclude<Space, 'input'>, address: ModbusAddress, value: number): void;
 }
@@ -184,6 +192,15 @@ export function createUnit(map: UnitMap): Unit {
   startAt('Number of peripherals', (counted(ANALOG_INPUT) << 8) | (counted(ANALOG_OUTPUT) << 4));
 
   return {
+    has() {
+      throw new Error('NotImplemented');
+    },
+    writable() {
+      throw new Error('NotImplemented');
+    },
+    onWrite() {
+      throw new Error('NotImplemented');
+    },
     read,
     write,
     set(name, value) {
