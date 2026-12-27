@@ -6,6 +6,13 @@
 
 import type { CallOutcome } from '@kapsle/module-sdk';
 import type { Deadline } from '@kapsle/module-sdk';
+import type { InstanceContext } from '@kapsle/module-sdk';
+import type { LineTransport } from '@kapsle/line-kit';
+
+// @public
+export function createModbusTransport(config: ModbusTransportConfig, ctx: InstanceContext, deps?: {
+    readonly line?: LineTransport;
+}): ModbusTransport;
 
 // @public
 export const MODBUS_EXCEPTION_KINDS: readonly ModbusExceptionKind[];

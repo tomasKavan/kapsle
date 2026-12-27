@@ -4,6 +4,7 @@ import type { CalendarClock, CallOutcome, Clock, Millis } from '@kapsle/module-s
 import { Breaker } from '../breaker.js';
 import { checkLimits, type ModbusRequest } from '../check-limits.js';
 import type { ModbusExceptionKind } from '../modbus-exception-kind.js';
+import { EXCEPTION_CODES, exceptionOutcome, isAnswer } from '../modbus-exception.js';
 import type { ModbusHealth } from '../modbus-health.js';
 import type { ModbusRequestBase } from '../modbus-request-base.js';
 import type { ModbusTransport } from '../modbus-transport.js';
@@ -57,43 +58,12 @@ type Failure = 'timeout' | 'unreachable' | ModbusExceptionKind;
 
 type Outcome<R> = CallOutcome<R, ModbusExceptionKind>;
 
-/** The codes of the Modbus application protocol §7; 255 stands for one outside them. */
-const EXCEPTION_CODES: Readonly<Record<ModbusExceptionKind, number>> = {
-  'illegal-function': 1,
-  'illegal-data-address': 2,
-  'illegal-data-value': 3,
-  'slave-device-failure': 4,
-  acknowledge: 5,
-  'slave-device-busy': 6,
-  'negative-acknowledge': 7,
-  'memory-parity-error': 8,
-  'gateway-path-unavailable': 10,
-  'gateway-target-device-failed-to-respond': 11,
-  'unknown-exception': 255,
-};
-
 function failed(kind: 'timeout' | 'unreachable', detail: string) {
   return { ok: false, kind, detail } as const;
 }
 
 function exception(kind: ModbusExceptionKind) {
-  return {
-    ok: false,
-    kind: 'domain-error',
-    domainErrorKind: kind,
-    detail: `Modbus exception ${kind}`,
-    info: { code: EXCEPTION_CODES[kind] },
-  } as const;
-}
-
-/** An exception is an answer, unless a gateway says that the unit gave none (11 §4). */
-function isAnswer(outcome: Outcome<unknown>): boolean {
-  if (outcome.ok) return true;
-  if (outcome.kind !== 'domain-error') return false;
-  return (
-    outcome.domainErrorKind !== 'gateway-path-unavailable' &&
-    outcome.domainErrorKind !== 'gateway-target-device-failed-to-respond'
-  );
+  return exceptionOutcome(EXCEPTION_CODES[kind]);
 }
 
 function add<T>(map: Map<number, T>, values: Readonly<Record<number, T>> = {}): void {

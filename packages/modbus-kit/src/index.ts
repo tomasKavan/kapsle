@@ -7,6 +7,7 @@
  */
 export const packageName: string = '@kapsle/modbus-kit';
 
+export { createModbusTransport } from './create-modbus-transport.js';
 export { MODBUS_EXCEPTION_KINDS, type ModbusExceptionKind } from './modbus-exception-kind.js';
 export type { ModbusHealth } from './modbus-health.js';
 export type { ModbusRequestBase } from './modbus-request-base.js';

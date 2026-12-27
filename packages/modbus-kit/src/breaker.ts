@@ -40,14 +40,19 @@ export class Breaker {
     this.#probeMs = opts.probeMs ?? DEFAULT_PROBE_MS;
   }
 
+  /** Whether the unit is offline and may not be probed now. */
+  refuses(unitId: number): boolean {
+    const unit = this.#units.get(unitId);
+    if (unit === undefined || unit.failures < this.#maxFailures) return false;
+    return unit.probing || this.#clock.now() < unit.probeAt;
+  }
+
   /** Call when the request has its turn on the line; `undefined`: refuse it as `unreachable`. */
   admit(unitId: number): Turn | undefined {
+    if (this.refuses(unitId)) return undefined;
     const unit = this.#units.get(unitId);
     const probe = unit !== undefined && unit.failures >= this.#maxFailures;
-    if (probe) {
-      if (unit.probing || this.#clock.now() < unit.probeAt) return undefined;
-      unit.probing = true;
-    }
+    if (probe) unit.probing = true;
     return (answered) => {
       this.#record(unitId, answered, probe);
     };
