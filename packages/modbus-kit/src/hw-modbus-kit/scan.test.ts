@@ -210,6 +210,38 @@ describe('the scan cache', () => {
   });
 });
 
+describe('the life of a binding', () => {
+  const ONE = definition([flags(1, 0)], [block('c', 'coil', 0, 1)]);
+  const one = (tx: FakeModbusTransport): void => {
+    tx.unit(1, { coils: { 0: false } });
+  };
+
+  it('[12 §13] a second `markReady()` starts no second loop', async () => {
+    const { ctx, tx, binding } = await bound(ONE, one);
+
+    binding.markReady();
+    binding.markReady();
+    await ctx.clock.advance(millis(5 * RATE));
+
+    const at = reads(tx).map((each) => each.at);
+    expect(at.length).toBeGreaterThan(1);
+    expect(new Set(at).size).toBe(at.length);
+  });
+
+  it('[12 §13] after `unbind()`, `markReady()` scans nothing and `unbind()` again is harmless', async () => {
+    const { ctx, tx, binding } = await bound(ONE, one);
+
+    binding.unbind();
+
+    expect(() => {
+      binding.unbind();
+      binding.markReady();
+    }).not.toThrow();
+    await ctx.clock.advance(millis(5 * RATE));
+    expect(tx.calls).toEqual([]);
+  });
+});
+
 describe('reachability', () => {
   it('[12 §9] devices are unreachable until the first good read; `typeInfo` never', async () => {
     const { ctx, binding } = await bound(TWO, twoMemory);

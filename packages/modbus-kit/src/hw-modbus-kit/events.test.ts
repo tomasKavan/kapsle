@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest';
 import {
   block,
   boot,
+  bound,
   definition,
   emitted,
   flag,
@@ -183,6 +184,135 @@ describe('events', () => {
       { mode: 'bool', value: true },
       { mode: 'pwm', value: 100 },
     ]);
+  });
+
+  /** One flag on block `coils`, read by a binder's `onGet`. */
+  const withOnGet = (onGet: (coil: boolean) => boolean | Promise<boolean>) => {
+    const binder: ModbusKindBinder<typeof flag.fields> = {
+      kind: 'acme.flag',
+      bind: ({ cache }, feature) => {
+        const node = feature.channels[0]?.fields['@'];
+        if (node?.type !== 'value') throw new Error('no value node');
+        return {
+          '@': {
+            onGet: () => onGet(cache.get(node.read) === true),
+            onSet: (value: boolean) => value,
+          },
+        };
+      },
+    };
+    return (c: Awaited<ReturnType<typeof boot>>['ctx']) => {
+      c.plugins.add('modbus-binder', binder.kind, binder);
+    };
+  };
+  const ONE = definition([{ ...FLAGS, count: 1 }], [block('coils', 'coil', 0, 1)]);
+  const off = (tx: FakeModbusTransport): void => {
+    tx.unit(1, { coils: { 0: false } });
+  };
+
+  it('[12 §9] an async `onGet` emits its answer, and a later change stays behind it', async () => {
+    let hold = false;
+    const held: (() => void)[] = [];
+    const onGet = (coil: boolean): Promise<boolean> =>
+      new Promise((resolve) => {
+        const answer = () => {
+          resolve(coil);
+        };
+        // The first change after the start answers late.
+        if (hold && held.length === 0) held.push(answer);
+        else answer();
+      });
+    const { ctx, tx, from } = await settled(ONE, off, withOnGet(onGet));
+
+    hold = true;
+    tx.unit(1).coils.set(0, true);
+    await nextScan(ctx);
+    tx.unit(1).coils.set(0, false);
+    await nextScan(ctx);
+    for (const answer of held) answer();
+    await setImmediate();
+
+    expect(emitted(ctx, FLAG_1, from)).toEqual([true, false]);
+  });
+
+  it('[12 §9] an `onGet` that fails is logged, and nothing is emitted', async () => {
+    let broken = false;
+    const onGet = (coil: boolean): boolean => {
+      if (broken) throw new Error('binder bug');
+      return coil;
+    };
+    const { ctx, tx, from } = await settled(ONE, off, withOnGet(onGet));
+    const logged = ctx.log.entries.length;
+
+    broken = true;
+    tx.unit(1).coils.set(0, true);
+    await nextScan(ctx);
+    await setImmediate();
+
+    expect(emitted(ctx, FLAG_1, from)).toEqual([]);
+    expect(
+      ctx.log.entries.slice(logged).filter(({ level }) => level === 'warn' || level === 'error'),
+    ).not.toEqual([]);
+  });
+
+  it('[12 §9] an async `onGet` that rejects is logged, and nothing is emitted', async () => {
+    let broken = false;
+    const onGet = (coil: boolean): Promise<boolean> =>
+      broken ? Promise.reject(new Error('binder bug')) : Promise.resolve(coil);
+    const { ctx, tx, from } = await settled(ONE, off, withOnGet(onGet));
+    const logged = ctx.log.entries.length;
+
+    broken = true;
+    tx.unit(1).coils.set(0, true);
+    await nextScan(ctx);
+    await setImmediate();
+
+    expect(emitted(ctx, FLAG_1, from)).toEqual([]);
+    expect(
+      ctx.log.entries.slice(logged).filter(({ level }) => level === 'warn' || level === 'error'),
+    ).not.toEqual([]);
+  });
+
+  it('[12 §13] `unbind()` between the starts of two blocks: the second is never read', async () => {
+    const { ctx, tx, binding } = await bound(DEF, memory);
+
+    binding.markReady();
+    // The second of two blocks starts half of the shortest rate after the first.
+    await ctx.clock.advance(millis(RATE / 4));
+    binding.unbind();
+    await ctx.clock.advance(millis(3 * RATE));
+
+    expect(tx.calls.map(({ method }) => method)).toEqual(['readCoils']);
+  });
+
+  it('[12 §13] `unbind()` before the first block starts: no read, no event', async () => {
+    const { ctx, tx, binding } = await bound(DEF, memory);
+    const from = ctx.messaging.events.length;
+
+    binding.markReady();
+    binding.unbind();
+    await ctx.clock.advance(millis(3 * RATE));
+
+    expect(tx.calls).toEqual([]);
+    expect(emitted(ctx, FLAG_1, from)).toEqual([]);
+    expect(emitted(ctx, IN, from)).toEqual([]);
+  });
+
+  it('[12 §13] `unbind()` during a read: its answer emits nothing', async () => {
+    const { ctx, tx, binding } = await settled(DEF, memory);
+    tx.unit(1).delay(500);
+    tx.unit(1).coils.set(0, true);
+    const calls = tx.calls.length;
+    await ctx.clock.advance(millis(RATE));
+    // Step to the moment a read is on the wire.
+    while (tx.calls.length === calls) await ctx.clock.advance(millis(50));
+    const from = ctx.messaging.events.length;
+
+    binding.unbind();
+    await ctx.clock.advance(millis(3 * RATE));
+
+    expect(emitted(ctx, FLAG_1, from)).toEqual([]);
+    expect(emitted(ctx, IN, from)).toEqual([]);
   });
 
   it('[12 §9] a field with a binder’s `onGet` emits what that `GET` answers', async () => {

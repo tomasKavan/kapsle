@@ -190,6 +190,9 @@ export async function boot(): Promise<World> {
   return { ctx, kit, tx, hw };
 }
 
+/** Adds the plugins of one case, beside those of `boot()`. */
+type Plugins = (ctx: FakeContext) => void;
+
 /**
  * Unit 1 with `def` bound and attached, not yet `markReady()`. `seed` fills the unit's memory
  * before anything reads it.
@@ -197,8 +200,10 @@ export async function boot(): Promise<World> {
 export async function bound(
   def: UnresolvedDefinition,
   seed: (tx: FakeModbusTransport) => void,
+  plugins: Plugins = () => undefined,
 ): Promise<Bound> {
   const world = await boot();
+  plugins(world.ctx);
   seed(world.tx);
   world.hw.bindTypeInfo(1, def, { en: 'Unit 1' });
   const binding = world.hw.bindDefinition(1, await load(world.hw, def), RATES, { en: 'Unit 1' });
@@ -211,8 +216,9 @@ export async function bound(
 export async function scanned(
   def: UnresolvedDefinition,
   seed: (tx: FakeModbusTransport) => void,
+  plugins?: Plugins,
 ): Promise<Bound> {
-  const world = await bound(def, seed);
+  const world = await bound(def, seed, plugins);
   world.binding.markReady();
   await world.ctx.clock.advance(millis(2 * RATE));
   return world;

@@ -275,6 +275,26 @@ describe('the registry', () => {
     expect(tails.map((each) => each.tail)).toEqual(['1.acme.options.01']);
   });
 
+  it('[12 §13] `bindDefinition()` without `resolveDefinition()` before it throws', async () => {
+    const def = definition([flags(1)], BLOCKS);
+    const other = await boot();
+    // Resolved by another kit, so this one never learned the types.
+    const resolved = await load(other.hw, def);
+    const { hw } = await boot();
+    hw.bindTypeInfo(1, def, { en: 'Unit 1' });
+
+    expect(() => hw.bindDefinition(1, resolved, RATES, { en: 'Unit 1' })).toThrow();
+  });
+
+  it('[15 §5] a rate name the `RateTable` lacks is fatal at bind', async () => {
+    const def = definition([flags(1)], [block('io', 'coil', 0, 16, 'medium')]);
+    const { hw } = await boot();
+    const resolved = await load(hw, def);
+    hw.bindTypeInfo(1, def, { en: 'Unit 1' });
+
+    expect(() => hw.bindDefinition(1, resolved, RATES, { en: 'Unit 1' })).toThrow('medium');
+  });
+
   it('[12 §13] `health()` is the transport’s `ModbusHealth` of the unit', async () => {
     const { tx, binding, ctx } = await scanned(definition([flags(1)], BLOCKS), (t) => {
       t.unit(1, seed(1));
