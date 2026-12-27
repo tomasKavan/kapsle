@@ -1,7 +1,7 @@
 import { setImmediate } from 'node:timers/promises';
 
 import { createKit, millis } from '@kapsle/module-sdk';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import {
   block,
@@ -207,6 +207,47 @@ describe('the scan cache', () => {
     expect(JSON.stringify(await get(ctx, '1.acme.input.01'))).toBe(
       JSON.stringify(good).replace('"stale":false', '"stale":true'),
     );
+  });
+});
+
+describe('a read that rejects', () => {
+  const rejectOnce = (tx: FakeModbusTransport): void => {
+    vi.spyOn(tx, 'readHoldingRegisters').mockRejectedValueOnce(new Error('engine fault'));
+  };
+  const logged = (ctx: Awaited<ReturnType<typeof bound>>['ctx']) =>
+    ctx.log.entries.filter((entry) => entry.level === 'warn' || entry.level === 'error');
+
+  it('[12 §9] on the first scan: logged, and the block is scanned again', async () => {
+    const { ctx, tx, binding } = await bound(TWO, twoMemory);
+    rejectOnce(tx);
+
+    binding.markReady();
+    await ctx.clock.advance(millis(3 * RATE));
+
+    expect(await get(ctx, '1.acme.input.01')).toMatchObject({
+      counter: 42,
+      polled: { stale: false },
+    });
+    expect(logged(ctx)).not.toEqual([]);
+  });
+
+  it('[12 §9] after a good scan: the block is failed until a later tick reads it', async () => {
+    const { ctx, tx } = await scanned(TWO, twoMemory);
+    rejectOnce(tx);
+
+    await nextScan(ctx);
+    expect(await get(ctx, '1.acme.input.01')).toMatchObject({
+      counter: 42,
+      polled: { stale: true },
+    });
+    expect(logged(ctx)).not.toEqual([]);
+
+    tx.unit(1).holdingRegisters.set(1, 43);
+    await nextScan(ctx);
+    expect(await get(ctx, '1.acme.input.01')).toMatchObject({
+      counter: 43,
+      polled: { stale: false },
+    });
   });
 });
 
