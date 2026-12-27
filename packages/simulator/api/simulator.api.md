@@ -5,7 +5,10 @@
 ```ts
 
 // @public
-export const packageName: string;
+export interface SimUnit {
+    get(name: string): number | boolean;
+    set(name: string, value: number | boolean): void;
+}
 
 // (No @packageDocumentation comment for this package)
 

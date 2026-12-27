@@ -63,7 +63,7 @@ const WORKSPACE_DEPS = {
   'driver-airgenio': ['module-sdk', 'driver-kit', 'modbus-kit', 'home'],
 
   // Testing and tooling.
-  simulator: ['module-sdk', 'hw-definitions'], // never `modbus-kit` (design/simulator)
+  simulator: ['module-sdk'], // never `modbus-kit` or `hw-definitions` (design/simulator, RT-15)
   rig: [],
 };
 
