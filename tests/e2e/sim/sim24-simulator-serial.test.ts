@@ -167,4 +167,45 @@ e2e(config, (test) => {
     expect(await client.request(frame([7]))).toEqual(frame([0x87, 1]));
     expect(await client.request(ping)).toEqual(frame([1, 1, 0]));
   });
+
+  test('[01 §3] a write of several coils and of several registers is applied and answered', async () => {
+    const sim = await s107();
+    const client = await openSerial(sim.endpoint);
+    const unit = sim.unit(1);
+
+    // FC 15: four coils from DO 1.1, one data byte, the first coil in its lowest bit.
+    expect(await client.request(frame([15, 0, DO_1_1, 0, 4, 1, 0b0101]))).toEqual(
+      frame([15, 0, DO_1_1, 0, 4]),
+    );
+    expect([1, 2, 3, 4].map((n) => unit.get(`Digital Output 1.${String(n)}`))).toEqual([
+      true,
+      false,
+      true,
+      false,
+    ]);
+
+    // FC 16: the PWM prescaler and the cycle length after it, four data bytes.
+    const [high, low] = [PWM_PRESCALER >> 8, PWM_PRESCALER & 0xff];
+    expect(await client.request(frame([16, high, low, 0, 2, 4, 0, 11, 0, 22]))).toEqual(
+      frame([16, high, low, 0, 2]),
+    );
+    expect(unit.get('Section PWM prescaler')).toBe(11);
+    expect(unit.get('Section PWM cycle length')).toBe(22);
+  });
+
+  test('[01 §2] after a request with a wrong CRC, a right one is answered', async () => {
+    const sim = await s107();
+    const client = await openSerial(sim.endpoint);
+    sim.unit(1).set('Section PWM prescaler', 42);
+    const request = encodeRtu(frame(readHolding(PWM_PRESCALER)));
+    const spoiled = Buffer.from(request);
+    spoiled.writeUInt8(spoiled.readUInt8(spoiled.length - 1) ^ 0xff, spoiled.length - 1);
+    const reply = encodeRtu(frame(holdingReply(42)));
+
+    client.write(spoiled);
+    client.write(request);
+
+    // Only that the reply comes: 01 does not say how soon the line is in step again.
+    expect((await client.until(reply)).subarray(-reply.length)).toEqual(reply);
+  });
 });
