@@ -1,0 +1,190 @@
+import { RejectedPayload, SourceTimeout, SourceUnreachable } from '@kapsle/driver-kit';
+import {
+  encode,
+  type ResolvedAddress,
+  type ResolvedNode,
+  type ResolvedValueNode,
+} from '@kapsle/hw-definitions';
+import type { CallOutcome, Value, ValueSchema } from '@kapsle/module-sdk';
+
+import type { ModbusExceptionKind } from '../modbus-exception-kind.js';
+import type { ModbusTransport } from '../modbus-transport.js';
+import type { WireBindCtx } from './wire-bind-ctx.js';
+
+/** The most registers one write takes (11 §4). */
+const MAX_REGISTERS = 123;
+
+interface Leaf {
+  readonly node: ResolvedValueNode;
+  readonly address: ResolvedAddress;
+  readonly value: number | boolean;
+}
+
+interface Registers {
+  readonly address: number;
+  readonly words: readonly number[];
+}
+
+type Send = () => Promise<CallOutcome<unknown, ModbusExceptionKind>>;
+
+interface Leaves {
+  readonly values: Leaf[];
+  /** Mode tags: written after the values. */
+  readonly tags: Leaf[];
+}
+
+/**
+ * Writes one `SET` (12 §7). `value` is the wire value, after the field's codec.
+ * The cache is patched only when every write succeeded.
+ *
+ * @throws RejectedPayload before anything is sent, or when the unit refuses the first write
+ * @throws SourceUnreachable when the first write was not sent
+ * @throws SourceTimeout when the `SET` may have been applied, or a part of it was
+ */
+export async function writeValue(
+  schema: ValueSchema,
+  node: ResolvedNode,
+  value: Value,
+  ctx: WireBindCtx,
+): Promise<void> {
+  const leaves: Leaves = { values: [], tags: [] };
+  collect(schema, node, value, leaves);
+  // Planned apart, so that a mode never shares a request with a value.
+  const sends = [...plan(leaves.values, ctx), ...plan(leaves.tags, ctx)];
+  for (const [index, send] of sends.entries()) {
+    const outcome = await send();
+    if (!outcome.ok) throw failure(outcome, index > 0);
+  }
+  for (const leaf of [...leaves.values, ...leaves.tags]) {
+    ctx.cache.patch(leaf.node.read, leaf.value);
+  }
+}
+
+function collect(schema: ValueSchema, node: ResolvedNode, value: Value, into: Leaves): void {
+  switch (node.type) {
+    case 'value':
+      addLeaf(node, value, into.values);
+      return;
+    case 'struct':
+      if (schema.type !== 'struct') throw new Error(`a struct node for a ${schema.type} schema`);
+      collectMembers(schema.fields, node.members, mapping(value), into);
+      return;
+    case 'union': {
+      if (schema.type !== 'union') throw new Error(`a union node for a ${schema.type} schema`);
+      const members = mapping(value);
+      const name = members[schema.tag];
+      const option = node.options.find((o) => o.variant === name);
+      if (option === undefined) {
+        throw new RejectedPayload(`this channel has no option ${JSON.stringify(name)}`);
+      }
+      const variant = schema.variants[option.variant];
+      if (variant?.type !== 'struct') throw new Error(`no struct variant "${option.variant}"`);
+      collectMembers(variant.fields, node.variants[option.variant] ?? {}, members, into);
+      addLeaf(node.tag, option.code, into.tags);
+      return;
+    }
+    case 'method':
+      throw new Error('a method has no value');
+  }
+}
+
+function collectMembers(
+  fields: Readonly<Record<string, ValueSchema>>,
+  nodes: Readonly<Record<string, ResolvedNode>>,
+  values: Readonly<Record<string, Value>>,
+  into: Leaves,
+): void {
+  for (const [name, field] of Object.entries(fields)) {
+    const node = nodes[name];
+    const value = values[name];
+    if (node !== undefined && value !== undefined) collect(field, node, value, into);
+  }
+}
+
+function addLeaf(node: ResolvedValueNode, value: Value, into: Leaf[]): void {
+  if (node.write === undefined) return;
+  if (typeof value !== 'number' && typeof value !== 'boolean') {
+    throw new RejectedPayload(`a register takes a number or a bool, not ${typeof value}`);
+  }
+  into.push({ node, address: node.write, value });
+}
+
+function isMapping(value: Value): value is Readonly<Record<string, Value>> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function mapping(value: Value): Readonly<Record<string, Value>> {
+  if (!isMapping(value)) throw new RejectedPayload('expected an object');
+  return value;
+}
+
+/** The requests for `leaves`. Encodes all of them, so that a bad value sends nothing. */
+function plan(leaves: readonly Leaf[], { tx, unitId }: WireBindCtx): readonly Send[] {
+  const singles: Send[] = [];
+  const registers: Registers[] = [];
+  for (const { address, value } of leaves) {
+    const { space, addr, bitOffset } = address;
+    if (space === 'coil') {
+      if (typeof value !== 'boolean') throw new RejectedPayload('a coil takes a bool');
+      singles.push(() => tx.writeSingleCoil({ unitId, address: addr, value }));
+    } else if (bitOffset !== undefined) {
+      if (typeof value !== 'boolean') throw new RejectedPayload('a bit takes a bool');
+      const mask = 1 << bitOffset;
+      singles.push(() =>
+        tx.updateRegister({ unitId, address: addr, mask, value: value ? mask : 0 }),
+      );
+    } else {
+      const words = encode(address, value);
+      if (!words.ok)
+        throw new RejectedPayload(`cannot encode: ${words.issues.map((i) => i.code).join(', ')}`);
+      registers.push({ address: addr, words: words.value });
+    }
+  }
+  return [...singles, ...batch(registers).map((run) => writeRegisters(tx, unitId, run))];
+}
+
+/** Joins neighbours into one request, never splitting the words of one value. */
+function batch(registers: readonly Registers[]): readonly Registers[] {
+  const runs: Registers[] = [];
+  for (const next of [...registers].sort((a, b) => a.address - b.address)) {
+    const last = runs.at(-1);
+    if (
+      last !== undefined &&
+      last.address + last.words.length === next.address &&
+      last.words.length + next.words.length <= MAX_REGISTERS
+    ) {
+      runs[runs.length - 1] = { address: last.address, words: [...last.words, ...next.words] };
+    } else {
+      runs.push(next);
+    }
+  }
+  return runs;
+}
+
+function writeRegisters(tx: ModbusTransport, unitId: number, { address, words }: Registers): Send {
+  const [first, ...rest] = words;
+  return first !== undefined && rest.length === 0
+    ? () => tx.writeSingleRegister({ unitId, address, value: first })
+    : () => tx.writeMultipleRegisters({ unitId, address, values: [...words] });
+}
+
+/** The first row of the table of 12 §7 that fits. */
+function failure(
+  outcome: Extract<CallOutcome<unknown, ModbusExceptionKind>, { ok: false }>,
+  partly: boolean,
+): Error {
+  const name = outcome.kind === 'domain-error' ? outcome.domainErrorKind : outcome.kind;
+  const detail = `${name}: ${outcome.detail}`;
+  if (partly) return new SourceTimeout(detail);
+  if (
+    name === 'timeout' ||
+    name === 'gateway-target-device-failed-to-respond' ||
+    name === 'acknowledge'
+  ) {
+    return new SourceTimeout(detail);
+  }
+  if (name === 'unreachable' || name === 'gateway-path-unavailable') {
+    return new SourceUnreachable(detail);
+  }
+  return new RejectedPayload(detail);
+}

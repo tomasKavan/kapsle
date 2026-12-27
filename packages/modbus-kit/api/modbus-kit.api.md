@@ -4,24 +4,24 @@
 
 ```ts
 
-import type { CalendarClock } from '@kapsle/module-sdk';
+import { CalendarClock } from '@kapsle/module-sdk';
 import type { CallOutcome } from '@kapsle/module-sdk';
-import type { Clock } from '@kapsle/module-sdk';
+import { Clock } from '@kapsle/module-sdk';
 import type { Deadline } from '@kapsle/module-sdk';
 import type { DeviceFields } from '@kapsle/driver-kit';
 import type { DeviceHandlers } from '@kapsle/driver-kit';
-import type { DeviceType } from '@kapsle/module-sdk';
+import { DeviceType } from '@kapsle/module-sdk';
 import type { DriverKit } from '@kapsle/driver-kit';
 import type { InstanceContext } from '@kapsle/module-sdk';
 import type { KindDefinition } from '@kapsle/module-sdk';
 import type { LineTransport } from '@kapsle/line-kit';
 import type { Loaded } from '@kapsle/hw-definitions';
 import type { LocalizedText } from '@kapsle/module-sdk';
-import type { Logger } from '@kapsle/module-sdk';
+import { Logger } from '@kapsle/module-sdk';
 import type { Millis } from '@kapsle/module-sdk';
 import type { PluginMeta } from '@kapsle/module-sdk';
-import type { PluginRegistry } from '@kapsle/module-sdk';
-import type { ReadingType } from '@kapsle/module-sdk';
+import { PluginRegistry } from '@kapsle/module-sdk';
+import { ReadingType } from '@kapsle/module-sdk';
 import type { ResolvedAddress } from '@kapsle/hw-definitions';
 import type { ResolvedDefinition } from '@kapsle/hw-definitions';
 import type { ResolvedFeature } from '@kapsle/hw-definitions';
