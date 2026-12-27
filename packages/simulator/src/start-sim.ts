@@ -51,6 +51,9 @@ export async function startSim(opts: {
   return {
     endpoint,
     unit: (id) => slave.unit(id),
+    addUnit(id, memory) {
+      slave.addUnit(id, memory);
+    },
     requests: slave.requests,
     close() {
       slave.close();

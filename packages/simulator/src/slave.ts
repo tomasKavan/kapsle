@@ -5,6 +5,7 @@ import { decodeMbap, encodeMbap } from './mbap.js';
 import { modbusAddress } from './modbus-address.js';
 import { decodeRequest, spaceOf, type Request } from './request-pdu.js';
 import { decodeRtu, encodeRtu } from './rtu.js';
+import type { SimMemory } from './sim-memory.js';
 import type { SimUnit } from './sim-unit.js';
 import type { Unit } from './unit.js';
 
@@ -34,6 +35,8 @@ export interface SlaveOptions {
 export interface Slave {
   /** Throws for an id the slave does not serve. */
   unit(id: number): SimUnit;
+  /** As `Sim.addUnit`. */
+  addUnit(id: number, memory: SimMemory): void;
   readonly requests: readonly SimRequest[];
   /**
    * Takes one whole request frame. The reply, if any, goes to `send`, by default the wire's: a
@@ -161,6 +164,9 @@ export function createSlave(options: SlaveOptions): Slave {
 
   return {
     requests,
+    addUnit() {
+      throw new Error('NotImplemented');
+    },
     unit(id) {
       const found = served.get(id);
       if (!found) throw new Error(`no unit ${String(id)}`);

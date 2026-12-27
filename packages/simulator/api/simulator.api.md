@@ -37,11 +37,22 @@ export interface RawLine {
 
 // @public
 export interface Sim {
+    addUnit(id: number, memory: SimMemory): void;
     close(): Promise<void>;
     // (undocumented)
     readonly endpoint: Endpoint;
     readonly requests: readonly SimRequest[];
     unit(id: number): SimUnit;
+}
+
+// @public
+export interface SimMemory {
+    // (undocumented)
+    readonly coils?: Readonly<Record<number, boolean>>;
+    // (undocumented)
+    readonly discreteInputs?: Readonly<Record<number, boolean>>;
+    readonly holdingRegisters?: Readonly<Record<number, number>>;
+    readonly inputRegisters?: Readonly<Record<number, number>>;
 }
 
 // @public
