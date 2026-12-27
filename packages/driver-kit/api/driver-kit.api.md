@@ -138,6 +138,8 @@ export interface DriverKitLib {
     // (undocumented)
     readonly signalFor: typeof signalFor;
     // (undocumented)
+    readonly SourceTimeout: typeof SourceTimeout;
+    // (undocumented)
     readonly SourceUnreachable: typeof SourceUnreachable;
     // (undocumented)
     readonly tail: typeof tail;
@@ -208,6 +210,13 @@ export type SensorTemp = DeviceType<{
     readonly valid: OptionalEndpointType<SensorReading<boolean>>;
     readonly intervalS: OptionalEndpointType<ChannelType<number>>;
 }>;
+
+// @public
+export class SourceTimeout extends Error {
+    constructor(detail: string);
+    // (undocumented)
+    readonly detail: string;
+}
 
 // @public
 export class SourceUnreachable extends Error {

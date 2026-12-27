@@ -20,4 +20,5 @@ export type { RefType } from './ref-type.js';
 export { RejectedPayload } from './rejected-payload.js';
 export type { ReturnFields } from './return-fields.js';
 export type { SensorReading, SensorScalar, SensorTemp } from './sensor-types.js';
+export { SourceTimeout } from './source-timeout.js';
 export { SourceUnreachable } from './source-unreachable.js';
