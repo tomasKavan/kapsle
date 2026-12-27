@@ -193,7 +193,7 @@ e2e(config, (test) => {
     expect(unit.get('Section PWM cycle length')).toBe(22);
   });
 
-  test('[01 §2] after a request with a wrong CRC, a right one is answered', async () => {
+  test('[01 §4] after a request with a wrong CRC, the right one that follows is answered', async () => {
     const sim = await s107();
     const client = await openSerial(sim.endpoint);
     sim.unit(1).set('Section PWM prescaler', 42);
