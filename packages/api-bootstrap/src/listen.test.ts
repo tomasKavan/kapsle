@@ -1,7 +1,8 @@
+import { driverId } from '@kapsle/module-sdk';
 import { describe, expect, it } from 'vitest';
 
 import { wsSeesMain } from './listen.js';
-import { reading, startBootstrap, view } from './testing/start-bootstrap-fixtures.js';
+import { instance, reading, startBootstrap, view } from './testing/start-bootstrap-fixtures.js';
 
 const open = [{ host: '0.0.0.0', port: 8088 }];
 
@@ -36,6 +37,36 @@ describe('when the `bootstrap` api listens', () => {
     expect(api.http.listening).toEqual(open);
     expect(api.http.calls.filter((call) => call.kind === 'close')).toEqual([]);
   });
+
+  it('[03 §6.2] `auto` closes and opens when only `main:instances` changes', async () => {
+    const api = await startBootstrap();
+    expect(api.http.listening).toEqual(open);
+
+    await api.changeInstances([instance()]);
+    expect(api.http.listening).toEqual([]);
+
+    await api.changeInstances([]);
+    expect(api.http.listening).toEqual(open);
+  });
+
+  it('[03 §6.2] `auto` ends up closed when only `instances` has the ws api at the start', async () => {
+    const api = await startBootstrap({ instances: [instance()] });
+
+    expect(api.http.listening).toEqual([]);
+  });
+
+  it('[03 §8] `auto`: gone from `config`, still in `instances`: closed until gone from both', async () => {
+    const api = await startBootstrap({
+      reading: reading({ ws: view() }),
+      instances: [instance()],
+    });
+
+    await api.change(reading({}, 2));
+    expect(api.http.listening).toEqual([]);
+
+    await api.changeInstances([]);
+    expect(api.http.listening).toEqual(open);
+  });
 });
 
 describe('`wsSeesMain`', () => {
@@ -45,7 +76,7 @@ describe('`wsSeesMain`', () => {
     ['a static one', view(undefined, { source: 'static' })],
     ['one that names only `main`', view({ type: 'ws', drivers: ['main'] })],
   ])('[03 §6.2] counts a `ws` entry that names `main`: %s', (_, entry) => {
-    expect(wsSeesMain(reading({ panel: entry }))).toBe(true);
+    expect(wsSeesMain(reading({ panel: entry }), [])).toBe(true);
   });
 
   it.each([
@@ -53,13 +84,38 @@ describe('`wsSeesMain`', () => {
     ['no `drivers`', view({ type: 'ws' })],
     ['an api of another type', view({ type: 'home-api', drivers: ['*', 'main'] })],
   ])('[03 §6.2] does not count %s', (_, entry) => {
-    expect(wsSeesMain(reading({ ws: entry }))).toBe(false);
+    expect(wsSeesMain(reading({ ws: entry }), [])).toBe(false);
   });
 
   it('[03 §6.2] counts one among others', () => {
     const apis = { home: view({ type: 'home-api', drivers: ['main'] }), ws: view() };
 
-    expect(wsSeesMain(reading(apis))).toBe(true);
-    expect(wsSeesMain(reading())).toBe(false);
+    expect(wsSeesMain(reading(apis), [])).toBe(true);
+    expect(wsSeesMain(reading(), [])).toBe(false);
+  });
+
+  it.each(['not-started', 'running', 'stopping', 'stopped', 'failed'] as const)(
+    '[03 §6.2] counts a `ws` api in `instances` that links `main`, none in `config`: %s',
+    (state) => {
+      expect(wsSeesMain(reading(), [instance({ state })])).toBe(true);
+    },
+  );
+
+  it('[03 §6.2] counts a `ws` instance among others, with `main` among its links', () => {
+    const instances = [
+      instance({ key: 'apis.home', id: 'home', type: 'home-api' }),
+      instance({ links: [driverId('plc'), driverId('main')] }),
+    ];
+
+    expect(wsSeesMain(reading(), instances)).toBe(true);
+  });
+
+  it.each([
+    ['does not link `main`', instance({ links: [driverId('plc')] })],
+    ['has no links', instance({ links: [] })],
+    ['is of another type', instance({ type: 'home-api' })],
+    ['is a driver', instance({ key: 'drivers.ws', kind: 'driver' })],
+  ])('[03 §6.2] does not count an instance that %s', (_, info) => {
+    expect(wsSeesMain(reading(), [info])).toBe(false);
   });
 });
