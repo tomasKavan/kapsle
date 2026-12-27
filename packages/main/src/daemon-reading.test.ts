@@ -1,11 +1,12 @@
 // The `config` reading shows the files as `main` last read them (03 §2.3).
-import { writeFile } from 'node:fs/promises';
-import type { ControlSnapshot, Issue } from '@kapsle/module-sdk';
+import { rm, writeFile } from 'node:fs/promises';
+import type { ControlSnapshot, Issue, Value } from '@kapsle/module-sdk';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import type { Daemon } from './daemon.js';
 import { ApplyHarness, ok, secretEntry, type Entries } from './testing/apply-fixtures.js';
-import { HIDDEN, refIn } from './testing/secret-fixtures.js';
+import { revisionName } from './testing/revision-fixtures.js';
+import { at as valueAt, HIDDEN, refIn } from './testing/secret-fixtures.js';
 
 let h: ApplyHarness;
 
@@ -222,5 +223,122 @@ describe('a file that stops parsing', () => {
     expect(issuesOf('OLD')).toEqual(ofEntry);
     expect(ofDynamic).toHaveLength(1);
     expect(at('dynamic')).toEqual(ofDynamic);
+  });
+});
+
+describe('a deleted dynamic file', () => {
+  const OLD_COPY = { revision: 5, drivers: RUNNING };
+  /** A static api that links the dynamic driver `A`: without `A` the config is rejected. */
+  const LINKS_A: Entries = { S: ok('s', { drivers: ['A'] }) };
+
+  /** A daemon at revision 5 whose dynamic file is then deleted. */
+  async function deleted(apis: Entries = {}): Promise<Daemon> {
+    await h.writeStatic({ apis });
+    await h.writeDynamic(OLD_COPY);
+    const daemon = await h.start();
+    await rm(h.files.dynamic);
+    return daemon;
+  }
+
+  /** The newest copy is there, the dynamic file is not, before any daemon runs. */
+  async function deletedBeforeStart(apis: Entries = {}): Promise<void> {
+    await h.writeStatic({ apis });
+    await h.files.writeRevision(OLD_COPY.revision, OLD_COPY);
+  }
+
+  const idsIn = (content: Value, section: 'drivers' | 'apis'): string[] =>
+    Object.keys(valueAt(content, section) ?? {});
+
+  /** The empty file is revision 6, with its copy; the copy of 5 is kept. */
+  async function expectEmptyRevision6(): Promise<void> {
+    expect(await h.files.revisionNames()).toEqual([revisionName(5), revisionName(6)]);
+    for (const content of [await h.files.readDynamic(), await h.files.readRevision(6)]) {
+      expect(content).toMatchObject({ revision: 6 });
+      expect(idsIn(content, 'drivers')).toEqual([]);
+      expect(idsIn(content, 'apis')).toEqual([]);
+    }
+    expect(await h.files.readRevision(5)).toEqual(OLD_COPY);
+  }
+
+  it('[03 §5.1] reload: an empty file under a new revision, with its copy', async () => {
+    const daemon = await deleted();
+
+    expect(await daemon.reload()).toMatchObject({ ok: true });
+
+    await expectEmptyRevision6();
+  });
+
+  it('[03 §2.3] reload: `config` shows the new revision and no dynamic entries', async () => {
+    const daemon = await deleted();
+
+    await daemon.reload();
+
+    expect(config().revision).toBe(6);
+    expect(config().drivers).toEqual({});
+    expect(config().apis).toEqual({});
+  });
+
+  it('[03 §5.1] start: the same file, copy and reading', async () => {
+    await deletedBeforeStart();
+
+    await h.start();
+
+    await expectEmptyRevision6();
+    expect(config().revision).toBe(6);
+    expect(config().drivers).toEqual({});
+    expect(config().apis).toEqual({});
+  });
+
+  it('[03 §5.1] a rejected reload writes them too', async () => {
+    const daemon = await deleted(LINKS_A);
+
+    expect((await daemon.reload()).ok).toBe(false);
+
+    await expectEmptyRevision6();
+    expect(config().revision).toBe(6);
+    expect(config().drivers).toEqual({});
+    expect(Object.keys(config().apis)).toEqual(['S']);
+  });
+
+  it('[03 §5.1] a rejected start writes the file and the copy too', async () => {
+    await deletedBeforeStart(LINKS_A);
+
+    await expect(h.start()).rejects.toThrow('not started');
+
+    await expectEmptyRevision6();
+  });
+
+  it.each([
+    ['an accepted', {}, true],
+    ['a rejected', LINKS_A, false],
+  ])(
+    '[03 §5.1] the reload after %s one makes no further revision',
+    async (_, apis: Entries, accepted) => {
+      const daemon = await deleted(apis);
+      expect((await daemon.reload()).ok).toBe(accepted);
+      await expectEmptyRevision6();
+      const before = await h.configFiles();
+
+      expect((await daemon.reload()).ok).toBe(accepted);
+
+      expect(await h.configFiles()).toEqual(before);
+      expect(config().revision).toBe(6);
+    },
+  );
+
+  it('[03 §8] a rollback to the revision before the deletion brings the entries back', async () => {
+    const daemon = await deleted();
+    await daemon.reload();
+    expect(config().revision).toBe(6);
+    // `rollback` applies the entries of the kept revision as the candidate (03 §3.3)
+    expect(await h.files.readRevision(5)).toEqual(OLD_COPY);
+
+    expect(await h.applied({ drivers: { set: RUNNING } })).toMatchObject({ revision: 7 });
+
+    expect(await h.files.readDynamic()).toMatchObject({ revision: 7, drivers: RUNNING });
+    expect(config().drivers).toEqual({
+      A: view('dynamic', 'active', ok('a')),
+      B: view('dynamic', 'active', ok('b')),
+    });
   });
 });
