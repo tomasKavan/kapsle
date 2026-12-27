@@ -1,6 +1,7 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { driverKit } from '@kapsle/driver-kit';
+import { createLineTransport } from '@kapsle/line-kit';
 import { FakeLogger } from '@kapsle/module-sdk/testing';
 import { ws } from '@kapsle/ws-kit';
 import { describe, expect, it } from 'vitest';
@@ -30,11 +31,14 @@ describe('hostKits', () => {
     expect(ws.refusal(4401, 'no auth')).toMatchObject({ code: 4401, reason: 'no auth' });
   });
 
-  it.each([
-    ['modbus', 'driver'],
-    ['line', 'driver'],
-  ] as const)('[04 §5.1a] %s, which has no code yet, is an empty namespace', (name, kind) => {
-    const namespace = new Map<string, unknown>(Object.entries(hostKits[kind])).get(name);
+  it('[04 §5.1a] `driver.line` gives createLineTransport', () => {
+    const namespaces = new Map<string, unknown>(Object.entries(hostKits.driver));
+
+    expect(namespaces.get('line')).toHaveProperty('createLineTransport', createLineTransport);
+  });
+
+  it('[04 §5.1a] modbus, which has no code yet, is an empty namespace', () => {
+    const namespace = new Map<string, unknown>(Object.entries(hostKits.driver)).get('modbus');
 
     expect(namespace).toBeTypeOf('object');
     expect(Object.keys(namespace ?? {})).toEqual([]);
