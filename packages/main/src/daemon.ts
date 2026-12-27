@@ -18,7 +18,6 @@ import { checkContents, storedSecrets, type CheckedConfig } from './check-conten
 import { ControlState } from './control-state.js';
 import { checkCandidate, writeCandidate, type ApplyDeps } from './daemon-apply.js';
 import {
-  followMove,
   reloadDaemon,
   targetsOf,
   type DaemonReload,
@@ -230,7 +229,7 @@ async function boot(
           move: failedMove !== undefined,
           onMoved: async (moved, before) => {
             noteMove(moved, before);
-            const dynamic = await followMove(running.config.dynamic, before, moved.content);
+            const dynamic = await moved.follow(running.config.dynamic);
             running.config = { ...running.config, dynamic };
           },
           keepRevisions: running.config.main.keepRevisions,

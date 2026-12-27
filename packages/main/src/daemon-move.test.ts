@@ -559,6 +559,58 @@ describe('a left-out entry the move rewrites', () => {
     expect(result).toMatchObject({ ok: false });
     expect(result.issues.map(({ path }) => path)).toContainEqual(['drivers', 'BAD', 'host']);
   });
+
+  /**
+   * The reload that moves the values reads another `host` of `BAD` and is rejected. Then `BAD` is
+   * edited by hand again, with `keys`; without a `password` among them its ref stays.
+   */
+  async function editAfterRejected(
+    keys: Readonly<Record<string, Value>>,
+  ): Promise<Awaited<ReturnType<ApplyHarness['start']>>> {
+    const daemon = await startUnmoved();
+    await editUnmoved({}, bad(6));
+    expect(await daemon.reload()).toMatchObject({ ok: false });
+    expect(unmoved()).toBeUndefined();
+    const moved = await h.files.readDynamic();
+    passwordRef(moved, 'BAD');
+    const drivers = z.record(z.string(), entrySchema).parse(at(moved, 'drivers'));
+    const revision = z.number().parse(at(moved, 'revision'));
+    await h.files.writeDynamic({
+      revision,
+      drivers: { ...drivers, BAD: { ...drivers['BAD'], type: 'module-secret', ...keys } },
+    });
+    return daemon;
+  }
+
+  it('[02 §7.1] edited back after that rejected reload, it stays left out', async () => {
+    const daemon = await editAfterRejected({ host: 5 });
+
+    expect(await daemon.reload()).toMatchObject({ ok: true });
+
+    expect(h.control.snapshot().config.drivers['BAD']).toMatchObject({ state: 'left-out' });
+  });
+
+  it('[02 §7.1] edited back after that rejected reload, it blocks no apply', async () => {
+    const daemon = await editAfterRejected({ host: 5 });
+    await daemon.reload();
+
+    await expectNotBlocked();
+  });
+
+  it.each([
+    ['another invalid `host`', { host: 7 }],
+    ['the old `host` and a new password', { host: 5, password: 'new-pa55' }],
+  ] as const)(
+    '[02 §7.1] given %s after that rejected reload, it rejects the next',
+    async (_what, keys) => {
+      const daemon = await editAfterRejected(keys);
+
+      const result = await daemon.reload();
+
+      expect(result).toMatchObject({ ok: false });
+      expect(result.issues.map(({ path }) => path)).toContainEqual(['drivers', 'BAD', 'host']);
+    },
+  );
 });
 
 describe('what shows the value', () => {
