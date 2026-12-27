@@ -2,6 +2,8 @@
 import type { ConfigReading } from '@kapsle/module-sdk';
 import { z } from 'zod';
 
+import type { SeenInstance } from './listen.js';
+
 /** Only what this api reads is checked. */
 const readingShape = z.looseObject({
   revision: z.number(),
@@ -18,6 +20,15 @@ const readingShape = z.looseObject({
 export const configAnswer: z.ZodType<ConfigReading> = z.custom<ConfigReading>(
   (value) => readingShape.safeParse(value).success,
 );
+
+const instancesShape = z.array(
+  z.looseObject({ kind: z.string(), type: z.string(), links: z.array(z.string()) }),
+);
+
+/** The `instances` reading (03 §2.3). */
+export const instancesAnswer: z.ZodType<readonly SeenInstance[]> = z.custom<
+  readonly SeenInstance[]
+>((value) => instancesShape.safeParse(value).success);
 
 /** What of a `ws` entry, as in the file, says its URL (03 §7). */
 export interface WsFileEntry {
