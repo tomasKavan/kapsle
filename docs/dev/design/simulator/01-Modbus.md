@@ -13,6 +13,7 @@ startSim(opts: {
 interface Sim {                                  // one line; two lines are two sims
   readonly endpoint: Endpoint
   unit(id: number): SimUnit
+  addUnit(id: number, memory: SimMemory): void   // §1.1
   readonly requests: readonly { unit: number; fn: number; address: number; count: number }[]
   close(): Promise<void>
 }
@@ -37,6 +38,30 @@ expect(sim.unit(1).get('Digital Output 1.1')).toBe(false)   // check what kapsle
 sim.unit(1).fault('late-response', { ms: 800 })
 ```
 
+### 1.1. A unit from a memory
+
+For the `modbus-kit` contract ([11 §9.1](../kapsle/11-Modbus-driver.md#91-fakes)), whose cases choose the addresses. A simulated device is always a `map`: its addresses come from the vendor.
+
+```ts
+interface SimMemory {                                      // address → first value
+  coils?: Readonly<Record<number, boolean>>
+  discreteInputs?: Readonly<Record<number, boolean>>
+  holdingRegisters?: Readonly<Record<number, number>>      // 0…65535
+  inputRegisters?: Readonly<Record<number, number>>
+}
+```
+
+```ts
+const sim = await startSim({ transport: 'tcp', units: [] })
+sim.addUnit(1, { discreteInputs: { 0: true }, holdingRegisters: { 0: 10, 65535: 11 } })
+// FC2 at 0 → true · FC3 at 1 → illegal-data-address · FC1 → illegal-function
+sim.unit(1).gone()
+```
+
+- It is served from the next request on, by the rules of §3–§5. A space left out is one the unit does not have.
+- It has no names: `set` and `get` throw as for any unknown name, and `onWrite` never calls back.
+- `addUnit` throws when the sim already serves the id, or when the id (0–255), an address or a value is out of range.
+
 ## 2. Transports
 
 | `transport` | Endpoint |
@@ -51,17 +76,18 @@ Without `socat`, `startSim` fails with an error that says so. Serial tests are n
 | Space | Function codes |
 |---|---|
 | coils | 1, 5, 15 |
+| discrete inputs | 2; no vendor map has this space |
 | holding registers | 3, 6, 16 |
 | input registers | 4 |
 
 | Request | Answer |
 |---|---|
-| another function code, or a space the map does not have | exception `illegal-function` |
-| any address outside the map, also inside a longer block | exception `illegal-data-address` |
+| another function code, or a space the unit does not have | exception `illegal-function` |
+| any address the unit does not have, also inside a longer block | exception `illegal-data-address` |
 | write to a read-only item | exception `illegal-data-address` |
 | a unit id the sim does not serve | nothing |
 
-A refused request changes nothing. A write to unit 0 (broadcast) is ignored.
+A refused request changes nothing. A write to unit 0 (broadcast) is ignored, also when the sim serves unit 0; a read of a served unit 0 is answered.
 
 ## 4. Fixed rules
 
@@ -119,6 +145,7 @@ interface RawLine {
 - CRC and MBAP framing against the examples in the Modbus specification.
 - Each function code, and each row of the §3 request table.
 - Each fault at frame level.
+- A unit from a memory (§1.1): each space, addresses 0 and 65535, each reason to throw, a fault and `gone()`.
 - Map loading: [03 §4](03-Unipi-device.md#4-tests).
 
 **Tier 2/3.** Cases of the code under test, run over the simulator.
