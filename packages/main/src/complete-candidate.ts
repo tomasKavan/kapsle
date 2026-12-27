@@ -36,7 +36,8 @@ export interface CompletedCandidate {
 
 /**
  * An entry the candidate leaves as the reading shows it, and one the reading does not show as
- * dynamic, stay as the file has them. A dynamic entry of the reading that is absent is removed.
+ * dynamic, stay as the file has them: one a hand edit removed stays removed. A dynamic entry of the
+ * reading that is absent is removed.
  */
 export async function completeCandidate(
   input: CompleteCandidateInput,
@@ -58,8 +59,9 @@ export async function completeCandidate(
     for (const [id, entry] of Object.entries(sent)) {
       const current = Object.hasOwn(written, id) ? written[id] : undefined;
       const view = shown.get(id);
-      if (view !== undefined && current !== undefined && isDeepStrictEqual(entry, view.entry)) {
-        entries.set(id, current);
+      if (view !== undefined && file !== undefined && isDeepStrictEqual(entry, view.entry)) {
+        // none: a hand edit removed it, and its reload was rejected, so the reading still shows it
+        if (current !== undefined) entries.set(id, current);
         continue;
       }
       const key: InstanceKey = `${section}.${id}`;

@@ -12,6 +12,7 @@ import type {
 
 import { adoptDynamicFile } from './adopt-dynamic-file.js';
 import { assemblePlugins, type AssemblePluginsInput } from './assemble-plugins.js';
+import { checkSkeleton } from './check-skeleton.js';
 import { checkContents, storedSecrets, type CheckedConfig } from './check-contents.js';
 import { ControlState } from './control-state.js';
 import { checkCandidate, writeCandidate, type ApplyDeps } from './daemon-apply.js';
@@ -19,6 +20,7 @@ import {
   reloadDaemon,
   targetsOf,
   type DaemonReload,
+  type LastRead,
   type ReloadSteps,
   type RunningDaemon,
   type Spawned,
@@ -131,7 +133,12 @@ async function boot(
     log.warn('plugin package not loaded', { package: pkg.name, reason: pkg.detail });
   }
   const registry = createPluginRegistry(assembly.manifest, hostKits);
+  // replaced as soon as the files are read; the daemon does not start when they cannot be
+  let read: LastRead = { staticContent: {}, dynamic: undefined, revision: 0 };
   const config = await checkFiles(options, registry, log, {
+    onRead: (files) => {
+      read = files;
+    },
     onChecked: async ({ logging }) => {
       if (logging !== undefined) await applyLogging(sinks, logging);
     },
@@ -150,6 +157,7 @@ async function boot(
   const running: RunningDaemon = {
     dynamicConfig: config.main.dynamicConfig,
     config,
+    read,
     runners: new Map(),
   };
   const { builtInRoot, systemRoot, stateDir } = options;
@@ -199,14 +207,20 @@ async function boot(
     reloadDaemon(running, {
       registry,
       log,
-      checkFiles: (dynamicConfig) => checkFiles(options, registry, log, { dynamicConfig }),
+      checkFiles: (dynamicConfig) =>
+        checkFiles(options, registry, log, {
+          dynamicConfig,
+          onRead: (files) => {
+            running.read = files;
+          },
+        }),
       report: (issues, accepted) => {
         logIssues(issues, accepted ? warn : errorLine(log));
       },
       shown: {
         rejected: (issues) => {
           ended();
-          state.rejected(issues);
+          state.rejected(issues, running.read.revision);
         },
         publish: (files, issues, progress) => state.publish(files, issues, progress),
         progress: (progress) => {
@@ -250,7 +264,7 @@ async function boot(
       };
       queue
         .run(async () => {
-          if (baseRevision !== running.config.revision) {
+          if (baseRevision !== running.read.revision) {
             end(refused('conflict', 'The config has changed since it was read'));
             return;
           }
@@ -361,7 +375,8 @@ function serialized(ready: Promise<void>) {
  * Steps 2–5 of 02 §7. Logs the issues of a failed check; those of an accepted one are the caller's.
  * A hand edit of the dynamic file is stored first, whatever the checks then say (03 §5.1).
  *
- * `dynamicConfig` replaces the static file's key. `onChecked` runs after step 4.
+ * `dynamicConfig` replaces the static file's key. `onRead` runs once both files are read, whatever
+ * the checks then say; `onChecked` runs after step 4.
  */
 async function checkFiles(
   { stateDir, configDir }: DaemonOptions,
@@ -369,9 +384,11 @@ async function checkFiles(
   log: Logger,
   {
     dynamicConfig,
+    onRead,
     onChecked,
   }: {
     readonly dynamicConfig?: boolean;
+    readonly onRead: (files: LastRead) => void;
     readonly onChecked?: (main: MainConfig) => Promise<void>;
   },
 ): Promise<CheckedConfig> {
@@ -387,11 +404,19 @@ async function checkFiles(
   const read = await readConfigFiles(files, dynamicConfig);
   if (!read.ok) return failed(read.issues);
   let { contents } = read;
+  const noteRead = (): void => {
+    const { staticContent, dynamic } = contents;
+    const content = dynamic.state === 'read' ? dynamic.content : undefined;
+    const revision = content === undefined ? 0 : checkSkeleton(content, 'dynamic').revision;
+    onRead({ staticContent, dynamic: content, revision });
+  };
+  noteRead();
   let merged = mergeConfig(contents);
   if (!merged.ok) return failed(merged.issues);
   const adopted = await adopt(contents, stateDir, merged.main.keepRevisions, registry, log);
   if (adopted !== contents) {
     contents = adopted;
+    noteRead();
     merged = mergeConfig(contents);
     if (!merged.ok) return failed(merged.issues);
   }

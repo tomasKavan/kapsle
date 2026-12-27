@@ -80,15 +80,19 @@ export class ControlState {
     this.changed();
   }
 
-  /** A reload failed a check: the config shown and its issues stay, with why it failed. */
-  rejected(issues: readonly Issue[]): void {
+  /**
+   * A reload failed a check: the config shown and its issues stay, with why it failed. `revision`
+   * is that of the dynamic file as read, so an apply from before a hand edit is `conflict`.
+   */
+  rejected(issues: readonly Issue[], revision: number): void {
     this.#update((reading, kept) => ({
       ...reading,
+      revision,
       issues: [
         ...kept,
         ...issues.filter((issue) => !kept.some((one) => isDeepStrictEqual(one, issue))),
       ],
-      reload: { revision: reading.revision, phase: 'rejected', results: {} },
+      reload: { revision, phase: 'rejected', results: {} },
     }));
   }
 

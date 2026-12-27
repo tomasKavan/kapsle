@@ -48,6 +48,16 @@ export interface CheckedFiles extends ReloadConfig {
   readonly dynamic: Value | undefined;
 }
 
+/** The files as last read, also by a reload that was then rejected (03 §3.1). */
+export interface LastRead {
+  /** The static file as written. */
+  readonly staticContent: Value;
+  /** The dynamic file as written; `undefined` when it was not read or does not parse. */
+  readonly dynamic: Value | undefined;
+  /** The dynamic file's; 0 without one. */
+  readonly revision: number;
+}
+
 /** A spawned runner and the config it is to be configured with. */
 export interface Spawned {
   readonly runner: Runner<unknown>;
@@ -59,6 +69,8 @@ export interface RunningDaemon {
   /** `main.dynamicConfig` of startup: a change takes effect at a restart only. */
   readonly dynamicConfig: boolean;
   config: CheckedFiles;
+  /** Ahead of `config` after a rejected reload: what an apply starts from. */
+  read: LastRead;
   /** One per instance of `config`, but for one whose spawn failed. */
   readonly runners: Map<InstanceKey, Runner<unknown>>;
 }

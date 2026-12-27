@@ -2,6 +2,7 @@
 import type { Issue } from '@kapsle/module-sdk';
 import { z } from 'zod';
 
+/** Parses one `Issue` of a control message. */
 export const issue: z.ZodType<Issue> = z.object({
   path: z.array(z.union([z.string(), z.number()])).readonly(),
   code: z.enum([

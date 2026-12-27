@@ -26,6 +26,7 @@ export interface CheckContentsInput {
   readonly onChecked?: (main: MainConfig) => Promise<void>;
 }
 
+/** `ok: false` holds all issues of the step that failed. Rejects when `onChecked` does. */
 export async function checkContents(input: CheckContentsInput): Promise<CheckedConfig> {
   const { contents, merged, registry, log, secrets, onChecked } = input;
   const checked = await checkInstances({ config: merged, registry, log, secrets });

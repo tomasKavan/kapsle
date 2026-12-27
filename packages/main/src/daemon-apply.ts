@@ -51,16 +51,16 @@ export async function checkCandidate(
   candidate: DynamicFile,
   { stateDir, registry, log }: ApplyDeps,
 ): Promise<CandidateCheck> {
-  const before = daemon.config;
+  const { config: before, read } = daemon;
   const { drivers, apis, secrets, issues } = await completeCandidate({
     candidate,
     reading,
-    file: before.dynamic,
+    file: read.dynamic,
     registry,
   });
   const contents = {
-    staticContent: before.staticContent,
-    dynamic: { state: 'read', content: { revision: before.revision, drivers, apis } },
+    staticContent: read.staticContent,
+    dynamic: { state: 'read', content: { revision: read.revision, drivers, apis } },
   } as const;
   const merged = mergeConfig(contents);
   const next: CheckedConfig = merged.ok
@@ -92,8 +92,8 @@ const blocks = (next: CheckedFiles, before: CheckedFiles): boolean =>
   next.issues.some((issue) => !isTolerated(issue, before, next));
 
 /**
- * Writes the files of a checked candidate (03 §5.2) and returns their revision, above that of the
- * file and of every kept copy. Rejects when the secrets file cannot take the new secrets.
+ * Writes the files of a checked candidate (03 §5.2), which are then the last read ones, and returns
+ * their revision, above that of the file and of every kept copy. Rejects when the secrets file cannot take the new secrets.
  */
 export async function writeCandidate(
   daemon: RunningDaemon,
@@ -101,15 +101,17 @@ export async function writeCandidate(
   { stateDir, registry }: ApplyDeps,
 ): Promise<number> {
   const newest = (await listRevisions(stateDir)).at(-1);
-  const revision = Math.max(daemon.config.revision, newest ?? 0) + 1;
+  const revision = Math.max(daemon.read.revision, newest ?? 0) + 1;
+  const content = { revision, drivers, apis };
   const written = await writeConfig({
     stateDir,
     keepRevisions,
-    content: { revision, drivers, apis },
+    content,
     secrets,
     registry,
   });
   if (!written.ok) throw new Error('the secrets file cannot be read: nothing is written');
+  daemon.read = { ...daemon.read, dynamic: content, revision };
   return revision;
 }
 
