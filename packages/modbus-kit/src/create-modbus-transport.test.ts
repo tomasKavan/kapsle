@@ -73,16 +73,34 @@ const registers = (...values: number[]): number[] => [
 class TestLine extends FakeLineTransport {
   readonly order: ('flush' | 'write')[] = [];
   refuseWrites = false;
+  /** The next `write` puts its bytes on the line and stays pending; this rejects it. */
+  holdWrite = false;
+  rejectHeldWrite: (() => void) | undefined;
+  /** The next `flush` stays pending; this resolves it. */
+  holdFlush = false;
+  releaseFlush: (() => void) | undefined;
 
   override write(bytes: Uint8Array): Promise<void> {
     if (this.refuseWrites) return Promise.reject(new Error('the line did not take it'));
     this.order.push('write');
-    return super.write(bytes);
+    const written = super.write(bytes);
+    if (!this.holdWrite) return written;
+    this.holdWrite = false;
+    return new Promise((_resolve, reject) => {
+      this.rejectHeldWrite = () => {
+        reject(new Error('the line did not take it'));
+      };
+    });
   }
 
   override flush(): Promise<void> {
     this.order.push('flush');
-    return super.flush();
+    const flushed = super.flush();
+    if (!this.holdFlush) return flushed;
+    this.holdFlush = false;
+    return new Promise((resolve) => {
+      this.releaseFlush = resolve;
+    });
   }
 }
 
@@ -1098,5 +1116,93 @@ describe.each(KINDS)('[11 §9] limits, %s', (kind) => {
 
     expect(rig.line.written).toHaveLength(2);
     expect([rig.t.health(1), rig.t.health()]).toEqual(health);
+  });
+});
+
+describe('[11 §4] the line that the config builds', () => {
+  // Without `deps.line`. Nothing is opened before `open()`, so no case here touches a port or socket.
+  const build = (config: ModbusTransportConfig) => createModbusTransport(config, fakeContext());
+  const tcp = { kind: 'modbus-tcp', host: '192.0.2.1', port: 502 } as const;
+  const rtu = { kind: 'modbus-rtu', path: '/dev/ttyUSB0', baudRate: 9600 } as const;
+
+  it.each<[string, ModbusTransportConfig]>([
+    ['tcp', tcp],
+    ['rtu with the default character format', rtu],
+    ['rtu with its own character format', { ...rtu, dataBits: 7, stopBits: 2, parity: 'even' }],
+  ])('[11 §4] %s is built and not yet opened', (_name, config) => {
+    expect(build(config).health()).toEqual({
+      state: 'unknown',
+      consecutiveFailures: 0,
+      lastSuccessAt: null,
+    });
+  });
+
+  it.each<[string, ModbusTransportConfig]>([
+    ['an empty `host`', { ...tcp, host: '' }],
+    ['a `port` of 0', { ...tcp, port: 0 }],
+    ['a `port` of 65536', { ...tcp, port: 65536 }],
+    ['an empty `path`', { ...rtu, path: '' }],
+  ])('[13 §7] %s is rejected at construction', (_name, config) => {
+    expect(() => build(config)).toThrow(/`(host|port|path)`/);
+  });
+});
+
+/** A request that ended before it reached the wire: nothing sent, nothing recorded (11 §4). */
+function expectNeverSent(rig: Rig, unitId: number, written: number): void {
+  expect(rig.line.written).toHaveLength(written);
+  expect(rig.t.health(unitId)).toMatchObject(unit('unknown', 0));
+}
+
+describe('[11 §9] a deadline that passes before the request is on the wire', () => {
+  it('[11 §9] rtu: in the t3.5 pause it is a `timeout`, nothing sent, no health change', async () => {
+    // At 1200 baud the pause is 32 ms.
+    const rig = await setup('rtu', { baudRate: 1200 });
+    await rig.exchange(() => rig.read(1));
+    const deadline = deadlineFrom(rig.clock, millis(10));
+
+    const outcome = await rig.silence(() =>
+      rig.t.readHoldingRegisters({ unitId: 2, address: 0, count: 1, deadline }),
+    );
+    await rig.clock.advance(millis(1000));
+
+    expect(outcome).toMatchObject(TIMEOUT);
+    expectNeverSent(rig, 2, 1);
+    expect(rig.t.health()).toMatchObject(unit('online', 0));
+    expect(await rig.exchange(() => rig.read(2))).toMatchObject({ ok: true });
+  });
+
+  it('[11 §9] rtu: during the flush it is a `timeout`, nothing sent, no health change', async () => {
+    const rig = await setup('rtu');
+    rig.line.holdFlush = true;
+    const deadline = deadlineFrom(rig.clock, millis(10));
+    const watched = rig.watch(rig.t.readHoldingRegisters({ ...at, count: 1, deadline }));
+
+    await rig.until(11);
+    expect(watched.value).toMatchObject(TIMEOUT);
+    expect(rig.line.releaseFlush, 'the flush was asked for').toBeDefined();
+    rig.line.releaseFlush?.();
+    await rig.clock.advance(millis(1000));
+
+    expectNeverSent(rig, 1, 0);
+    expect(rig.t.health()).toMatchObject(unit('unknown', 0));
+    expect(await rig.exchange(() => rig.read())).toMatchObject({ ok: true });
+  });
+});
+
+describe.each(KINDS)('[11 §5] a write that rejects late, %s', (kind) => {
+  it('[11 §5] after its request ended it does not touch the next request', async () => {
+    const rig = await setup(kind, { timeoutMs: 100 });
+    rig.line.holdWrite = true;
+    expect(await rig.silence(() => rig.read())).toMatchObject(TIMEOUT);
+
+    const next = rig.watch(rig.read());
+    const frame = await rig.sent(1);
+    expect(rig.line.rejectHeldWrite, 'the first write is still pending').toBeDefined();
+    rig.line.rejectHeldWrite?.();
+    await rig.settle();
+    expect(next.done).toBe(false);
+    await rig.answer(frame, registers(7));
+
+    expect(await rig.result(next)).toEqual({ ok: true, result: [7] });
   });
 });
