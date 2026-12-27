@@ -1,4 +1,3 @@
-import { randomBytes } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import type { InstanceKey, Issue, PluginRegistry, Value } from '@kapsle/module-sdk';
 import { stringify } from 'yaml';
@@ -14,6 +13,7 @@ import { isSecretRef } from './secret-ref.js';
 import type { Secret, Secrets } from './secrets.js';
 import { HIDDEN } from './show-entry.js';
 import { listRevisions, readStored, revisionPath, secretsPath } from './state-files.js';
+import { newSecretRef } from './store-secrets.js';
 import { replaceCopy, replaceDynamicFile } from './write-config.js';
 
 export interface MoveSensitiveInput {
@@ -98,8 +98,7 @@ export async function moveSensitive(input: MoveSensitiveInput): Promise<MoveSens
     const id = memberValue(at, value);
     let ref = known.get(id);
     if (ref === undefined) {
-      // hex, so never `static` or `hidden`
-      ref = randomBytes(10).toString('hex');
+      ref = newSecretRef();
       added[ref] = { owner: key, value };
       known.set(id, ref);
     }

@@ -1,5 +1,4 @@
 import { join } from 'node:path';
-import { isDeepStrictEqual } from 'node:util';
 import { createPluginRegistry, SystemClock, systemCalendar } from '@kapsle/module-sdk';
 import type {
   ApplyResult,
@@ -19,6 +18,7 @@ import { checkContents, storedSecrets, type CheckedConfig } from './check-conten
 import { ControlState } from './control-state.js';
 import { checkCandidate, writeCandidate, type ApplyDeps } from './daemon-apply.js';
 import {
+  followMove,
   reloadDaemon,
   targetsOf,
   type DaemonReload,
@@ -140,8 +140,11 @@ async function boot(
   let read: LastRead = { staticContent: {}, dynamic: undefined, revision: 0 };
   // a move of newly `sensitive` values that failed: a reload repeats it (03 §4)
   let failedMove: { readonly unmoved: readonly number[] } | undefined;
-  const noteMove = (moved: MoveSensitive): void => {
-    failedMove = moved.ok ? undefined : { unmoved: moved.unmoved };
+  const noteMove = (moved: MoveSensitive, before: Value | undefined): void => {
+    // a dynamic file that does not parse still has its values to move, once it does
+    const unread = before === undefined && failedMove !== undefined;
+    if (!moved.ok) failedMove = { unmoved: moved.unmoved };
+    else failedMove = unread ? { unmoved: [] } : undefined;
   };
   const config = await checkFiles(options, registry, log, {
     move: true,
@@ -222,12 +225,10 @@ async function boot(
         checkFiles(options, registry, log, {
           dynamicConfig,
           move: failedMove !== undefined,
-          onMoved: (moved, before) => {
-            noteMove(moved);
-            // the move is no edit: a left-out entry it rewrote stays tolerated (02 §7.1)
-            if (isDeepStrictEqual(running.config.dynamic, before)) {
-              running.config = { ...running.config, dynamic: moved.content };
-            }
+          onMoved: async (moved, before) => {
+            noteMove(moved, before);
+            const dynamic = await followMove(running.config.dynamic, before, moved.content);
+            running.config = { ...running.config, dynamic };
           },
           onRead: (files) => {
             running.read = files;
@@ -412,7 +413,7 @@ async function checkFiles(
     readonly dynamicConfig?: boolean;
     readonly move: boolean;
     /** `before` is the dynamic file's content the move started from. */
-    readonly onMoved: (moved: MoveSensitive, before: Value | undefined) => void;
+    readonly onMoved: (moved: MoveSensitive, before: Value | undefined) => void | Promise<void>;
     readonly onRead: (files: LastRead) => void;
     readonly onChecked?: (main: MainConfig) => Promise<void>;
   },
@@ -446,7 +447,7 @@ async function checkFiles(
   if (move && contents.dynamic.state !== 'off') {
     const before = contents.dynamic.state === 'read' ? contents.dynamic.content : undefined;
     const moved = await moveSensitive({ stateDir, content: before, registry });
-    onMoved(moved, before);
+    await onMoved(moved, before);
     if (!moved.ok) {
       const { kind, unmoved, error } = moved;
       log.error('newly sensitive values are not moved', error, { kind, unmoved });
