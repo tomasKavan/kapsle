@@ -4,7 +4,8 @@
 
 ```ts
 
-import type { Clock } from '@kapsle/module-sdk';
+import { Clock } from '@kapsle/module-sdk';
+import type { FakeClock } from '@kapsle/module-sdk/testing';
 import type { Millis } from '@kapsle/module-sdk';
 
 // @public
@@ -12,7 +13,8 @@ export function lineTransportContract(make: () => LineTransportHarness | Promise
 
 // @public
 export interface LineTransportHarness {
-    readonly clock: Clock;
+    arrive(bytes: Uint8Array): Promise<void>;
+    readonly clock: Clock & Pick<FakeClock, 'advance'>;
     close(): Promise<void>;
     drop(): Promise<void>;
     // (undocumented)
@@ -21,7 +23,7 @@ export interface LineTransportHarness {
     received(count: number): Promise<Uint8Array>;
     restore(): Promise<void>;
     retry(): Promise<void>;
-    send(bytes: Uint8Array): Promise<void>;
+    send(bytes: Uint8Array): void;
 }
 
 // (No @packageDocumentation comment for this package)
