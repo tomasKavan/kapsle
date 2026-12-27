@@ -36,7 +36,7 @@ async function setup(kind: 'tcp' | 'serial', timeoutMs = 200) {
 e2e(config, (test) => {
   for (const kind of ['tcp', 'serial'] as const) {
     test(
-      `[03 §1.2.2] ${kind}: ${String(TRANSACTIONS)} transactions, each reply matches its request`,
+      `[basics/03 §1.2.2] ${kind}: ${String(TRANSACTIONS)} transactions, each reply matches its request`,
       { timeout: 300_000 },
       async () => {
         // The pauses between RTU frames have their own Tier 1 test.
