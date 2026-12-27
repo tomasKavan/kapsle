@@ -4,6 +4,100 @@
 
 ```ts
 
+import type { CallOutcome } from '@kapsle/module-sdk';
+import type { Deadline } from '@kapsle/module-sdk';
+
+// @public
+export const MODBUS_EXCEPTION_KINDS: readonly ModbusExceptionKind[];
+
+// @public
+export type ModbusExceptionKind = 'illegal-function' | 'illegal-data-address' | 'illegal-data-value' | 'slave-device-failure' | 'acknowledge' | 'slave-device-busy' | 'negative-acknowledge' | 'memory-parity-error' | 'gateway-path-unavailable' | 'gateway-target-device-failed-to-respond' | 'unknown-exception';
+
+// @public
+export interface ModbusHealth {
+    // (undocumented)
+    readonly consecutiveFailures: number;
+    readonly lastSuccessAt: Date | null;
+    // (undocumented)
+    readonly state: 'unknown' | 'probing' | 'online' | 'degraded' | 'offline';
+}
+
+// @public
+export interface ModbusRequestBase {
+    readonly address: number;
+    readonly deadline?: Deadline;
+    readonly unitId: number;
+}
+
+// @public
+export interface ModbusTransport {
+    // (undocumented)
+    close(): Promise<void>;
+    health(unitId?: number): ModbusHealth;
+    // (undocumented)
+    open(): Promise<void>;
+    readCoils(req: ModbusRequestBase & {
+        readonly count: number;
+    }): Promise<CallOutcome<boolean[], ModbusExceptionKind>>;
+    readDiscreteInputs(req: ModbusRequestBase & {
+        readonly count: number;
+    }): Promise<CallOutcome<boolean[], ModbusExceptionKind>>;
+    readHoldingRegisters(req: ModbusRequestBase & {
+        readonly count: number;
+    }): Promise<CallOutcome<number[], ModbusExceptionKind>>;
+    readInputRegisters(req: ModbusRequestBase & {
+        readonly count: number;
+    }): Promise<CallOutcome<number[], ModbusExceptionKind>>;
+    updateRegister(req: ModbusRequestBase & {
+        readonly mask: number;
+        readonly value: number;
+    }): Promise<CallOutcome<number, ModbusExceptionKind>>;
+    writeMultipleCoils(req: ModbusRequestBase & {
+        readonly values: boolean[];
+    }): Promise<CallOutcome<void, ModbusExceptionKind>>;
+    writeMultipleRegisters(req: ModbusRequestBase & {
+        readonly values: number[];
+    }): Promise<CallOutcome<void, ModbusExceptionKind>>;
+    writeSingleCoil(req: ModbusRequestBase & {
+        readonly value: boolean;
+    }): Promise<CallOutcome<boolean, ModbusExceptionKind>>;
+    writeSingleRegister(req: ModbusRequestBase & {
+        readonly value: number;
+    }): Promise<CallOutcome<number, ModbusExceptionKind>>;
+}
+
+// @public
+export type ModbusTransportConfig = {
+    readonly kind: 'modbus-tcp';
+    readonly host: string;
+    readonly port: number;
+    readonly timeoutMs?: number;
+    readonly maxFailures?: number;
+    readonly probeMs?: number;
+} | {
+    readonly kind: 'modbus-rtu';
+    readonly path: string;
+    readonly baudRate: number;
+    readonly dataBits?: 7 | 8;
+    readonly stopBits?: 1 | 2;
+    readonly parity?: 'none' | 'even' | 'odd';
+    readonly timeoutMs?: number;
+    readonly maxFailures?: number;
+    readonly probeMs?: number;
+}
+/** The `MODBUS_RAW` of another instance (11 §6). The breaker is the wire owner's. */
+| {
+    readonly kind: 'modbus-relay';
+    readonly driverId: string;
+}
+/** The same on another kapsle; `url` is its WS API (11 §4.1). */
+| {
+    readonly kind: 'modbus-remote';
+    readonly url: string;
+    readonly driverId: string;
+    readonly timeoutMs?: number;
+};
+
 // @public
 export const packageName: string;
 
