@@ -1,43 +1,37 @@
 import { once } from 'node:events';
 import { createServer, type Server, type Socket } from 'node:net';
 
-import type { Line, Receive } from './line.js';
-import { mbapFrameLength } from './mbap.js';
+import type { Accept, Line } from './line.js';
 
 const HOST = '127.0.0.1';
 
-/** A Modbus TCP line on `127.0.0.1`, on a free port (simulator/01 §2). */
-export function createTcpLine(receive: Receive): Line {
+/** A line on TCP, on `127.0.0.1` and a free port (simulator/01 §2). */
+export function createTcpLine(accept: Accept): Line {
   const sockets = new Set<Socket>();
   let server: Server;
   let port = 0;
-  let down: NodeJS.Timeout | undefined;
+  /** Settles when the line listens; unset while it is dropped. */
+  let up: Promise<void> | undefined;
+  let closed = false;
 
-  function accept(socket: Socket): void {
+  function connected(socket: Socket): void {
     sockets.add(socket);
-    // A master may reset the connection; `close` follows.
+    // A client may reset the connection; `close` follows.
     socket.on('error', () => socket.destroy());
     socket.on('close', () => sockets.delete(socket));
-    const send = (bytes: Uint8Array): void => {
-      if (socket.writable) socket.write(bytes);
-    };
-
-    let unread = Buffer.alloc(0);
-    socket.on('data', (chunk) => {
-      unread = Buffer.concat([unread, chunk]);
-      // A frame may drop the line: nothing after it is read.
-      while (!socket.destroyed) {
-        const length = mbapFrameLength(unread);
-        if (length === undefined || unread.length < length) break;
-        const frame = unread.subarray(0, length);
-        unread = unread.subarray(length);
-        receive(frame, send);
-      }
+    const read = accept({
+      send: (bytes) => {
+        if (socket.writable) socket.write(bytes);
+      },
+      get gone() {
+        return socket.destroyed;
+      },
     });
+    socket.on('data', read);
   }
 
   async function open(): Promise<void> {
-    server = createServer({ noDelay: true }, accept);
+    server = createServer({ noDelay: true }, connected);
     server.listen(port, HOST);
     await once(server, 'listening');
   }
@@ -45,36 +39,41 @@ export function createTcpLine(receive: Receive): Line {
   /** Stops listening and drops every connection. */
   function shut(): Promise<void> {
     // The callback's only error is that the line is already down.
-    const closed = new Promise<void>((resolve) => {
+    const down = new Promise<void>((resolve) => {
       server.close(() => {
         resolve();
       });
     });
     for (const socket of sockets) socket.destroy();
-    return closed;
+    return down;
   }
 
   return {
-    wire: {
-      send() {
-        throw new Error('a TCP reply goes to the connection of its request');
-      },
-      drop(ms) {
-        void shut();
-        // A port that cannot be taken again is a broken simulator: the rejection stays unhandled.
-        down = setTimeout(() => void open(), ms);
-      },
-    },
     async listen() {
-      await open();
+      up = open();
+      await up;
       const address = server.address();
       if (address === null || typeof address === 'string') throw new Error('no TCP address');
       port = address.port;
       return { kind: 'tcp', host: HOST, port };
     },
-    close() {
-      clearTimeout(down);
+    send(bytes) {
+      for (const socket of sockets) if (socket.writable) socket.write(bytes);
+    },
+    drop() {
+      up = undefined;
       return shut();
+    },
+    restore() {
+      if (closed) return Promise.resolve();
+      up ??= open();
+      return up;
+    },
+    async close() {
+      closed = true;
+      // A server that is still coming up would listen after it was shut.
+      await up;
+      await shut();
     },
   };
 }

@@ -1,8 +1,10 @@
+import { createLine } from './create-line.js';
 import { loadMap } from './load-map.js';
-import { createSerialLine } from './serial-line.js';
+import { mbapFrameLength } from './mbap.js';
+import { readFrames } from './read-frames.js';
+import { rtuFrameLength } from './rtu.js';
 import type { Sim } from './sim.js';
 import { createSlave, type Slave } from './slave.js';
-import { createTcpLine } from './tcp-line.js';
 import { createUnit } from './unit.js';
 
 /**
@@ -21,12 +23,29 @@ export async function startSim(opts: {
   const units = new Map(opts.units.map((unit) => [unit.id, createUnit(loadMap(unit))]));
 
   const serial = opts.transport === 'serial';
-  const createLine = serial ? createSerialLine : createTcpLine;
-  const line = createLine((frame, send) => {
-    slave.receive(frame, send);
-  });
   const framing = serial ? 'rtu' : 'mbap';
-  const slave: Slave = createSlave({ framing, units, wire: line.wire });
+  const line = createLine(
+    opts.transport,
+    readFrames(serial ? rtuFrameLength : mbapFrameLength, (frame, send) => {
+      slave.receive(frame, send);
+    }),
+  );
+  /** Ends a `disconnect` fault. */
+  let back: NodeJS.Timeout | undefined;
+  const slave: Slave = createSlave({
+    framing,
+    units,
+    wire: {
+      send() {
+        throw new Error('a reply goes to the client of its request');
+      },
+      drop(ms) {
+        const down = line.drop();
+        // A line that cannot come back is a broken simulator: the rejection stays unhandled.
+        back = setTimeout(() => void down.then(() => line.restore()), ms);
+      },
+    },
+  });
   const endpoint = await line.listen();
 
   return {
@@ -35,6 +54,7 @@ export async function startSim(opts: {
     requests: slave.requests,
     close() {
       slave.close();
+      clearTimeout(back);
       return line.close();
     },
   };
