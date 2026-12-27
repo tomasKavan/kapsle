@@ -10,7 +10,7 @@ For the common case — every per-channel Unipi kind (`unipi.di`, `unipi.do`, `u
 
 `hw-definitions` ([38](38-Hardware-definitions.md)) reads a file, checks it and computes addresses. It never resolves a `kind` string against a real `DeviceType` — it has no `ctx`. The caller hands it the types.
 
-This file is where a `kind` string becomes a bound device. `resolveDefinition()` (§13) resolves every feature's `kind` to a real `DeviceType` via `resolveDeviceKind` (09 §3.6), and its binder when one exists — `ctx.plugins.has('modbus-binder', kind)` (§8, 04 §6.2). `bindDefinition()` then uses the binder's `bind()` for the handlers; without one, the device is built generically (§7) from whatever `ValueSchema` that `DeviceType` carries. A `kind` this file can't resolve fails exactly where an ordinary driver-authoring mistake already fails (09 §3.6), not somewhere new.
+This file is where a `kind` string becomes a bound device. `resolveDefinition()` (§13) resolves every feature's `kind` to a real `DeviceType` via `resolveDeviceKind` (09 §3.6), and its binder when one exists — `ctx.plugins.has('modbus-binder', kind)` (§8, 04 §6.2). `bindDefinition()` then uses the binder's `bind()` for the handlers; without one, the device is built generically (§7) from whatever `ValueSchema` that `DeviceType` carries. A `kind` with no `device` plugin is an `hw.kind` issue of `resolveDefinition()` (38 §6), with or without a binder; it never reaches `bindDefinition()`. A plugin that is there but doesn't load rejects, as for any driver (09 §3.6).
 
 ## 3. The YAML↔schema contract
 
@@ -452,7 +452,7 @@ Tier 1, against a fixture `ResolvedDefinition` and a `FakeModbusTransport` (11 �
 - Tails (§4): two features of one kind in one fixture definition number `.01…` on across both, in YAML order; a `count: 1` feature still binds `.01`.
 - Labels (§4): a `label` template renders `{unit}`/`{n}` per channel into `DeviceRef.label`.
 - Groups (§4): two units binding one definition get groups `1`, `1/ro`, `2`, `2/ro` and never share one; a feature without `group` lands in its unit's group; `typeInfo` is first in its unit.
-- The registry (§8): a fixture `kind` with no binder and no `device` plugin fails at `bindDefinition()`, naming the kind; a fixture binder plugin is used in preference to the generic walk for `method` fields, which the generic walk never attempts.
+- The registry (§8): a fixture `kind` with no `device` plugin is an `hw.kind` issue of `resolveDefinition()`, naming the kind (§2); a fixture binder plugin is used in preference to the generic walk for `method` fields, which the generic walk never attempts.
 
 ## 15. Open
 

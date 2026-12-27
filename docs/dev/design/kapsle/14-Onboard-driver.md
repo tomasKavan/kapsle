@@ -18,6 +18,8 @@ const Transport = Values.struct({
   host:      Values.string({ label: 'Host' }),
   port:      Values.uint16({ label: 'Port', min: 1, default: 502 }),
   timeoutMs: Values.optional(Values.uint32({ label: 'Timeout', unit: 'ms', min: 1 })),
+  maxFailures: Values.optional(Values.uint8({ label: 'Failures until offline', min: 1 })),
+  probeMs:   Values.optional(Values.uint32({ label: 'Probe period of an offline unit', unit: 'ms', min: 1 })),
 }, { label: 'Transport' });
 
 const Devices = Values.array(Values.struct({
