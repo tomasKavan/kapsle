@@ -32,11 +32,13 @@ async function unlessMissing<T>(read: Promise<T>): Promise<T | undefined> {
   }
 }
 
-/** The copy of `revision`; `undefined` once it is pruned. */
+/** The copy of `revision`; `undefined` once it is pruned, or while `unmoved` names it (03 §4). */
 export async function readRevision(
   stateDir: string,
   revision: number,
+  unmoved: readonly number[] = [],
 ): Promise<KeptFile | undefined> {
+  if (unmoved.includes(revision)) return undefined;
   const text = await unlessMissing(readFile(copyPath(stateDir, revision), 'utf8'));
   if (text === undefined) return undefined;
   const { drivers = {}, apis = {} } = copy.parse(parse(text, { logLevel: 'error' }));
@@ -55,7 +57,10 @@ function changedKeys(older: KeptFile | undefined, newer: KeptFile): InstanceKey[
 }
 
 /** Every kept copy, newest first. */
-export async function listRevisions(stateDir: string): Promise<readonly RevisionInfo[]> {
+export async function listRevisions(
+  stateDir: string,
+  unmoved: readonly number[] = [],
+): Promise<readonly RevisionInfo[]> {
   const names = (await unlessMissing(readdir(directory(stateDir)))) ?? [];
   const numbers = names
     .filter((name) => /^\d{6,}\.yaml$/.test(name))
@@ -65,9 +70,9 @@ export async function listRevisions(stateDir: string): Promise<readonly Revision
   const list: RevisionInfo[] = [];
   let older: KeptFile | undefined;
   for (const revision of numbers) {
-    const file = await readRevision(stateDir, revision);
+    const file = await readRevision(stateDir, revision, unmoved);
     const stats = await unlessMissing(stat(copyPath(stateDir, revision)));
-    // pruned since the listing
+    // unmoved, or pruned since the listing
     if (file === undefined || stats === undefined) continue;
     // without an older copy nothing is known to have changed, but revision 1 made them all
     const changed = older === undefined && revision !== 1 ? [] : changedKeys(older, file);
