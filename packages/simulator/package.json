@@ -20,7 +20,8 @@
     "clean": "tsc -b --clean"
   },
   "dependencies": {
-    "@kapsle/module-sdk": "0.0.0"
+    "@kapsle/module-sdk": "0.0.0",
+    "zod": "^4.6.7"
   },
   "publishConfig": {
     "access": "public"
