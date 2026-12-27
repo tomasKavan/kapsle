@@ -12,6 +12,7 @@
     { "path": "../../packages/client/tsconfig.contract.json" },
     { "path": "../../packages/module-sdk" },
     { "path": "../../packages/driver-kit" },
+    { "path": "../../packages/hw-definitions" },
     { "path": "../../packages/line-kit" },
     { "path": "../../packages/main" },
     { "path": "../../packages/modbus-kit" },
