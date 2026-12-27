@@ -67,7 +67,10 @@ export async function readConfigFiles(
   return Object.freeze({ ok: true, contents: Object.freeze(contents) });
 }
 
-async function readDynamic(path: string): Promise<DynamicContent> {
+/** A missing file reads as `{}`. */
+export async function readDynamic(
+  path: string,
+): Promise<Exclude<DynamicContent, { readonly state: 'off' }>> {
   const file = await readContent(path, 'dynamic', Object.freeze({}));
   return file.ok
     ? { state: 'read', content: file.content }

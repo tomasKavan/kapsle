@@ -19,6 +19,8 @@ export interface AdoptDynamicFileInput extends PruneRevisionsInput {
   readonly registry: PluginRegistry;
   /** Stands for the newest copy when a failed move left that one behind (03 §4). */
   readonly compare?: { readonly newest: Value | undefined };
+  /** The file was there before: a missing one is a hand edit too, `content` then being `{}`. */
+  readonly deletable?: boolean;
 }
 
 /** `content` is what the file holds now. `secrets-unreadable` is that of `writeConfig`. */
@@ -31,13 +33,15 @@ export type AdoptDynamicFile =
  * revision above that copy and is written back, its plain `sensitive` values moved to the secrets
  * file. A missing copy of the current revision is written, with no new revision (03 §5.2).
  *
- * Nothing is written when there is no dynamic file, or its content is no mapping.
+ * Nothing is written when there is no dynamic file, unless `deletable`, or its content is no
+ * mapping.
  */
 export async function adoptDynamicFile(input: AdoptDynamicFileInput): Promise<AdoptDynamicFile> {
   const { stateDir, content, registry } = input;
   const unchanged: AdoptDynamicFile = { ok: true, content };
   if (!isMapping(content)) return unchanged;
-  if ((await readStored(dynamicPath(stateDir))).state === 'missing') return unchanged;
+  const missing = (await readStored(dynamicPath(stateDir))).state === 'missing';
+  if (missing && input.deletable !== true) return unchanged;
 
   // 0 for a `revision` the file check rejects, so it never names a copy
   const { revision } = checkSkeleton(content, 'dynamic');

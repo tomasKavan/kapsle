@@ -19,7 +19,7 @@ export interface CompleteCandidateInput {
   readonly candidate: DynamicFile;
   /** The reading the candidate started from. */
   readonly reading: ConfigReading;
-  /** The dynamic file as last read; `undefined` when it does not parse. */
+  /** The dynamic file as it last parsed; `undefined` when it has not since the start. */
   readonly file: Value | undefined;
   readonly registry: PluginRegistry;
 }
@@ -60,7 +60,6 @@ export async function completeCandidate(
       const current = Object.hasOwn(written, id) ? written[id] : undefined;
       const view = shown.get(id);
       if (view !== undefined && file !== undefined && isDeepStrictEqual(entry, view.entry)) {
-        // none: a hand edit removed it, and its reload was rejected, so the reading still shows it
         if (current !== undefined) entries.set(id, current);
         continue;
       }

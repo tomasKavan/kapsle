@@ -53,10 +53,15 @@ export interface CheckedFiles extends ReloadConfig {
 export interface LastRead {
   /** The static file as written. */
   readonly staticContent: Value;
-  /** The dynamic file as written; `undefined` when it was not read or does not parse. */
+  /**
+   * The dynamic file as written, as it last parsed: kept while it does not (03 §2.3). `undefined`
+   * when it was not read, or has not parsed since the start.
+   */
   readonly dynamic: Value | undefined;
-  /** The dynamic file's; 0 without one. */
+  /** The dynamic file's; 0 without one, and while it does not parse. */
   readonly revision: number;
+  /** Why the dynamic file does not parse. */
+  readonly unparsable?: Issue;
 }
 
 /** A spawned runner and the config it is to be configured with. */
@@ -90,7 +95,7 @@ export interface ReloadSteps {
   report(issues: readonly Issue[], accepted: boolean): void;
   /** What `MainControl` shows of the reload (03 §3.2). `publish` makes `files` the config shown. */
   readonly shown: {
-    rejected(issues: readonly Issue[]): void;
+    rejected(issues: readonly Issue[]): Promise<void>;
     publish(files: CheckedFiles, issues: readonly Issue[], reload: ReloadProgress): Promise<void>;
     progress(reload: ReloadProgress): void;
   };
@@ -117,14 +122,14 @@ export async function reloadDaemon(
 ): Promise<DaemonReload> {
   const checked = await steps.checkFiles(daemon.dynamicConfig);
   if (!checked.ok) {
-    steps.shown.rejected(checked.issues);
+    await steps.shown.rejected(checked.issues);
     return { ok: false, issues: checked.issues };
   }
   const next = daemon.dynamicConfig ? checked : withoutBootstrap(checked);
   const before = daemon.config;
   if (next.issues.some((issue) => !isTolerated(issue, before, next))) {
     steps.report(next.issues, false);
-    steps.shown.rejected(next.issues);
+    await steps.shown.rejected(next.issues);
     return { ok: false, issues: next.issues };
   }
 
@@ -177,11 +182,20 @@ function withoutBootstrap(files: CheckedFiles): CheckedFiles {
  */
 export function isTolerated(issue: Issue, before: CheckedFiles, next: CheckedFiles): boolean {
   const [section, id] = issue.path;
-  if ((section !== 'drivers' && section !== 'apis') || typeof id !== 'string') return false;
   return (
     before.issues.some(({ path }) => path[0] === section && path[1] === id) &&
-    isDeepStrictEqual(written(before.dynamic, section, id), written(next.dynamic, section, id))
+    writtenAlike(issue, before.dynamic, next.dynamic) === true
   );
+}
+
+/** Whether the entry of `issue` is written alike in both; `undefined` for an issue of no entry. */
+export function writtenAlike(
+  { path: [section, id] }: Issue,
+  one: Value | undefined,
+  other: Value | undefined,
+): boolean | undefined {
+  if ((section !== 'drivers' && section !== 'apis') || typeof id !== 'string') return undefined;
+  return isDeepStrictEqual(written(one, section, id), written(other, section, id));
 }
 
 /**

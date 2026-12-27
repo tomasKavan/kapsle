@@ -35,6 +35,7 @@ import { createMainControl } from './main-control.js';
 import { mergeConfig } from './merge-config.js';
 import { moveSensitive, type MoveSensitive } from './move-sensitive.js';
 import { promoteGeneration } from './promote-generation.js';
+import { readHandEdit } from './read-hand-edit.js';
 import { readConfigFiles, type ConfigContents } from './read-config.js';
 import { ruleIssue } from './rule-issue.js';
 import {
@@ -217,8 +218,10 @@ async function boot(
     };
   };
   /** One reload, to be run in the queue. `ended` runs before its end is shown. */
-  const reloadNow = (ended: () => void): Promise<DaemonReload> =>
-    reloadDaemon(running, {
+  const reloadNow = (ended: () => void): Promise<DaemonReload> => {
+    // not so when the static file does not parse
+    let filesRead = false;
+    return reloadDaemon(running, {
       registry,
       log,
       checkFiles: (dynamicConfig) =>
@@ -230,17 +233,21 @@ async function boot(
             const dynamic = await followMove(running.config.dynamic, before, moved.content);
             running.config = { ...running.config, dynamic };
           },
+          keepRevisions: running.config.main.keepRevisions,
           onRead: (files) => {
-            running.read = files;
+            const { dynamic } = files.unparsable === undefined ? files : running.read;
+            running.read = { ...files, dynamic };
+            filesRead = true;
           },
         }),
       report: (issues, accepted) => {
         logIssues(issues, accepted ? warn : errorLine(log));
       },
       shown: {
-        rejected: (issues) => {
+        rejected: async (issues) => {
           ended();
-          state.rejected(issues, running.read.revision);
+          if (filesRead) await state.showRead(running.config, running.read, issues);
+          else state.rejected(issues, running.read.revision);
         },
         publish: (files, issues, progress) => state.publish(files, issues, progress),
         progress: (progress) => {
@@ -254,6 +261,7 @@ async function boot(
       spawn,
       bringUp: (instances) => bringUp(instances, log),
     });
+  };
   const reload = (): Promise<DaemonReload> => {
     const release = claim();
     return queue.run(() => reloadNow(release)).finally(release);
@@ -284,7 +292,17 @@ async function boot(
       };
       queue
         .run(async () => {
-          if (baseRevision !== running.read.revision) {
+          // a hand edit no reload has read is taken in, and shown before the answer (03 §5.1)
+          const edit = await readHandEdit({
+            ...applyDeps,
+            keepRevisions: running.config.main.keepRevisions,
+            last: running.read,
+          });
+          if (edit.found) {
+            running.read = edit.read;
+            await state.showRead(running.config, running.read);
+          }
+          if (edit.found || baseRevision !== running.read.revision) {
             end(refused('conflict', 'The config has changed since it was read'));
             return;
           }
@@ -401,6 +419,8 @@ function serialized(ready: Promise<void>) {
  * With `move`, newly `sensitive` values are moved out of the files first (03 §4), then a hand edit of
  * the dynamic file is stored, whatever the checks then say (03 §5.1).
  *
+ * `keepRevisions` counts while the static file gives none; without it no revision is dropped then.
+ *
  * `dynamicConfig` replaces the static file's key. `onRead` runs once both files are read, whatever
  * the checks then say; `onChecked` runs after step 4.
  */
@@ -414,8 +434,10 @@ async function checkFiles(
     onMoved,
     onRead,
     onChecked,
+    keepRevisions: kept = Number.MAX_SAFE_INTEGER,
   }: {
     readonly dynamicConfig?: boolean;
+    readonly keepRevisions?: number;
     readonly move: boolean;
     /** `before` is the dynamic file's content the move started from. */
     readonly onMoved: (moved: MoveSensitive, before: Value | undefined) => void | Promise<void>;
@@ -439,12 +461,12 @@ async function checkFiles(
     const { staticContent, dynamic } = contents;
     const content = dynamic.state === 'read' ? dynamic.content : undefined;
     const revision = content === undefined ? 0 : checkSkeleton(content, 'dynamic').revision;
-    onRead({ staticContent, dynamic: content, revision });
+    const unparsable = dynamic.state === 'unparsable' ? { unparsable: dynamic.issue } : {};
+    onRead({ staticContent, dynamic: content, revision, ...unparsable });
   };
   noteRead();
   let merged = mergeConfig(contents);
-  if (!merged.ok) return failed(merged.issues);
-  const { keepRevisions } = merged.main;
+  const keepRevisions = merged.ok ? merged.main.keepRevisions : kept;
   const asRead = contents;
   let compare: AdoptDynamicFileInput['compare'];
   // whether the file still holds values to move: then nothing else is written to it
@@ -468,8 +490,8 @@ async function checkFiles(
   if (contents !== asRead) {
     noteRead();
     merged = mergeConfig(contents);
-    if (!merged.ok) return failed(merged.issues);
   }
+  if (!merged.ok) return failed(merged.issues);
   const secrets = contents.dynamic.state === 'off' ? {} : await storedSecrets(stateDir, log);
   const checked = await checkContents({
     contents,

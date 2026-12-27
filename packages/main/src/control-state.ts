@@ -11,9 +11,10 @@ import type {
   PluginRegistry,
   PluginSettings,
   ReloadProgress,
+  Value,
 } from '@kapsle/module-sdk';
 
-import type { CheckedFiles, LastRead } from './daemon-reload.js';
+import { writtenAlike, type CheckedFiles, type LastRead } from './daemon-reload.js';
 import { entryViews } from './entry-views.js';
 import type { LinkedInstance } from './link-instances.js';
 import type { MainConfig } from './main-config.js';
@@ -50,6 +51,8 @@ export class ControlState {
         readonly files: CheckedFiles;
         readonly issues: readonly Issue[];
         readonly reading: ConfigReading;
+        /** The dynamic file's content `reading` shows. */
+        readonly shown: Value | undefined;
       }
     | undefined;
 
@@ -66,34 +69,26 @@ export class ControlState {
     issues: readonly Issue[],
     reload?: ReloadProgress,
   ): Promise<void> {
-    const { mode, stateDir, registry } = this.#options;
-    const { staticContent, dynamic } = files;
-    const revision = mode === 'dynamic' ? await readNewestRevision(stateDir) : undefined;
-    const input = { staticContent, dynamic, revision, registry };
     const reading: ConfigReading = {
-      mode,
+      mode: this.#options.mode,
       revision: files.revision,
-      drivers: await entryViews({ ...input, section: 'drivers', accepted: files.drivers }),
-      apis: await entryViews({ ...input, section: 'apis', accepted: files.apis }),
+      ...(await this.#entries(files, files)),
       issues,
       ...(reload === undefined ? {} : { reload }),
     };
-    this.#current = { files, issues, reading };
+    this.#current = { files, issues, reading, shown: files.dynamic };
     this.changed();
   }
 
   /**
-   * A reload failed a check: the config shown and its issues stay, with why it failed. `revision`
-   * is that of the dynamic file as read, so an apply from before a hand edit is `conflict`.
+   * A reload failed before the files were read: the reading stays, with why it failed. `revision`
+   * is that of the dynamic file as last read.
    */
   rejected(issues: readonly Issue[], revision: number): void {
-    this.#update((reading, kept) => ({
+    this.#update((reading) => ({
       ...reading,
       revision,
-      issues: [
-        ...kept,
-        ...issues.filter((issue) => !kept.some((one) => isDeepStrictEqual(one, issue))),
-      ],
+      issues: joined(reading.issues, issues),
       reload: { revision, phase: 'rejected', results: {} },
     }));
   }
@@ -102,10 +97,50 @@ export class ControlState {
    * Shows the files as `read`, each entry `active` or `left-out` against `running`; the instances
    * stay (03 §2.3). With `rejected`, the issues of a rejected reload, `reload` shows that too.
    */
-  showRead(running: CheckedFiles, read: LastRead, rejected?: readonly Issue[]): Promise<void> {
-    const after = rejected === undefined ? 'a hand edit' : 'a rejected reload';
-    const what = `${String(read.revision)} after ${after}, ${String(running.revision)} running`;
-    return Promise.reject(new Error(`NotImplemented: showRead of ${what}`));
+  async showRead(
+    running: CheckedFiles,
+    read: LastRead,
+    rejected?: readonly Issue[],
+  ): Promise<void> {
+    const entries = await this.#entries(running, read);
+    const current = this.#current;
+    if (current === undefined) return;
+    const { revision, dynamic, unparsable } = read;
+    // an entry written as it runs keeps its issue of the last start or successful reload
+    const old = current.issues.filter(
+      (issue) => writtenAlike(issue, running.dynamic, dynamic) ?? issue.rule === 'restart-needed',
+    );
+    // a hand edit is not checked: what the last check said of what it did not touch stays
+    const found =
+      rejected ??
+      current.reading.issues.filter(
+        (issue) =>
+          writtenAlike(issue, current.shown, dynamic) ??
+          (issue.path[0] === 'static' || issue.path[0] === 'main'),
+      );
+    const reading: ConfigReading = {
+      ...current.reading,
+      revision,
+      ...entries,
+      issues: joined(joined(old, found), unparsable === undefined ? [] : [unparsable]),
+      ...(rejected === undefined ? {} : { reload: { revision, phase: 'rejected', results: {} } }),
+    };
+    this.#current = { ...current, reading, shown: dynamic };
+    this.changed();
+  }
+
+  /** The entries of the files, each `active` or `left-out` against `running`. */
+  async #entries(
+    running: CheckedFiles,
+    { staticContent, dynamic }: Pick<LastRead, 'staticContent' | 'dynamic'>,
+  ): Promise<Pick<ConfigReading, 'drivers' | 'apis'>> {
+    const { mode, stateDir, registry } = this.#options;
+    const revision = mode === 'dynamic' ? await readNewestRevision(stateDir) : undefined;
+    const input = { staticContent, dynamic, revision, registry };
+    return {
+      drivers: await entryViews({ ...input, section: 'drivers', accepted: running.drivers }),
+      apis: await entryViews({ ...input, section: 'apis', accepted: running.apis }),
+    };
   }
 
   progress(reload: ReloadProgress): void {
@@ -151,10 +186,9 @@ export class ControlState {
     };
   }
 
-  #update(change: (reading: ConfigReading, issues: readonly Issue[]) => ConfigReading): void {
+  #update(change: (reading: ConfigReading) => ConfigReading): void {
     if (this.#current === undefined) return;
-    const { reading, issues } = this.#current;
-    this.#current = { ...this.#current, reading: change(reading, issues) };
+    this.#current = { ...this.#current, reading: change(this.#current.reading) };
     this.changed();
   }
 
@@ -192,4 +226,10 @@ export class ControlState {
       ];
     });
   }
+}
+
+/** `issues` with those of `more` it does not hold yet. */
+function joined(issues: readonly Issue[], more: readonly Issue[]): Issue[] {
+  const added = more.filter((issue) => !issues.some((one) => isDeepStrictEqual(one, issue)));
+  return [...issues, ...added];
 }
