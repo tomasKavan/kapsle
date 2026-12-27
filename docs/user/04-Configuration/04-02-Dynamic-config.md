@@ -35,6 +35,8 @@ revision: 1
 - It works only in its own entry. If you rename `METER`, type the password again.
 - If the plugin is not installed, kapsle cannot know what is secret: the password **stays in plain text** in this file until the plugin is back.
 
+**If you delete the file,** it counts as an empty one. At the next start or reload, kapsle writes an empty file under a new `revision`, and the entries that were in the file are gone. To get them back, [go back](#go-back-to-an-old-version) to the revision before.
+
 ## If kapsle does not take your edit
 
 **A reload is rejected**, for example because an entry is not valid: what runs does not change. The log says why. Fix the file and reload again. Until then, the `config` reading of the `main` driver shows your file, and `instances` shows what runs.
