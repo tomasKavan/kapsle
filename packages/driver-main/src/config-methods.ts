@@ -2,6 +2,7 @@ import type {
   ApplyResult,
   CallOutcome,
   ConfigReading,
+  ControlSnapshot,
   InstanceContext,
   Issue,
   MainControl,
@@ -48,13 +49,13 @@ type Prepared = { readonly candidate: Candidate; readonly issues: readonly Issue
 export class ConfigMethods {
   readonly #ctx: InstanceContext;
   readonly #control: MainControl;
-  readonly #reading: () => ConfigReading;
+  readonly #snapshot: () => ControlSnapshot;
   #applying = false;
 
-  constructor(ctx: InstanceContext, control: MainControl, reading: () => ConfigReading) {
+  constructor(ctx: InstanceContext, control: MainControl, snapshot: () => ControlSnapshot) {
     this.#ctx = ctx;
     this.#control = control;
-    this.#reading = reading;
+    this.#snapshot = snapshot;
   }
 
   async validate(changes: Changeset): Promise<CallOutcome<Validation, 'static-config'>> {
@@ -77,7 +78,7 @@ export class ConfigMethods {
     baseRevision: number,
   ): Promise<CallOutcome<ApplyResult, WriteError | 'unknown-revision'>> {
     return this.#write(baseRevision, async (reading) => {
-      const kept = await readRevision(this.#ctx.stateDir, revision);
+      const kept = await this.#kept(revision);
       if (kept === undefined) return unknownRevision(revision);
       return { ok: true, result: { candidate: keptCandidate(reading, kept), issues: [] } };
     });
@@ -85,15 +86,24 @@ export class ConfigMethods {
 
   async revisions(): Promise<CallOutcome<readonly RevisionInfo[], 'static-config'>> {
     if (this.#reading().mode === 'static') return staticConfig();
-    return { ok: true, result: await listRevisions(this.#ctx.stateDir) };
+    const { unmoved } = this.#snapshot();
+    return { ok: true, result: await listRevisions(this.#ctx.stateDir, unmoved) };
   }
 
   async revision(
     revision: number,
   ): Promise<CallOutcome<KeptFile, 'static-config' | 'unknown-revision'>> {
     if (this.#reading().mode === 'static') return staticConfig();
-    const kept = await readRevision(this.#ctx.stateDir, revision);
+    const kept = await this.#kept(revision);
     return kept === undefined ? unknownRevision(revision) : { ok: true, result: kept };
+  }
+
+  #reading(): ConfigReading {
+    return this.#snapshot().config;
+  }
+
+  #kept(revision: number): Promise<KeptFile | undefined> {
+    return readRevision(this.#ctx.stateDir, revision, this.#snapshot().unmoved);
   }
 
   async #probed(reading: ConfigReading, { candidate, issues }: Prepared): Promise<Prepared> {

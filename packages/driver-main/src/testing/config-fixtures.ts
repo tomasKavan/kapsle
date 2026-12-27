@@ -82,10 +82,16 @@ export function refused(rule: 'busy' | 'conflict'): ApplyResult {
 /** The driver over `config`, with `main` answering `APPLIED` and no issues. */
 export async function bootConfig(
   config: ConfigReading = reading(),
-  options: { readonly plugins?: FakePluginRegistry; readonly stateDir?: string } = {},
+  options: {
+    readonly plugins?: FakePluginRegistry;
+    readonly stateDir?: string;
+    readonly unmoved?: readonly number[];
+  } = {},
 ): Promise<Booted> {
   const plugins = options.plugins ?? (await configRegistry());
-  const booted = await boot({ config }, plugins, options.stateDir);
+  const { unmoved } = options;
+  const snapshot = { config, ...(unmoved !== undefined && { unmoved }) };
+  const booted = await boot(snapshot, plugins, options.stateDir);
   booted.control.onApply(APPLIED);
   booted.control.onValidate({ issues: [], plan: {} });
   return booted;

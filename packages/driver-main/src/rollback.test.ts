@@ -185,4 +185,31 @@ describe('rollback', () => {
     expect(candidate(booted)).toEqual({ drivers: { EXT: OLD }, apis: { ws: WS } });
     expect(asked(booted, 'apply')[0]?.[1]).toBe(0);
   });
+
+  /** Keeps revision 7 and starts the driver while `main` names it as `unmoved` (03 §4). */
+  async function bootUnmoved() {
+    await state.revision({ revision: 7, drivers: { EXT: OLD }, apis: { ws: WS } });
+    return bootConfig(CONFIG, { stateDir: state.path, unmoved: [7] });
+  }
+
+  it('[03 §8] with unmoved [7], rollback of 7 is unknown-revision, main not called', async () => {
+    const booted = await bootUnmoved();
+
+    const res = await call(booted, 'rollback', { revision: 7, baseRevision: 41 });
+
+    expect(failure(res)).toBe('unknown-revision');
+    expect(booted.control.calls).toEqual([]);
+  });
+
+  it('[03 §4] once unmoved is gone, rollback of that revision reaches main', async () => {
+    const booted = await bootUnmoved();
+    const rollback = () => call(booted, 'rollback', { revision: 7, baseRevision: 41 });
+    expect(failure(await rollback())).toBe('unknown-revision');
+
+    booted.control.set({ unmoved: [] });
+    const res = await rollback();
+
+    expect(body(res)).toEqual(APPLIED);
+    expect(candidate(booted)).toEqual({ drivers: { EXT: OLD }, apis: { ws: WS } });
+  });
 });

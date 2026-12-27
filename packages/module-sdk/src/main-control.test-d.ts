@@ -38,11 +38,12 @@ describe('MainControl: types', () => {
     expectTypeOf<MainControl['restartDaemon']>().toEqualTypeOf<() => Promise<void>>();
   });
 
-  it('[03 §2.2] ControlSnapshot holds the config and instances readings and the plugin settings', () => {
+  it('[03 §2.2] ControlSnapshot holds the config and instances readings and the plugin settings, and may name unmoved', () => {
     expectTypeOf<ControlSnapshot>().toEqualTypeOf<{
       config: ConfigReading;
       instances: readonly InstanceInfo[];
       plugins: PluginSettings;
+      unmoved?: readonly number[];
     }>();
     expectTypeOf<PluginSettings>().toEqualTypeOf<{
       registry: string;

@@ -4,7 +4,6 @@ import {
   type ApplyResult,
   type BoundEndpoint,
   type CallOutcome,
-  type ConfigReading,
   type ControlSnapshot,
   type InstanceContext,
   type MainControl,
@@ -130,7 +129,7 @@ export class MainDriver implements ModuleInstance<MainConfig> {
     const rollback: BoundEndpoint<ApplyResult, WriteError | 'unknown-revision'> =
       await this.#bindMethod('rollback');
 
-    const config = new ConfigMethods(this.#ctx, control, () => this.#configReading());
+    const config = new ConfigMethods(this.#ctx, control, () => this.#current());
     const byDeadline = <T>(req: Request, call: Promise<T>) =>
       withinDeadline<T | typeof TOO_LATE>(this.#ctx.clock, req.deadline, call, TOO_LATE);
     this.#kit.onCall(validate, (args: Changeset, req) => byDeadline(req, config.validate(args)));
@@ -142,9 +141,10 @@ export class MainDriver implements ModuleInstance<MainConfig> {
     );
   }
 
-  #configReading(): ConfigReading {
-    if (this.#snapshot === undefined) throw new Error('no snapshot for the config');
-    return this.#snapshot.config;
+  /** The last snapshot `main` pushed. */
+  #current(): ControlSnapshot {
+    if (this.#snapshot === undefined) throw new Error('no snapshot yet');
+    return this.#snapshot;
   }
 
   /** Binds the device `main.<name>`, a single method, at the tail `name`. */
@@ -199,7 +199,7 @@ export class MainDriver implements ModuleInstance<MainConfig> {
   }
 
   #reload(control: MainControl): Promise<CallOutcome<void, 'busy'>> {
-    if (isReloading(this.#configReading())) {
+    if (isReloading(this.#current().config)) {
       return Promise.resolve({
         ok: false,
         kind: 'domain-error',
