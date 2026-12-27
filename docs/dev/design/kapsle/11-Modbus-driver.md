@@ -14,14 +14,13 @@ This package also hosts `hw-modbus-kit` (12) — the binder that turns a `hw-def
 
 What it doesn't do safely, and what this file's own wrapper supplies:
 
-- A per-line async mutex — one per physical bus, never per slave or per caller; the library has no queue of its own, and its internal state is single mutable slots a second overlapping request destroys.
+- A per-line async mutex — one request at a time on a transport, RTU and TCP alike, never one per slave or per caller; the library has no queue of its own, and its internal state is single mutable slots a second overlapping request destroys.
 - RX flush before every RTU request: `flush()` of the line (13 §2), then this package's own receive buffer is emptied. Without it, a response that arrives late for a request that already timed out gets silently returned as the *next* request's answer — valid CRC, matching unit id, matching function code, wrong data.
 - A strict unit-id, function-code and CRC gate on every match, before any byte is consumed from the buffer.
 - t3.5 inter-transaction pacing on RTU, derived from baud rate — no maintained library implements this.
 - An outer deadline via the same `Deadline`/`AbortSignal` machinery every other call in this codebase uses (07 §6) — the library's own cancellation clears timers without rejecting, which would otherwise leave a promise permanently unsettled.
 - A reconnect supervisor driven by consecutive-failure counts, never the library's own `isOpen()` or `close` event.
-- Retry-with-backoff, idempotent reads only — a write is never blind-retried.
-- A cap on outstanding TCP requests, since the transaction-id table has a fixed number of slots and silently overwrites past it.
+- No retry behind the caller's back: a failed request is answered as failed (§4), and a write is never sent twice.
 
 TCP needs almost none of this on top: MBAP framing is length-prefixed and unambiguous, and the library's own handling of it is correct.
 
@@ -49,10 +48,11 @@ interface ModbusHealth {
 }
 
 type ModbusTransportConfig =
-  | { kind: 'modbus-tcp'; host: string; port: number; timeoutMs?: number }
+  | { kind: 'modbus-tcp'; host: string; port: number; timeoutMs?: number; maxFailures?: number; probeMs?: number }
   | { kind: 'modbus-rtu'; path: string; baudRate: number;
-      dataBits?: 7 | 8; stopBits?: 1 | 2; parity?: 'none' | 'even' | 'odd'; timeoutMs?: number }
+      dataBits?: 7 | 8; stopBits?: 1 | 2; parity?: 'none' | 'even' | 'odd'; timeoutMs?: number; maxFailures?: number; probeMs?: number }
       // t3.5 pacing is derived from baudRate, never a separate config key
+      // a relay or a remote has no maxFailures or probeMs: the breaker is the wire owner's
   | { kind: 'modbus-relay'; driverId: string }    // §6 — that instance's own MODBUS_RAW; always at its static `raw` tail, so a driver id alone is enough
   | { kind: 'modbus-remote'; url: string; driverId: string; timeoutMs?: number };
       // §4.1 — the same MODBUS_RAW, on another kapsle; url is that PLC's WS API (api-ws)
@@ -87,7 +87,7 @@ await t.updateRegister({ unitId: 1, address: 0, mask: 0b01, value: 0b01 })   // 
 
 `deps.line` replaces the `LineTransport` that `config` would build (13 §2). It is the seam of the engine's Tier 1 tests (§9.1) and has no other caller; `modbus-relay` and `modbus-remote` ignore it.
 
-**Defaults** — every one is a config key of the transport (`timeoutMs`, `maxFailures`, `probeMs`) and may be overridden per line:
+**Defaults** — the first three are config keys of `modbus-tcp` and `modbus-rtu` (`timeoutMs`, `maxFailures`, `probeMs`, each at least 1):
 
 | What | Default |
 |---|---|
@@ -98,13 +98,41 @@ await t.updateRegister({ unitId: 1, address: 0, mask: 0b01, value: 0b01 })   // 
 
 Example: a dead unit on a 19200 baud line costs one timeout, then nothing until the next probe — a healthy unit on the same line is not slowed for more than one timeout.
 
+**Health.** `health(unitId)` is one unit, `health()` the whole line:
+
+| State | Unit | Line |
+|---|---|---|
+| `unknown` | no request yet | no request yet |
+| `online` | the last request was answered | every unit asked so far is `online` |
+| `degraded` | the last request failed, fewer than `maxFailures` in a row | anything else |
+| `offline` | `maxFailures` in a row failed | every unit asked so far is `offline` or `probing` |
+| `probing` | `offline`, and the one request let through after `probeMs` is on the wire | never |
+
+- A Modbus exception is an answer. The two `gateway-…` kinds (§5) are not: the gateway answered, the unit did not. The caller still gets the exception.
+- A request that never had its turn on the line counts as neither: outside the limits, refused because the unit is `offline`, or its deadline passed while it waited for the mutex.
+- Of the line, `consecutiveFailures` counts failures in a row of any unit, and any answer resets it; `lastSuccessAt` is the latest of its units.
+
+```ts
+// unit 3 answers, unit 4 is unplugged
+t.health(3).state   // 'online'
+t.health(4).state   // 'offline'
+t.health().state    // 'degraded'
+```
+
 **Limits** are checked before the wire, with `kind: 'bad-payload'` (05 §8): `unitId` 0–255; a read ≤ 125 registers or ≤ 2000 coils; a write ≤ 123 registers or ≤ 1968 coils; `address + count ≤ 65536`. The args codecs of §6 carry the same bounds.
 
 Every register is a `number` — a 16-bit unsigned value, exactly what Modbus itself defines it as — and every coil a `boolean`, never a `Buffer`. What a register's bytes *mean* — signed or not, which two registers form a wider value, word order — is never decided here; that's a hardware definition's job (14, 15), and this file stops exactly at the wire's own unit of transfer.
 
 `createModbusTransport` takes the owning instance's whole `ctx` (05 §10), not just `{clock, log}` — `kind: 'modbus-relay'` needs `ctx.messaging` to forward calls; `reportFatal` still has no legitimate use here. `clock` stays load-bearing for both direct kinds: every default timeout and t3.5's own pacing read it; `lastSuccessAt` reads `ctx.calendar`, and it has to be the same clock the rest of the owning instance uses, so a `FakeClock` swap in a test reaches this file too (07 §4).
 
-For `kind: 'modbus-relay'`, the `ModbusTransport` returned is a facade, not a wire: every method forwards as a `CALL` to `driverId`'s own `MODBUS_RAW` device (§6) at its static `raw` tail, trivial precisely because that device's bound methods already share the exact same `CallOutcome` shape these methods return — no translation layer, every method a 1:1 forward. `health()` relays the same way, through `MODBUS_RAW`'s `health` field (§6), added for exactly this case, since a relay has no local breaker state of its own to read. `open()`/`close()` on this facade only flip a local ready flag; the wire's actual lifecycle belongs to the Raw Relay Driver instance `driverId` names, shared across however many facades point at it, and is never itself opened or closed by any one of them. A `driverId` that doesn't resolve to a Raw Relay Driver instance is fatal at `configure()`, same tier as any other unresolvable reference.
+For `kind: 'modbus-relay'`, the `ModbusTransport` returned is a facade, not a wire: every request method forwards as a `CALL` to `driverId`'s own `MODBUS_RAW` device (§6) at its static `raw` tail, trivial precisely because that device's bound methods already share the exact same `CallOutcome` shape these methods return — no translation layer, every one a 1:1 forward. `open()`/`close()` on this facade only flip a local ready flag; the wire's actual lifecycle belongs to the Raw Relay Driver instance `driverId` names, shared across however many facades point at it, and is never itself opened or closed by any one of them. A `driverId` that doesn't resolve to a Raw Relay Driver instance is fatal at `configure()`, same tier as any other unresolvable reference.
+
+`health()` of a facade answers at once from its own copy, one per unit, `unknown` before the unit's first request:
+
+- An answered request sets the copy `online`.
+- A failed one reads the unit's health from the owner (`MODBUS_RAW`'s `health`, §6) before it resolves, so whoever asks next sees `offline` at once (12 §9). It waits for that no longer than its own deadline; a later answer still updates the copy.
+- When that read fails, the copy is `offline`: the owner of the wire is not there.
+- `health()` without a unit combines the copies as the table above does. It knows only the units this facade asked.
 
 `writeSingleCoil`/`writeSingleRegister` return the value the slave actually echoed — FC5/FC6's own response carries it. `writeMultipleCoils`/`writeMultipleRegisters` return nothing on success — FC15/FC16's response is only an address-and-count echo of what the caller already sent, so there's genuinely nothing new to hand back; `CallOutcome<void, ...>` says that honestly rather than repeating the caller's own input.
 
@@ -138,7 +166,7 @@ drivers:
 | Link down, or not yet up | `health()` is `offline` |
 | Link comes up | The link's checks, with `MODBUS_RAW` as the type `<driverId>:raw` must match (09 §5) |
 | Check fails | `health()` is `offline` |
-| Health | Forwarded to the remote `health` field, as for `modbus-relay` |
+| Link up | `health()` is a copy, kept as for `modbus-relay` (§4) |
 
 Unlike `modbus-relay`, a `driverId` that doesn't resolve is not fatal at `configure()`: PLC1 may be off when PLC2 starts. The check runs every time the link comes up instead.
 
@@ -308,13 +336,15 @@ Tier 1, `packages/modbus-kit`, against a `FakeLineTransport` scripted with frame
 
 - Stale-frame flush: a response arriving after its own request already timed out must never be returned as the next request's answer. On RTU the line is flushed before every request.
 - t3.5 pacing: consecutive RTU transactions are never closer together than the baud-derived minimum gap.
-- The per-line mutex: two overlapping calls against the same transport are never in flight on the wire at once, regardless of call order.
+- The per-line mutex, on RTU and on TCP: two overlapping calls against the same transport are never in flight on the wire at once, regardless of call order.
 - Deadline behaviour: a call whose deadline elapses resolves `{ok:false, kind:'timeout', ...}`, never hangs, never leaves a promise unsettled.
-- Retry: an idempotent read is retried per the wrapper's own backoff; no write, `updateRegister` included, is ever retried automatically, even on a transport-level failure.
+- No retry: a read or a write that fails, `updateRegister` included, is on the wire once, also when the line comes back.
 - `updateRegister` keeps the bits outside `mask`, and no other call of the line runs between its read and its write.
-- The TCP transaction-id cap: outstanding requests never exceed the table's own slot count.
 - Exception mapping: each of the standard exception codes surfaces as its matching `ModbusExceptionKind`, and an unrecognised code surfaces as `unknown-exception` with `info.code` carrying the raw value, never `internal-error`.
 - Per-unit breaker isolation: one unit answering nothing must not affect calls addressed to a different unit on the same line.
+- Health (§4): a unit goes through every state, `probing` while the probe is on the wire; the line for each mix of units; an exception is an answer, a `gateway-…` one is not; a request that never had its turn changes nothing.
+- `maxFailures` and `probeMs` of the config replace the defaults.
+- Health of a `modbus-relay` facade, over `FakeMessaging`: `unknown` at first; `offline` is there when the failed request resolves; an answered one sets `online`; a failed health read gives `offline`; a health read that does not answer holds the request no longer than its deadline.
 
 **Tier 2/3 (E2E)** — cases that join modules or touch a transport:
 
@@ -369,4 +399,4 @@ Not mirrored, because the engine's own tests cover them: framing, t3.5 pacing, t
 
 **`FakeLineTransport`** (13 §7.1) is the line under the engine in the engine's own tests: `createModbusTransport(config, ctx, { line })`.
 
-**Contract.** `modbusTransportContract(make)`: reading back a write, `updateRegister` keeping the other bits, the four separate spaces, an address the unit lacks, the echoed values, the limits, each exception kind, a silent unit settling with `timeout` and never hanging, and the breaker (`unreachable` at once after `maxFailures`, other units untouched, recovery after `probeMs`). It runs against `FakeModbusTransport` (Tier 1) and against the real engine over a simulated unit (Tier 2, `tests/e2e/sim/contract/`, `basics/03-Testing.md` §1.2.7), with `timeoutMs`, `maxFailures` and `probeMs` set small.
+**Contract.** `modbusTransportContract(make)`: reading back a write, `updateRegister` keeping the other bits, the four separate spaces, an address the unit lacks, the echoed values, the limits, each exception kind, a silent unit settling with `timeout` and never hanging, and the breaker (`unreachable` at once after `maxFailures`, other units untouched, recovery after `probeMs`, `health()` of the unit and the line at each step). It runs against `FakeModbusTransport` (Tier 1) and against the real engine over a simulated unit (Tier 2, `tests/e2e/sim/contract/`, `basics/03-Testing.md` §1.2.7), with `timeoutMs`, `maxFailures` and `probeMs` set small.
