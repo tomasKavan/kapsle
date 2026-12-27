@@ -4,9 +4,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import type { Line, Receive } from './line.js';
-import { rtuFrameLength } from './rtu.js';
-import type { Wire } from './slave.js';
+import type { Accept, Line } from './line.js';
 
 /** What `socat -d -d` logs once the port is there and bytes are carried. */
 const READY = 'starting data transfer loop';
@@ -23,36 +21,31 @@ interface Socat {
  * A virtual serial port (simulator/01 §2): `socat` links a pty at the endpoint's path to its own
  * stdin and stdout, which are the simulator's end.
  */
-export function createSerialLine(receive: Receive): Line {
+export function createSerialLine(accept: Accept): Line {
   let dir = '';
   let path = '';
   let socat: Socat | undefined;
-  let down: NodeJS.Timeout | undefined;
+  /** Settles when the port can be opened; unset while the line is dropped. */
+  let up: Promise<void> | undefined;
   let closed = false;
 
+  function write(child: ChildProcessWithoutNullStreams, bytes: Uint8Array): void {
+    if (child.stdin.writable) child.stdin.write(bytes);
+  }
+
+  /** The one client is whoever has the port open. */
   function read(child: ChildProcessWithoutNullStreams): void {
-    const send: Wire['send'] = (bytes) => {
-      if (child.stdin.writable) child.stdin.write(bytes);
-    };
     // A `socat` that takes no more bytes is a line that is gone.
     child.stdin.on('error', () => child.kill('SIGKILL'));
-
-    let unread = Buffer.alloc(0);
-    child.stdout.on('data', (chunk: Buffer) => {
-      unread = Buffer.concat([unread, chunk]);
-      // A frame may drop the line: nothing after it is read.
-      while (!child.killed) {
-        const length = rtuFrameLength(unread);
-        if (length === undefined) break;
-        if (length === 'none') {
-          unread = unread.subarray(1);
-          continue;
-        }
-        const frame = unread.subarray(0, length);
-        unread = unread.subarray(length);
-        receive(frame, send);
-      }
+    const take = accept({
+      send: (bytes) => {
+        write(child, bytes);
+      },
+      get gone() {
+        return child.killed;
+      },
     });
+    child.stdout.on('data', take);
   }
 
   /** Spawns `socat` and resolves once the port can be opened. */
@@ -104,41 +97,42 @@ export function createSerialLine(receive: Receive): Line {
     return socat?.exited ?? Promise.resolve();
   }
 
-  function restart(): Promise<void> | undefined {
-    if (closed) return undefined;
+  function restart(): Promise<void> {
     return start().catch((error: unknown) => {
-      // `close` kills a `socat` that is still starting. Any other failure is a broken simulator:
-      // the rejection stays unhandled.
+      // `close` kills a `socat` that is still starting.
       if (!closed) throw error;
     });
   }
 
   return {
-    wire: {
-      send() {
-        throw new Error('a serial reply goes to the socat of its request');
-      },
-      drop(ms) {
-        // First: the path must be gone by the time a client sees the line close.
-        rmSync(path, { force: true });
-        const exited = stop();
-        down = setTimeout(() => void exited.then(restart), ms);
-      },
-    },
     async listen() {
       dir = await mkdtemp(join(tmpdir(), 'kapsle-sim-'));
       path = join(dir, 'line');
       try {
-        await start();
+        up = start();
+        await up;
       } catch (error) {
         await rm(dir, { recursive: true, force: true });
         throw error;
       }
       return { kind: 'serial', path };
     },
+    send(bytes) {
+      if (socat) write(socat.child, bytes);
+    },
+    drop() {
+      up = undefined;
+      // First: the path must be gone by the time a client sees the line close.
+      rmSync(path, { force: true });
+      return stop();
+    },
+    restore() {
+      if (closed) return Promise.resolve();
+      up ??= restart();
+      return up;
+    },
     async close() {
       closed = true;
-      clearTimeout(down);
       await stop();
       await rm(dir, { recursive: true, force: true });
     },
