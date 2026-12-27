@@ -13,7 +13,7 @@ import type {
   ReloadProgress,
 } from '@kapsle/module-sdk';
 
-import type { CheckedFiles } from './daemon-reload.js';
+import type { CheckedFiles, LastRead } from './daemon-reload.js';
 import { entryViews } from './entry-views.js';
 import type { LinkedInstance } from './link-instances.js';
 import type { MainConfig } from './main-config.js';
@@ -96,6 +96,16 @@ export class ControlState {
       ],
       reload: { revision, phase: 'rejected', results: {} },
     }));
+  }
+
+  /**
+   * Shows the files as `read`, each entry `active` or `left-out` against `running`; the instances
+   * stay (03 §2.3). With `rejected`, the issues of a rejected reload, `reload` shows that too.
+   */
+  showRead(running: CheckedFiles, read: LastRead, rejected?: readonly Issue[]): Promise<void> {
+    const after = rejected === undefined ? 'a hand edit' : 'a rejected reload';
+    const what = `${String(read.revision)} after ${after}, ${String(running.revision)} running`;
+    return Promise.reject(new Error(`NotImplemented: showRead of ${what}`));
   }
 
   progress(reload: ReloadProgress): void {
