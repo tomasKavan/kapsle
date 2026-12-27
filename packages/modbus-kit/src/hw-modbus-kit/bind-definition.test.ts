@@ -18,6 +18,7 @@ import {
   RATES,
   request,
   scanned,
+  writes,
 } from '../testing/hw-fixtures.js';
 import { binderKind } from './binder-kind.js';
 import { handshakeKind } from './handshake-kind.js';
@@ -188,8 +189,9 @@ describe('the registry', () => {
     const loaded = await hw.resolveDefinition(COMMAND);
     if (!loaded.ok) throw new Error(`rejected: ${JSON.stringify(loaded.issues)}`);
     hw.bindTypeInfo(1, COMMAND, { en: 'Unit 1' });
-    hw.bindDefinition(1, loaded.value, RATES, { en: 'Unit 1' });
+    const binding = hw.bindDefinition(1, loaded.value, RATES, { en: 'Unit 1' });
     kit.attach();
+    binding.markReady();
     const res = await request(ctx, 'CALL', '1.acme.command.01.reset');
 
     expect(res.ok).toBe(true);
@@ -197,6 +199,38 @@ describe('the registry', () => {
     expect(bind.mock.calls[0]?.[0].unitId).toBe(1);
     expect(bind.mock.calls[0]?.[2]).toBe(command);
     expect(tx.unit(1).coils.get(9)).toBe(true);
+  });
+
+  it('[12 §9] the cache has no value of a write-only address', async () => {
+    const { ctx, kit, hw, tx } = await boot();
+    const seen: unknown[] = [];
+    const binder: ModbusKindBinder<typeof command.fields> = {
+      kind: command.kind,
+      bind: ({ cache }, feature) => ({
+        reset: {
+          onCall: () => {
+            const node = feature.channels[0]?.fields['reset'];
+            if (node?.type !== 'method') throw new Error('no method node');
+            cache.patch(node.write, true);
+            seen.push(cache.get(node.write));
+            return Promise.resolve({ ok: true, result: undefined });
+          },
+        },
+      }),
+    };
+    ctx.plugins.add('modbus-binder', binder.kind, binder);
+    tx.unit(1, seed(1));
+    const loaded = await load(hw, COMMAND);
+    hw.bindTypeInfo(1, COMMAND, { en: 'Unit 1' });
+    const binding = hw.bindDefinition(1, loaded, RATES, { en: 'Unit 1' });
+    kit.attach();
+    binding.markReady();
+    // Block `io` covers coil 9, and it was read: still no value of the write address.
+    await ctx.clock.advance(millis(2 * RATE));
+
+    await request(ctx, 'CALL', '1.acme.command.01.reset');
+
+    expect(seen).toEqual([undefined]);
   });
 
   it('[12 §8] a binder is preferred over the generic walk', async () => {
@@ -210,15 +244,16 @@ describe('the registry', () => {
     const loaded = await hw.resolveDefinition(def);
     if (!loaded.ok) throw new Error(`rejected: ${JSON.stringify(loaded.issues)}`);
     hw.bindTypeInfo(1, def, { en: 'Unit 1' });
-    hw.bindDefinition(1, loaded.value, RATES, { en: 'Unit 1' });
+    const binding = hw.bindDefinition(1, loaded.value, RATES, { en: 'Unit 1' });
     kit.attach();
     tx.unit(1, seed(1));
+    binding.markReady();
 
-    // The walk would answer `unreachable`: nothing is scanned yet and the coil is off.
+    // The walk would write the coil; this binder writes nothing.
     const res = await request(ctx, 'SET', '1.acme.flag.01', false);
 
     expect(res.ok).toBe(true);
-    expect(tx.calls).toEqual([]);
+    expect(writes(tx)).toEqual([]);
   });
 
   it('[12 §8] a kind with no binder takes the generic walk', async () => {

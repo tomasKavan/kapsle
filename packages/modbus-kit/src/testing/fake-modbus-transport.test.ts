@@ -256,6 +256,18 @@ describe('FakeModbusTransport', () => {
     expect(await inTime).toEqual(OK);
   });
 
+  it('[11 §9] a deadline already passed gives `timeout`, the memory untouched', async () => {
+    const { clock, t, unit } = await opened();
+    const deadline = deadlineFrom(clock, millis(10));
+    await clock.advance(millis(10));
+
+    const outcome = await t.writeSingleRegister({ unitId: 1, address: 0, value: 99, deadline });
+
+    expect(outcome).toMatchObject(TIMEOUT);
+    expect(unit.holdingRegisters.get(0)).toBe(10);
+    expect(t.health(1).state).toBe('unknown');
+  });
+
   it('[11 §9.1] it never waits: a timeout arrives with the clock not moved', async () => {
     const { clock, t, unit } = await opened();
     unit.gone();

@@ -1,6 +1,6 @@
 import { setImmediate } from 'node:timers/promises';
 
-import { millis } from '@kapsle/module-sdk';
+import { createKit, millis } from '@kapsle/module-sdk';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -315,6 +315,45 @@ describe('a mode code without an option', () => {
     await nextScan(ctx);
 
     expect(emitted(ctx, '1.acme.output.01', from)).toEqual([]);
+  });
+
+  it('[12 §9] a scan emits no value of a reading beside the bad mode either', async () => {
+    const { device, channel, polled, Values } = createKit('device');
+    const metered = device('acme.metered', {
+      '@': channel(Values.union('mode', { bool: Values.struct({ value: Values.bool() }) }), {
+        subscribe: true,
+      }),
+      meter: polled({ total: Values.uint16() }, { subscribe: true }),
+    });
+    const def = definition(
+      [
+        {
+          kind: metered.kind,
+          count: 1,
+          value: { holdingReg: { addr: 0, encoding: 'bool', bitOffset: 0 } },
+          mode: { ...reg(1), options: [{ code: 0, variant: 'bool' }] },
+          meter: { total: reg(2) },
+        },
+      ],
+      [block('io', 'holdingReg', 0, 3)],
+    );
+    const { ctx, tx } = await scanned(
+      def,
+      (t) => {
+        t.unit(1, { holdingRegisters: { 0: 0, 1: 0, 2: 5 } });
+      },
+      (c) => {
+        c.plugins.add('device', metered.kind, metered);
+      },
+    );
+    const from = ctx.messaging.events.length;
+
+    tx.unit(1).holdingRegisters.set(1, 7);
+    tx.unit(1).holdingRegisters.set(2, 6);
+    await nextScan(ctx);
+    await setImmediate();
+
+    expect(emitted(ctx, '1.acme.metered.01.meter', from)).toEqual([]);
   });
 
   it('[12 §9] a known code from a scan makes it reachable again', async () => {
