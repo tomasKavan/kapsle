@@ -19,13 +19,18 @@ export interface Unit extends Pick<SimUnit, 'set' | 'get' | 'onWrite'> {
    * read-only item: ask `writable` first.
    */
   write(space: Exclude<Space, 'input'>, address: ModbusAddress, value: number): void;
+  /**
+   * `write` of consecutive addresses as one request: `onWrite` then reports each item once, so
+   * never half of a `DWord` or `Real`.
+   */
+  writeAll(space: Exclude<Space, 'input'>, address: ModbusAddress, values: readonly number[]): void;
 }
 
 /** What one coil or register holds. Booleans are kept by name, so that rows can share one. */
 type Cell =
   | { readonly kind: 'coil'; readonly name: string }
   | { readonly kind: 'bits'; readonly names: Map<number, string> }
-  | { readonly kind: 'word'; value: number }
+  | { readonly kind: 'word'; readonly name: string; value: number }
   | { readonly kind: 'reserved' };
 
 interface NumberItem {
@@ -71,8 +76,20 @@ export function createUnit(map: UnitMap): Unit {
   const cells = new Map<string, Cell>();
   const flags = new Map<string, boolean>();
   const numbers = new Map<string, NumberItem>();
+  const spaces = new Set<Space>();
+  const writableCells = new Set<string>();
+  const listeners: ((name: string, value: number | boolean) => void)[] = [];
 
   for (const item of map.items) {
+    const space = item.kind === 'coil' ? 'coil' : item.space;
+    spaces.add(space);
+    if (item.kind === 'reserved' || item.writable) {
+      const long = item.kind === 'dword' || item.kind === 'real' ? 2 : 1;
+      const size = item.kind === 'reserved' ? item.count : long;
+      for (let offset = 0; offset < size; offset++) {
+        writableCells.add(key(space, item.address + offset));
+      }
+    }
     switch (item.kind) {
       case 'coil':
         cells.set(key('coil', item.address), { kind: 'coil', name: canonical(item.name) });
@@ -96,9 +113,13 @@ export function createUnit(map: UnitMap): Unit {
       case 'dword':
       case 'real':
         numbers.set(item.name, item);
-        cells.set(key(item.space, item.address), { kind: 'word', value: 0 });
+        cells.set(key(item.space, item.address), { kind: 'word', name: item.name, value: 0 });
         if (item.kind !== 'word') {
-          cells.set(key(item.space, item.address + 1), { kind: 'word', value: 0 });
+          cells.set(key(item.space, item.address + 1), {
+            kind: 'word',
+            name: item.name,
+            value: 0,
+          });
         }
         break;
     }
@@ -123,7 +144,7 @@ export function createUnit(map: UnitMap): Unit {
     }
   }
 
-  function write(space: Space, address: number, value: number): void {
+  function store(space: Space, address: number, value: number): void {
     const cell = cells.get(key(space, address));
     switch (cell?.kind) {
       case undefined:
@@ -147,17 +168,17 @@ export function createUnit(map: UnitMap): Unit {
     switch (kind) {
       case 'word':
         checkInteger(name, value, -0x8000, 0xffff);
-        write(space, address, value);
+        store(space, address, value);
         break;
       case 'dword':
         checkInteger(name, value, 0, 0xffff_ffff);
-        write(space, address, value);
-        write(space, address + 1, value >>> 16);
+        store(space, address, value);
+        store(space, address + 1, value >>> 16);
         break;
       case 'real': {
         const [low, high] = float32Words(value);
-        write(space, address, low);
-        write(space, address + 1, high);
+        store(space, address, low);
+        store(space, address + 1, high);
         break;
       }
     }
@@ -179,6 +200,42 @@ export function createUnit(map: UnitMap): Unit {
     if (item) setNumber(counter, item, (getNumber(item) + 1) >>> 0);
   }
 
+  function get(name: string): number | boolean {
+    const item = numbers.get(name);
+    if (item) return getNumber(item);
+    const value = flags.get(canonical(name));
+    if (value === undefined) throw new Error(`no such name: ${name}`);
+    return value;
+  }
+
+  /** The names a write to this address changes. */
+  function namesAt(space: Space, address: number): Iterable<string> {
+    const cell = cells.get(key(space, address));
+    switch (cell?.kind) {
+      case 'coil':
+      case 'word':
+        return [cell.name];
+      case 'bits':
+        return cell.names.values();
+      case 'reserved':
+      case undefined:
+        return [];
+    }
+  }
+
+  function writeAll(space: Space, address: number, values: readonly number[]): void {
+    const written = new Set<string>();
+    values.forEach((value, offset) => {
+      store(space, address + offset, value);
+      for (const name of namesAt(space, address + offset)) written.add(name);
+    });
+    // After all of them, so that a callback sees the whole request applied.
+    for (const name of written) {
+      const value = get(name);
+      for (const listener of listeners) listener(name, value);
+    }
+  }
+
   const names = [...flags.keys(), ...numbers.keys()];
   const counted = (pattern: RegExp): number => names.filter((name) => pattern.test(name)).length;
   const startAt = (name: string, value: number): void => {
@@ -192,17 +249,16 @@ export function createUnit(map: UnitMap): Unit {
   startAt('Number of peripherals', (counted(ANALOG_INPUT) << 8) | (counted(ANALOG_OUTPUT) << 4));
 
   return {
-    has() {
-      throw new Error('NotImplemented');
-    },
-    writable() {
-      throw new Error('NotImplemented');
-    },
-    onWrite() {
-      throw new Error('NotImplemented');
+    has: (space) => spaces.has(space),
+    writable: (space, address) => writableCells.has(key(space, address)),
+    onWrite(cb) {
+      listeners.push(cb);
     },
     read,
-    write,
+    write(space, address, value) {
+      writeAll(space, address, [value]);
+    },
+    writeAll,
     set(name, value) {
       const item = numbers.get(name);
       if (item) {
@@ -217,12 +273,6 @@ export function createUnit(map: UnitMap): Unit {
       flags.set(flag, value);
       if (value && !before) countInput(flag);
     },
-    get(name) {
-      const item = numbers.get(name);
-      if (item) return getNumber(item);
-      const value = flags.get(canonical(name));
-      if (value === undefined) throw new Error(`no such name: ${name}`);
-      return value;
-    },
+    get,
   };
 }
