@@ -115,11 +115,12 @@ export async function reloadDaemon(
   daemon: RunningDaemon,
   steps: ReloadSteps,
 ): Promise<DaemonReload> {
-  const next = await steps.checkFiles(daemon.dynamicConfig);
-  if (!next.ok) {
-    steps.shown.rejected(next.issues);
-    return { ok: false, issues: next.issues };
+  const checked = await steps.checkFiles(daemon.dynamicConfig);
+  if (!checked.ok) {
+    steps.shown.rejected(checked.issues);
+    return { ok: false, issues: checked.issues };
   }
+  const next = daemon.dynamicConfig ? checked : withoutBootstrap(checked);
   const before = daemon.config;
   if (next.issues.some((issue) => !isTolerated(issue, before, next))) {
     steps.report(next.issues, false);
@@ -153,6 +154,21 @@ export async function reloadDaemon(
   });
   steps.shown.progress(progress('done', results));
   return { ok: true, issues };
+}
+
+/**
+ * `bootstrap` needs `dynamicConfig` (03 §2.4), which a static daemon gets at its next restart only
+ * (02 §7.1): until then a reload adds no `bootstrap`.
+ */
+function withoutBootstrap(files: CheckedFiles): CheckedFiles {
+  const apis = Object.fromEntries(Object.entries(files.apis).filter(([id]) => id !== 'bootstrap'));
+  // `off` is as not set
+  const { bootstrap } = files.main;
+  const main =
+    bootstrap === undefined
+      ? files.main
+      : { ...files.main, bootstrap: { ...bootstrap, enabled: 'off' as const } };
+  return { ...files, main, apis };
 }
 
 /**
