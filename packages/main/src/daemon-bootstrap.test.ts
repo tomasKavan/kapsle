@@ -466,4 +466,19 @@ describe('reload of the bootstrap api', () => {
     expect(since.calls()).toEqual([]);
     expect(since.spawned()).toEqual([]);
   });
+
+  it('[02 §7.1] a static daemon gets no `bootstrap` from a reload that sets `dynamicConfig`', async () => {
+    const daemon = await started({});
+    const since = mark();
+
+    await writeStatic(withBootstrap(AUTO));
+    const result = await daemon.reload();
+
+    expect(result).toMatchObject({
+      ok: true,
+      issues: [{ path: ['main', 'dynamicConfig'], rule: 'restart-needed' }],
+    });
+    expect(since.spawned()).toEqual([]);
+    expect(since.calls()).toEqual([]);
+  });
 });
