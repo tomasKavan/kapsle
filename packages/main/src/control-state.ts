@@ -81,14 +81,18 @@ export class ControlState {
   }
 
   /**
-   * A reload failed before the files were read: the reading stays, with why it failed. `revision`
-   * is that of the dynamic file as last read.
+   * A reload failed before the files were read: the reading stays, with why it failed. Why an
+   * earlier one could not read the static file goes (03 §2.3). `revision` is that of the dynamic
+   * file as last read.
    */
   rejected(issues: readonly Issue[], revision: number): void {
     this.#update((reading) => ({
       ...reading,
       revision,
-      issues: joined(reading.issues, issues),
+      issues: joined(
+        reading.issues.filter(({ path }) => !isDeepStrictEqual(path, ['static'])),
+        issues,
+      ),
       reload: { revision, phase: 'rejected', results: {} },
     }));
   }
