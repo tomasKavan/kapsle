@@ -19,6 +19,7 @@ import type { Introspection } from './introspect.js';
 import { isMembers, type RefTypes } from './ref-types.js';
 import { RejectedPayload } from './rejected-payload.js';
 import type { ReturnFields } from './return-fields.js';
+import { SourceTimeout } from './source-timeout.js';
 import { SourceUnreachable } from './source-unreachable.js';
 
 type Outcome =
@@ -230,6 +231,8 @@ async function set(
         error: { kind: 'domain-error', domainErrorKind, detail: domainErrorKind },
       };
     }
+    // Here and not in `thrown`: from an `onGet`, a sibling's too, it is a handler bug.
+    if (error instanceof SourceTimeout) return failed('timeout', error.detail);
     throw error;
   }
   const written = codec.encode(echo);

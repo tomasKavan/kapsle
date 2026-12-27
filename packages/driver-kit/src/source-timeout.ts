@@ -4,6 +4,7 @@ export class SourceTimeout extends Error {
 
   constructor(detail: string) {
     super(detail);
-    throw new Error(`NotImplemented: SourceTimeout(${detail})`);
+    this.name = 'SourceTimeout';
+    this.detail = detail;
   }
 }
