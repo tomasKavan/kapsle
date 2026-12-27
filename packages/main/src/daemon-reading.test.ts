@@ -198,4 +198,29 @@ describe('a file that stops parsing', () => {
     expect(config().drivers).toEqual(before.drivers);
     expect(config().issues).toContainEqual(issueAt('static'));
   });
+
+  it('[03 §2.3] static, twice: only the latest of its issues is shown, the others stay', async () => {
+    const daemon = await started({ ...RUNNING, OLD: BAD });
+    const ofEntry = issuesOf('OLD');
+    const at = (file: 'static' | 'dynamic'): Issue[] =>
+      config().issues.filter(({ path }) => path[0] === file);
+    await writeFile(h.files.dynamic, 'drivers: {\n');
+    expect((await daemon.reload()).ok).toBe(false);
+    const ofDynamic = at('dynamic');
+
+    await h.writeStaticText('main: {\n');
+    expect((await daemon.reload()).ok).toBe(false);
+    const first = at('static');
+    // another error, two lines further down
+    await h.writeStaticText('# one\n# two\nmain: [\n');
+    const second = await daemon.reload();
+
+    expect(first).toHaveLength(1);
+    expect(second.issues).not.toEqual(first);
+    expect(at('static')).toEqual(second.issues);
+    expect(ofEntry).not.toEqual([]);
+    expect(issuesOf('OLD')).toEqual(ofEntry);
+    expect(ofDynamic).toHaveLength(1);
+    expect(at('dynamic')).toEqual(ofDynamic);
+  });
 });
