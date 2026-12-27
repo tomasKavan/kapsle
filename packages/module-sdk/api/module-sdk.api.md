@@ -247,6 +247,7 @@ export type ControlSnapshot = {
     config: ConfigReading;
     instances: readonly InstanceInfo[];
     plugins: PluginSettings;
+    unmoved?: readonly number[];
 };
 
 // @public

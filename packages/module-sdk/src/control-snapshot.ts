@@ -8,4 +8,6 @@ export type ControlSnapshot = {
   config: ConfigReading;
   instances: readonly InstanceInfo[];
   plugins: PluginSettings;
+  /** Revisions whose copy still holds a plain value of a `sensitive` member (03 §4). */
+  unmoved?: readonly number[];
 };
