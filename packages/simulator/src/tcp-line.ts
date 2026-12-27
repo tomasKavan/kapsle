@@ -1,24 +1,13 @@
 import { once } from 'node:events';
 import { createServer, type Server, type Socket } from 'node:net';
 
-import type { Endpoint } from './endpoint.js';
+import type { Line, Receive } from './line.js';
 import { mbapFrameLength } from './mbap.js';
-import type { Wire } from './slave.js';
-
-/** A Modbus TCP line on `127.0.0.1` (simulator/01 §2). */
-export interface TcpLine {
-  readonly wire: Wire;
-  /** Listens on a free port. */
-  listen(): Promise<Endpoint>;
-  close(): Promise<void>;
-}
 
 const HOST = '127.0.0.1';
 
-/**
- * @param receive takes one whole frame; `send` answers on the connection the frame came from
- */
-export function createTcpLine(receive: (frame: Uint8Array, send: Wire['send']) => void): TcpLine {
+/** A Modbus TCP line on `127.0.0.1`, on a free port (simulator/01 §2). */
+export function createTcpLine(receive: Receive): Line {
   const sockets = new Set<Socket>();
   let server: Server;
   let port = 0;
