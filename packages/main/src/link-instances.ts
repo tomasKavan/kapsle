@@ -96,13 +96,14 @@ export function linkInstances(checked: Extract<InstanceCheck, { ok: true }>): In
 
 /**
  * The private links of an api (05 §4): what its config declares and its `drivers:` does not hold,
- * never `kv`. `'*'` is every key of `drivers`, those of the linked config, so never `main`.
+ * never `kv`. `'*'` is every key of `drivers`, those of the linked config, but `main`.
  */
 export function privateLinks(
   { drivers: named, declaredLinks }: LinkedInstance,
   drivers: Readonly<Record<string, LinkedInstance>>,
 ): readonly DriverId[] {
-  const held = new Set(named.flatMap((name) => (name === '*' ? Object.keys(drivers) : [name])));
+  const all = Object.keys(drivers).filter((id) => id !== 'main');
+  const held = new Set(named.flatMap((name) => (name === '*' ? all : [name])));
   return [...new Set(declaredLinks.filter((to) => to !== KV && !held.has(to)))];
 }
 

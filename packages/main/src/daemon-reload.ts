@@ -198,7 +198,7 @@ interface Target {
   readonly instance: LinkedInstance;
 }
 
-/** The instances that have an entry: `apis.bootstrap` has none, and no runner yet. */
+/** The instances of a config, the built-in ones too. */
 export function targetsOf({ drivers, apis }: ReloadConfig): ReadonlyMap<InstanceKey, Target> {
   return new Map<InstanceKey, Target>([
     ...Object.entries(drivers).map(([id, instance]): [InstanceKey, Target] => [
@@ -314,7 +314,6 @@ async function apply(
     ),
     reloadEach(plan.linksOnly, 'relink', (runner, { links }) => runner.relink(links, 'prepare')),
   ]);
-  committing();
 
   const spawned = [...plan.added, ...plan.replaced].flatMap((key) => {
     const target = targets.get(key);
@@ -331,6 +330,8 @@ async function apply(
       return [];
     }
   });
+  // after the spawns: the snapshot it pushes lists them
+  committing();
   // a failed instance is never reloaded in place
   await Promise.all([
     steps.bringUp(spawned),
@@ -346,10 +347,7 @@ async function apply(
     ),
   ]);
 
-  // `apis.bootstrap` has no runner yet, so no result
-  const planned = [plan.removed, plan.replaced, plan.changed, plan.linksOnly, plan.added]
-    .flat()
-    .filter((key) => key !== 'apis.bootstrap');
+  const planned = [plan.removed, plan.replaced, plan.changed, plan.linksOnly, plan.added].flat();
   return Object.fromEntries(
     planned.map((key) => {
       const ok = !failed.has(key) && runners.get(key)?.state !== 'failed';
