@@ -13,6 +13,7 @@
     { "path": "../../packages/module-sdk" },
     { "path": "../../packages/driver-kit" },
     { "path": "../../packages/main" },
+    { "path": "../../packages/simulator" },
     { "path": "../../packages/ws-kit" }
   ]
 }
