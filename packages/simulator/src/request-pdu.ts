@@ -1,12 +1,12 @@
 import { z } from 'zod';
 
-import type { Space } from './unit-map.js';
+import type { Space, UnitSpace } from './unit-map.js';
 
 /** What a request PDU asks for. A coil value is 0 or 1. */
 export type Request =
   | {
       readonly kind: 'read';
-      readonly space: Space;
+      readonly space: UnitSpace;
       readonly address: number;
       readonly count: number;
     }
@@ -18,8 +18,9 @@ export type Request =
     };
 
 // Function codes and quantity limits: Modbus application protocol V1.1b3, §6.
-const SPACES = new Map<number, Space>([
+const SPACES = new Map<number, UnitSpace>([
   [1, 'coil'],
+  [2, 'discrete'],
   [3, 'holding'],
   [4, 'input'],
   [5, 'coil'],
@@ -29,7 +30,11 @@ const SPACES = new Map<number, Space>([
 ]);
 
 /** `undefined`: a function code the slave does not serve. */
-export const spaceOf = (fn: number): Space | undefined => SPACES.get(fn);
+export const spaceOf = (fn: number): UnitSpace | undefined => SPACES.get(fn);
+
+const WRITES: ReadonlySet<number> = new Set([5, 6, 15, 16]);
+
+export const isWrite = (fn: number): boolean => WRITES.has(fn);
 
 // Function code, address, and a quantity or a value.
 const HEAD_BYTES = 5;
@@ -42,7 +47,7 @@ const fits = (rest: Uint8Array, bytes: number): boolean =>
   rest[0] === bytes && rest.length === bytes + 1;
 
 const schema = z.discriminatedUnion('fn', [
-  z.object({ fn: z.literal(1), address, second: z.number().min(1).max(2000), rest: none }),
+  z.object({ fn: z.literal([1, 2]), address, second: z.number().min(1).max(2000), rest: none }),
   z.object({ fn: z.literal([3, 4]), address, second: z.number().min(1).max(125), rest: none }),
   z.object({ fn: z.literal(5), address, second: z.literal([0x0000, 0xff00]), rest: none }),
   z.object({ fn: z.literal(6), address, second: z.number(), rest: none }),
@@ -69,7 +74,10 @@ export function decodeRequest(pdu: Uint8Array): Request | undefined {
   const { data } = parsed;
   switch (data.fn) {
     case 1:
-      return { kind: 'read', space: 'coil', address: data.address, count: data.second };
+    case 2: {
+      const space = data.fn === 1 ? 'coil' : 'discrete';
+      return { kind: 'read', space, address: data.address, count: data.second };
+    }
     case 3:
     case 4: {
       const space = data.fn === 3 ? 'holding' : 'input';

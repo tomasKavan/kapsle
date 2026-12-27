@@ -1,18 +1,18 @@
 import type { ModbusAddress } from './modbus-address.js';
 import type { SimUnit } from './sim-unit.js';
-import type { RegisterSpace, Space, UnitMap } from './unit-map.js';
+import type { RegisterSpace, Space, UnitMap, UnitSpace } from './unit-map.js';
 
 /** A unit seen also by address, as a Modbus master sees it. Faults are the slave's. */
 export interface Unit extends Pick<SimUnit, 'set' | 'get' | 'onWrite'> {
   /** Whether the map has anything in this space. */
-  has(space: Space): boolean;
+  has(space: UnitSpace): boolean;
   /**
    * `false` for a read-only item and for an address outside the map. A reserved register takes
    * writes; a word of bits does when one of its bits does.
    */
-  writable(space: Space, address: ModbusAddress): boolean;
-  /** A register word, or 0 or 1 for a coil. `undefined`: the address is not in the map. */
-  read(space: Space, address: ModbusAddress): number | undefined;
+  writable(space: UnitSpace, address: ModbusAddress): boolean;
+  /** A register word, or 0 or 1 for a coil or discrete input. `undefined`: no such address. */
+  read(space: UnitSpace, address: ModbusAddress): number | undefined;
   /**
    * A master's write of one coil (0 or 1) or one holding register. It does not count edges of
    * inputs. Throws when the address is not in the map: ask `read` first. It does not refuse a
@@ -39,7 +39,7 @@ interface NumberItem {
   readonly address: number;
 }
 
-const key = (space: Space, address: number): string => `${space} ${String(address)}`;
+const key = (space: UnitSpace, address: number): string => `${space} ${String(address)}`;
 
 /** The two names of a user LED are one bit (simulator/03 §2). */
 const canonical = (name: string): string => name.replace(/^User Programmable LED /, 'User LED ');
@@ -76,7 +76,7 @@ export function createUnit(map: UnitMap): Unit {
   const cells = new Map<string, Cell>();
   const flags = new Map<string, boolean>();
   const numbers = new Map<string, NumberItem>();
-  const spaces = new Set<Space>();
+  const spaces = new Set<UnitSpace>();
   const writableCells = new Set<string>();
   const listeners: ((name: string, value: number | boolean) => void)[] = [];
 
@@ -125,7 +125,7 @@ export function createUnit(map: UnitMap): Unit {
     }
   }
 
-  function read(space: Space, address: number): number | undefined {
+  function read(space: UnitSpace, address: number): number | undefined {
     const cell = cells.get(key(space, address));
     switch (cell?.kind) {
       case undefined:

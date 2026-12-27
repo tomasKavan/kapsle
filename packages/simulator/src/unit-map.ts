@@ -3,6 +3,9 @@ import type { ModbusAddress } from './modbus-address.js';
 /** The Modbus spaces a vendor map fills: `Coils`, `Registers` (holding), `InputRegisters`. */
 export type Space = 'coil' | 'holding' | 'input';
 
+/** What a master can ask for: only a unit from a memory has discrete inputs. */
+export type UnitSpace = Space | 'discrete';
+
 /** The spaces made of 16-bit registers. */
 export type RegisterSpace = Exclude<Space, 'coil'>;
 
