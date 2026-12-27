@@ -34,6 +34,7 @@ interface MainControl {
 type ControlSnapshot = {
   config: ConfigReading; instances: readonly InstanceInfo[];   // the readings of §2.3, ready to show: no secret in them (§4)
   plugins: PluginSettings;                                     // what §2.5 works with
+  unmoved?: readonly number[];                                 // revisions whose copy still holds a plain value of a `sensitive` member (§4)
 };
 type PluginSettings = {                                        // main.plugins, defaults filled in (02 §7 step 3), and where the packages are
   registry: string;
@@ -137,7 +138,7 @@ type ApplyResult =
 - **Access** (09 §3.2): `describe`, `validate`, `revisions` and `revision` need `manage`; `apply`, `rollback`, `restart` and `reload` need `administer`, and `apply` and `rollback` also `proof`. The readings keep the default `view`: they hold refs and `hidden` (§4), never a secret.
 - `set` replaces a whole entry, never merges into it (02 §4). A static id in `set` or `remove` is an issue.
 - Every entry the changeset adds or changes must be valid, and so must the cross-instance checks. A left-out entry the changeset does not touch stays left out (02 §7.1).
-- `revisions` reads the revision copies (§5.1). `at` is the copy's modification time. `changed` holds the entries added, changed or removed since the next older kept copy; without an older one it is `[]`, but revision 1 lists all its entries.
+- `revisions` reads the revision copies (§5.1). `at` is the copy's modification time. `changed` holds the entries added, changed or removed since the next older kept copy; without an older one it is `[]`, but revision 1 lists all its entries. A copy in the snapshot's `unmoved` counts as not kept (§4).
 - `restartDaemon` answers its caller first, then stops every instance (02 §8's stop order) and exits.
 - `restart` is 02 §7.1's explicit restart: the runner stops and starts the instance. `drivers.main` cannot be restarted this way (`unknown-instance`).
 - `reload` answers before it runs, like `apply` (§3.1). A rejected reload shows as `phase: 'rejected'`, its issues in `config.issues`.
@@ -264,7 +265,7 @@ password: n3w-pa55                  # a new value — main stores it under a new
                                     # left out — removed (only if the member is optional)
 ```
 
-- **Storage.** Values live in the secrets file (§5.1), keyed by a random ref, each with the entry it belongs to. The dynamic file and every revision hold refs only; the one exception is a value no schema describes, below.
+- **Storage.** Values live in the secrets file (§5.1), keyed by a random ref, each with the entry it belongs to. The dynamic file and every revision hold refs only; the exceptions are below.
 
   ```yaml
   # /var/lib/kapsle/config.secrets.yaml — mode 0600
@@ -306,7 +307,14 @@ password: n3w-pa55                  # a new value — main stores it under a new
   - **No new revision**, and none is dropped or renumbered. A copy keeps its modification time, the `at` of `revisions` (§2.4).
   - **One ref for the same value of the same member**: a copy takes the ref the member has in the file or in another copy, when the stored value is the same. So `changed` (§2.4) stays right.
   - **A value that cannot be stored** — a number where the schema now wants a string — stays in the file, with its issue. The reading and the copies show `hidden`.
-  - **If a write fails** (disk full), the start goes on and the reading shows `hidden`. Until a later start or reload finishes the move, `revision` may still show the value.
+  - **If the move fails** (disk full), the start goes on and `main` logs an error. The value is still never shown: the reading shows `hidden`, and `main` names the copies that still hold it in `unmoved` (§2.2). Until a later start or reload finishes the move, the `main` driver treats these copies as not kept: `revisions` leaves them out, `revision` and `rollback` answer `unknown-revision`.
+
+    ```yaml
+    # the disk is full at the first start with v2; copies 6 and 7 hold `apiKey: abc`
+    config reading    → { type: acme.cloud, apiKey: { $secret: hidden } }
+    snapshot.unmoved  → [6, 7]
+    revision(7)       → unknown-revision      # after a reload with free space: the copy, with a ref
+    ```
   - **Limit:** back on the old plugin version (`rollbackPackages`), the entry is left out: a ref in a member that is not `sensitive` is a `type` issue (06 §5). The admin types the value again.
   - **For the user docs:** the move does not undo earlier reads. Whoever had `view` may know the value, so the admin should change it.
 - **Never logged** — not by `main`, not by the `main` driver, not in an issue's message.
@@ -317,13 +325,13 @@ password: n3w-pa55                  # a new value — main stores it under a new
 
 ```
 /etc/kapsle/config.yaml                       static — by hand; the daemon never writes it
-/var/lib/kapsle/config.dynamic.yaml           dynamic — the current revision; refs only, except a value typed by hand that no schema describes (§4)
-/var/lib/kapsle/config/revisions/000043.yaml  the last keepRevisions revisions; refs and `hidden` (§4), never a secret
+/var/lib/kapsle/config.dynamic.yaml           dynamic — the current revision; refs only, with the exceptions of §4
+/var/lib/kapsle/config/revisions/000043.yaml  the last keepRevisions revisions; refs and `hidden`, never a secret, unless a move failed (§4)
 /var/lib/kapsle/config.secrets.yaml           secrets, mode 0600
 ```
 
 - The dynamic file stores entries as the user set them — no filled-in defaults — so a changed default in a newer plugin version takes effect.
-- A hand edit is allowed. On the next start or reload `main` compares the file with the newest revision copy, both with `hidden` for a value no schema describes and with newly `sensitive` values moved out (§4). If they differ, it gives the file a new revision and writes it back in §5.2's order — a plain value typed into a `sensitive` member moves to the secrets file on the way. A tab still holding the old `baseRevision` gets `conflict`.
+- A hand edit is allowed. On the next start or reload `main` compares the file with the newest revision copy, both with newly `sensitive` values moved out, and with `hidden` for a value that no schema describes or that cannot be stored (§4). If they differ, it gives the file a new revision and writes it back in §5.2's order — a plain value typed into a `sensitive` member moves to the secrets file on the way. A tab still holding the old `baseRevision` gets `conflict`.
 - The dynamic file starts with a comment saying it is written by kapsle and edited through the inspector.
 
 ### 5.2. Write order
@@ -443,7 +451,8 @@ Tier 1 (unit; `basics/03-Testing.md`), against a `FakeMainControl` (§8.1), `Fak
 - `hidden` sent back (§4): an apply of another entry leaves the value in the file; under another entry, another `type` or at a place the file has no value for, it is `sensitive-missing`; a rollback to a revision with `hidden` takes the file's value. Once the plugin is back, the password moves to the secrets file and the reading shows its ref.
 - A start with an unchanged file, also one with `hidden` values, makes no new revision (§5.1).
 - A newly `sensitive` member (§4), its plain value in the file and in the kept copies: after a start the file, the copies and the reading hold one ref, in a nested config too; no new revision; `at` and `changed` of `revisions` are as before. A copy with another value gets another ref; an entry only an old copy has is moved too; a rollback to an old copy gives the instance that copy's value.
-- That move (§4, §5.2) stopped after each step, and between two copies: the next start finishes it, with no new revision. A write that fails: the daemon starts and the reading shows `hidden`. A hand edit in the same file: one new revision. A number where a string is wanted: `hidden` in the reading and the copies.
+- That move (§4, §5.2) stopped after each step, and between two copies: the next start finishes it, with no new revision. A hand edit in the same file: one new revision. A number where a string is wanted: `hidden` in the reading and the copies, and a second start makes no new revision.
+- A write of that move that fails (§4): the daemon starts, the reading shows `hidden`, and `unmoved` names exactly the copies that still hold the value. With `unmoved: [7]`, `revisions` has no 7, and `revision` and `rollback` of 7 are `unknown-revision`. A reload that can write finishes the move, and `unmoved` is gone.
 - Static mode: every config write is `static-config`; readings, `describe`, `restart`, `reload` and `restartDaemon` work; package writes work unless locked.
 - Locked: every package write is `plugins-locked`, in static and dynamic mode alike; `inspectPackage` and `restartDaemon` work.
 - Bootstrap: `auto` opens and closes as `wsSeesMain` changes; `always` stays open. `POST /setup` when `apply` is `conflict` or `busy`: 409 with that `error`, and `apply` is called once.
