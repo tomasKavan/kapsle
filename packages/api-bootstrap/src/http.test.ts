@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { HttpResponse } from './index.js';
 import {
+  instance,
   reading,
   startBootstrap,
   view,
@@ -67,6 +68,21 @@ describe('`GET /`', () => {
     expectPage(page);
   });
 
+  it('[03 §6.2] `always` redirects while in `config`, not for an api only in `instances`', async () => {
+    const api = await startBootstrap({
+      config: always,
+      reading: reading({ ws: view() }),
+      instances: [instance()],
+    });
+
+    const redirect = await get(api);
+    await api.change(reading({}, 2));
+    const page = await get(api);
+
+    expect(redirect.status).toBe(302);
+    expectPage(page);
+  });
+
   it('[03 §7] an entry without `listen` redirects to the defaults of its schema', async () => {
     const api = await startBootstrap({ config: always, reading: reading({ ws: view() }) });
 
@@ -126,6 +142,21 @@ describe('`POST /setup`', () => {
 
   it('[03 §6.3] 409 `ws-exists` when a ws api sees `main`, without `apply`', async () => {
     const api = await startBootstrap({ config: always, reading: reading({ ws: view() }) });
+
+    const response = await post(api, { port: 9000 });
+
+    expect(response.status).toBe(409);
+    expect(json(response)).toEqual({ error: 'ws-exists' });
+    expect(api.applied).toEqual([]);
+  });
+
+  it('[03 §8] `always`: gone from `config`, still in `instances`: 409 `ws-exists`, no `apply`', async () => {
+    const api = await startBootstrap({
+      config: always,
+      reading: reading({ ws: view() }),
+      instances: [instance()],
+    });
+    await api.change(reading({}, 2));
 
     const response = await post(api, { port: 9000 });
 

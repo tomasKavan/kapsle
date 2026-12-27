@@ -32,12 +32,12 @@ The browser then goes to the new API. There is no Inspector there yet.
 
 | `main.bootstrap` key | What it does |
 |---|---|
-| `enabled: auto` | the page is there only while no `ws` API lists `main` in its `drivers` |
-| `enabled: always` | port 8088 stays open and sends you to that API |
+| `enabled: auto` | the page is there only while no `ws` API with `main` in its `drivers` is configured or still running |
+| `enabled: always` | port 8088 stays open. It sends you to that API while it is configured, else it shows the page |
 | `enabled: off` | no setup page; the default |
 | `listen.host`, `listen.port` | where the page listens; `0.0.0.0`, `8088` |
 
 | The page says | What to do |
 |---|---|
 | The configuration is being changed | press **Create** again |
-| A WS API already exists | reload the page |
+| A WS API already exists | reload the page. If the form comes back, you removed a `ws` API from a file by hand and it still runs: reload the daemon |

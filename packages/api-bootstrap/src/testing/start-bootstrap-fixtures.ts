@@ -8,6 +8,7 @@ import {
   type ConfigReading,
   type CoreKit,
   type EntryView,
+  type InstanceInfo,
   type ModuleInstance,
   type Request,
   type Response,
@@ -55,6 +56,28 @@ export function reading(apis: ConfigReading['apis'] = {}, revision = 1): ConfigR
   return { mode: 'dynamic', revision, drivers: {}, apis, issues: [] };
 }
 
+/** An instance of the `instances` reading; a running `ws` api linking `main` unless said. */
+export function instance(patch: Partial<InstanceInfo> = {}): InstanceInfo {
+  return {
+    key: 'apis.ws',
+    id: 'ws',
+    kind: 'api',
+    type: 'ws',
+    source: 'dynamic',
+    placement: 'worker_thread',
+    state: 'running',
+    since: new Date('2026-01-01T00:00:00Z'),
+    links: [driverId('main')],
+    ...patch,
+  };
+}
+
+/** The `instances` reading as it travels, its dates encoded. */
+const instancesToWire = (instances: readonly InstanceInfo[]): Value =>
+  toWire(
+    instances.map((info) => ({ ...info, since: Values.timestamp().codec.encode(info.since) })),
+  );
+
 /** What `main:apply` answers: a body, or a failed response. */
 export type ApplyAnswer =
   { readonly body: Value } | { readonly error: Extract<Response, { ok: false }>['error'] };
@@ -63,6 +86,7 @@ export interface Options {
   /** The bootstrap's own config, as written. */
   readonly config?: Value;
   readonly reading?: ConfigReading;
+  readonly instances?: readonly InstanceInfo[];
 }
 
 export interface Bootstrap {
@@ -77,6 +101,8 @@ export interface Bootstrap {
   onApply(answer: () => ApplyAnswer): void;
   /** `main:config` changes. */
   change(next: ConfigReading): Promise<void>;
+  /** `main:instances` changes. */
+  changeInstances(next: readonly InstanceInfo[]): Promise<void>;
 }
 
 /** Makes and configures the api; `start` is the test's. */
@@ -86,6 +112,7 @@ export async function makeBootstrap(options: Options = {}): Promise<Bootstrap> {
   const ctx = fakeContext({ id: driverId('bootstrap'), type: 'bootstrap' });
 
   let current = options.reading ?? reading();
+  let instances = options.instances ?? [];
   let onApply: () => ApplyAnswer = () => ({
     body: { outcome: 'applied', revision: current.revision + 1, plan: { 'apis.ws': 'start' } },
   });
@@ -102,6 +129,8 @@ export async function makeBootstrap(options: Options = {}): Promise<Bootstrap> {
     switch (String(req.address)) {
       case 'main:config':
         return { body: toWire(current) };
+      case 'main:instances':
+        return { body: instancesToWire(instances) };
       case 'main:describe':
         return { body: toWire({ meta: { label: { en: 'WS API' } }, forms: { config: wsSchema } }) };
       case 'main:apply':
@@ -128,6 +157,11 @@ export async function makeBootstrap(options: Options = {}): Promise<Bootstrap> {
 
   const settle = () => ctx.clock.advance(millis(0));
 
+  const emit = async (name: 'config' | 'instances', value: Value) => {
+    for (const listener of listeners) listener(tail(name), value);
+    await settle();
+  };
+
   return {
     http,
     ctx,
@@ -139,8 +173,11 @@ export async function makeBootstrap(options: Options = {}): Promise<Bootstrap> {
     },
     async change(next) {
       current = next;
-      for (const listener of listeners) listener(tail('config'), toWire(next));
-      await settle();
+      await emit('config', toWire(next));
+    },
+    async changeInstances(next) {
+      instances = next;
+      await emit('instances', instancesToWire(next));
     },
   };
 }

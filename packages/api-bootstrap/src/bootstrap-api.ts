@@ -13,11 +13,12 @@ import { z } from 'zod';
 import type { BootstrapConfig } from './config.js';
 import { errorAnswer, internalErrorAnswer, jsonAnswer, type CallError } from './http-answers.js';
 import type { CreateHttpServer, HttpRequest, HttpResponse, HttpServer } from './http-server.js';
-import { wsApisSeeingMain, wsSeesMain } from './listen.js';
+import { wsApisSeeingMain, wsSeesMain, type SeenInstance } from './listen.js';
 import {
   applyAnswer,
   configAnswer,
   describeAnswer,
+  instancesAnswer,
   wsEntry,
   type WsFileEntry,
 } from './main-answers.js';
@@ -26,6 +27,7 @@ import { urlOf } from './url-of.js';
 
 const main = driverId('main');
 const CONFIG = address(main, tail('config'));
+const INSTANCES = address(main, tail('instances'));
 const DESCRIBE = address(main, tail('describe'));
 const APPLY = address(main, tail('apply'));
 
@@ -65,6 +67,8 @@ export class BootstrapApi implements ModuleInstance<BootstrapConfig> {
   #config: BootstrapConfig | undefined;
   /** The latest `main:config`; absent until `main` has answered once. */
   #reading: ConfigReading | undefined;
+  /** The latest `main:instances`; absent until `main` has answered once. */
+  #instances: readonly SeenInstance[] | undefined;
   #server: HttpServer | undefined;
   #draining = false;
   /** Listening and closing run one after another. */
@@ -82,18 +86,24 @@ export class BootstrapApi implements ModuleInstance<BootstrapConfig> {
 
   async start(): Promise<void> {
     // Read first, so `auto` does not open a listener it has to close at once.
-    const first = await this.#readConfig();
-    if (first.ok) this.#reading = first.value;
-    else this.#ctx.log.warn('cannot read main:config yet', { error: first.error.kind });
+    const [config, instances] = await Promise.all([this.#readConfig(), this.#readInstances()]);
+    if (config.ok) this.#reading = config.value;
+    else this.#ctx.log.warn('cannot read main:config yet', { error: config.error.kind });
+    if (instances.ok) this.#instances = instances.value;
+    else this.#ctx.log.warn('cannot read main:instances yet', { error: instances.error.kind });
     await this.#sync();
     this.#ctx.messaging.subscribe(CONFIG, (event) => {
       this.#onConfig(event.value);
+    });
+    this.#ctx.messaging.subscribe(INSTANCES, (event) => {
+      this.#onInstances(event.value);
     });
   }
 
   drain(): Promise<void> {
     this.#draining = true;
     this.#ctx.messaging.unsubscribe(CONFIG);
+    this.#ctx.messaging.unsubscribe(INSTANCES);
     return this.#sync();
   }
 
@@ -108,6 +118,20 @@ export class BootstrapApi implements ModuleInstance<BootstrapConfig> {
       return;
     }
     this.#reading = reading.data;
+    this.#resync();
+  }
+
+  #onInstances(value: Value): void {
+    const instances = instancesAnswer.safeParse(value);
+    if (!instances.success) {
+      this.#ctx.log.error('main:instances is not an instances reading', instances.error);
+      return;
+    }
+    this.#instances = instances.data;
+    this.#resync();
+  }
+
+  #resync(): void {
     this.#sync().catch((error: unknown) => {
       this.#ctx.log.error('cannot listen again', error);
     });
@@ -128,7 +152,9 @@ export class BootstrapApi implements ModuleInstance<BootstrapConfig> {
     const config = this.#config;
     if (config === undefined) throw new Error('start before configure');
     const replaced =
-      config.enabled === 'auto' && this.#reading !== undefined && wsSeesMain(this.#reading);
+      config.enabled === 'auto' &&
+      this.#reading !== undefined &&
+      wsSeesMain(this.#reading, this.#instances ?? []);
     const wanted = !this.#draining && !replaced;
     if (wanted && this.#server === undefined) {
       const { host, port } = config.listen;
@@ -195,7 +221,13 @@ export class BootstrapApi implements ModuleInstance<BootstrapConfig> {
       if (!read.ok) return errorAnswer(this.#ctx.log, read.error);
       reading = read.value;
     }
-    if (wsSeesMain(reading)) return jsonAnswer(409, { error: 'ws-exists' });
+    let instances = this.#instances;
+    if (instances === undefined) {
+      const read = await this.#readInstances();
+      if (!read.ok) return errorAnswer(this.#ctx.log, read.error);
+      instances = read.value;
+    }
+    if (wsSeesMain(reading, instances)) return jsonAnswer(409, { error: 'ws-exists' });
 
     const { host, port, tls, publicUrl } = body.data;
     const listen = {
@@ -224,6 +256,10 @@ export class BootstrapApi implements ModuleInstance<BootstrapConfig> {
 
   #readConfig(): Promise<Asked<ConfigReading>> {
     return parsed(this.#ctx.messaging.get(CONFIG), configAnswer);
+  }
+
+  #readInstances(): Promise<Asked<readonly SeenInstance[]>> {
+    return parsed(this.#ctx.messaging.get(INSTANCES), instancesAnswer);
   }
 
   /** {@link urlOf} of an entry as in the file, which stores no defaults (03 §7). */
