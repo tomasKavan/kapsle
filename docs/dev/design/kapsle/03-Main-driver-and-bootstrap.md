@@ -49,7 +49,7 @@ type Entry = { type: string; run?: Placement; drivers?: readonly string[]; [body
 
 `module-sdk` declares `MainControl` and every type it uses, because `main` and `driver-main` may both import it and neither may import the other. `main` turns its own plan (02 §7.1) into this `ReloadPlan`.
 
-`main` validates, because only `main` sees the whole picture — both files, every module's value type, links, cycles. Before it does, the `main` driver probes each entry the candidate adds or changes (§3.1): it resolves the `type` and every nested plugin (04 §8) in its own worker (04 §6.2). A plugin that throws or hangs on import is an issue there and never reaches `main`. An unchanged entry is not probed: `main` resolved it at the last start, reload or apply, and a process imports a plugin only once (04 §6.2).
+`main` validates, because only `main` sees the whole picture — both files, every module's value type, links, cycles. Before it does, the `main` driver probes each entry the candidate adds or changes (§3.1): it resolves the `type` and every nested plugin (04 §8) in its own worker (04 §6.2). A plugin that throws or hangs on import is an issue there and never reaches `main`. An unchanged entry is not probed: `main` resolved it at the last start, reload or apply, and a process imports a plugin only once (04 §6.2). A hand edit is never probed, also when an apply found it (§5.1): a reload imports it in `main` just the same.
 
 ### 2.3. Readings
 
@@ -66,7 +66,7 @@ config: {                                             // the type `ConfigReading
 }
 type EntryView = {
   source: 'static' | 'dynamic';
-  state: 'active' | 'left-out';                       // left-out — 02 §7
+  state: 'active' | 'left-out';                       // left-out: not in the running config — 02 §7, and below
   entry: Entry;                                       // as in the file; every sensitive value as a ref, a value no schema describes as `hidden` — §4
 };
 
@@ -103,6 +103,24 @@ type PackageInfo = {
 };
 ```
 
+**`config` shows both files as `main` last read them; `instances` shows what runs.** They differ after a rejected reload, and after an apply that found a hand edit (§5.1), until a reload succeeds:
+
+```yaml
+# running, revision 1:  A { port: 1 }, B
+# hand edit:            A { port: 2 }, BAD (invalid), no B. The reload is rejected
+config.revision  → 2
+config.drivers   → A: active, { port: 2 } · BAD: left-out
+config.issues    → [ { path: ['drivers', 'BAD', …], … } ]
+instances        → drivers.A, drivers.B, as before
+```
+
+So a tab sees the edit before it replaces it, and can fix or remove `BAD`.
+
+- **`active`**: the running config has this entry, from the same file, maybe with an older body.
+- **`left-out`**: the running config does not have it. One that the last start or successful reload left out has an issue (02 §7). One that a hand edit added or changed since then has an issue only when a check found one; without an issue it is just not loaded yet.
+- **A dynamic file that does not parse** gives `revision: 0` and its issue. The entries stay those last read; after a start there are none.
+- **A static file that does not parse** gives only its issue: the dynamic file is not read either, so entries and `revision` stay.
+
 ### 2.4. Methods
 
 | Method | Effect | Args | Result | `errorKinds` |
@@ -137,7 +155,8 @@ type ApplyResult =
 
 - **Access** (09 §3.2): `describe`, `validate`, `revisions` and `revision` need `manage`; `apply`, `rollback`, `restart` and `reload` need `administer`, and `apply` and `rollback` also `proof`. The readings keep the default `view`: they hold refs and `hidden` (§4), never a secret.
 - `set` replaces a whole entry, never merges into it (02 §4). A static id in `set` or `remove` is an issue.
-- Every entry the changeset adds or changes must be valid, and so must the cross-instance checks. A left-out entry the changeset does not touch stays left out (02 §7.1).
+- Every entry the changeset adds or changes must be valid, and so must the cross-instance checks. An entry that the last start or successful reload left out, and that neither a hand edit nor the changeset has touched since, stays left out (02 §7.1).
+- For these checks and the `plan`, `main` compares with the running config, not with the reading. So an entry that a hand edit added or changed and no reload has accepted (§2.3) must be valid or removed before an apply succeeds, and is then in the `plan`.
 - `revisions` reads the revision copies (§5.1). `at` is the copy's modification time. `changed` holds the entries added, changed or removed since the next older kept copy; without an older one it is `[]`, but revision 1 lists all its entries. A copy in the snapshot's `unmoved` counts as not kept (§4).
 - `restartDaemon` answers its caller first, then stops every instance (02 §8's stop order) and exits.
 - `restart` is 02 §7.1's explicit restart: the runner stops and starts the instance. `drivers.main` cannot be restarted this way (`unknown-instance`).
@@ -201,7 +220,8 @@ apply(cs)
  1. another apply or a reload is running          → busy
  2. cs.baseRevision ≠ revision                    → conflict — two tabs, or a hand edit
  3. candidate = dynamic + cs; types of added and changed entries resolved in this worker (§2.2)
- 4. main: 1 and 2 again, then 02 §7 steps 3–5 on static ∪ candidate   → issues ⇒ { outcome: 'invalid' }, nothing touched
+ 4. main: 1 and 2 again, for 2 it reads the dynamic file again (§5.1);
+    then 02 §7 steps 3–5 on static ∪ candidate   → issues ⇒ { outcome: 'invalid' }, nothing touched
  5. main writes the files (§5.2)
  6. main answers { outcome: 'applied', revision, plan }
  7. main runs 02 §7.1's prepare and commit; progress in config.reload
@@ -213,16 +233,16 @@ apply(cs)
 |---|---|---|
 | an entry | the same as in the reading | the file's entry, untouched |
 | an entry the reading does not show as dynamic: the static file has its id too, or it is no valid `Entry` (§2.2) | absent | the file's entry, untouched — only a hand edit removes it |
-| does not parse | — | the candidate alone |
+| does not parse, and no earlier content was read | — | the candidate alone |
 
 ```yaml
 # static: drivers.PLC    dynamic: drivers.PLC (left out, id-collision), drivers.EXT
 # apply { apis: { set: { mqtt: … } } }: the driver sends EXT and mqtt, main writes PLC, EXT and mqtt
 ```
 
-**A file that does not parse can be replaced**, because the UI has to be able to fix it (02 §7). Its reading has `revision: 0` and no dynamic entries. The last good ones are in the newest revision copy, so `rollback` brings them back. A new revision is always above the file's and every kept copy's.
+**A file that does not parse can be replaced**, because the UI has to be able to fix it (02 §7). Its reading has `revision: 0` (§2.3). When it broke while the daemon runs, `main` completes the candidate from the content it read before, so an apply keeps the other entries. After a start there is none; the last good entries are in the newest revision copy, so `rollback` brings them back. A new revision is always above the file's and every kept copy's.
 
-**`main` repeats checks 1 and 2**, because a `systemctl reload` may reach it before the driver knows. `ApplyResult` has no arm for them, so `main` answers `invalid` with the one issue `{ path: [], code: 'rule', rule: 'busy' }`, or `'conflict'`. The driver answers its caller with the error of that name (§2.4), never with the issue.
+**`main` repeats checks 1 and 2**, because a `systemctl reload` or a hand edit may come before the driver knows. `ApplyResult` has no arm for them, so `main` answers `invalid` with the one issue `{ path: [], code: 'rule', rule: 'busy' }`, or `'conflict'`. The driver answers its caller with the error of that name (§2.4), never with the issue.
 
 **`apply` answers before the reload runs**, for two reasons:
 
@@ -331,7 +351,17 @@ password: n3w-pa55                  # a new value — main stores it under a new
 ```
 
 - The dynamic file stores entries as the user set them — no filled-in defaults — so a changed default in a newer plugin version takes effect.
-- A hand edit is allowed. On the next start or reload `main` compares the file with the newest revision copy, both with newly `sensitive` values moved out, and with `hidden` for a value that no schema describes or that cannot be stored (§4). If they differ, it gives the file a new revision and writes it back in §5.2's order — a plain value typed into a `sensitive` member moves to the secrets file on the way. A tab still holding the old `baseRevision` gets `conflict`.
+- A hand edit is allowed. On the next start or reload, also one that is then rejected, `main` compares the file with the newest revision copy, both with newly `sensitive` values moved out, and with `hidden` for a value that no schema describes or that cannot be stored (§4). If they differ, it gives the file a new revision and writes it back in §5.2's order — a plain value typed into a `sensitive` member moves to the secrets file on the way. A tab still holding the old `baseRevision` gets `conflict`.
+- **An apply finds a hand edit that no reload has read**, because `main` reads the dynamic file again (§3.1 step 4). If its content is not what `main` last read or wrote, `main` takes it in as above, but reloads nothing: the reading shows the edit (§2.3), and the apply is `conflict`. The next apply or reload checks the edit and makes it run.
+
+  ```yaml
+  # the reading: revision 5, A. The file, edited by hand: A, HAND
+  apply(baseRevision: 5)  → conflict                # the reading: revision 6, A, and HAND left-out
+  apply(baseRevision: 6)  → applied, revision 7     # its plan has drivers.HAND: start
+  ```
+
+  - A file that did not parse and still does not is no new edit, so an apply can replace it.
+  - **Limit:** an edit saved after this check, while the apply still runs, is lost.
 - The dynamic file starts with a comment saying it is written by kapsle and edited through the inspector.
 
 ### 5.2. Write order
@@ -386,24 +416,26 @@ const BootstrapConfig = Values.struct({
 
 ### 6.2. When it listens
 
-It follows `main:config` itself; `main` knows nothing about ws apis.
+It follows `main:config` and `main:instances` itself; `main` knows nothing about ws apis.
 
 ```ts
-const wsSeesMain = (c: ConfigReading) =>
+const inConfig = (c: ConfigReading) =>
   Object.values(c.apis).some(v => v.entry.type === 'ws' && (v.entry.drivers ?? []).includes('main'));
+const wsSeesMain = (c: ConfigReading, instances: readonly InstanceInfo[]) =>
+  inConfig(c) || instances.some(i => i.kind === 'api' && i.type === 'ws' && i.links.includes('main'));
 
-onConfig(c => {
-  if (enabled === 'auto') wsSeesMain(c) ? closeListener() : openListener();
-  // 'always': the listener stays open; GET / redirects while wsSeesMain(c)
+onChange((c, instances) => {
+  if (enabled === 'auto') wsSeesMain(c, instances) ? closeListener() : openListener();
+  // 'always': the listener stays open; GET / redirects while inConfig(c)
 });
 ```
 
-**Configured, not running.** A ws api counts in either file, left out or not (02 §7). One that fails to start therefore never reopens a bootstrap. **The ws api that `/setup` creates has no auth: everything is open until auth is set up in the Inspector (30 §3.4)** — the Inspector shows a banner while it is. `/setup` runs on plain `http`; the auth setup refuses to run over it (30 §3.4). Bootstrap is setup, not lockout recovery — recovery is a static ws api (02 §4), a rollback over SSH (copy a revision over the dynamic file and `systemctl reload`), or `kapsle auth reset-admin` for a lost admin password (30 §13).
+**Configured, not running.** A ws api counts in either file, left out or not (02 §7). One that fails to start therefore never reopens a bootstrap. One that a hand edit took out of the file counts until a reload has removed its instance (§2.3): the edit alone never opens `/setup`. **The ws api that `/setup` creates has no auth: everything is open until auth is set up in the Inspector (30 §3.4)** — the Inspector shows a banner while it is. `/setup` runs on plain `http`; the auth setup refuses to run over it (30 §3.4). Bootstrap is setup, not lockout recovery — recovery is a static ws api (02 §4), a rollback over SSH (copy a revision over the dynamic file and `systemctl reload`), or `kapsle auth reset-admin` for a lost admin password (30 §13).
 
 ### 6.3. HTTP
 
 ```
-GET  /        → the setup page; 302 to the ws api's URL (§7) once wsSeesMain
+GET  /        → the setup page; 302 to the ws api's URL (§7) once inConfig (§6.2)
 POST /setup   { host?, port, tls?, publicUrl? }
               → main:apply({ baseRevision, apis: { set: { ws: { type: 'ws', drivers: ['*', 'main'], listen: { host, port, tls }, publicUrl, extensions: [{ use: 'inspector' }] } } } })
               → 201 { url } | 409 { error: 'ws-exists' | 'conflict' | 'busy' } | 422 { issues }
@@ -440,6 +472,9 @@ Tier 1 (unit; `basics/03-Testing.md`), against a `FakeMainControl` (§8.1), `Fak
 - `apply`: a stale `baseRevision` is `conflict`; a second apply while one runs is `busy`; `invalid` writes nothing; the answer precedes the first prepare. An `invalid` of `main` with the rule `busy` or `conflict` is that error for the caller.
 - The probe (§2.2): a left-out entry whose plugin throws, not changed, is in the candidate `main` gets and does not stop the apply; the same entry changed is an issue, and `main` is not asked. A rollback probes only what differs from the reading.
 - The candidate (§3.1): a dynamic entry whose id the static file also has, and one with no `type`, stay in the file after an apply of another entry; a file that does not parse is replaced by an apply and by a rollback, with a revision above the newest copy. A rollback to a revision with an id the static file has now sends no entry for that id.
+- A rejected reload of a hand edit that changes A, removes B and adds an invalid BAD (§2.3): `config` shows the edited A `active`, BAD `left-out` with its issue and no B; `instances` is as before. An apply of another entry is `invalid` with BAD's issue. With BAD removed it is applied, and its `plan` has A and B. A valid entry the same edit adds is `left-out` without an issue. A rollback to the revision before the edit is applied. The same edit with a static file that fails step 3 of 02 §7 gets a new revision too.
+- A dynamic file that stops parsing (§2.3, §3.1), then a rejected reload: `revision` is 0 and the entries stay. An apply of another entry writes them with the content read before; a value the reading shows as `hidden` (§4) is written as its real value. A static file that does not parse: entries and `revision` stay.
+- A hand edit no reload has read (§5.1): an apply is `conflict`, the edit has its own revision and copy, the reading shows it, and no runner is called. The next apply on that revision is applied, with the edit in its `plan`. An edit that does not parse: `conflict` and `revision: 0`, then an apply replaces it. A change of comments only is no edit.
 - A fixture plugin that throws on import: `describe` answers `load-failed`, its status in `packages` turns `load-failed`, and `FakeMainControl` never resolves it.
 - `usedBy` in `packages` follows the config: a dynamic entry's type puts its key in the package's list, a nested plugin too; `keptOutside` follows the kind; `hasPrevious` is false until a generation was replaced.
 - Packages (§2.5), against `FakeNpm` (04 §11): `installPackage` stages `next` and never writes `current`; a would-be `conflict` answers `not-active` and stages nothing; removing a package a static entry uses is `in-use`, one a dynamic entry uses is staged with `usedBy`; a built-in is `builtin`; a second install while one runs is `busy`; `discardStaged` and `rollbackPackages` move only `next`.
@@ -455,7 +490,7 @@ Tier 1 (unit; `basics/03-Testing.md`), against a `FakeMainControl` (§8.1), `Fak
 - A write of that move that fails (§4): the daemon starts, the reading shows `hidden`, and `unmoved` names exactly the copies that still hold the value. With `unmoved: [7]`, `revisions` has no 7, and `revision` and `rollback` of 7 are `unknown-revision`. A reload that can write finishes the move, and `unmoved` is gone.
 - Static mode: every config write is `static-config`; readings, `describe`, `restart`, `reload` and `restartDaemon` work; package writes work unless locked.
 - Locked: every package write is `plugins-locked`, in static and dynamic mode alike; `inspectPackage` and `restartDaemon` work.
-- Bootstrap: `auto` opens and closes as `wsSeesMain` changes; `always` stays open. `POST /setup` when `apply` is `conflict` or `busy`: 409 with that `error`, and `apply` is called once.
+- Bootstrap: `auto` opens and closes as `wsSeesMain` changes; `always` stays open. A ws api gone from `config` but still in `instances`: `auto` stays closed, with `always` a `POST /setup` is `ws-exists`; once it is gone from both, `auto` opens. `POST /setup` when `apply` is `conflict` or `busy`: 409 with that `error`, and `apply` is called once.
 - `urlOf` (§7): `publicUrl` unchanged with a new port → no redirect; no `publicUrl` and a new port or host → redirect; a wildcard host keeps the browser's hostname.
 
 **Tier 2/3 (E2E)** — cases that join modules or touch a transport:
