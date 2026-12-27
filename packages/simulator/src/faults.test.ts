@@ -315,3 +315,60 @@ describe('a unit that disappears', () => {
     expect(sent).toEqual([]);
   });
 });
+
+describe('a unit from a memory', () => {
+  /** A slave that serves unit 3 from a memory, and nothing else. */
+  function memory() {
+    const sent: number[][] = [];
+    const slave = createSlave({
+      framing: 'rtu',
+      units: new Map(),
+      wire: { send: (frame) => sent.push([...frame]), drop: () => undefined },
+    });
+    slave.addUnit(3, { discreteInputs: { 0: true, 1: false }, holdingRegisters: { 0: 0 } });
+    const receive = (pdu: string): void => {
+      slave.receive(encodeRtu({ unit: 3, pdu: bytes(pdu) }));
+    };
+    return { unit: slave.unit(3), sent, receive };
+  }
+
+  it('[simulator/01 §1.1] a fault with `address` hits the FC 2 requests that touch it', () => {
+    const { unit, sent, receive } = memory();
+    unit.fault('timeout', { address: 1 });
+
+    receive('02 00 00 00 01');
+    expect(sent).toEqual([reply('02 01 01', 3)]);
+    receive('02 00 00 00 02');
+    expect(sent).toHaveLength(1);
+    receive('02 00 00 00 02');
+
+    expect(sent).toEqual([reply('02 01 01', 3), reply('02 01 01', 3)]);
+  });
+
+  it('[simulator/01 §1.1] a fault on FC 2: an exception, a late reply', () => {
+    const { unit, sent, receive } = memory();
+    unit.fault('exception', { code: 6 });
+    unit.fault('late-response', { ms: 800 });
+
+    receive('02 00 00 00 01');
+    expect(sent).toEqual([reply('82 06', 3)]);
+    receive('02 00 00 00 01');
+    expect(sent).toHaveLength(1);
+    vi.advanceTimersByTime(800);
+
+    expect(sent).toEqual([reply('82 06', 3), reply('02 01 01', 3)]);
+  });
+
+  it('[simulator/01 §1.1] `gone`: answers nothing until `back`', () => {
+    const { unit, sent, receive } = memory();
+    unit.gone();
+
+    receive('03 00 00 00 01');
+    vi.runAllTimers();
+    expect(sent).toEqual([]);
+
+    unit.back();
+    receive('03 00 00 00 01');
+    expect(sent).toEqual([reply('03 02 00 00', 3)]);
+  });
+});
