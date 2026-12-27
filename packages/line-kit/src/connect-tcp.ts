@@ -17,8 +17,7 @@ function linkOf(socket: Socket, failure: () => string): LineLink {
     },
     write: (bytes) =>
       new Promise((resolve, reject) => {
-        // A copy: the caller may reuse its buffer while the socket still holds it.
-        socket.write(Buffer.from(bytes), (error) => {
+        socket.write(bytes, (error) => {
           if (error) reject(error);
           else resolve();
         });

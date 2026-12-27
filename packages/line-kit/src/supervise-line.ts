@@ -6,7 +6,7 @@ import type { LineTransport } from './line-transport.js';
 
 // 13 §5: an attempt that has not succeeded after 5 s has failed.
 const ATTEMPT_MS = millis(5_000);
-// Not designed. A write or flush that takes this long means a stuck line (02 §4.1).
+// Not designed. A write or flush not done this long after its turn means a stuck line (02 §4.1).
 const IO_MS = millis(5_000);
 // The backoff numbers are not designed; as in `packages/main/src/link-connector.ts`.
 const FIRST_DELAY_MS = 100;
@@ -19,6 +19,8 @@ interface Session {
   readonly link: LineLink;
   /** Aborted when the link is lost or closed. */
   readonly gone: AbortController;
+  /** Settles when the last queued write or flush is over. */
+  turn: Promise<void>;
 }
 
 /** Calls `late` when `ms` pass on `clock`, unless `signal` is aborted first. */
@@ -104,7 +106,7 @@ export function superviseLine(
 
   /** Makes `link` the open one and resolves once it is gone. */
   const serve = (link: LineLink, attempted: () => void): Promise<void> => {
-    const up: Session = { link, gone: new AbortController() };
+    const up: Session = { link, gone: new AbortController(), turn: Promise.resolve() };
     session = up;
     state = 'open';
     failures = 0;
@@ -148,13 +150,15 @@ export function superviseLine(
     attempted();
   };
 
-  /** Runs one operation on the open link; rejects when the link goes or the operation hangs. */
-  const use = async (operation: (link: LineLink) => Promise<void>): Promise<void> => {
-    const used = session;
-    if (used === undefined) throw new Error(`the line ${where} is ${state}`);
+  /** Runs one operation whose turn has come; rejects when the link goes or the operation hangs. */
+  const perform = async (
+    used: Session,
+    operation: (link: LineLink) => Promise<void>,
+  ): Promise<void> => {
+    if (used.gone.signal.aborted) throw new Error(`the line ${where} was lost`);
     const timer = new AbortController();
     after(clock, IO_MS, timer.signal, () => {
-      lose(used, `no progress for ${String(IO_MS)} ms`);
+      lose(used, `a write or flush not done after ${String(IO_MS)} ms`);
     });
     let gone = (): void => {};
     const lost = new Promise<never>((_, reject) => {
@@ -170,6 +174,18 @@ export function superviseLine(
       timer.abort();
       used.gone.signal.removeEventListener('abort', gone);
     }
+  };
+
+  // One after another: the flush of the OS also drops unsent output, and the wait for a
+  // turn must not count against the deadline.
+  const use = (operation: (link: LineLink) => Promise<void>): Promise<void> => {
+    const used = session;
+    if (used === undefined) return Promise.reject(new Error(`the line ${where} is ${state}`));
+    const result = used.turn.then(() => perform(used, operation));
+    // The caller gets the failure from `result`; the next one runs either way.
+    const settled = (): void => {};
+    used.turn = result.then(settled, settled);
+    return result;
   };
 
   const shutDown = async (): Promise<void> => {
@@ -203,7 +219,11 @@ export function superviseLine(
       closed ??= shutDown();
       return closed;
     },
-    write: (bytes) => use((link) => link.write(bytes)),
+    write(bytes) {
+      // A copy: the caller may reuse its buffer before the link is done with it.
+      const copy = Buffer.from(bytes);
+      return use((link) => link.write(copy));
+    },
     flush: () => use((link) => link.flush()),
     onData(cb) {
       listeners.push(cb);

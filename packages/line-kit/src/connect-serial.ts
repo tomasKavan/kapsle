@@ -62,19 +62,9 @@ function read(port: SerialPort, binding: Binding, events: LineLinkEvents): void 
 }
 
 function linkOf(port: SerialPort, binding: Binding, log: Logger): LineLink {
-  // Writes and flushes run one after another: the flush of the OS also drops unsent output.
-  let tail: Promise<unknown> = Promise.resolve();
-  const inTurn = (step: () => Promise<void>): Promise<void> => {
-    const result = tail.then(() => {
-      // A closed `SerialPort` would hold the call until it opens again.
-      if (!port.isOpen) throw new Error('the port is closed');
-      return step();
-    });
-    // The caller gets the failure from `result`; the next one runs either way.
-    const settled = (): null => null;
-    tail = result.then(settled, settled);
-    return result;
-  };
+  // A closed `SerialPort` would hold the call until it opens again.
+  const whileOpen = (step: () => Promise<void>): Promise<void> =>
+    port.isOpen ? step() : Promise.reject(new Error('the port is closed'));
 
   return {
     start(events) {
@@ -83,19 +73,17 @@ function linkOf(port: SerialPort, binding: Binding, log: Logger): LineLink {
       });
       read(port, binding, events);
     },
-    write(bytes) {
-      const copy = Buffer.from(bytes);
-      return inTurn(async () => {
+    write: (bytes) =>
+      whileOpen(async () => {
         await done((callback) => {
-          port.write(copy, callback);
+          port.write(Buffer.from(bytes), callback);
         });
         await done((callback) => {
           port.drain(callback);
         });
-      });
-    },
+      }),
     flush: () =>
-      inTurn(() =>
+      whileOpen(() =>
         done((callback) => {
           port.flush(callback);
         }),
