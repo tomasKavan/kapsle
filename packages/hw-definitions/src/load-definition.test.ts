@@ -384,6 +384,53 @@ describe('load checks', () => {
     await expectRuleUnder({ blocks: [{ ...BLOCK, type, count }] }, 'hw.block', ['blocks', 0]);
   });
 
+  it('[38 §3.2] `start: 65500, count: 100` is `hw.block`', async () => {
+    const blocks = [{ ...BLOCK, start: 65500, count: 100 }];
+
+    await expectRuleUnder({ blocks }, 'hw.block', ['blocks', 0]);
+  });
+
+  it.each(['holdingReg', 'inputReg', 'coil', 'discreteInput'])(
+    '[38 §7] a `%s` block whose last address is 65535 loads',
+    async (type) => {
+      const block = { ...BLOCK, type, start: 65526, count: 10 };
+
+      const value = await valueOf(load(doc({ blocks: [block] })));
+
+      expect(value.blocks).toEqual([block]);
+    },
+  );
+
+  it.each(['holdingReg', 'inputReg'])(
+    '[38 §7] a `%s` block that ends one register past 65535 is `hw.block`',
+    async (type) => {
+      const blocks = [{ ...BLOCK, type, start: 65527, count: 10 }];
+
+      await expectRuleUnder({ blocks }, 'hw.block', ['blocks', 0]);
+    },
+  );
+
+  it.each(['coil', 'discreteInput'])(
+    '[38 §7] a `%s` block that ends one bit past 65535 is `hw.block`',
+    async (type) => {
+      const blocks = [{ ...BLOCK, type, start: 65527, count: 10 }];
+
+      await expectRuleUnder({ blocks }, 'hw.block', ['blocks', 0]);
+    },
+  );
+
+  it('[38 §3.2] a block that starts past 65535 is `hw.block`', async () => {
+    const blocks = [{ ...BLOCK, start: 65536, count: 1 }];
+
+    await expectRuleUnder({ blocks }, 'hw.block', ['blocks', 0]);
+  });
+
+  it('[38 §6] a later block past the end is reported under its own index', async () => {
+    const blocks = [BLOCK, { ...BLOCK, id: 'far', start: 65500, count: 100 }];
+
+    await expectRuleUnder({ blocks }, 'hw.block', ['blocks', 1]);
+  });
+
   it('[38 §7] a repeated block id is `hw.block`', async () => {
     const blocks = [BLOCK, { ...BLOCK, start: 100 }];
 
