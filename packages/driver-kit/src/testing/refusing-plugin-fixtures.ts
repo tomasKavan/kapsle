@@ -7,7 +7,7 @@ import type { DriverKitLib } from '../index.js';
 /** The kind of its devices; the registry of the test holds it. */
 export type Switch = DeviceType<{ readonly '@': ChannelType<boolean, boolean, 'locked'> }>;
 
-/** A `SET` of the tail `rejects`, `down` or `refuses` throws the error the tail is named for. */
+/** A `SET` of the tail `rejects`, `down`, `stalls` or `refuses` throws the error the tail is named for. */
 export const refusingPlugin: Plugin<
   ModuleDescriptor<object>,
   { readonly driverKit: DriverKitLib }
@@ -23,6 +23,7 @@ export const refusingPlugin: Plugin<
       const errors = {
         rejects: () => new driverKit.RejectedPayload('wrong mode'),
         down: () => new driverKit.SourceUnreachable('bus down'),
+        stalls: () => new driverKit.SourceTimeout('no reply'),
         refuses: () => new driverKit.DomainRefusal('locked'),
       };
       for (const [name, error] of Object.entries(errors)) {
