@@ -38,12 +38,20 @@ const bootstrapUrl = (port: number, at = '/'): string => `http://127.0.0.1:${Str
 /** `GET /` of bootstrap, redirects not followed. */
 const get = (port: number): Promise<Response> => fetch(bootstrapUrl(port), { redirect: 'manual' });
 
+/**
+ * The page is served while the link of `bootstrap` to `main` may still connect (05 §11), and a
+ * call on it is then 503 (29 §8). Such a POST is sent again.
+ */
 const post = (port: number, body: unknown): Promise<Response> =>
-  fetch(bootstrapUrl(port, '/setup'), {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify(body),
-  });
+  vi.waitFor(async () => {
+    const response = await fetch(bootstrapUrl(port, '/setup'), {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    expect(response.status).not.toBe(503);
+    return response;
+  }, WAIT);
 
 /** The answer of `GET /` once it has `status`; before that the daemon is not ready. */
 const answered = (port: number, status: number): Promise<Response> =>

@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Writable } from 'node:stream';
@@ -44,6 +44,10 @@ beforeEach(async () => {
     'module-bootstrap',
     'module-ok',
   ]);
+  // the fixture `kv-store` is never equal to itself; here `kv` must stay out of the reload plan
+  const kv = join(builtInRoot, 'module-kv-store', 'dist', 'index.js');
+  const source = await readFile(kv, 'utf8');
+  await writeFile(kv, source.replace('() => false', '(prev, next) => prev.path === next.path'));
   fake = new FakeRunnerFactory();
   scripts = new Map();
   daemons = [];
