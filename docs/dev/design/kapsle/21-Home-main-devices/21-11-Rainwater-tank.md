@@ -80,7 +80,7 @@ No settings beyond those named below. Nothing saved (19 §3).
 ### 3.1. `tank-from-rainwater`
 
 - Each field follows its source: `mode`, `activity` and `alarms` from `control`; levels from each tank's `@` and `capacity`; `supply` from `supply`.
-- `SET mode` and the calls forward to `control`; a `SourceUnreachable` answers `unreachable` (19 §3).
+- `SET mode` and the calls forward to `control`; a failure answers as 19 §3 says.
 
 ### 3.2. `valve-from-rainwater-supply`
 

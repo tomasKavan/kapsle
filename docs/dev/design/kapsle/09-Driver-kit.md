@@ -569,7 +569,7 @@ drivers:
 | Version check fails | The link stays down, an error is logged |
 | A handle's check fails | That handle answers `unreachable`, an error is logged; other handles work |
 | Introspection there changes | Followed over the link (§6); each handle is checked again |
-| Write in flight when the link drops | Answers `unreachable`; never re-sent after a reconnect |
+| Write in flight when the link drops | Answers `timeout` — `SourceTimeout` (§3.6): the other PLC may have applied it; never re-sent after a reconnect |
 
 - **The instance owns the connection** (01 §7): one link per `url` per instance, shared by all its handles. Two instances on one PLC have two links.
 - **Not fatal at `configure()`.** The other PLC may be off when this one starts; the link retries in the background, forever.
@@ -905,7 +905,7 @@ expect(valve.sets).toEqual([{ field: '@', value: true }])
 class FakeRemoteLink implements RemoteLink {
   constructor(opts?: { url?: string; up?: boolean })
   driver(id: DriverId): FixtureDriver                            // the other PLC's driver; created on first use
-  drop(): void                                                   // `up` is false, `onUp` fires; every call answers `unreachable`; a write in flight answers `unreachable` and is not sent again
+  drop(): void                                                   // `up` is false, `onUp` fires; every call answers `unreachable`; a write in flight answers `timeout` and is not sent again
   restore(): void                                                // back up: subscriptions are made again, each subscribed field is read once
   rejectHandle(address: Address): void                           // that handle's check fails: it answers `unreachable`, the others work
 }
