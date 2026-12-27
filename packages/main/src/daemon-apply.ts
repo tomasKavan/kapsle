@@ -111,7 +111,7 @@ export async function writeCandidate(
     registry,
   });
   if (!written.ok) throw new Error('the secrets file cannot be read: nothing is written');
-  daemon.read = { ...daemon.read, dynamic: content, revision };
+  daemon.read = { staticContent: daemon.read.staticContent, dynamic: content, revision };
   return revision;
 }
 

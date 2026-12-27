@@ -87,13 +87,20 @@ export class ApplyHarness {
     await rm(this.#root, { recursive: true, force: true });
   }
 
-  /** JSON is YAML. */
+  /** JSON is YAML. `main` adds keys to `main:`. */
   writeStatic(
     entries: { drivers?: Entries; apis?: Entries } = {},
-    { dynamicConfig = true }: { readonly dynamicConfig?: boolean } = {},
+    {
+      dynamicConfig = true,
+      main = {},
+    }: { readonly dynamicConfig?: boolean; readonly main?: Readonly<Record<string, Value>> } = {},
   ): Promise<void> {
-    const config = { main: { dynamicConfig }, ...entries };
-    return writeFile(join(this.#configDir, 'config.yaml'), JSON.stringify(config));
+    const config = { main: { dynamicConfig, ...main }, ...entries };
+    return this.writeStaticText(JSON.stringify(config));
+  }
+
+  writeStaticText(text: string): Promise<void> {
+    return writeFile(join(this.#configDir, 'config.yaml'), text);
   }
 
   /** The dynamic file and the copy of its revision, so that it is no hand edit (03 §5.1). */
