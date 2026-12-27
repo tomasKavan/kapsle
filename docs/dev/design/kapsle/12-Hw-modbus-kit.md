@@ -143,7 +143,8 @@ function decodeValue(schema: ValueSchema, node: ResolvedNode, ctx: WireBindCtx):
           : [k, decodeValue(sub, node.members[k], ctx)]));
     case 'union': {
       const code = ctx.cache.get(node.tag.read);
-      const opt = node.options.find((o) => o.code === code)!;
+      const opt = node.options.find((o) => o.code === code);
+      if (opt === undefined) throw new SourceUnreachable(`no option for mode code ${code}`);   // no value yet, or a code without an option — §9
       const members = { type: 'struct', members: node.variants[opt.variant] } as const;
       return { [schema.tag]: opt.variant, ...decodeValue(schema.variants[opt.variant], members, ctx) };
     }
@@ -158,11 +159,28 @@ function encodeValue(schema: ValueSchema, node: ResolvedNode, value: unknown, ct
   //    `updateRegister` (11 §4), mask `1 << bitOffset`;
   //  - registers of one struct that are next to each other batch into one writeMultipleRegisters;
   //  - writes are ordered value first, then mode: a failure after the first leaves the channel in its old mode with a new value that is not yet used;
-  //    on any failed write `onSet` returns the error (`unreachable` / `timeout`) and the cache is not patched;
+  //    on a failed write no further write is sent, the cache is not patched and `onSet` throws — the table below;
   //  - addresses and counts are checked against the Modbus limits (unit 0–255, ≤ 125 registers, ≤ 2000 coils per read; ≤ 123 / 1968 per write) before the wire;
   //  - a mismatched mode write (schema.tag's value naming a variant this channel's options
   //    exclude) throws RejectedPayload (09 §3.6) before any write reaches the wire.
 }
+```
+
+**A failed write** (11 §5) ends the `SET` with one of the errors of 09 §3.6. The first row that fits:
+
+| The write | `onSet` throws | `SET` answers |
+|---|---|---|
+| fails in any way after an earlier write of the same `SET` succeeded | `SourceTimeout` | `timeout`: a part was applied |
+| `timeout`, or the exception `gateway-target-device-failed-to-respond` or `acknowledge` | `SourceTimeout` | `timeout`: it may have been applied |
+| `unreachable`, or the exception `gateway-path-unavailable` | `SourceUnreachable` | `unreachable`: it was not sent |
+| any other Modbus exception | `RejectedPayload` | `bad-payload`: the device refused it |
+
+`detail` names the exception. It is never a `domain-error`: a `DeviceType` does not know which bus it is bound on, so it cannot declare Modbus kinds.
+
+```ts
+// SET PLC:2.unipi.ro.01 true
+// writeSingleCoil → timeout                             → timeout
+// writeSingleCoil → domain-error, 'slave-device-busy'   → bad-payload, detail 'slave-device-busy'
 ```
 
 `ResolvedAddress` carries its own `blockId`, so the `polled` case is a direct lookup. `blockId` is never a property of `WireBindCtx` itself (§10).
@@ -300,6 +318,16 @@ Block `i` of `n` starts `i × (shortest rate ÷ n)` after the loop starts, so th
 **Before the first scan** a `get` has no value: `ScanCache.get` returns `undefined` and the endpoint answers `unreachable` (09 §3.4), never a made-up `0`. After a successful `SET` the cache is patched, so a read right after a write shows the new state without waiting for the next scan.
 
 **Reachability** (09 §3.15). `bindDefinition()` marks every device it binds unreachable; the unit's first successful read after `markReady()` marks them reachable. After each block the scan loop reads `tx.health(unitId)` (11): `offline` ⇒ the unit's devices are unreachable, until the next successful read. Each change goes out before that block's `onChange`. `typeInfo` is never listed.
+
+**A mode code without an option.** A mode register can hold a code that is not among the options of its channel, for example after another Modbus master wrote it. The device then has no value, and is unreachable like one with a malformed source (17 §2), also while its unit answers:
+
+```text
+options of 2.unipi.do.01: 0 → bool, 1 → pwm
+a scan reads 7                        → GET: unreachable · $unreachable: ['2.unipi.do.01'] · no event of its value · one warning
+SET { mode: 'bool', value: true }     → written as always · $unreachable: []
+```
+
+It is reachable again once the register holds the code of an option, from a scan or a `SET`. The warning is logged when the device enters this state, not at every scan.
 
 `stale` is deliberately **not** "older than N seconds" — it's "the most recent scan attempt for this block failed, or none has ever succeeded." A block that scans successfully once and is then never touched again (a driver bug, say) reports `stale: false` forever; that's a gap to know about, not one this file closes.
 
@@ -441,6 +469,8 @@ Tier 1, against a fixture `ResolvedDefinition` and a `FakeModbusTransport` (11 �
 - `polled` synthesis: a `reading`-shaped fixture kind built with `polled()` never sees `polled` as a YAML key; a fixture `channel` (or `setSchema`) declaring a `polled` member is fatal at `bindDevice()` time, before `attach()`.
 - Stale-after-failure: a block's first scan succeeds, then a later scan attempt fails — the next `onGet`'s `polled.stale` is `true`, while `polled.readAt` still reports the last *successful* snapshot's time, never the failed attempt's. This is the case §9's `stale = lastScanAt === null` design would have missed.
 - Reachability (§9): bound devices are unreachable until the first successful read; a unit going `offline` lists all its devices but `typeInfo`, one failed block of an online unit lists none; a successful read clears the list.
+- A mode code without an option (§9): `GET` answers `unreachable`, a scan emits no value, only that device of the unit is listed, and two scans log one warning; a scan that reads a known code, or a `SET`, makes it reachable again.
+- A failed write (§7): each row of the table gives its answer, with the exception in `detail`; the cache keeps the old value; when the first write fails, the second is not sent.
 - Write-prefers-coil: a fixture value declaring both `holdingReg` and `coil` writes only through the coil on `SET`, asserted against the fixture transport's own call log — the register is never touched.
 - Channel restriction: a mode `onSet` naming a variant excluded by that channel's own `options[].channels` answers `bad-payload` via `RejectedPayload`, never reaches the transport.
 - Handshake dispatch: `handshake: none` never issues a wire call, asserted against the fixture transport's own call log, and skips the firmware check along with identity; a `handshake` name that is no plugin is fatal before any wire traffic; a fixture `modbus-handshake` plugin resolves and runs.

@@ -81,6 +81,7 @@ A block is one read the scan loop repeats (12 §9).
 
 - `type` is `holdingReg`, `inputReg`, `coil` or `discreteInput`.
 - `count` is at most 125 registers or 2000 bits.
+- `start + count` is at most 65536, the end of the address space (11 §4): `start: 65500, count: 100` is rejected.
 - `rate` is a name. The driver gives it a period (14 §8, 15 §10).
 - `id`s are unique. Blocks of one `type` do not overlap.
 
@@ -286,7 +287,7 @@ Every issue of a file is reported at once. `path` points into the file; `code` i
 | `hw.kind` | a kind without a dot; a kind with no type in `types` | both |
 | `hw.group` | a group the file does not declare | `loadDefinition` |
 | `hw.label` | `labels` of another length than `count`; `label` together with `labels` | `loadDefinition` |
-| `hw.block` | an overlap, a count over the limit, a repeated id | `loadDefinition` |
+| `hw.block` | an overlap, a count over the limit, an end past address 65535, a repeated id | `loadDefinition` |
 | `hw.field` | §4: a missing or unknown key, a name clash, an unknown `variant` | `resolveDefinition` |
 | `hw.not-writable` | `inputReg` or `discreteInput` on a writable field | `resolveDefinition` |
 | `hw.encoding` | §3.5: a type mismatch, `scale` on `bool` | `resolveDefinition` |
@@ -306,6 +307,7 @@ Tier 1 (`basics/03-Testing.md`) only, with `FakePluginRegistry` and a fake `read
 - Fields: struct, union with shared and overridden members, `@` primitive, `optional()` left out, options filtered by `channels`.
 - Read and write addresses: the register is read and the coil written when both exist.
 - Load checks: one fixture per `rule` of §6, asserting `path`; two faults in one file give two issues.
+- The end of a block (§3.2): one whose last address is 65535 loads, one that ends a register or a bit later is `hw.block`.
 - A read error other than a missing file rejects.
 - Two loads of one file give two equal, frozen objects.
 

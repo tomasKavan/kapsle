@@ -58,7 +58,7 @@ One load on one or more relays or digital outputs.
 
 - **State** (19 §3): saves `{ onOff }` through `ctx.state`; a timed `onFor` is saved as off.
 - **Daemon start:** applies `startUp` from the saved state — `off`, `on`, `toggle` (the opposite of the saved state), `previous`. No saved state ⇒ off.
-- `onOff` is `true` when every output is on. A SET writes every output; if one throws `SourceUnreachable`, the answer is `unreachable`, nothing rolled back (19 §3).
+- `onOff` is `true` when every output is on. A SET writes every output; a failure answers as 19 §3 says, nothing rolled back.
 - A `unipi.do` in `pwm` mode marks the device stale (19 §5.2) until it is back in `bool` mode.
 - `onFor` switches on and starts a one-shot timer on the `Clock`.
 - **Its own echoes** are ignored; an output changed elsewhere is re-derived and emitted — as 21-01 §3.1.

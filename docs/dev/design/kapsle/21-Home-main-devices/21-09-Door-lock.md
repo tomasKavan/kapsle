@@ -129,7 +129,7 @@ release on from elsewhere ⇒ an unlock, source 'unspecified'
 
 - A fail-safe strike or maglock (release on = locked) is not supported: the watchdog's off state would open the door (research/matter/08 P9).
 - **State** (19 §3): nothing saved. After a restart: release off, `state` `unknown`; after `releaseMs` the §1.1 rules apply — a release from before the restart may still run in the lock.
-- A write that throws `SourceUnreachable` answers `unreachable`; `state` keeps its value (19 §3).
+- A write that fails answers as 19 §3 says; `state` keeps its value.
 - `door` unreachable ⇒ `door` `unknown`, and locking falls back to the window alone.
 
 ### 3.2. `lock-from-2n`

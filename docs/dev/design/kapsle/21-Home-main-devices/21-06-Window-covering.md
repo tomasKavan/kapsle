@@ -154,7 +154,7 @@ Example — `upMs` 60 000, `downMs` 55 000, `tiltMs` 1 500; from lift 0, tilt 0;
 - **Time is counted from the acks.** A run's duration is measured from the on-write's ack to the off-write's ack, on the `Clock` (07 §4.1); `current` follows from it.
 - **Merge.** A call during a run recomputes the plan from the current position; a reversal stops first and pauses.
 - **Reference after moves.** Every run that ends in the middle counts one; reaching an end resets the count. At `referenceAfterMoves`, the next middle `goTo` first runs to the end nearer its target, then on — as with an unknown position (§1.1).
-- A source that throws `SourceUnreachable` (19 §3): both relays are written off, the call answers `unreachable`, `current` becomes absent.
+- A relay write that fails: both relays are written off, the call answers as 19 §3 says, `current` becomes absent.
 - A `unipi.do` in `pwm` mode marks the device stale (19 §5.2), as 21-02 §3.
 
 ### 3.3. Relays switched elsewhere
