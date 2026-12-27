@@ -5,8 +5,24 @@
 ```ts
 
 // @public
+export type FaultKind = 'exception' | 'timeout' | 'late-response' | 'truncated' | 'bad-crc' | 'wrong-unit' | 'garbage' | 'disconnect';
+
+// @public
+export interface FaultOpts {
+    readonly address?: number;
+    readonly code?: number;
+    readonly ms?: number;
+    readonly times?: number;
+}
+
+// @public
 export interface SimUnit {
+    // (undocumented)
+    back(): void;
+    fault(kind: FaultKind, opts?: FaultOpts): void;
     get(name: string): number | boolean;
+    gone(): void;
+    onWrite(cb: (name: string, value: number | boolean) => void): void;
     set(name: string, value: number | boolean): void;
 }
 
