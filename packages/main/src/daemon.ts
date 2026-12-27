@@ -1,4 +1,5 @@
 import { join } from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
 import { createPluginRegistry, SystemClock, systemCalendar } from '@kapsle/module-sdk';
 import type {
   ApplyResult,
@@ -8,9 +9,10 @@ import type {
   Logger,
   MainControl,
   PluginRegistry,
+  Value,
 } from '@kapsle/module-sdk';
 
-import { adoptDynamicFile } from './adopt-dynamic-file.js';
+import { adoptDynamicFile, type AdoptDynamicFileInput } from './adopt-dynamic-file.js';
 import { assemblePlugins, type AssemblePluginsInput } from './assemble-plugins.js';
 import { checkSkeleton } from './check-skeleton.js';
 import { checkContents, storedSecrets, type CheckedConfig } from './check-contents.js';
@@ -31,6 +33,7 @@ import { createLogSinks, type LogSinks, type LogSinksDeps } from './log-sinks.js
 import type { LoggingConfig, MainConfig } from './main-config.js';
 import { createMainControl } from './main-control.js';
 import { mergeConfig } from './merge-config.js';
+import { moveSensitive, type MoveSensitive } from './move-sensitive.js';
 import { promoteGeneration } from './promote-generation.js';
 import { readConfigFiles, type ConfigContents } from './read-config.js';
 import { ruleIssue } from './rule-issue.js';
@@ -135,7 +138,14 @@ async function boot(
   const registry = createPluginRegistry(assembly.manifest, hostKits);
   // replaced as soon as the files are read; the daemon does not start when they cannot be
   let read: LastRead = { staticContent: {}, dynamic: undefined, revision: 0 };
+  // a move of newly `sensitive` values that failed: a reload repeats it (03 §4)
+  let failedMove: { readonly unmoved: readonly number[] } | undefined;
+  const noteMove = (moved: MoveSensitive): void => {
+    failedMove = moved.ok ? undefined : { unmoved: moved.unmoved };
+  };
   const config = await checkFiles(options, registry, log, {
+    move: true,
+    onMoved: noteMove,
     onRead: (files) => {
       read = files;
     },
@@ -169,6 +179,7 @@ async function boot(
     calendar: deps.calendar ?? systemCalendar,
     log,
     runners: running.runners,
+    unmoved: () => failedMove?.unmoved ?? [],
   });
   await state.publish(config, config.issues);
 
@@ -210,6 +221,14 @@ async function boot(
       checkFiles: (dynamicConfig) =>
         checkFiles(options, registry, log, {
           dynamicConfig,
+          move: failedMove !== undefined,
+          onMoved: (moved, before) => {
+            noteMove(moved);
+            // the move is no edit: a left-out entry it rewrote stays tolerated (02 §7.1)
+            if (isDeepStrictEqual(running.config.dynamic, before)) {
+              running.config = { ...running.config, dynamic: moved.content };
+            }
+          },
           onRead: (files) => {
             running.read = files;
           },
@@ -373,7 +392,8 @@ function serialized(ready: Promise<void>) {
 
 /**
  * Steps 2–5 of 02 §7. Logs the issues of a failed check; those of an accepted one are the caller's.
- * A hand edit of the dynamic file is stored first, whatever the checks then say (03 §5.1).
+ * With `move`, newly `sensitive` values are moved out of the files first (03 §4), then a hand edit of
+ * the dynamic file is stored, whatever the checks then say (03 §5.1).
  *
  * `dynamicConfig` replaces the static file's key. `onRead` runs once both files are read, whatever
  * the checks then say; `onChecked` runs after step 4.
@@ -384,10 +404,15 @@ async function checkFiles(
   log: Logger,
   {
     dynamicConfig,
+    move,
+    onMoved,
     onRead,
     onChecked,
   }: {
     readonly dynamicConfig?: boolean;
+    readonly move: boolean;
+    /** `before` is the dynamic file's content the move started from. */
+    readonly onMoved: (moved: MoveSensitive, before: Value | undefined) => void;
     readonly onRead: (files: LastRead) => void;
     readonly onChecked?: (main: MainConfig) => Promise<void>;
   },
@@ -413,9 +438,28 @@ async function checkFiles(
   noteRead();
   let merged = mergeConfig(contents);
   if (!merged.ok) return failed(merged.issues);
-  const adopted = await adopt(contents, stateDir, merged.main.keepRevisions, registry, log);
-  if (adopted !== contents) {
-    contents = adopted;
+  const { keepRevisions } = merged.main;
+  const asRead = contents;
+  let compare: AdoptDynamicFileInput['compare'];
+  // whether the file still holds values to move: then nothing else is written to it
+  let held = false;
+  if (move && contents.dynamic.state !== 'off') {
+    const before = contents.dynamic.state === 'read' ? contents.dynamic.content : undefined;
+    const moved = await moveSensitive({ stateDir, content: before, registry });
+    onMoved(moved, before);
+    if (!moved.ok) {
+      const { kind, unmoved, error } = moved;
+      log.error('newly sensitive values are not moved', error, { kind, unmoved });
+      compare = moved.compare;
+      held = compare === undefined;
+    }
+    contents = withDynamic(contents, moved.content);
+  }
+  if (!held) {
+    const input = { stateDir, keepRevisions, registry };
+    contents = await adopt(contents, compare === undefined ? input : { ...input, compare }, log);
+  }
+  if (contents !== asRead) {
     noteRead();
     merged = mergeConfig(contents);
     if (!merged.ok) return failed(merged.issues);
@@ -432,26 +476,31 @@ async function checkFiles(
   return checked.ok ? checked : failed(checked.issues);
 }
 
+/** `contents` with `content` in the dynamic file; itself when that is what it holds. */
+function withDynamic(contents: ConfigContents, content: Value | undefined): ConfigContents {
+  const { dynamic } = contents;
+  if (dynamic.state !== 'read' || content === undefined || content === dynamic.content) {
+    return contents;
+  }
+  return { ...contents, dynamic: { state: 'read', content } };
+}
+
 /** `contents` with what the dynamic file holds after `adoptDynamicFile`; itself when unchanged. */
 async function adopt(
   contents: ConfigContents,
-  stateDir: string,
-  keepRevisions: number,
-  registry: PluginRegistry,
+  input: Omit<AdoptDynamicFileInput, 'content'>,
   log: Logger,
 ): Promise<ConfigContents> {
   const { dynamic } = contents;
   if (dynamic.state !== 'read') return contents;
-  const { content } = dynamic;
-  const adopted = await adoptDynamicFile({ stateDir, keepRevisions, content, registry });
+  const adopted = await adoptDynamicFile({ ...input, content: dynamic.content });
   if (!adopted.ok) {
     log.error('the hand edit is not stored: the secrets file cannot be read', undefined, {
-      path: secretsPath(stateDir),
+      path: secretsPath(input.stateDir),
     });
     return contents;
   }
-  if (adopted.content === content) return contents;
-  return { ...contents, dynamic: { state: 'read', content: adopted.content } };
+  return withDynamic(contents, adopted.content);
 }
 
 const errorLine =

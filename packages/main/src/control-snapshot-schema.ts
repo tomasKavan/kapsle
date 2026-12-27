@@ -53,6 +53,7 @@ export const controlSnapshot: z.ZodType<ControlSnapshot> = z.object({
     packages: z.record(z.string(), z.string()).readonly().exactOptional(),
     roots: z.object({ builtin: z.string(), system: z.string().exactOptional() }),
   }),
+  unmoved: z.array(z.number()).readonly().exactOptional(),
 });
 
 /** `snapshot` as it is posted; `controlSnapshot` reads it back. */
