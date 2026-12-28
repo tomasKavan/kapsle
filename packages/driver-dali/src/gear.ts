@@ -155,11 +155,7 @@ export class Gear {
 
   async #readLevel(): Promise<void> {
     const answer = await this.#ask(queryActualLevel(this.#address), 'set');
-    if (answer !== undefined && 'level' in answer) this.#levelSeen(answer.level);
-  }
-
-  #levelSeen(intensity: number): void {
-    this.levelSeen(intensity);
+    if (answer !== undefined && 'level' in answer) this.levelSeen(answer.level);
   }
 
   #atLimit(direction: RampDirection): boolean {
