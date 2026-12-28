@@ -331,6 +331,58 @@ describe('onWrite and the request log', () => {
   });
 });
 
+describe.each(['Extension_xS11', 'Extension_xS51'])('reset coil of %s', (model) => {
+  /** A slave over the vendor map, which marks coil 1002 `Reset group MCU` as `R`. */
+  function extension() {
+    const map = loadMap({ map: `extensions/${model}` });
+    return { ...setup(map), map };
+  }
+
+  it('[simulator/03 §3] FC 5 on coil 1002 is accepted and listed in `requests`', () => {
+    const { slave, ask } = extension();
+
+    expect(ask('05 03 EA FF 00')).toEqual(pdu('05 03 EA FF 00'));
+    expect(slave.requests).toEqual([{ unit: 1, fn: 5, address: 1002, count: 1 }]);
+  });
+
+  it('[simulator/03 §3] FC 15 over coils 1002–1003 is accepted and listed in `requests`', () => {
+    const { slave, ask } = extension();
+
+    expect(ask('0F 03 EA 00 02 01 03')).toEqual(pdu('0F 03 EA 00 02'));
+    expect(slave.requests).toEqual([{ unit: 1, fn: 15, address: 1002, count: 2 }]);
+  });
+
+  it('[simulator/03 §3] a reset write leaves the other values as they were', () => {
+    const { unit, map, ask } = extension();
+    unit.set('Relay Output 1.1', true);
+    unit.set('Digital Input 1.1', true);
+    unit.set('MWD reset indication', true);
+    // Every name of the map but the reset coil.
+    const names = map.items.flatMap((item) =>
+      item.kind === 'reserved' || item.name === 'Reset group MCU' ? [] : [item.name],
+    );
+    const values = () => names.map((name) => [name, unit.get(name)]);
+    const before = values();
+
+    expect(ask('05 03 EA FF 00')).toEqual(pdu('05 03 EA FF 00'));
+    expect(values()).toEqual(before);
+    expect(unit.get('Firmware Version')).toBe(0x0600);
+  });
+
+  it('[simulator/01 §3] a write to a read-only DI coil is still `illegal-data-address`', () => {
+    const { unit, writes, map, ask } = extension();
+    const input = map.items.find(
+      (item) => item.kind === 'coil' && item.name === 'Digital Input 1.1',
+    );
+    expect(input).toMatchObject({ writable: false });
+    const low = (input?.kind === 'coil' ? input.address : 0).toString(16).padStart(2, '0');
+
+    expect(ask(`05 00 ${low} FF 00`)).toEqual(pdu('85 02'));
+    expect(unit.get('Digital Input 1.1')).toBe(false);
+    expect(writes).toEqual([]);
+  });
+});
+
 /** A slave without units; `add` serves one from a memory (simulator/01 §1.1). */
 function bare(framing: Framing = 'rtu') {
   const sent: Uint8Array[] = [];
