@@ -20,6 +20,7 @@ export {
   type DaliBusTransaction,
   type DaliFrame,
 } from './frame-model.js';
+export { foxtronAsciiPlugin } from './foxtron-plugin.js';
 export { DaliFrames } from './frames.js';
 export {
   DaliStatusBitsCodec,
