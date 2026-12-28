@@ -1,3 +1,5 @@
+import { isMainThread } from 'node:worker_threads';
+
 import type { Clock, Logger } from '@kapsle/module-sdk';
 
 import { connectSerial } from './connect-serial.js';
@@ -12,6 +14,7 @@ const MAX_PORT = 65_535;
  * A serial or TCP line that reconnects by itself (13 §2, §5). Nothing is opened before `open()`.
  *
  * @throws on a malformed `path`, `host` or `port`
+ * @throws for `kind: 'serial'` in a worker thread, before anything is opened (13 §3)
  */
 export function createLineTransport(
   config: LineTransportConfig,
@@ -21,6 +24,9 @@ export function createLineTransport(
   const own = { ...config };
   switch (own.kind) {
     case 'serial': {
+      if (!isMainThread) {
+        throw new Error('line transport: a serial line cannot run in a worker thread');
+      }
       if (own.path === '') throw new Error('line transport: `path` is empty');
       return superviseLine(() => connectSerial(own, deps.log), own.path, deps);
     }
