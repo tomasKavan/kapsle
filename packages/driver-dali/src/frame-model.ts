@@ -1,7 +1,5 @@
 import { Values, type ValueType } from '@kapsle/module-sdk';
 
-import { notImplemented } from './not-implemented.js';
-
 /** Whom a forward frame is for (18 §5). */
 export type DaliAddress =
   | { readonly kind: 'short'; readonly address: number } // 0-63
@@ -49,12 +47,37 @@ const transactionWire = Values.struct({
   observedAt: Values.timestamp(),
 });
 
+function originOf(origin: string): DaliBusTransaction['origin'] {
+  if (origin === 'self' || origin === 'other' || origin === 'unknown') return origin;
+  throw new Error(`unknown origin ${origin}`);
+}
+
 /** Wire form of a `DaliBusTransaction`. */
 export const DaliBusTransactionCodec: ValueType<DaliBusTransaction> = {
   schema: transactionWire.schema,
   codec: {
     validate: (wire) => transactionWire.codec.validate(wire),
-    decode: (wire) => notImplemented('DaliBusTransactionCodec.decode', wire),
-    encode: (transaction) => notImplemented('DaliBusTransactionCodec.encode', transaction),
+    decode: (wire) => {
+      const { forward, backward, origin, observedAt } = transactionWire.codec.decode(wire);
+      // An absent `backward` or `value` stays an absent key.
+      return {
+        forward,
+        ...(backward && {
+          backward: {
+            garbled: backward.garbled,
+            ...(backward.value !== undefined && { value: backward.value }),
+          },
+        }),
+        origin: originOf(origin),
+        observedAt,
+      };
+    },
+    encode: ({ forward, backward, origin, observedAt }) =>
+      transactionWire.codec.encode({
+        forward,
+        backward: backward && { garbled: backward.garbled, value: backward.value },
+        origin,
+        observedAt,
+      }),
   },
 };
