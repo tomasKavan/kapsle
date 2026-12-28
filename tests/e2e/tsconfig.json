@@ -17,6 +17,7 @@
     { "path": "../../packages/main" },
     { "path": "../../packages/modbus-kit" },
     { "path": "../../packages/simulator" },
+    { "path": "../../packages/unipi" },
     { "path": "../../packages/ws-kit" }
   ]
 }
