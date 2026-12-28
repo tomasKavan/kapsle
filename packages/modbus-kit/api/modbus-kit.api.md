@@ -29,6 +29,7 @@ import type { ResolvedAddress } from '@kapsle/hw-definitions';
 import type { ResolvedDefinition } from '@kapsle/hw-definitions';
 import type { ResolvedFeature } from '@kapsle/hw-definitions';
 import type { UnresolvedDefinition } from '@kapsle/hw-definitions';
+import { ValueType } from '@kapsle/module-sdk';
 
 // @public
 export const binderKind: KindDefinition<ModbusKindBinder>;
@@ -247,6 +248,9 @@ export type ModbusTransportConfig = {
     readonly driverId: string;
     readonly timeoutMs?: number;
 };
+
+// @public
+export const ModbusTransportConfigCodec: ValueType<ModbusTransportConfig>;
 
 // @public
 export interface ModbusUpdateRegisterArgs {

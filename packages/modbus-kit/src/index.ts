@@ -12,6 +12,7 @@ export { MODBUS_EXCEPTION_KINDS, type ModbusExceptionKind } from './modbus-excep
 export type { ModbusHealth } from './modbus-health.js';
 export type { ModbusRequestBase } from './modbus-request-base.js';
 export type { ModbusTransportConfig } from './modbus-transport-config.js';
+export { ModbusTransportConfigCodec } from './modbus-transport-config-codec.js';
 export type { ModbusTransport } from './modbus-transport.js';
 
 export { binderKind } from './hw-modbus-kit/binder-kind.js';

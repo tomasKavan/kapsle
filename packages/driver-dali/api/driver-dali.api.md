@@ -7,16 +7,32 @@
 import type { CallOutcome } from '@kapsle/module-sdk';
 import type { Clock } from '@kapsle/module-sdk';
 import type { Configurable } from '@kapsle/module-sdk';
+import type { createLineTransport } from '@kapsle/line-kit';
+import type { createModbusTransport } from '@kapsle/modbus-kit';
 import type { Deadline } from '@kapsle/module-sdk';
+import { DeviceType } from '@kapsle/module-sdk';
 import { Infer } from '@kapsle/module-sdk';
 import type { KindDefinition } from '@kapsle/module-sdk';
 import type { LineTransport } from '@kapsle/line-kit';
+import type { LineTransportConfig } from '@kapsle/line-kit';
 import type { Logger } from '@kapsle/module-sdk';
+import { MethodType } from '@kapsle/module-sdk';
 import type { ModbusTransport } from '@kapsle/modbus-kit';
+import type { ModbusTransportConfig } from '@kapsle/modbus-kit';
+import type { ModuleDescriptor } from '@kapsle/module-sdk';
+import type { Plugin } from '@kapsle/module-sdk';
+import type { PluginRef } from '@kapsle/module-sdk';
+import { ReadingType } from '@kapsle/module-sdk';
 import { ValueType } from '@kapsle/module-sdk';
 
 // @public
+export function createDaliPlugin(deps?: DaliDeps): Plugin<ModuleDescriptor<DaliConfig>>;
+
+// @public
 export const DALI_BUS_EXCEPTION_KINDS: readonly ["bus-collision-unresolved", "buffer-full", "controller-error"];
+
+// @public
+export const DALI_RAW: DaliRaw;
 
 // @public
 export type DaliAddress = {
@@ -48,6 +64,9 @@ export interface DaliBusHealth {
 }
 
 // @public
+export const DaliBusHealthCodec: ValueType<DaliBusHealth>;
+
+// @public
 export interface DaliBusTransaction {
     readonly backward?: DaliAnswer;
     // (undocumented)
@@ -60,6 +79,13 @@ export interface DaliBusTransaction {
 
 // @public
 export const DaliBusTransactionCodec: ValueType<DaliBusTransaction>;
+
+// @public
+export interface DaliConfig {
+    readonly ctrl: PluginRef;
+    // (undocumented)
+    readonly transport: DaliTransportConfig;
+}
 
 // @public
 export interface DaliController {
@@ -91,6 +117,14 @@ export interface DaliControllerFactory<Config> extends Configurable<Config> {
 
 // @public
 export const daliControllerKind: KindDefinition<DaliControllerFactory<unknown>>;
+
+// @public
+export interface DaliDeps {
+    // (undocumented)
+    readonly createLineTransport?: typeof createLineTransport;
+    // (undocumented)
+    readonly createModbusTransport?: typeof createModbusTransport;
+}
 
 // @public
 export interface DaliFrame {
@@ -147,6 +181,9 @@ export const DaliFrames: {
 };
 
 // @public
+export const daliPlugin: Plugin<ModuleDescriptor<DaliConfig>>;
+
+// @public
 export type DaliPriority = 'commissioning' | 'set' | 'poll';
 
 // @public
@@ -156,6 +193,13 @@ export interface DaliQuery<T> {
     // (undocumented)
     readonly frame: DaliFrame;
 }
+
+// @public
+export type DaliRaw = DeviceType<{
+    readonly send: MethodType<DaliBusTransaction, DaliFrame, DaliBusExceptionKind>;
+    readonly traffic: ReadingType<DaliBusTransaction>;
+    readonly health: ReadingType<DaliBusHealth>;
+}>;
 
 // @public
 export interface DaliSendOptions {
@@ -179,6 +223,15 @@ export const DaliStatusBitsCodec: ValueType<{
     readonly missingShortAddress: boolean;
     readonly powerCycleSeen: boolean;
 }>;
+
+// @public
+export type DaliTransportConfig = {
+    readonly kind: 'line';
+    readonly line: LineTransportConfig;
+} | {
+    readonly kind: 'modbus';
+    readonly modbus: ModbusTransportConfig;
+};
 
 // @public
 export function isDaliControllerFactory(mod: unknown, id: string): mod is DaliControllerFactory<unknown>;

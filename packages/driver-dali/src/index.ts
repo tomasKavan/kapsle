@@ -3,7 +3,11 @@ export const packageName: string = '@kapsle/driver-dali';
 
 export { daliControllerKind, isDaliControllerFactory } from './controller-kind.js';
 export { DALI_BUS_EXCEPTION_KINDS, type DaliBusExceptionKind } from './dali-bus-exception-kind.js';
-export type { DaliBusHealth } from './dali-bus-health.js';
+export { DaliBusHealthCodec, type DaliBusHealth } from './dali-bus-health.js';
+export type { DaliConfig, DaliTransportConfig } from './dali-config.js';
+export type { DaliDeps } from './dali-deps.js';
+export { createDaliPlugin, daliPlugin } from './dali-plugin.js';
+export { DALI_RAW, type DaliRaw } from './dali-raw.js';
 export type { DaliControllerFactory } from './dali-controller-factory.js';
 export type { DaliController } from './dali-controller.js';
 export type { DaliPriority } from './dali-priority.js';

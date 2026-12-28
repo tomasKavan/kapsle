@@ -44,6 +44,20 @@
         "path": "./dist/controller-kind.js",
         "export": "daliControllerKind"
       }
+    ],
+    "contributes": [
+      {
+        "kind": "driver",
+        "id": "dali",
+        "path": "./dist/dali-plugin.js",
+        "export": "daliPlugin"
+      },
+      {
+        "kind": "device",
+        "id": "dali.raw",
+        "path": "./dist/dali-raw.js",
+        "export": "daliRawDevice"
+      }
     ]
   }
 }
