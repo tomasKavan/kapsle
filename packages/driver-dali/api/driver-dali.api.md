@@ -4,8 +4,19 @@
 
 ```ts
 
+import type { CallOutcome } from '@kapsle/module-sdk';
+import type { Clock } from '@kapsle/module-sdk';
+import type { Configurable } from '@kapsle/module-sdk';
+import type { Deadline } from '@kapsle/module-sdk';
 import { Infer } from '@kapsle/module-sdk';
+import type { KindDefinition } from '@kapsle/module-sdk';
+import type { LineTransport } from '@kapsle/line-kit';
+import type { Logger } from '@kapsle/module-sdk';
+import type { ModbusTransport } from '@kapsle/modbus-kit';
 import { ValueType } from '@kapsle/module-sdk';
+
+// @public
+export const DALI_BUS_EXCEPTION_KINDS: readonly ["bus-collision-unresolved", "buffer-full", "controller-error"];
 
 // @public
 export type DaliAddress = {
@@ -25,6 +36,18 @@ export interface DaliAnswer {
 }
 
 // @public
+export type DaliBusExceptionKind = (typeof DALI_BUS_EXCEPTION_KINDS)[number];
+
+// @public
+export interface DaliBusHealth {
+    // (undocumented)
+    detail?: 'short-circuit' | 'mains-voltage' | 'unsuitable-power-supply' | 'buffer-full' | 'checksum-error' | 'invalid-command';
+    lastGoodAt: Date | null;
+    // (undocumented)
+    state: 'unknown' | 'probing' | 'online' | 'degraded' | 'offline';
+}
+
+// @public
 export interface DaliBusTransaction {
     readonly backward?: DaliAnswer;
     // (undocumented)
@@ -37,6 +60,37 @@ export interface DaliBusTransaction {
 
 // @public
 export const DaliBusTransactionCodec: ValueType<DaliBusTransaction>;
+
+// @public
+export interface DaliController {
+    // (undocumented)
+    close(): Promise<void>;
+    // (undocumented)
+    health(): DaliBusHealth;
+    onHealth(cb: (h: DaliBusHealth) => void): void;
+    onTraffic(cb: (t: DaliBusTransaction) => void): void;
+    // (undocumented)
+    open(): Promise<void>;
+    readonly queue?: {
+        readonly depth: number;
+        readonly priorities?: boolean;
+    };
+    send(frame: DaliFrame, opts?: DaliSendOptions): Promise<CallOutcome<DaliBusTransaction, DaliBusExceptionKind>>;
+}
+
+// @public
+export interface DaliControllerFactory<Config> extends Configurable<Config> {
+    // (undocumented)
+    readonly acceptsTransport: readonly ('line' | 'modbus')[];
+    create(transport: LineTransport | ModbusTransport, config: Config, deps: {
+        clock: Clock;
+        log: Logger;
+    }): ReadonlyMap<number, DaliController>;
+    readonly ctrlKind: string;
+}
+
+// @public
+export const daliControllerKind: KindDefinition<DaliControllerFactory<unknown>>;
 
 // @public
 export interface DaliFrame {
@@ -93,11 +147,22 @@ export const DaliFrames: {
 };
 
 // @public
+export type DaliPriority = 'commissioning' | 'set' | 'poll';
+
+// @public
 export interface DaliQuery<T> {
     // (undocumented)
     decode(a: DaliAnswer | undefined): T;
     // (undocumented)
     readonly frame: DaliFrame;
+}
+
+// @public
+export interface DaliSendOptions {
+    // (undocumented)
+    readonly deadline?: Deadline;
+    readonly more?: boolean;
+    readonly priority?: DaliPriority;
 }
 
 // @public
@@ -114,6 +179,9 @@ export const DaliStatusBitsCodec: ValueType<{
     readonly missingShortAddress: boolean;
     readonly powerCycleSeen: boolean;
 }>;
+
+// @public
+export function isDaliControllerFactory(mod: unknown, id: string): mod is DaliControllerFactory<unknown>;
 
 // @public
 export const packageName: string;

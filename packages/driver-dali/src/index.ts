@@ -1,6 +1,13 @@
 /** This package's own npm name. */
 export const packageName: string = '@kapsle/driver-dali';
 
+export { daliControllerKind, isDaliControllerFactory } from './controller-kind.js';
+export { DALI_BUS_EXCEPTION_KINDS, type DaliBusExceptionKind } from './dali-bus-exception-kind.js';
+export type { DaliBusHealth } from './dali-bus-health.js';
+export type { DaliControllerFactory } from './dali-controller-factory.js';
+export type { DaliController } from './dali-controller.js';
+export type { DaliPriority } from './dali-priority.js';
+export type { DaliSendOptions } from './dali-send-options.js';
 export {
   DaliBusTransactionCodec,
   DaliFrameCodec,
