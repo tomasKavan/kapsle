@@ -1,0 +1,27 @@
+# Unipi Extension xG18. Addresses: the vendor map of Extension_xG18.
+schema: 1
+id: modbus/unipi/xg18
+transport: modbus
+vendor: unipi
+device: xg18
+name: Unipi Extension xG18
+handshake: unipi.handshake
+identifies: { models: [xG18] }
+census: { di: 0, do: 0, ro: 0, ai: 0, ao: 0 }
+
+blocks:
+  - { id: temp, type: holdingReg, start: 1, count: 9, rate: slow } # temperatures, validity
+  - { id: config, type: holdingReg, start: 1010, count: 8, rate: slow }
+
+groups:
+  - { id: temp, label: { en: Temperature inputs, cs: Teplotní vstupy } }
+
+features:
+  - kind: sensor.temp
+    count: 8
+    group: temp
+    label: 'TEMP{unit}.{n}'
+    value: { holdingReg: { addr: 1, encoding: int16 }, scale: 0.01 }
+    valid:
+      value: { holdingReg: { addr: 9, encoding: bool, bitOffset: 0 } }
+    intervalS: { holdingReg: { addr: 1010, encoding: uint16 } }

@@ -32,16 +32,10 @@ export const unipiBoard4Di5Ro4Ai4Ao: HwDefinitionPlugin = shipped(
 );
 
 /** `modbus/unipi/xg18`: the Unipi Extension xG18, 8 temperature inputs. */
-export const unipiXg18: HwDefinitionPlugin = () => {
-  throw new Error('NotImplemented: modbus/unipi/xg18');
-};
+export const unipiXg18: HwDefinitionPlugin = shipped('xg18', 'Unipi Extension xG18');
 
 /** `modbus/unipi/iaq-th`: the Unipi IAQ sensor without CO2. */
-export const unipiIaqTh: HwDefinitionPlugin = () => {
-  throw new Error('NotImplemented: modbus/unipi/iaq-th');
-};
+export const unipiIaqTh: HwDefinitionPlugin = shipped('iaq-th', 'Unipi IAQ sensor');
 
 /** `modbus/unipi/iaq-thc`: the Unipi IAQ sensor with CO2. */
-export const unipiIaqThc: HwDefinitionPlugin = () => {
-  throw new Error('NotImplemented: modbus/unipi/iaq-thc');
-};
+export const unipiIaqThc: HwDefinitionPlugin = shipped('iaq-thc', 'Unipi IAQ sensor with CO2');
