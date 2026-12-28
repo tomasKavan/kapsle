@@ -8,73 +8,70 @@ import { schemaOf, variantNodes } from './schema-of.js';
 /**
  * The wire value of one field, from the cache (12 §7); the caller applies the field's codec.
  *
+ * @param used gets the block of every address read, in the order of the schema
  * @throws SourceUnreachable when a register has no value yet, or a mode code has no option
  */
-export function decodeValue(schema: ValueSchema, node: ResolvedNode, cache: ScanCache): Value {
+export function decodeValue(
+  schema: ValueSchema,
+  node: ResolvedNode,
+  cache: ScanCache,
+  used: string[] = [],
+): Value {
   switch (node.type) {
     case 'value':
-      return read(node.read, cache);
-    case 'struct':
-      return Object.fromEntries(
-        Object.entries(schemaOf(schema, 'struct').fields).flatMap(
-          ([name, field]): [string, Value][] => {
-            // Never in the YAML: the scan cache makes it (12 §3).
-            if (name === 'polled') return [[name, polled(node, cache)]];
-            const member = node.members[name];
-            return member === undefined ? [] : [[name, decodeValue(field, member, cache)]];
-          },
-        ),
-      );
+      return read(node.read, cache, used);
+    case 'struct': {
+      const { fields } = schemaOf(schema, 'struct');
+      const own: string[] = [];
+      const entries = Object.entries(fields).flatMap(([name, field]): [string, Value][] => {
+        const member = node.members[name];
+        return name === 'polled' || member === undefined
+          ? []
+          : [[name, decodeValue(field, member, cache, own)]];
+      });
+      // Never in the YAML: the scan cache makes it (12 §3).
+      if ('polled' in fields) entries.push(['polled', polled(own, cache)]);
+      used.push(...own);
+      return Object.fromEntries(entries);
+    }
     case 'union': {
       const { tag, variants } = schemaOf(schema, 'union');
-      const code = read(node.tag.read, cache);
+      const modeBlocks: string[] = [];
+      const code = read(node.tag.read, cache, modeBlocks);
       const option = node.options.find((o) => o.code === code);
       if (option === undefined) {
         throw new SourceUnreachable(`no option for mode code ${String(code)}`);
       }
       const { fields } = schemaOf(variants[option.variant], 'struct');
       const members = variantNodes(node, option.variant);
-      return Object.fromEntries([
-        [tag, option.variant],
-        ...Object.entries(fields).flatMap(([name, field]): [string, Value][] => {
-          const member = members[name];
-          return member === undefined ? [] : [[name, decodeValue(field, member, cache)]];
-        }),
-      ]);
+      const entries = Object.entries(fields).flatMap(([name, field]): [string, Value][] => {
+        const member = members[name];
+        return member === undefined ? [] : [[name, decodeValue(field, member, cache, used)]];
+      });
+      // A union gives its members before its mode (12 §7).
+      used.push(...modeBlocks);
+      return Object.fromEntries([[tag, option.variant], ...entries]);
     }
     case 'method':
       throw new Error('a method has no value');
   }
 }
 
-function read(address: ResolvedAddress, cache: ScanCache): number | boolean {
+function read(address: ResolvedAddress, cache: ScanCache, used: string[]): number | boolean {
   const value = cache.get(address);
   if (value === undefined) throw new SourceUnreachable('not read yet');
+  if (address.blockId !== undefined) used.push(address.blockId);
   return value;
 }
 
-function polled(node: ResolvedNode, cache: ScanCache): Value {
-  const blockId = firstBlockId(node);
-  if (blockId === undefined) throw new Error('a `polled` struct reads no register');
-  const { readAt, stale } = cache.polledStatus(blockId);
+/** `readAt` of the first block; stale when any of them is (12 §7). */
+function polled(blockIds: readonly string[], cache: ScanCache): Value {
+  const statuses = blockIds.map((id) => cache.polledStatus(id));
+  const [first] = statuses;
+  if (first === undefined) throw new Error('a `polled` struct reads no register');
   // The wire form of a timestamp is whole epoch seconds (06 §2).
-  return { readAt: Math.floor(readAt.getTime() / 1000), stale };
-}
-
-/** The block of the first read address, depth first. */
-function firstBlockId(node: ResolvedNode): string | undefined {
-  switch (node.type) {
-    case 'value':
-      return node.read.blockId;
-    case 'union':
-      return node.tag.read.blockId;
-    case 'struct':
-      for (const member of Object.values(node.members)) {
-        const blockId = firstBlockId(member);
-        if (blockId !== undefined) return blockId;
-      }
-      return undefined;
-    case 'method':
-      return undefined;
-  }
+  return {
+    readAt: Math.floor(first.readAt.getTime() / 1000),
+    stale: statuses.some(({ stale }) => stale),
+  };
 }

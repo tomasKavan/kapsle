@@ -33,11 +33,20 @@ interface Leaves {
   readonly values: Leaf[];
   /** Mode tags: written after the values. */
   readonly tags: Leaf[];
+  /** The values whose register goes through 0: 0 before the tags, the value after them. */
+  readonly shared: Set<Leaf>;
 }
+
+type Union = Extract<ResolvedNode, { type: 'union' }>;
+
+/** The code in a mode register; `undefined` when it is not known. */
+type ModeOf = (tag: ResolvedValueNode) => number | boolean | undefined;
 
 /**
  * Writes one `SET` (12 §7). `value` is the wire value, after the field's codec.
  * Every write ends by `deadline`. The cache is patched only when every write succeeded.
+ * A register that the old mode may drive the output with is set to 0 before the mode changes.
+ * `inDoubt` names the blocks whose mode cannot be trusted, although the cache has it.
  *
  * @throws RejectedPayload before anything is sent, or when the unit refuses the first write
  * @throws SourceUnreachable when the first write was not sent
@@ -49,27 +58,41 @@ export async function writeValue(
   value: Value,
   ctx: WireBindCtx,
   deadline: Deadline,
+  inDoubt: (blockId: string) => boolean,
 ): Promise<void> {
-  const leaves: Leaves = { values: [], tags: [] };
-  collect(schema, node, value, leaves);
+  const leaves: Leaves = { values: [], tags: [], shared: new Set() };
+  collect(schema, node, value, leaves, ({ read }) =>
+    read.blockId !== undefined && inDoubt(read.blockId) ? undefined : ctx.cache.get(read),
+  );
+  const phases = [
+    leaves.values.map((leaf) => (leaves.shared.has(leaf) ? zeroed(leaf) : leaf)),
+    leaves.tags,
+    leaves.values.filter((leaf) => leaves.shared.has(leaf)),
+  ];
   // Planned apart, so that a mode never shares a request with a value.
-  const sends = [...plan(leaves.values, ctx, deadline), ...plan(leaves.tags, ctx, deadline)];
+  const sends = phases.flatMap((phase) => plan(phase, ctx, deadline));
   for (const [index, send] of sends.entries()) {
     const outcome = await send();
     if (!outcome.ok) throw failure(outcome, index > 0);
   }
-  for (const leaf of [...leaves.values, ...leaves.tags]) {
+  for (const leaf of phases.flat()) {
     ctx.cache.patch(leaf.node.read, leaf.value);
   }
 }
 
-function collect(schema: ValueSchema, node: ResolvedNode, value: Value, into: Leaves): void {
+function collect(
+  schema: ValueSchema,
+  node: ResolvedNode,
+  value: Value,
+  into: Leaves,
+  modeOf: ModeOf,
+): void {
   switch (node.type) {
     case 'value':
       addLeaf(node, value, into.values);
       return;
     case 'struct':
-      collectMembers(schemaOf(schema, 'struct').fields, node.members, mapping(value), into);
+      collectMembers(schemaOf(schema, 'struct').fields, node.members, mapping(value), into, modeOf);
       return;
     case 'union': {
       const { tag, variants } = schemaOf(schema, 'union');
@@ -80,7 +103,9 @@ function collect(schema: ValueSchema, node: ResolvedNode, value: Value, into: Le
         throw new RejectedPayload(`this channel has no option ${JSON.stringify(name)}`);
       }
       const { fields } = schemaOf(variants[option.variant], 'struct');
-      collectMembers(fields, variantNodes(node, option.variant), members, into);
+      const from = into.values.length;
+      collectMembers(fields, variantNodes(node, option.variant), members, into, modeOf);
+      throughZero(node, option.variant, modeOf(node.tag), into, from);
       addLeaf(node.tag, option.code, into.tags);
       return;
     }
@@ -94,12 +119,67 @@ function collectMembers(
   nodes: Readonly<Record<string, ResolvedNode>>,
   values: Readonly<Record<string, Value>>,
   into: Leaves,
+  modeOf: ModeOf,
 ): void {
   for (const [name, field] of Object.entries(fields)) {
     const node = nodes[name];
     const value = values[name];
-    if (node !== undefined && value !== undefined) collect(field, node, value, into);
+    if (node !== undefined && value !== undefined) collect(field, node, value, into, modeOf);
   }
+}
+
+/**
+ * Marks each value of `variant`, from `into.values[from]` on, whose register the old mode uses.
+ * With the old mode not known, any other option counts.
+ */
+function throughZero(
+  node: Union,
+  variant: string,
+  code: number | boolean | undefined,
+  into: Leaves,
+  from: number,
+): void {
+  const old = node.options.find((o) => o.code === code);
+  const others = (old === undefined ? node.options : [old]).filter((o) => o.variant !== variant);
+  const used = others.flatMap((o) =>
+    Object.values(variantNodes(node, o.variant)).flatMap(writesOf),
+  );
+  for (const leaf of into.values.slice(from)) {
+    if (used.some((address) => overlap(address, leaf.address))) into.shared.add(leaf);
+  }
+}
+
+function zeroed(leaf: Leaf): Leaf {
+  return { ...leaf, value: typeof leaf.value === 'boolean' ? false : 0 };
+}
+
+/** The addresses the values of `node` are written to, mode tags aside. */
+function writesOf(node: ResolvedNode): readonly ResolvedAddress[] {
+  switch (node.type) {
+    case 'value':
+      return node.write === undefined ? [] : [node.write];
+    case 'struct':
+      return Object.values(node.members).flatMap(writesOf);
+    case 'union':
+      return Object.values(node.variants).flatMap((members) =>
+        Object.values(members).flatMap(writesOf),
+      );
+    case 'method':
+      return [];
+  }
+}
+
+function overlap(a: ResolvedAddress, b: ResolvedAddress): boolean {
+  if (a.space !== b.space) return false;
+  if (a.addr >= b.addr + size(b) || b.addr >= a.addr + size(a)) return false;
+  return a.bitOffset === undefined || b.bitOffset === undefined || a.bitOffset === b.bitOffset;
+}
+
+/** How many coils or registers `address` takes. */
+function size(address: ResolvedAddress): number {
+  if (address.space === 'coil' || address.bitOffset !== undefined) return 1;
+  const words = encode(address, 0);
+  return words.ok ? words.value.length : 1;
 }
 
 function addLeaf(node: ResolvedValueNode, value: Value, into: Leaf[]): void {

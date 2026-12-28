@@ -221,42 +221,6 @@ describe('polled', () => {
     });
   }
 
-  it('[12 §7] `polled` of a struct that starts with a union follows the block of its tag', async () => {
-    const type = device('acme.state', {
-      '@': polled({
-        state: Values.union('mode', { one: Values.struct({ value: Values.uint16() }) }),
-        total: Values.uint16(),
-      }),
-    });
-    const def = definition(
-      [
-        {
-          kind: type.kind,
-          count: 1,
-          state: { mode: { ...reg(0), options: [{ code: 0, variant: 'one' }] }, value: reg(1) },
-          total: reg(10),
-        },
-      ],
-      [block('tag', 'holdingReg', 0, 2), block('rest', 'holdingReg', 10, 1)],
-    );
-    const { ctx, tx } = await scanned(
-      def,
-      (t) => {
-        t.unit(1, { holdingRegisters: { 0: 0, 1: 5, 10: 9 } });
-      },
-      (c) => {
-        c.plugins.add('device', type.kind, type);
-      },
-    );
-
-    tx.unit(1).fail('timeout', { address: 10 });
-    await nextScan(ctx);
-    expect(await get(ctx, '1.acme.state.01')).toMatchObject({ polled: { stale: false } });
-    tx.unit(1).fail('timeout', { address: 1 });
-    await nextScan(ctx);
-    expect(await get(ctx, '1.acme.state.01')).toMatchObject({ polled: { stale: true } });
-  });
-
   it('[12 §3] a reading may have it: `polled()` is not fatal', async () => {
     const type = device('acme.bad', { '@': polled({ value: Values.uint16() }) });
     const { ctx, hw } = await boot();
@@ -270,6 +234,139 @@ describe('polled', () => {
       hw.bindDefinition(1, handResolved(type.kind), RATES, { en: 'Unit 1' }),
     ).not.toThrow();
     expect(ctx.fatal).toEqual([]);
+  });
+});
+
+/** The registers of one reading in several blocks. */
+describe('`polled` of a reading on several blocks', () => {
+  const measured = Values.struct({ value: Values.uint16() });
+  const meter = device('acme.meter', {
+    '@': polled({
+      value: Values.union('mode', { off: Values.struct({}), voltage: measured, other: measured }),
+    }),
+  });
+  const METER = definition(
+    [
+      {
+        kind: meter.kind,
+        count: 1,
+        value: {
+          mode: {
+            holdingReg: { addr: 10, encoding: 'uint16' },
+            options: [
+              { code: 0, variant: 'off' },
+              { code: 1, variant: 'voltage' },
+              { code: 2, variant: 'other' },
+            ],
+          },
+          value: reg(0),
+          other: { value: reg(20) },
+        },
+      },
+    ],
+    [
+      block('mode', 'holdingReg', 10, 1),
+      block('value', 'holdingReg', 0, 1),
+      block('other', 'holdingReg', 20, 1),
+    ],
+  );
+  const pair = device('acme.pair', {
+    '@': polled({ value: Values.uint16(), total: Values.uint16() }),
+  });
+  const PAIR = definition(
+    [{ kind: pair.kind, count: 1, value: reg(0), total: reg(10) }],
+    [block('total', 'holdingReg', 10, 1, 'slow'), block('value', 'holdingReg', 0, 1)],
+  );
+
+  const scan = (def: typeof METER, memory: Readonly<Record<number, number>>) =>
+    scanned(
+      def,
+      (tx) => {
+        tx.unit(1, { holdingRegisters: memory });
+      },
+      (ctx) => {
+        ctx.plugins.add('device', meter.kind, meter);
+        ctx.plugins.add('device', pair.kind, pair);
+      },
+    );
+
+  /** `readAt` and `stale` of the reading at `at`. */
+  async function polledOf(ctx: Awaited<ReturnType<typeof scanned>>['ctx'], at: string) {
+    const body = await get(ctx, at);
+    const value: unknown =
+      typeof body === 'object' && body !== null && 'polled' in body && body.polled;
+    if (typeof value !== 'object' || value === null || !('readAt' in value && 'stale' in value)) {
+      throw new Error(`no \`polled\`: ${JSON.stringify(body)}`);
+    }
+    return { readAt: Number(value.readAt), stale: value.stale === true };
+  }
+
+  /** Scanned, then some scans with the block of `address` refused. */
+  async function failing(
+    def: typeof METER,
+    at: string,
+    address: number,
+    memory: Readonly<Record<number, number>>,
+  ) {
+    const world = await scan(def, memory);
+    const before = await polledOf(world.ctx, at);
+    // An exception is an answer, so the unit stays online.
+    world.tx.unit(1).fail('slave-device-busy', { address, times: 100 });
+    for (let i = 0; i < 6; i += 1) await nextScan(world.ctx);
+    return { before, after: await polledOf(world.ctx, at) };
+  }
+
+  const meterFails = (mode: number, address: number) =>
+    failing(METER, '1.acme.meter.01', address, { 0: 3, 10: mode, 20: 4 });
+
+  it('[12 §7] the block of a union’s value fails: stale, `readAt` of the value', async () => {
+    const { before, after } = await meterFails(1, 0);
+
+    expect(after).toEqual({ readAt: before.readAt, stale: true });
+  });
+
+  it('[12 §7] the block of a union’s mode fails: stale, `readAt` goes on with the value', async () => {
+    const { before, after } = await meterFails(1, 10);
+
+    expect(after.stale).toBe(true);
+    expect(after.readAt).toBeGreaterThan(before.readAt);
+  });
+
+  it('[12 §7] a failed block that only another variant reads: not stale', async () => {
+    const { after } = await meterFails(1, 20);
+
+    expect(after.stale).toBe(false);
+  });
+
+  it('[12 §7] a variant without a value: `readAt` of the mode, the value’s block aside', async () => {
+    const { before, after } = await meterFails(0, 0);
+
+    expect(after.stale).toBe(false);
+    expect(after.readAt).toBeGreaterThan(before.readAt);
+  });
+
+  it('[12 §7] two values: `readAt` is the first one’s, the second in a slower block', async () => {
+    const { ctx, tx } = await scan(PAIR, { 0: 3, 10: 9 });
+    const from = tx.calls.length;
+
+    // The slow block is read every third time; `readAt` moves with each read of the fast one.
+    const seen: number[] = [];
+    for (let i = 0; i < 4; i += 1) {
+      await nextScan(ctx);
+      const { readAt, stale } = await polledOf(ctx, '1.acme.pair.01');
+      expect(stale).toBe(false);
+      seen.push(readAt);
+    }
+
+    expect(new Set(seen).size).toBe(4);
+    expect(tx.calls.slice(from).filter(({ address }) => address === 10).length).toBeLessThan(4);
+  });
+
+  it('[12 §7] two values: the block of the second fails: stale, `readAt` of the first', async () => {
+    const { before, after } = await failing(PAIR, '1.acme.pair.01', 10, { 0: 3, 10: 9 });
+
+    expect(after.stale).toBe(true);
+    expect(after.readAt).toBeGreaterThan(before.readAt);
   });
 });
 
