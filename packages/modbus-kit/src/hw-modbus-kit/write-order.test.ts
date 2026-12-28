@@ -43,6 +43,10 @@ const SHARED = definition(
 const MEMORY = { holdingRegisters: { 0: 2, 1: 3, 10: 0, 11: 0 } };
 const OLD = { mode: 'voltage', value: 2 };
 
+const { device, channel, polled } = createKit('device');
+const measured = Values.struct({ value: Values.uint16() });
+const none = Values.struct({});
+
 const AO = '1.acme.analog.01';
 const AO_2 = '1.acme.analog.02';
 
@@ -378,10 +382,6 @@ describe('two `SET`s at once', () => {
   });
 });
 
-const { device, channel, polled } = createKit('device');
-const measured = Values.struct({ value: Values.uint16() });
-const none = Values.struct({});
-
 /** An output whose `resistance` mode only measures (12 §11.1). */
 const ao = device('acme.ao', {
   '@': channel(Values.union('mode', { voltage: measured, resistance: measured }), {
@@ -397,6 +397,167 @@ const ai = device('acme.ai', {
     { subscribe: true },
   ),
   inputMode: channel(Values.union('mode', { off: none, voltage: none, current: none })),
+});
+
+/** Binds one channel of a union over `mode` with these variants, the mode in register 10. */
+async function moded(
+  variants: Parameters<typeof Values.union>[1],
+  value: Readonly<Record<string, Value>>,
+  memory: Readonly<Record<number, number>>,
+): Promise<World> {
+  const type = device('acme.moded', { '@': channel(Values.union('mode', variants)) });
+  const mode = modeOf({ code: 0, variant: 'voltage' }, { code: 1, variant: 'current' });
+  const def = definition(
+    [{ kind: type.kind, count: 1, mode, ...value }],
+    [block('values', 'holdingReg', 0, 2), block('modes', 'holdingReg', 10, 3)],
+  );
+  return scanned(
+    def,
+    (tx) => {
+      tx.unit(1, { holdingRegisters: { 0: 0, 1: 0, 11: 0, 12: 0, ...memory } });
+    },
+    (ctx) => {
+      ctx.plugins.add('device', type.kind, type);
+    },
+  );
+}
+
+const MODED = '1.acme.moded.01';
+
+describe('a shared register under nested values', () => {
+  const inStruct = () =>
+    moded(
+      { voltage: Values.struct({ out: measured }), current: measured },
+      { out: { value: reg(0) }, value: reg(0) },
+      { 0: 2, 10: 0 },
+    );
+
+  it('[12 §7] a new value inside a struct, on the old mode’s register: 0, mode, value', async () => {
+    const world = await inStruct();
+    await written(world, MODED, amps(3));
+
+    expect(await written(world, MODED, { mode: 'voltage', out: { value: 8 } })).toEqual([
+      [0, 0],
+      [10, 0],
+      [0, 8],
+    ]);
+  });
+
+  it('[12 §7] an old value inside a struct, on the new mode’s register: 0, mode, value', async () => {
+    const world = await inStruct();
+
+    expect(await written(world, MODED, amps(8))).toEqual([
+      [0, 0],
+      [10, 1],
+      [0, 8],
+    ]);
+  });
+
+  for (const [span, code] of [
+    ['low', 0],
+    ['high', 1],
+  ] as const) {
+    it(`[12 §7] a union inside a union (span ${span}): the value once after the modes, never 0 last`, async () => {
+      const spans = Values.union('span', { low: measured, high: measured });
+      const world = await moded(
+        { voltage: Values.struct({ range: spans }), current: measured },
+        {
+          range: {
+            span: {
+              holdingReg: { addr: 12, encoding: 'uint16' },
+              options: [
+                { code: 0, variant: 'low' },
+                { code: 1, variant: 'high' },
+              ],
+            },
+            value: reg(0),
+          },
+          value: reg(0),
+        },
+        { 0: 2, 10: 1 },
+      );
+
+      const sends = await written(world, MODED, { mode: 'voltage', range: { span, value: 8 } });
+
+      expect(sends).toHaveLength(4);
+      expect(sends[0]).toEqual([0, 0]);
+      // The design gives no order between the two mode registers.
+      expect(sends.slice(1, -1)).toEqual(
+        expect.arrayContaining([
+          [10, 0],
+          [12, code],
+        ]),
+      );
+      expect(sends.at(-1)).toEqual([0, 8]);
+    });
+  }
+});
+
+describe('a new mode on a part of the old one’s registers', () => {
+  /** `voltage` is a float32 at 0–1, `current` a uint16 at 1. */
+  const partial = (code: number) =>
+    moded(
+      { voltage: Values.struct({ value: Values.float32() }), current: measured },
+      {
+        value: { holdingReg: { addr: 0, encoding: 'float32' } },
+        current: { value: reg(1) },
+      },
+      { 10: code },
+    );
+  // 8 as float32, the low word first (38 §3.4).
+  const EIGHT = [0x0000, 0x4100];
+
+  it('[12 §7] one register of the old mode’s two-register value: through 0', async () => {
+    const world = await partial(0);
+
+    expect(await written(world, MODED, amps(8))).toEqual([
+      [1, 0],
+      [10, 1],
+      [1, 8],
+    ]);
+  });
+
+  it('[12 §7] a two-register value over the old mode’s register: through 0', async () => {
+    const world = await partial(1);
+
+    expect(await written(world, MODED, volts(8))).toEqual([
+      [0, [0, 0]],
+      [10, 0],
+      [0, EIGHT],
+    ]);
+  });
+});
+
+describe('two modes on bits of one register', () => {
+  const bit = (bitOffset: number) => ({ holdingReg: { addr: 0, encoding: 'bool', bitOffset } });
+  const on = Values.struct({ value: Values.bool() });
+
+  /** The writes of a `SET` of `current`, with `voltage` on bit 0 and `current` on `bitOffset`. */
+  async function switched(bitOffset: number) {
+    const world = await moded(
+      { voltage: on, current: on },
+      { value: bit(0), current: { value: bit(bitOffset) } },
+      { 0: 1, 10: 0 },
+    );
+    const from = world.tx.calls.length;
+    expect((await set(world, MODED, { mode: 'current', value: true })).ok).toBe(true);
+    return writes(world.tx, from);
+  }
+
+  it('[12 §7] a new mode on a bit of its own: value, then mode', async () => {
+    expect(await switched(1)).toMatchObject([
+      { method: 'updateRegister', address: 0, mask: 2, value: 2 },
+      { address: 10, value: 1 },
+    ]);
+  });
+
+  it('[12 §7] a new mode on the bit of the old one: `false`, mode, value', async () => {
+    expect(await switched(0)).toMatchObject([
+      { method: 'updateRegister', address: 0, mask: 1, value: 0 },
+      { address: 10, value: 1 },
+      { method: 'updateRegister', address: 0, mask: 1, value: 1 },
+    ]);
+  });
 });
 
 describe('a set type with no value for a variant', () => {
