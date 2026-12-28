@@ -18,7 +18,10 @@ import type { LineTransport } from '@kapsle/line-kit';
 import type { Loaded } from '@kapsle/hw-definitions';
 import type { LocalizedText } from '@kapsle/module-sdk';
 import { Logger } from '@kapsle/module-sdk';
+import { MethodType } from '@kapsle/module-sdk';
 import type { Millis } from '@kapsle/module-sdk';
+import type { ModuleDescriptor } from '@kapsle/module-sdk';
+import type { Plugin } from '@kapsle/module-sdk';
 import type { PluginMeta } from '@kapsle/module-sdk';
 import { PluginRegistry } from '@kapsle/module-sdk';
 import { ReadingType } from '@kapsle/module-sdk';
@@ -69,6 +72,9 @@ export interface HandshakeResult {
 }
 
 // @public
+export const HEALTH: ModbusRaw['fields']['health'];
+
+// @public
 export interface HwModbusKit {
     bindDefinition(unitId: number, def: ResolvedDefinition, rates: RateTable, unitLabel: LocalizedText): BoundDefinition;
     bindTypeInfo(unitId: number, def: UnresolvedDefinition, unitLabel: LocalizedText): void;
@@ -80,6 +86,15 @@ export interface HwModbusKit {
 
 // @public
 export const MODBUS_EXCEPTION_KINDS: readonly ModbusExceptionKind[];
+
+// @public
+export const MODBUS_RAW: ModbusRaw;
+
+// @public
+export interface ModbusDriverConfig {
+    // (undocumented)
+    readonly transport: ModbusTransportConfig;
+}
 
 // @public
 export type ModbusExceptionKind = 'illegal-function' | 'illegal-data-address' | 'illegal-data-value' | 'slave-device-failure' | 'acknowledge' | 'slave-device-busy' | 'negative-acknowledge' | 'memory-parity-error' | 'gateway-path-unavailable' | 'gateway-target-device-failed-to-respond' | 'unknown-exception';
@@ -102,11 +117,59 @@ export interface ModbusHealth {
 }
 
 // @public
+export interface ModbusHealthArgs {
+    readonly unitId: number | undefined;
+}
+
+// @public
 export interface ModbusKindBinder<F extends DeviceFields = DeviceFields> {
     // (undocumented)
     bind(ctx: WireBindCtx, feature: ResolvedFeature, deviceType: DeviceType<F>): DeviceHandlers<F>;
     readonly kind: string;
     readonly meta?: PluginMeta;
+}
+
+// @public
+export interface ModbusLib {
+    // (undocumented)
+    readonly createHwModbusKit: typeof createHwModbusKit;
+    // (undocumented)
+    readonly createModbusTransport: typeof createModbusTransport;
+}
+
+// @public
+export const modbusPlugin: Plugin<ModuleDescriptor<ModbusDriverConfig>>;
+
+// @public
+export type ModbusRaw = DeviceType<{
+    readonly readCoils: ModbusMethod<readonly boolean[], ModbusReadArgs>;
+    readonly readDiscreteInputs: ModbusMethod<readonly boolean[], ModbusReadArgs>;
+    readonly readHoldingRegisters: ModbusMethod<readonly number[], ModbusReadArgs>;
+    readonly readInputRegisters: ModbusMethod<readonly number[], ModbusReadArgs>;
+    readonly writeSingleCoil: ModbusMethod<boolean, ModbusWriteSingleCoilArgs>;
+    readonly writeSingleRegister: ModbusMethod<number, ModbusWriteSingleRegisterArgs>;
+    readonly writeMultipleCoils: ModbusMethod<void, ModbusWriteMultipleCoilsArgs>;
+    readonly writeMultipleRegisters: ModbusMethod<void, ModbusWriteMultipleRegistersArgs>;
+    readonly updateRegister: ModbusMethod<number, ModbusUpdateRegisterArgs>;
+    readonly health: MethodType<ModbusRawHealth, ModbusHealthArgs>;
+}>;
+
+// @public
+export interface ModbusRawHealth {
+    // (undocumented)
+    readonly consecutiveFailures: number;
+    readonly lastSuccessAt: Date | undefined;
+    readonly state: string;
+}
+
+// @public
+export interface ModbusReadArgs {
+    // (undocumented)
+    readonly address: number;
+    // (undocumented)
+    readonly count: number;
+    // (undocumented)
+    readonly unitId: number;
 }
 
 // @public
@@ -186,10 +249,74 @@ export type ModbusTransportConfig = {
 };
 
 // @public
+export interface ModbusUpdateRegisterArgs {
+    // (undocumented)
+    readonly address: number;
+    // (undocumented)
+    readonly mask: number;
+    // (undocumented)
+    readonly unitId: number;
+    // (undocumented)
+    readonly value: number;
+}
+
+// @public
+export interface ModbusWriteMultipleCoilsArgs {
+    // (undocumented)
+    readonly address: number;
+    // (undocumented)
+    readonly unitId: number;
+    // (undocumented)
+    readonly values: readonly boolean[];
+}
+
+// @public
+export interface ModbusWriteMultipleRegistersArgs {
+    // (undocumented)
+    readonly address: number;
+    // (undocumented)
+    readonly unitId: number;
+    // (undocumented)
+    readonly values: readonly number[];
+}
+
+// @public
+export interface ModbusWriteSingleCoilArgs {
+    // (undocumented)
+    readonly address: number;
+    // (undocumented)
+    readonly unitId: number;
+    // (undocumented)
+    readonly value: boolean;
+}
+
+// @public
+export interface ModbusWriteSingleRegisterArgs {
+    // (undocumented)
+    readonly address: number;
+    // (undocumented)
+    readonly unitId: number;
+    // (undocumented)
+    readonly value: number;
+}
+
+// @public
 export const packageName: string;
 
 // @public
 export type RateTable = Readonly<Record<string, Millis>>;
+
+// @public
+export const READ_COILS: ModbusRaw['fields']['readCoils'];
+
+// @public
+export const READ_DISCRETE_INPUTS: ModbusRaw['fields']['readDiscreteInputs'];
+
+// @public
+export const READ_HOLDING_REGISTERS: ModbusRaw['fields']['readHoldingRegisters'];
+
+// @public
+export const READ_INPUT_REGISTERS: ModbusRaw['fields']['readInputRegisters'];
 
 // @public
 export interface ScanCache {
@@ -212,6 +339,9 @@ export type TypeInfoDevice = DeviceType<{
 }>;
 
 // @public
+export const UPDATE_REGISTER: ModbusRaw['fields']['updateRegister'];
+
+// @public
 export interface WireBindCtx {
     // (undocumented)
     readonly cache: ScanCache;
@@ -220,6 +350,18 @@ export interface WireBindCtx {
     // (undocumented)
     readonly unitId: number;
 }
+
+// @public
+export const WRITE_MULTIPLE_COILS: ModbusRaw['fields']['writeMultipleCoils'];
+
+// @public
+export const WRITE_MULTIPLE_REGISTERS: ModbusRaw['fields']['writeMultipleRegisters'];
+
+// @public
+export const WRITE_SINGLE_COIL: ModbusRaw['fields']['writeSingleCoil'];
+
+// @public
+export const WRITE_SINGLE_REGISTER: ModbusRaw['fields']['writeSingleRegister'];
 
 // (No @packageDocumentation comment for this package)
 

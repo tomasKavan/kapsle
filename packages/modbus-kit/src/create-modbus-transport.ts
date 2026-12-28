@@ -1,9 +1,11 @@
 import { createLineTransport } from '@kapsle/line-kit';
 import type { LineTransport } from '@kapsle/line-kit';
+import { driverId } from '@kapsle/module-sdk';
 import type { InstanceContext } from '@kapsle/module-sdk';
 
 import type { ModbusTransportConfig } from './modbus-transport-config.js';
 import type { ModbusTransport } from './modbus-transport.js';
+import { RelayTransport } from './relay-transport.js';
 import { WireTransport, type WireConfig } from './wire-transport.js';
 
 function lineOf(config: WireConfig, ctx: InstanceContext): LineTransport {
@@ -41,8 +43,7 @@ export function createModbusTransport(
     case 'modbus-rtu':
       return new WireTransport(config, ctx, deps?.line ?? lineOf(config, ctx));
     case 'modbus-relay':
-      // TODO(#459): the facade of 11 §4.
-      throw new Error('NotImplemented: modbus-relay');
+      return new RelayTransport(driverId(config.driverId), ctx);
     case 'modbus-remote':
       // TODO(#48): the facade of 11 §4.1.
       throw new Error('NotImplemented: modbus-remote');

@@ -349,10 +349,14 @@ describe('the registry', () => {
     );
 
     expect(manifest).toMatchObject({
-      kapsle: {
-        defines: [{ kind: binderKind.kind }, { kind: handshakeKind.kind }],
-        contributes: [{ kind: 'device', id: 'modbus-kit.typeInfo' }],
-      },
+      kapsle: { defines: [{ kind: binderKind.kind }, { kind: handshakeKind.kind }] },
     });
+    // The list also holds the entries of 11 §6.
+    expect(manifest).toHaveProperty(
+      'kapsle.contributes',
+      expect.arrayContaining([
+        expect.objectContaining({ kind: 'device', id: 'modbus-kit.typeInfo' }),
+      ]),
+    );
   });
 });

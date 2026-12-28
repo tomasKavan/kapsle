@@ -57,6 +57,18 @@
     ],
     "contributes": [
       {
+        "kind": "driver",
+        "id": "modbus-kit",
+        "path": "./dist/modbus-plugin.js",
+        "export": "modbusPlugin"
+      },
+      {
+        "kind": "device",
+        "id": "modbus-kit.raw",
+        "path": "./dist/modbus-raw.js",
+        "export": "modbusRawDevice"
+      },
+      {
         "kind": "device",
         "id": "modbus-kit.typeInfo",
         "path": "./dist/hw-modbus-kit/type-info-device.js",

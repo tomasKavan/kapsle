@@ -1,5 +1,6 @@
 import type { CalendarClock, Clock, Millis } from '@kapsle/module-sdk';
 
+import { lineState } from './line-state.js';
 import type { ModbusHealth } from './modbus-health.js';
 
 /** 11 §4, Defaults. */
@@ -68,7 +69,7 @@ export class Breaker {
       };
     }
     return {
-      state: this.#lineState(),
+      state: lineState([...this.#units.values()].map((unit) => this.#state(unit))),
       consecutiveFailures: this.#lineFailures,
       lastSuccessAt: this.#lineLastSuccessAt,
     };
@@ -98,13 +99,5 @@ export class Breaker {
     if (unit.failures === 0) return 'online';
     if (unit.failures < this.#maxFailures) return 'degraded';
     return unit.probing ? 'probing' : 'offline';
-  }
-
-  #lineState(): ModbusHealth['state'] {
-    const states = [...this.#units.values()].map((unit) => this.#state(unit));
-    if (states.length === 0) return 'unknown';
-    if (states.every((state) => state === 'online')) return 'online';
-    if (states.every((state) => state === 'offline' || state === 'probing')) return 'offline';
-    return 'degraded';
   }
 }

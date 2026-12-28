@@ -2,6 +2,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { driverKit } from '@kapsle/driver-kit';
 import { createLineTransport } from '@kapsle/line-kit';
+import { createHwModbusKit, createModbusTransport } from '@kapsle/modbus-kit';
 import { FakeLogger } from '@kapsle/module-sdk/testing';
 import { ws } from '@kapsle/ws-kit';
 import { describe, expect, it } from 'vitest';
@@ -37,11 +38,11 @@ describe('hostKits', () => {
     expect(namespaces.get('line')).toHaveProperty('createLineTransport', createLineTransport);
   });
 
-  it('[04 §5.1a] modbus, which has no code yet, is an empty namespace', () => {
+  it('[04 §5.1a] `driver.modbus` gives createModbusTransport and createHwModbusKit', () => {
     const namespace = new Map<string, unknown>(Object.entries(hostKits.driver)).get('modbus');
 
-    expect(namespace).toBeTypeOf('object');
-    expect(Object.keys(namespace ?? {})).toEqual([]);
+    expect(namespace).toHaveProperty('createModbusTransport', createModbusTransport);
+    expect(namespace).toHaveProperty('createHwModbusKit', createHwModbusKit);
   });
 
   it('[04 §5.1a] a module that `main` resolves gets those namespaces in its factory', async () => {
