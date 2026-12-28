@@ -30,7 +30,8 @@ describe('driver-dali: codecs', () => {
       forward,
       ...(backward && { backward }),
       origin,
-      observedAt: new Date('2026-01-02T03:04:05.678Z'),
+      // A `timestamp` travels as whole epoch seconds (06 §2).
+      observedAt: new Date('2026-01-02T03:04:05.000Z'),
     };
 
     const frameWire = overWire(DaliFrameCodec.codec.encode(forward));
