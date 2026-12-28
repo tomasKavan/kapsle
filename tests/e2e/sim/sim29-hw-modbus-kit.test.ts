@@ -67,7 +67,7 @@ const DEFINITION: UnresolvedDefinition = {
   ],
 };
 
-const { method } = createKit('device');
+const { method }= createKit('device');
 
 const pump: DeviceType<{
   readonly enabled: ChannelType<boolean>;
@@ -117,18 +117,47 @@ const PUMP: UnresolvedDefinition = {
   ],
 };
 
+const analog= createKit('device').device('acme.analog', {
+  '@': channel(
+    Values.union('mode', {
+      voltage: Values.struct({ value: Values.uint16() }),
+      current: Values.struct({ value: Values.uint16() }),
+    }),
+  ),
+});
+
+/** Both modes drive register 100; the mode is in 101. One scan in the length of a case. */
+const SHARED: UnresolvedDefinition = {
+  ...DEFINITION,
+  blocks: [{ id: 'registers', type: 'holdingReg', start: 100, count: 2, rate: 'slow' }],
+  features: [
+    {
+      kind: 'acme.analog',
+      count: 1,
+      value: { holdingReg: { addr: 100, encoding: 'uint16' } },
+      mode: {
+        holdingReg: { addr: 101, encoding: 'uint16' },
+        options: [
+          { code: 0, variant: 'voltage' },
+          { code: 1, variant: 'current' },
+        ],
+      },
+    },
+  ],
+};
+
 /** Unit 3 of a simulated line, with `definition` bound and scanning. */
 async function setup(definition = DEFINITION) {
   const { sim, transport, clock, close } = await startModbusEngine('tcp', { timeoutMs: 500 });
   onTestFinished(() => close());
   sim.addUnit(3, {
-    holdingRegisters: { 100: 11, 101: 22 },
+    holdingRegisters: definition === SHARED ? { 100: 2, 101: 0 } : { 100: 11, 101: 22 },
     coils: { 20: false, 21: true, 30: false, 40: false },
   });
 
   const ctx = fakeContext();
   const { log, plugins, calendar } = ctx;
-  for (const type of [level, flag, pump]) plugins.add('device', type.kind, type);
+  for (const type of [level, flag, pump, analog]) plugins.add('device', type.kind, type);
   plugins.add('modbus-binder', pumpBinder.kind, pumpBinder);
   plugins.add('device', typeInfo.kind, typeInfo);
   // So that a deadline of a request means the same to the engine.
@@ -144,7 +173,8 @@ async function setup(definition = DEFINITION) {
   const loaded = await hw.resolveDefinition(definition);
   if (!loaded.ok) throw new Error(`rejected: ${JSON.stringify(loaded.issues)}`);
   hw.bindTypeInfo(3, definition, { en: 'Unit 3' });
-  const binding = hw.bindDefinition(3, loaded.value, { fast: millis(50) }, { en: 'Unit 3' });
+  const rates = { fast: millis(50), slow: millis(60_000) };
+  const binding = hw.bindDefinition(3, loaded.value, rates, { en: 'Unit 3' });
   onTestFinished(() => {
     binding.unbind();
   });
@@ -165,7 +195,7 @@ async function setup(definition = DEFINITION) {
     Promise.all(
       ['3.acme.level.01', '3.acme.level.02', '3.acme.flag.01', '3.acme.flag.02'].map(get),
     );
-  return { sim, request, get, all };
+  return { sim, transport, request, get, all };
 }
 
 e2e(config, (test) => {
@@ -217,5 +247,38 @@ e2e(config, (test) => {
       expect(sim.requests.length).toBeGreaterThan(read + 4);
     });
     expect(await fields()).toEqual([true, 11]);
+  });
+
+  test('[12 §14] a mode change on a shared register writes 0, mode, value', async () => {
+    const { sim, request, get } = await setup(SHARED);
+    await vi.waitFor(async () => {
+      expect(await get('3.acme.analog.01')).toEqual({ mode: 'voltage', value: 2 });
+    });
+    const read = sim.requests.length;
+
+    expect((await request('SET', '3.acme.analog.01', { mode: 'current', value: 8 })).ok).toBe(true);
+
+    expect(sim.requests.slice(read).map(({ fn, address }) => [fn, address])).toEqual([
+      [6, 100],
+      [6, 101],
+      [6, 100],
+    ]);
+  });
+
+  test('[12 §14] when the mode is refused, the shared register was set to 0 first', async () => {
+    const { sim, transport, request, get } = await setup(SHARED);
+    await vi.waitFor(async () => {
+      expect(await get('3.acme.analog.01')).toEqual({ mode: 'voltage', value: 2 });
+    });
+    // No scan is due, so the next request that touches 101 is the write of the mode.
+    sim.unit(3).fault('exception', { address: 101, code: 6 });
+
+    const res = await request('SET', '3.acme.analog.01', { mode: 'current', value: 8 });
+
+    expect(res.ok).toBe(false);
+    // The simulator logs no values, so the registers tell what was written.
+    expect(
+      await transport.readHoldingRegisters({ unitId: 3, address: 100, count: 2 }),
+    ).toMatchObject({ ok: true, result: [0, 0] });
   });
 });

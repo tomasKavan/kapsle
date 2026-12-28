@@ -1,0 +1,490 @@
+import { setImmediate } from 'node:timers/promises';
+
+import { createKit, millis, Values, type Value } from '@kapsle/module-sdk';
+import { describe, expect, it, vi } from 'vitest';
+
+import type { FakeModbusTransport } from '../testing/fake-modbus-transport.js';
+import {
+  block,
+  definition,
+  emitted,
+  get,
+  nextScan,
+  RATE,
+  request,
+  scanned,
+  unreachable,
+  writes,
+} from '../testing/hw-fixtures.js';
+import type { ModbusExceptionKind } from '../modbus-exception-kind.js';
+
+type World = Awaited<ReturnType<typeof scanned>>;
+
+const reg = (addr: number) => ({ holdingReg: { addr, encoding: 'uint16' } });
+const modeOf = (...options: readonly { code: number; variant: string; channels?: number[] }[]) => ({
+  holdingReg: { addr: 10, encoding: 'uint16' },
+  options,
+});
+
+/** Two channels of `acme.analog`: both modes drive register 0 (or 1), the mode is in 10 (or 11). */
+const SHARED = definition(
+  [
+    {
+      kind: 'acme.analog',
+      count: 2,
+      value: reg(0),
+      mode: modeOf({ code: 0, variant: 'voltage' }, { code: 1, variant: 'current' }),
+    },
+  ],
+  [block('values', 'holdingReg', 0, 2), block('modes', 'holdingReg', 10, 2)],
+);
+
+/** Both channels in `voltage`, with 2 and 3 on their outputs. */
+const MEMORY = { holdingRegisters: { 0: 2, 1: 3, 10: 0, 11: 0 } };
+const OLD = { mode: 'voltage', value: 2 };
+
+const AO = '1.acme.analog.01';
+const AO_2 = '1.acme.analog.02';
+
+const volts = (value: number) => ({ mode: 'voltage', value });
+const amps = (value: number) => ({ mode: 'current', value });
+
+const shared = () =>
+  scanned(SHARED, (tx) => {
+    tx.unit(1, MEMORY);
+  });
+
+/** `[address, value]` of every write from the call `from` on. */
+function sent(tx: FakeModbusTransport, from: number): unknown[] {
+  return writes(tx, from).map((call) => [
+    call.address,
+    'value' in call ? call.value : 'values' in call ? call.values : undefined,
+  ]);
+}
+
+const set = (world: World, at: string, payload: Value) => request(world.ctx, 'SET', at, payload);
+
+/** A `SET` that must succeed; answers its writes. */
+async function written(world: World, at: string, payload: Value): Promise<unknown[]> {
+  const from = world.tx.calls.length;
+  const res = await set(world, at, payload);
+  expect(res).toMatchObject({ ok: true });
+  return sent(world.tx, from);
+}
+
+/** A `SET` that must fail; answers the kind of the error and its writes. */
+async function failed(world: World, at: string, payload: Value) {
+  const from = world.tx.calls.length;
+  const res = await set(world, at, payload);
+  return { kind: res.ok ? 'ok' : res.error.kind, sent: sent(world.tx, from) };
+}
+
+/** Fails the write of `value` to `address`, and no write of another value to it. */
+function failWrite(
+  tx: FakeModbusTransport,
+  address: number,
+  value: number,
+  kind: 'timeout' | ModbusExceptionKind,
+): void {
+  const write = tx.writeSingleRegister.bind(tx);
+  const spy = vi.spyOn(tx, 'writeSingleRegister').mockImplementation((req) => {
+    if (req.address === address && req.value === value) {
+      tx.unit(req.unitId).fail(kind, { address });
+      spy.mockImplementation(write);
+    }
+    return write(req);
+  });
+}
+
+describe('the order of the writes', () => {
+  it('[12 §14] the same mode on a shared register: value, then mode', async () => {
+    const world = await shared();
+
+    expect(await written(world, AO, volts(5))).toEqual([
+      [0, 5],
+      [10, 0],
+    ]);
+  });
+
+  it('[12 §14] a new mode on the register of the old one: 0, mode, value', async () => {
+    const world = await shared();
+
+    expect(await written(world, AO, amps(8))).toEqual([
+      [0, 0],
+      [10, 1],
+      [0, 8],
+    ]);
+    expect(await get(world.ctx, AO)).toEqual(amps(8));
+  });
+
+  it('[12 §14] a mode that was not read yet: through 0', async () => {
+    const world = await scanned(SHARED, (tx) => {
+      // Without the mode registers, their block never succeeds.
+      tx.unit(1, { holdingRegisters: { 0: 2, 1: 3 } });
+    });
+    world.tx.unit(1, { holdingRegisters: { 10: 0, 11: 0 } });
+
+    expect(await written(world, AO, volts(5))).toEqual([
+      [0, 0],
+      [10, 0],
+      [0, 5],
+    ]);
+  });
+
+  it('[12 §14] a mode code without an option: through 0', async () => {
+    const world = await scanned(SHARED, (tx) => {
+      tx.unit(1, MEMORY).holdingRegisters.set(10, 7);
+    });
+
+    expect(await written(world, AO, amps(8))).toEqual([
+      [0, 0],
+      [10, 1],
+      [0, 8],
+    ]);
+  });
+
+  it('[12 §14] a mode not known, no other option of the channel on the register: value, then mode', async () => {
+    const def = definition(
+      [
+        {
+          kind: 'acme.analog',
+          count: 2,
+          value: reg(0),
+          // Channel 1 has `voltage` only.
+          mode: modeOf(
+            { code: 0, variant: 'voltage' },
+            { code: 1, variant: 'current', channels: [2] },
+          ),
+        },
+      ],
+      SHARED.blocks,
+    );
+    const world = await scanned(def, (tx) => {
+      tx.unit(1, MEMORY).holdingRegisters.set(10, 7);
+    });
+
+    expect(await written(world, AO, volts(5))).toEqual([
+      [0, 5],
+      [10, 0],
+    ]);
+  });
+
+  it('[12 §14] a mode not known, a new mode with a register of its own: value, then mode', async () => {
+    const def = definition(
+      [
+        {
+          kind: 'acme.output',
+          count: 1,
+          value: { coil: { addr: 0 } },
+          mode: modeOf({ code: 0, variant: 'bool' }, { code: 1, variant: 'pwm' }),
+          pwm: { value: reg(30) },
+        },
+      ],
+      [block('c', 'coil', 0, 1), block('m', 'holdingReg', 10, 1), block('p', 'holdingReg', 30, 1)],
+    );
+    const world = await scanned(def, (tx) => {
+      tx.unit(1, { coils: { 0: false }, holdingRegisters: { 10: 7, 30: 4000 } });
+    });
+
+    expect(await written(world, '1.acme.output.01', { mode: 'pwm', value: 1234 })).toEqual([
+      [30, 1234],
+      [10, 1],
+    ]);
+  });
+
+  it('[12 §14] the mode write after the 0 fails: `timeout`, the output stays 0', async () => {
+    const world = await shared();
+    world.tx.unit(1).fail('illegal-data-value', { address: 10 });
+
+    expect(await failed(world, AO, amps(8))).toEqual({
+      kind: 'timeout',
+      sent: [
+        [0, 0],
+        [10, 1],
+      ],
+    });
+    expect(world.tx.unit(1).holdingRegisters.get(0)).toBe(0);
+    expect(await get(world.ctx, AO)).toEqual(OLD);
+  });
+
+  it('[12 §14] the third write fails: `timeout`, nothing more is sent', async () => {
+    const world = await shared();
+    failWrite(world.tx, 0, 8, 'slave-device-busy');
+
+    expect(await failed(world, AO, amps(8))).toEqual({
+      kind: 'timeout',
+      sent: [
+        [0, 0],
+        [10, 1],
+        [0, 8],
+      ],
+    });
+  });
+});
+
+describe('the old mode after a failed `SET`', () => {
+  /** The cache says `voltage`; a `SET` in this mode answered `timeout` at its first write. */
+  async function timedOut() {
+    const world = await shared();
+    world.tx.unit(1).fail('timeout', { address: 0 });
+    expect(await failed(world, AO, volts(5))).toEqual({ kind: 'timeout', sent: [[0, 5]] });
+    return world;
+  }
+
+  const throughZero = [
+    [0, 0],
+    [10, 0],
+    [0, 6],
+  ];
+  const valueThenMode = [
+    [0, 6],
+    [10, 0],
+  ];
+
+  it('[12 §14] after a `timeout` of the first write, a `SET` of the cached mode goes through 0', async () => {
+    const world = await timedOut();
+
+    expect(await written(world, AO, volts(6))).toEqual(throughZero);
+  });
+
+  for (const [what, address, payload] of [
+    ['the mode, in the same mode', 10, volts(5)],
+    ['the mode after the 0', 10, amps(8)],
+  ] as const) {
+    it(`[12 §14] after a \`timeout\` of a later write (${what}), a \`SET\` goes through 0`, async () => {
+      const world = await shared();
+      world.tx.unit(1).fail('illegal-data-value', { address });
+      expect((await failed(world, AO, payload)).kind).toBe('timeout');
+
+      expect(await written(world, AO, volts(6))).toEqual(throughZero);
+    });
+  }
+
+  it('[12 §14] while the mode is not known, `GET` answers from the cache', async () => {
+    const world = await timedOut();
+
+    expect(await get(world.ctx, AO)).toEqual(OLD);
+  });
+
+  it('[12 §14] a failed scan of the mode’s block does not make the mode known', async () => {
+    const world = await timedOut();
+    world.tx.unit(1).fail('slave-device-busy', { address: 10 });
+    await nextScan(world.ctx);
+
+    expect(await written(world, AO, volts(6))).toEqual(throughZero);
+  });
+
+  it('[12 §14] after a good scan of the mode’s block: value, then mode', async () => {
+    const world = await timedOut();
+    await nextScan(world.ctx);
+
+    expect(await written(world, AO, volts(6))).toEqual(valueThenMode);
+  });
+
+  it('[12 §14] after a `SET` that succeeded: value, then mode', async () => {
+    const world = await timedOut();
+    expect((await set(world, AO, volts(5))).ok).toBe(true);
+
+    expect(await written(world, AO, volts(6))).toEqual(valueThenMode);
+  });
+
+  for (const kind of ['slave-device-busy', 'unreachable'] as const) {
+    for (const [what, payload] of [
+      ['same mode', volts(5)],
+      ['new mode', amps(8)],
+    ] as const) {
+      it(`[12 §14] the first write fails with \`${kind}\` (${what}): the old mode is still known`, async () => {
+        const world = await shared();
+        world.tx.unit(1).fail(kind, { address: 0 });
+        expect((await failed(world, AO, payload)).sent).toHaveLength(1);
+
+        expect(await written(world, AO, volts(6))).toEqual(valueThenMode);
+      });
+    }
+  }
+});
+
+describe('two `SET`s at once', () => {
+  /** Sends `payloads` together, to a unit that takes 100 ms for each answer. */
+  async function together(world: World, ...sets: readonly (readonly [string, Value])[]) {
+    world.tx.unit(1).delay(100);
+    const from = world.tx.calls.length;
+    const answers = sets.map(([at, payload]) => set(world, at, payload));
+    await setImmediate();
+    const atOnce = sent(world.tx, from);
+    for (let step = 0; step < 20; step += 1) await world.ctx.clock.advance(millis(RATE / 10));
+    const results = await Promise.all(answers);
+    return { atOnce, sent: sent(world.tx, from), ok: results.map((res) => res.ok) };
+  }
+
+  it('[12 §14] all writes of one endpoint’s `SET` come before the next one’s, in order', async () => {
+    const world = await shared();
+
+    const result = await together(world, [AO, amps(8)], [AO, volts(5)], [AO, volts(6)]);
+
+    expect(result.ok).toEqual([true, true, true]);
+    expect(result.sent).toEqual([
+      [0, 0],
+      [10, 1],
+      [0, 8],
+      [0, 0],
+      [10, 0],
+      [0, 5],
+      [0, 6],
+      [10, 0],
+    ]);
+  });
+
+  it('[12 §14] the second `SET` waits also when the first fails', async () => {
+    const world = await shared();
+    world.tx.unit(1).fail('illegal-data-value', { address: 10 });
+
+    const result = await together(world, [AO, amps(8)], [AO, amps(9)]);
+
+    expect(result.ok).toEqual([false, true]);
+    expect(result.sent).toEqual([
+      [0, 0],
+      [10, 1],
+      [0, 0],
+      [10, 1],
+      [0, 9],
+    ]);
+  });
+
+  it('[12 §14] the second `SET` goes by the mode the first left', async () => {
+    const world = await shared();
+
+    const result = await together(world, [AO, amps(8)], [AO, amps(9)]);
+
+    expect(result.sent).toEqual([
+      [0, 0],
+      [10, 1],
+      [0, 8],
+      [0, 9],
+      [10, 1],
+    ]);
+  });
+
+  it('[12 §14] `SET`s of two channels do not wait for each other', async () => {
+    const world = await shared();
+
+    const result = await together(world, [AO, volts(5)], [AO_2, volts(6)]);
+
+    expect(result.atOnce).toEqual([
+      [0, 5],
+      [1, 6],
+    ]);
+    expect(result.ok).toEqual([true, true]);
+  });
+});
+
+const { device, channel, polled } = createKit('device');
+const measured = Values.struct({ value: Values.uint16() });
+const none = Values.struct({});
+
+/** An output whose `resistance` mode only measures (12 §11.1). */
+const ao = device('acme.ao', {
+  '@': channel(Values.union('mode', { voltage: measured, resistance: measured }), {
+    subscribe: true,
+    set: Values.union('mode', { voltage: measured, resistance: none }),
+  }),
+});
+
+/** An input whose mode is set by a `channel` beside it. */
+const ai = device('acme.ai', {
+  '@': polled(
+    { value: Values.union('mode', { off: none, voltage: measured, current: measured }) },
+    { subscribe: true },
+  ),
+  inputMode: channel(Values.union('mode', { off: none, voltage: none, current: none })),
+});
+
+describe('a set type with no value for a variant', () => {
+  it('[12 §11.1] the `SET` writes the mode only; `GET` answers the measured value', async () => {
+    const def = definition(
+      [
+        {
+          kind: ao.kind,
+          count: 1,
+          value: reg(0),
+          mode: modeOf({ code: 0, variant: 'voltage' }, { code: 1, variant: 'resistance' }),
+        },
+      ],
+      [block('values', 'holdingReg', 0, 1), block('modes', 'holdingReg', 10, 1)],
+    );
+    const world = await scanned(
+      def,
+      (tx) => {
+        tx.unit(1, { holdingRegisters: { 0: 2, 10: 0 } });
+      },
+      (ctx) => {
+        ctx.plugins.add('device', ao.kind, ao);
+      },
+    );
+
+    expect(await written(world, '1.acme.ao.01', { mode: 'resistance' })).toEqual([[10, 1]]);
+    expect(await get(world.ctx, '1.acme.ao.01')).toEqual({ mode: 'resistance', value: 2 });
+  });
+});
+
+describe('a `channel` on the mode register of a `reading`', () => {
+  const mode = modeOf(
+    { code: 0, variant: 'off' },
+    { code: 1, variant: 'voltage' },
+    { code: 2, variant: 'current', channels: [2] },
+  );
+  const DEF = definition(
+    [{ kind: ai.kind, count: 2, value: { mode, value: reg(0) }, inputMode: { mode } }],
+    [block('values', 'holdingReg', 0, 2), block('modes', 'holdingReg', 10, 2)],
+  );
+  const AI = '1.acme.ai.01';
+  const MODE = `${AI}.inputMode`;
+
+  const input = (code = 0) =>
+    scanned(
+      DEF,
+      (tx) => {
+        tx.unit(1, { holdingRegisters: { 0: 4, 1: 5, 10: code, 11: 0 } });
+      },
+      (ctx) => {
+        ctx.plugins.add('device', ai.kind, ai);
+      },
+    );
+
+  it('[12 §11.1] a `SET` writes the mode register only; the reading emits once, at once', async () => {
+    const world = await input();
+    await setImmediate();
+    const from = world.ctx.messaging.events.length;
+    const calls = world.tx.calls.length;
+
+    expect(await written(world, MODE, { mode: 'voltage' })).toEqual([[10, 1]]);
+    await setImmediate();
+
+    const after = { value: { mode: 'voltage', value: 4 } };
+    expect(await get(world.ctx, MODE)).toEqual({ mode: 'voltage' });
+    expect(await get(world.ctx, AI)).toMatchObject(after);
+    expect(emitted(world.ctx, AI, from)).toMatchObject([after]);
+    // Before the next scan: the `SET` made the only call.
+    expect(world.tx.calls).toHaveLength(calls + 1);
+    await nextScan(world.ctx);
+    expect(emitted(world.ctx, AI, from)).toHaveLength(1);
+  });
+
+  it('[12 §11.1] a mode the channel excludes: `bad-payload`, nothing sent', async () => {
+    const world = await input();
+
+    expect(await failed(world, MODE, { mode: 'current' })).toEqual({
+      kind: 'bad-payload',
+      sent: [],
+    });
+  });
+
+  it('[12 §11.1] with a code without an option the `SET` works; the device is reachable again', async () => {
+    const world = await input(7);
+    expect(await unreachable(world.ctx)).toEqual([AI]);
+
+    expect(await written(world, MODE, { mode: 'voltage' })).toEqual([[10, 1]]);
+
+    expect(await unreachable(world.ctx)).toEqual([]);
+  });
+});
