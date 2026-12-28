@@ -59,7 +59,22 @@ const SECTIONS = Object.entries(PATRONS).flatMap(([model, codes]) =>
   codes.map((code, i) => ({ map: `patron/Patron_${model}`, section: i + 1, code })),
 );
 
-type Section = (typeof SECTIONS)[number];
+/** One unit of a map: a section of a Patron, or the whole of an extension or an accessory. */
+interface Section {
+  readonly map: string;
+  readonly section: number;
+}
+
+const XG18 = 'modbus/unipi/xg18';
+const IAQ_TH = 'modbus/unipi/iaq-th';
+const IAQ_THC = 'modbus/unipi/iaq-thc';
+
+/** The map of each definition that is no Patron section. */
+const MAPS: Readonly<Record<string, string>> = {
+  [XG18]: 'extensions/Extension_xG18',
+  [IAQ_TH]: 'accessories/Accessory_IAQ',
+  [IAQ_THC]: 'accessories/Accessory_IAQ',
+};
 
 /** The `Content` of the vendor map for one leaf of a channel; `s` section, `n` channel. */
 type Name = (s: number, n: number) => string;
@@ -87,8 +102,10 @@ const MWD_TIMEOUT = 'Section MasterWatchDog (MWD) Timeout (in 1ms)';
 const MWD_SAVE = 'Save current configuration and use on startup';
 const MWD_RESET = 'Reset section MCU';
 
+type Names = Readonly<Record<string, Readonly<Record<string, Name>>>>;
+
 /** Leaf path of a channel → map name. A leaf that is not here fails the check. */
-const NAMES: Readonly<Record<string, Readonly<Record<string, Name>>>> = {
+const NAMES: Names = {
   'unipi.di': {
     '@.value': of('Digital Input'),
     '@.counter': of('Counter of Digital Input'),
@@ -142,6 +159,57 @@ const NAMES: Readonly<Record<string, Readonly<Record<string, Name>>>> = {
     'goodBlocksPct.value': fixed('Storage - Good blocks [%]'),
   },
 };
+
+const XG18_NAMES: Names = {
+  'sensor.temp': {
+    '@.value': (_, n) => `Temperature CH${String(n)}`,
+    'valid.value': (_, n) => `Temperature validity CH${String(n)}`,
+    intervalS: (_, n) => `Measuring interval CH${String(n)} (seconds)`,
+  },
+};
+
+const IAQ_LED = 'LED intensity (%) - range 1-100';
+const IAQ_OUTPUT = 'Digital output state - 0 = OFF / any other value = ON';
+
+/** Kind of a measured quantity of the IAQ → its map name, and a value a `float32` holds. */
+const IAQ_QUANTITIES: Readonly<Record<string, readonly [string, number]>> = {
+  'sensor.temp': ['Temperature (°C)', -12.5],
+  'sensor.humidity': ['Relative air humidity (%)', 45.25],
+  'sensor.dewPoint': ['Dew point (°C)', -3.75],
+  'sensor.absHumidity': ['Absolute humidity (g/m3)', 9.5],
+  'sensor.co2': ['CO2 (ppm)', 812],
+  'sensor.vocIndex': ['VOC index (0-500)', 137],
+  'sensor.vocAccuracy': ['VOC accuracy (0-3)', 3],
+  'sensor.vocCo2Eq': ['VOC CO2 equivalent (ppm)', 655.5],
+  'sensor.lux': ['Ambient light (lux)', 70000.5],
+  'sensor.pressure': ['Atmospheric pressure (hPa)', 1013.25],
+  'unipi.uptime': ['Sensor uptime (s)', 100_000],
+};
+
+const IAQ_NAMES: Names = {
+  ...Object.fromEntries(
+    Object.entries(IAQ_QUANTITIES).map(([kind, [name]]) => [kind, { '@.value': fixed(name) }]),
+  ),
+  'unipi.ledLevel': { '@': fixed(IAQ_LED) },
+  'unipi.ro': { '@': fixed(IAQ_OUTPUT) },
+};
+
+const namesOf = ({ id }: UnresolvedDefinition): Names => {
+  if (id === XG18) return XG18_NAMES;
+  return id === IAQ_TH || id === IAQ_THC ? IAQ_NAMES : NAMES;
+};
+
+interface DriverKitManifest {
+  readonly kapsle: {
+    readonly contributes: readonly {
+      readonly id: string;
+      readonly path: string;
+      readonly export: string;
+    }[];
+  };
+}
+const isDriverKitManifest = (value: unknown): value is DriverKitManifest =>
+  typeof value === 'object' && value !== null && 'kapsle' in value;
 
 interface Manifest {
   readonly name: string;
@@ -213,11 +281,41 @@ async function shipped(): Promise<readonly UnresolvedDefinition[]> {
   return definitions;
 }
 
-const sectionsOf = (def: UnresolvedDefinition): readonly Section[] =>
-  SECTIONS.filter(({ code }) => def.identifies.boardCodes?.includes(code));
+const sectionsOf = (def: UnresolvedDefinition): readonly Section[] => {
+  const map = MAPS[def.id];
+  if (map !== undefined) return [{ map, section: 1 }];
+  return SECTIONS.filter(({ code }) => def.identifies.boardCodes?.includes(code));
+};
+
+const DRIVER_KIT = new URL('../../../packages/driver-kit/', import.meta.url);
+
+/**
+ * The `sensor.*` types of the manifest of `driver-kit`, loaded from its source: the package does
+ * not export the factories.
+ */
+async function sensorTypes(): Promise<readonly (readonly [string, DeviceType<Fields>])[]> {
+  const json: unknown = JSON.parse(readFileSync(new URL('package.json', DRIVER_KIT), 'utf8'));
+  if (!isDriverKitManifest(json)) throw new Error('not the manifest');
+  const sensors = json.kapsle.contributes.filter((c) => c.id.startsWith('sensor.'));
+  return Promise.all(
+    sensors.map(async (c) => {
+      const source = c.path.replace(/^\.\/dist\/(.*)\.js$/, 'src/$1.ts');
+      const loaded: unknown = await import(new URL(source, DRIVER_KIT).href);
+      if (typeof loaded !== 'object' || loaded === null) throw new Error(`no module ${source}`);
+      const factory: unknown = Reflect.get(loaded, c.export);
+      if (!isDeviceFactory(factory)) throw new Error(`no factory ${c.export}`);
+      return [c.id, await factory(createKit('device'))] as const;
+    }),
+  );
+}
+
+interface Case {
+  readonly def: UnresolvedDefinition;
+  readonly at: Section;
+}
 
 /** Every definition on every map section it is for. */
-async function cases(): Promise<readonly { def: UnresolvedDefinition; at: Section }[]> {
+async function cases(): Promise<readonly Case[]> {
   return (await shipped()).flatMap((def) => {
     const sections = sectionsOf(def);
     expect(sections.length, `${def.id} has no map`).toBeGreaterThan(0);
@@ -225,7 +323,10 @@ async function cases(): Promise<readonly { def: UnresolvedDefinition; at: Sectio
   });
 }
 
-/** The real engine over a sim of one map section, and a kit with the plugins of the manifest. */
+/**
+ * The real engine over a sim of one map section, and a kit with the plugins of the manifest and
+ * the `sensor.*` types.
+ */
 async function start(def: UnresolvedDefinition, { map, section }: Section) {
   const { sim, transport, clock, close } = await startModbusEngine('tcp', { timeoutMs: 2000 }, {}, [
     { id: section, map, section },
@@ -238,6 +339,7 @@ async function start(def: UnresolvedDefinition, { map, section }: Section) {
     const factory = factoryOf(c.export, isDeviceFactory);
     plugins.add('device', c.id, await factory(createKit('device')));
   }
+  for (const [kind, type] of await sensorTypes()) plugins.add('device', kind, type);
   const binder = await unipi.unipiSectionWatchdogBinder(
     createKit('modbus-binder', { definition: binderKind }),
   );
@@ -302,8 +404,8 @@ function channelsIn(def: ResolvedDefinition, section: number, kind: string): rea
     }));
 }
 
-function nameOf(kind: string, path: string, { s, n }: Channel): string {
-  const name = NAMES[kind]?.[path];
+function nameOf(kind: string, path: string, { s, n }: Channel, names: Names = NAMES): string {
+  const name = names[kind]?.[path];
   if (name === undefined) throw new Error(`no map name for ${kind} ${path}`);
   return name(s, n);
 }
@@ -353,14 +455,14 @@ async function bound(def: UnresolvedDefinition, at: Section) {
 type World = Awaited<ReturnType<typeof bound>>;
 
 /**
- * Runs `body` on every definition and map section that has a channel of `kind`, at once. At least
- * one has.
+ * Runs `body` on every Patron definition and map section that has a channel of `kind`, at once. At
+ * least one has.
  */
 async function eachWith(
   kind: string,
   body: (world: World, channels: readonly Channel[]) => Promise<void>,
 ): Promise<void> {
-  const all = await cases();
+  const all = (await cases()).filter(({ def }) => MAPS[def.id] === undefined);
   const counts = await Promise.all(
     all.map(async ({ def, at }) => {
       if (!def.features.some((feature) => feature.kind === kind)) return 0;
@@ -396,6 +498,41 @@ async function writesBools(
     await set('SET', channel.tail, payload(false));
     expect(names.map((name) => unit.get(name))).toEqual(names.map(() => false));
   }
+}
+
+/** The case of a definition that has one map. */
+async function caseOf(id: string): Promise<Case> {
+  const found = (await cases()).find(({ def }) => def.id === id);
+  if (found === undefined) throw new Error(`no definition ${id}`);
+  return found;
+}
+
+async function xg18(): Promise<World & { readonly temps: readonly Channel[] }> {
+  const { def, at } = await caseOf(XG18);
+  const world = await bound(def, at);
+  const temps = world.channels('sensor.temp');
+  expect(temps).toHaveLength(8);
+  return { ...world, temps };
+}
+
+const xg18Name = (path: string, channel: Channel) =>
+  nameOf('sensor.temp', path, channel, XG18_NAMES);
+
+/** Runs `body` on both IAQ definitions, at once. */
+async function eachIaq(body: (world: World, id: string) => Promise<void>): Promise<void> {
+  await Promise.all(
+    [IAQ_TH, IAQ_THC].map(async (id) => {
+      const { def, at } = await caseOf(id);
+      await body(await bound(def, at), id);
+    }),
+  );
+}
+
+/** The one channel of a kind of an IAQ. */
+function only(world: World, kind: string): Channel {
+  const [channel, ...more] = world.channels(kind);
+  if (channel === undefined || more.length > 0) throw new Error(`not one ${kind}`);
+  return channel;
 }
 
 const TIMEOUT = 30_000;
@@ -449,6 +586,18 @@ e2e(config, (test) => {
   );
 
   test(
+    '[38 §4] each definition resolves with the `unipi.*` and `sensor.*` types with no issue',
+    { timeout: TIMEOUT },
+    async () => {
+      for (const { def, at } of await cases()) {
+        // `start` throws on an issue.
+        const { resolved } = await start(def, at);
+        expect(resolved.id).toBe(def.id);
+      }
+    },
+  );
+
+  test(
     '[38 §4] every channel and field of each definition has a name in its maps',
     { timeout: TIMEOUT },
     async () => {
@@ -460,7 +609,7 @@ e2e(config, (test) => {
           for (const channel of channelsIn(resolved, at.section, kind)) {
             for (const [field, node] of Object.entries(channel.fields)) {
               for (const path of leaves(field, node)) {
-                const name = nameOf(kind, path, channel);
+                const name = nameOf(kind, path, channel, namesOf(def));
                 expect(() => unit.get(name), `${def.id} on ${at.map}: ${name}`).not.toThrow();
               }
             }
@@ -788,4 +937,122 @@ e2e(config, (test) => {
       });
     }
   });
+
+  test('[12 §10] the handshake of the xG18 refuses a unit that reports I/Os', async () => {
+    const { def, at } = await caseOf(XG18);
+    const { sim, hw } = await start(def, at);
+    sim.unit(at.section).set('Number of I/Os', 0x0101);
+
+    const result = await hw.handshake(at.section, def);
+
+    expect(result).toMatchObject({ ok: false, reason: 'census-mismatch' });
+  });
+
+  test('[12 §10] the handshake of the IAQ passes and sends no request', async () => {
+    for (const id of [IAQ_TH, IAQ_THC]) {
+      const { def, at } = await caseOf(id);
+      const { sim, hw } = await start(def, at);
+
+      const result = await hw.handshake(at.section, def);
+
+      expect(result, id).toMatchObject({ ok: true });
+      expect(sim.requests, id).toEqual([]);
+    }
+  });
+
+  test(
+    '[38 §3.5] xG18: `value` is the raw number × 0.01 °C, per channel, negative included',
+    { timeout: TIMEOUT },
+    async () => {
+      const { unit, get, temps } = await xg18();
+
+      for (const raws of [
+        [2150, -1234, 0, 1, -1, 8500, -5500, 12500],
+        [-32768, 32767, -2150, 100, -100, 3, 4, 5],
+      ]) {
+        const raw = (c: Channel) => raws[c.n - 1] ?? Number.NaN;
+        for (const c of temps) unit.set(xg18Name('@.value', c), raw(c));
+        for (const c of temps) {
+          const value: unknown = expect.closeTo(raw(c) * 0.01, 3);
+          await get(c.tail, { value });
+        }
+      }
+    },
+  );
+
+  test('[12 §11.3] xG18: `valid` is read per channel', { timeout: TIMEOUT }, async () => {
+    const { unit, get, temps } = await xg18();
+
+    for (const pattern of PATTERNS) {
+      for (const c of temps) unit.set(xg18Name('valid.value', c), bitOf(c.n, pattern));
+      for (const c of temps) await get(`${c.tail}.valid`, { value: bitOf(c.n, pattern) });
+    }
+  });
+
+  test(
+    '[12 §11.3] xG18: `intervalS` is read and written per channel',
+    { timeout: TIMEOUT },
+    async () => {
+      const { unit, get, set, temps } = await xg18();
+      const names = temps.map((c) => xg18Name('intervalS', c));
+
+      for (const c of temps) unit.set(xg18Name('intervalS', c), 10 + c.n);
+      for (const c of temps) await get(`${c.tail}.intervalS`, 10 + c.n);
+      const wanted = temps.map((c) => 10 + c.n);
+      for (const [i, c] of temps.entries()) {
+        await set('SET', `${c.tail}.intervalS`, 300 + c.n);
+        wanted[i] = 300 + c.n;
+        expect(names.map((name) => unit.get(name))).toEqual(wanted);
+      }
+    },
+  );
+
+  test(
+    '[12 §11.3] IAQ: every measured value and `uptime` are read',
+    { timeout: TIMEOUT },
+    async () => {
+      await eachIaq(async (world, id) => {
+        for (const [kind, [name, value]] of Object.entries(IAQ_QUANTITIES)) {
+          // Only the THC variant has a CO2 sensor.
+          if (kind === 'sensor.co2' && id === IAQ_TH) continue;
+          world.unit.set(name, value);
+          await world.get(only(world, kind).tail, { value });
+        }
+      });
+    },
+  );
+
+  test('[12 §11.3] IAQ: `ledLevel` is read and written', { timeout: TIMEOUT }, async () => {
+    await eachIaq(async (world) => {
+      const { unit, get, set } = world;
+      const { tail: led } = only(world, 'unipi.ledLevel');
+
+      unit.set(IAQ_LED, 40);
+      await get(led, 40);
+      for (const level of [100, 1]) {
+        await set('SET', led, level);
+        expect(unit.get(IAQ_LED)).toBe(level);
+      }
+    });
+  });
+
+  test(
+    '[12 §11.3] IAQ: the digital output is read and written as 0 / 1',
+    { timeout: TIMEOUT },
+    async () => {
+      await eachIaq(async (world) => {
+        const { unit, get, set } = world;
+        const { tail: output } = only(world, 'unipi.ro');
+
+        for (const wire of [1, 0]) {
+          unit.set(IAQ_OUTPUT, wire);
+          await get(output, wire === 1);
+        }
+        for (const wire of [1, 0]) {
+          await set('SET', output, wire === 1);
+          expect(unit.get(IAQ_OUTPUT)).toBe(wire);
+        }
+      });
+    },
+  );
 });

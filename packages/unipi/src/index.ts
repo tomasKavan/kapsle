@@ -40,6 +40,9 @@ export {
   unipiBoard4Di5Ro4Ai4Ao,
   unipiBrainS107,
   unipiBrainS207,
+  unipiIaqTh,
+  unipiIaqThc,
+  unipiXg18,
 } from './definitions.js';
 export { unipiHandshake } from './handshake.js';
 export { unipiSectionWatchdogBinder } from './section-watchdog-binder.js';

@@ -112,9 +112,20 @@ async function deviceTypes(): Promise<ReadonlyMap<string, DeviceType<Fields>>> {
   return new Map(types);
 }
 
+/** A Patron section: `brain-*` is section 1, `board-*` a board of a later section. */
+const isPatron = (def: UnresolvedDefinition): boolean =>
+  /^modbus\/unipi\/(brain|board)-/.test(def.id);
+
+const loadPatrons = async (): Promise<readonly UnresolvedDefinition[]> =>
+  (await loadAll()).filter(isPatron);
+
+/**
+ * The Patron definitions, resolved. The others use `sensor.*` of `driver-kit`, which `unipi` does
+ * not import: sim33 resolves those.
+ */
 async function resolveAll(): Promise<readonly ResolvedDefinition[]> {
   const types = await deviceTypes();
-  return (await loadAll()).map((def) => {
+  return (await loadPatrons()).map((def) => {
     const resolved = resolveDefinition(def, types);
     if (!resolved.ok) throw new Error(`${def.id}: ${JSON.stringify(resolved.issues)}`);
     return resolved.value;
@@ -214,17 +225,24 @@ describe('the Patron definitions', () => {
     }
   });
 
-  it('[38 §3] each loads with no issue: `id`, `transport`, `vendor: unipi`', async () => {
+  it('[38 §3] each loads with no issue: `id`, `transport`, `vendor: unipi`, `device`', async () => {
     const definitions = await loadAll();
 
     expect(definitions.map((def) => def.id)).toEqual(contributed('hw-definition').map((c) => c.id));
     for (const def of definitions) {
-      expect(def).toMatchObject({ transport: 'modbus', vendor: 'unipi' });
+      expect(def).toMatchObject({
+        transport: 'modbus',
+        vendor: 'unipi',
+        device: def.id.split('/').at(-1),
+      });
     }
   });
 
   it('[38 §4] each resolves with the `unipi.*` types with no issue', async () => {
-    await expect(resolveAll()).resolves.toHaveLength(contributed('hw-definition').length);
+    const patrons = await loadPatrons();
+
+    expect(patrons.length).toBeGreaterThan(0);
+    await expect(resolveAll()).resolves.toHaveLength(patrons.length);
   });
 
   it('[38 §3.1] `unipi.handshake`; one definition per board code 00, 01, 08 and 13, with its census', async () => {
@@ -366,9 +384,113 @@ describe('the Patron definitions', () => {
   });
 
   it('[14 §8] the `rate` of every block is fast, medium or slow', async () => {
-    const blocks = (await loadAll()).flatMap((def) => def.blocks);
+    const blocks = (await loadPatrons()).flatMap((def) => def.blocks);
 
     expect(blocks.length).toBeGreaterThan(0);
     for (const { rate } of blocks) expect(['fast', 'medium', 'slow']).toContain(rate);
+  });
+});
+
+const XG18 = 'modbus/unipi/xg18';
+const IAQ_TH = 'modbus/unipi/iaq-th';
+const IAQ_THC = 'modbus/unipi/iaq-thc';
+
+async function loaded(id: string): Promise<UnresolvedDefinition> {
+  const found = (await loadAll()).find((def) => def.id === id);
+  if (found === undefined) throw new Error(`no definition ${id}`);
+  return found;
+}
+
+/** Channels per kind, of the features as written. */
+function written(def: UnresolvedDefinition): Record<string, number> {
+  const counts: Record<string, number> = {};
+  for (const { kind, count } of def.features) counts[kind] = (counts[kind] ?? 0) + count;
+  return counts;
+}
+
+const temperatures = async (id: string) =>
+  (await loaded(id)).features.filter(({ kind }) => kind === 'sensor.temp');
+
+/** One of each, on the variant with the CO2 sensor (12 §11.3). */
+const IAQ_KINDS = {
+  'sensor.temp': 1,
+  'sensor.humidity': 1,
+  'sensor.dewPoint': 1,
+  'sensor.absHumidity': 1,
+  'sensor.co2': 1,
+  'sensor.vocIndex': 1,
+  'sensor.vocAccuracy': 1,
+  'sensor.vocCo2Eq': 1,
+  'sensor.lux': 1,
+  'sensor.pressure': 1,
+  'unipi.uptime': 1,
+  'unipi.ledLevel': 1,
+  'unipi.ro': 1,
+};
+
+describe('the xG18 and IAQ definitions', () => {
+  it('[38 §2] the manifest has `modbus/unipi/xg18`, `iaq-th` and `iaq-thc`', async () => {
+    expect((await plugins()).map(({ id }) => id)).toEqual(
+      expect.arrayContaining([XG18, IAQ_TH, IAQ_THC]),
+    );
+  });
+
+  it('[12 §10] the IAQ definitions have `handshake: none`', async () => {
+    for (const id of [IAQ_TH, IAQ_THC]) {
+      expect((await loaded(id)).handshake, id).toBe('none');
+    }
+  });
+
+  it('[12 §10] the xG18 has `unipi.handshake` and a census with no I/O', async () => {
+    const { handshake, census } = await loaded(XG18);
+
+    expect(handshake).toBe('unipi.handshake');
+    expect(census).toBeDefined();
+    const none = { di: 0, do: 0, ro: 0, ai: 0, ao: 0 };
+    expect({ ...none, ...census }).toEqual(none);
+  });
+
+  it('[12 §11.3] the xG18 has 8 `sensor.temp` and no other kind', async () => {
+    expect(written(await loaded(XG18))).toEqual({ 'sensor.temp': 8 });
+  });
+
+  it('[12 §11.3] each `sensor.temp` of the xG18 has `value`, `valid` and `intervalS`', async () => {
+    const features = await temperatures(XG18);
+
+    expect(features.length).toBeGreaterThan(0);
+    for (const feature of features) {
+      expect(Object.keys(feature)).toEqual(expect.arrayContaining(['value', 'valid', 'intervalS']));
+    }
+  });
+
+  it('[12 §11.3] `iaq-thc` has one of each quantity, `uptime`, `ledLevel` and the output', async () => {
+    expect(written(await loaded(IAQ_THC))).toEqual(IAQ_KINDS);
+  });
+
+  it('[12 §11.3] `iaq-th` has the same without `sensor.co2`', async () => {
+    const withoutCo2 = Object.entries(IAQ_KINDS).filter(([kind]) => kind !== 'sensor.co2');
+
+    expect(written(await loaded(IAQ_TH))).toEqual(Object.fromEntries(withoutCo2));
+  });
+
+  it('[12 §11.3] `sensor.temp` of the IAQ is bare: no `valid`, no `intervalS`', async () => {
+    for (const id of [IAQ_TH, IAQ_THC]) {
+      const features = await temperatures(id);
+
+      expect(features.length, id).toBeGreaterThan(0);
+      for (const feature of features) {
+        expect(Object.keys(feature)).not.toContain('valid');
+        expect(Object.keys(feature)).not.toContain('intervalS');
+      }
+    }
+  });
+
+  it('[15 §5] the `rate` of every block is fast or slow', async () => {
+    for (const id of [XG18, IAQ_TH, IAQ_THC]) {
+      const { blocks } = await loaded(id);
+
+      expect(blocks.length, id).toBeGreaterThan(0);
+      for (const { rate } of blocks) expect(['fast', 'slow'], id).toContain(rate);
+    }
   });
 });
