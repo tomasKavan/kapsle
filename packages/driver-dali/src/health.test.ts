@@ -110,3 +110,41 @@ describe('`$health` of the `dali` driver', () => {
     expect(rig.emitted(HEALTH).at(-1)).toMatchObject({ state: 'offline', since: later(3000) });
   });
 });
+
+describe('the `dali` driver on a frozen context', () => {
+  it('[18 §7.2] GET `$health` answers the aggregate of two buses', async () => {
+    const rig = await rigOf('degraded', 'online');
+    expect(Object.isFrozen(rig.ctx)).toBe(true);
+
+    expect(await rig.get(HEALTH)).toMatchObject({ ok: true, body: { state: 'degraded' } });
+  });
+
+  it('[18 §7.2] a change of the aggregate still emits `$health`', async () => {
+    const rig = await rigOf('online', 'online');
+    expect(Object.isFrozen(rig.ctx)).toBe(true);
+    const before = rig.emitted(HEALTH).length;
+
+    rig.bus(1).health(bus('offline'));
+    await rig.ctx.clock.advance(millis(0));
+
+    expect(rig.emitted(HEALTH).slice(before)).toMatchObject([{ state: 'offline' }]);
+  });
+
+  it('[18 §7.2] other GET and CALL requests still reach their handlers', async () => {
+    const rig = await rigOf('degraded', 'online');
+    expect(Object.isFrozen(rig.ctx)).toBe(true);
+    const frame = { addressByte: 0x0b, dataByte: 0x20, sendTwice: true };
+    rig.bus(1).reply(frame, {
+      ok: true,
+      result: { forward: frame, origin: 'self', observedAt: START },
+    });
+
+    expect(await rig.get('bus.1.raw.health')).toMatchObject({
+      ok: true,
+      body: { state: 'online' },
+    });
+    expect(await rig.call('bus.1.raw.send', frame)).toMatchObject({ ok: true });
+    expect(rig.bus(1).sent.map((sent) => sent.frame)).toEqual([frame]);
+    expect(rig.bus(0).sent).toEqual([]);
+  });
+});
