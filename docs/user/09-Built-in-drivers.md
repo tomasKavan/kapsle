@@ -12,5 +12,6 @@
 | [09.04](09-Built-in-drivers/09-04-Onboard.md) | Unipi onboard | `@kapsle/unipi` |
 | [09.05](09-Built-in-drivers/09-05-Modbus-line.md) | Modbus line | `kapsle` |
 | [09.06](09-Built-in-drivers/09-06-DALI.md) | DALI | `kapsle` |
+| [09.07](09-Built-in-drivers/09-07-DALI-addresses.md) | DALI: give gears an address | `kapsle` |
 
 **Source:** [08](../dev/design/kapsle/08-Drivers.md), [basics/01 §1.1](../dev/design/basics/01-Package.md)
