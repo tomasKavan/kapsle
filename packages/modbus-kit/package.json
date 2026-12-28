@@ -42,6 +42,26 @@
     "node": ">=24.0.0"
   },
   "kapsle": {
-    "manifest": 2
+    "manifest": 2,
+    "defines": [
+      {
+        "kind": "modbus-binder",
+        "path": "./dist/hw-modbus-kit/binder-kind.js",
+        "export": "binderKind"
+      },
+      {
+        "kind": "modbus-handshake",
+        "path": "./dist/hw-modbus-kit/handshake-kind.js",
+        "export": "handshakeKind"
+      }
+    ],
+    "contributes": [
+      {
+        "kind": "device",
+        "id": "modbus-kit.typeInfo",
+        "path": "./dist/hw-modbus-kit/type-info-device.js",
+        "export": "typeInfoDevice"
+      }
+    ]
   }
 }

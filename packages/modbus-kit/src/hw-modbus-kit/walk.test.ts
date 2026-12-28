@@ -1,0 +1,617 @@
+import type { ResolvedDefinition } from '@kapsle/hw-definitions';
+import { createKit, Values, type Value, type ValueType } from '@kapsle/module-sdk';
+import { describe, expect, it } from 'vitest';
+
+import {
+  block,
+  boot,
+  bound,
+  definition,
+  get,
+  load,
+  nextScan,
+  RATES,
+  request,
+  scanned,
+  writes,
+} from '../testing/hw-fixtures.js';
+import type { ModbusExceptionKind } from '../modbus-exception-kind.js';
+import type { ModbusKindBinder } from './modbus-kind-binder.js';
+
+const reg = (addr: number) => ({ holdingReg: { addr, encoding: 'uint16' } });
+const flagReg = (addr: number, bitOffset: number) => ({
+  holdingReg: { addr, encoding: 'bool', bitOffset },
+});
+const { device, channel, optional, polled } = createKit('device');
+
+const NESTED = definition(
+  [{ kind: 'acme.nested', count: 1, a: reg(10), b: { c: reg(11), d: reg(12) } }],
+  [block('io', 'holdingReg', 10, 3)],
+);
+
+const OUTPUT = definition(
+  [
+    {
+      kind: 'acme.output',
+      count: 1,
+      value: { coil: { addr: 0 }, holdingReg: { addr: 1, encoding: 'bool', bitOffset: 0 } },
+      mode: {
+        holdingReg: { addr: 2, encoding: 'uint16' },
+        options: [
+          { code: 0, variant: 'bool' },
+          { code: 1, variant: 'pwm' },
+        ],
+      },
+      pwm: { value: reg(30) },
+    },
+  ],
+  [block('io', 'holdingReg', 0, 3), block('pwm', 'holdingReg', 30, 1)],
+);
+
+/** `acme.output` in mode `bool`, on; its duty register holds 4000. */
+const outputMemory = { coils: { 0: true }, holdingRegisters: { 0: 0, 1: 1, 2: 0, 30: 4000 } };
+
+const scanOutput = (mode = 0) =>
+  scanned(OUTPUT, (tx) => {
+    tx.unit(1, outputMemory).holdingRegisters.set(2, mode);
+  });
+
+/** The kind and detail of a refused `SET`. */
+async function refused(
+  world: Awaited<ReturnType<typeof scanned>>,
+  at: string,
+  payload: Value,
+): Promise<{ kind: string; detail?: string | undefined }> {
+  const res = await request(world.ctx, 'SET', at, payload);
+  if (res.ok) throw new Error(`SET ${at} answered ${JSON.stringify(res.body)}`);
+  return res.error;
+}
+
+const PWM = { mode: 'pwm', value: 1234 };
+
+describe('the schema walk', () => {
+  it('[12 §7] a struct with a nested struct decodes and encodes', async () => {
+    const { ctx, tx } = await scanned(NESTED, (t) => {
+      t.unit(1, { holdingRegisters: { 10: 1, 11: 2, 12: 3 } });
+    });
+
+    expect(await get(ctx, '1.acme.nested.01')).toEqual({ a: 1, b: { c: 2, d: 3 } });
+    const res = await request(ctx, 'SET', '1.acme.nested.01', { a: 7, b: { c: 8, d: 9 } });
+
+    expect(res).toMatchObject({ ok: true, body: { a: 7, b: { c: 8, d: 9 } } });
+    const memory = tx.unit(1).holdingRegisters;
+    expect([memory.get(10), memory.get(11), memory.get(12)]).toEqual([7, 8, 9]);
+  });
+
+  it('[12 §7] a union takes its variant from the live `mode` register, both ways', async () => {
+    const bool = await scanOutput(0);
+    const pwm = await scanOutput(1);
+
+    expect(await get(bool.ctx, '1.acme.output.01')).toEqual({ mode: 'bool', value: true });
+    expect(await get(pwm.ctx, '1.acme.output.01')).toEqual({ mode: 'pwm', value: 4000 });
+
+    await request(bool.ctx, 'SET', '1.acme.output.01', PWM);
+    expect(bool.tx.unit(1).holdingRegisters.get(30)).toBe(1234);
+    expect(bool.tx.unit(1).holdingRegisters.get(2)).toBe(1);
+
+    await request(pwm.ctx, 'SET', '1.acme.output.01', { mode: 'bool', value: false });
+    expect(pwm.tx.unit(1).coils.get(0)).toBe(false);
+    expect(pwm.tx.unit(1).holdingRegisters.get(2)).toBe(0);
+  });
+
+  it('[12 §7] a field path of another variant is never fabricated', async () => {
+    const { ctx, tx } = await scanOutput(0);
+
+    // `toEqual`: nothing of `pwm` beside `value`, although register 30 holds 4000.
+    expect(await get(ctx, '1.acme.output.01')).toEqual({ mode: 'bool', value: true });
+    const from = tx.calls.length;
+    await request(ctx, 'SET', '1.acme.output.01', { mode: 'bool', value: false });
+
+    expect(writes(tx, from).map(({ address }) => address)).not.toContain(30);
+  });
+});
+
+describe('polled', () => {
+  const INPUT = definition(
+    [
+      {
+        kind: 'acme.input',
+        count: 1,
+        value: flagReg(0, 0),
+        counter: { holdingReg: { addr: 1, encoding: 'uint32' } },
+        debounce: reg(3),
+      },
+    ],
+    [block('io', 'holdingReg', 0, 4)],
+  );
+
+  it('[12 §5] a `polled()` reading needs no `polled` key and answers `{ readAt, stale }`', async () => {
+    const { ctx } = await scanned(INPUT, (tx) => {
+      tx.unit(1, { holdingRegisters: { 0: 1, 1: 42, 2: 0, 3: 5 } });
+    });
+
+    const body = await get(ctx, '1.acme.input.01');
+
+    expect(body).toMatchObject({ value: true, counter: 42, polled: { stale: false } });
+    expect(body).toHaveProperty('polled.readAt');
+  });
+
+  const stamp = Values.struct({ readAt: Values.timestamp(), stale: Values.bool() });
+  const node = {
+    type: 'value',
+    read: {
+      space: 'holdingReg',
+      addr: 0,
+      encoding: 'uint16',
+      scale: 1,
+      integer: true,
+      blockId: 'io',
+    },
+  } as const;
+
+  /** Written by hand: `hw-definitions` cannot resolve a `polled` member of a channel. */
+  const handResolved = (kind: string): ResolvedDefinition => ({
+    ...definition([], [block('io', 'holdingReg', 0, 1)]),
+    features: [
+      {
+        kind,
+        channels: [{ nn: 1, fields: { '@': { type: 'struct', members: { value: node } } } }],
+      },
+    ],
+  });
+
+  const CASES = [
+    [
+      'on a channel `schema`',
+      device('acme.bad', {
+        '@': channel(Values.struct({ value: Values.uint16(), polled: stamp })),
+      }),
+    ],
+    [
+      'on a `setSchema`',
+      device('acme.bad', {
+        '@': channel(Values.struct({ value: Values.uint16() }), {
+          set: Values.struct({ value: Values.uint16(), polled: stamp }),
+        }),
+      }),
+    ],
+  ] as const;
+
+  for (const [where, type] of CASES) {
+    it(`[12 §3] a \`polled\` member ${where} is fatal at bind, before \`attach()\``, async () => {
+      const { ctx, hw } = await boot();
+      ctx.plugins.add('device', type.kind, type);
+      // The kit learns the types here.
+      await hw.resolveDefinition(
+        definition([{ kind: type.kind, count: 1, value: reg(0) }], handResolved(type.kind).blocks),
+      );
+      hw.bindTypeInfo(1, definition([], []), { en: 'Unit 1' });
+
+      // Before `attach()`: the call itself throws. The kit has no `reportFatal` of its own.
+      expect(() =>
+        hw.bindDefinition(1, handResolved(type.kind), RATES, { en: 'Unit 1' }),
+      ).toThrow();
+    });
+  }
+
+  const plain = Values.struct({ value: Values.uint16() });
+  const stamped = Values.struct({ value: Values.uint16(), polled: stamp });
+  const NESTINGS: readonly (readonly [string, (inner: typeof plain) => ValueType<unknown>])[] = [
+    ['a union variant', (inner) => Values.union('mode', { one: inner })],
+    ['an array', (inner) => Values.struct({ value: Values.array(inner) })],
+    ['a record', (inner) => Values.struct({ value: Values.record(inner) })],
+  ];
+
+  for (const [where, wrap] of NESTINGS) {
+    it(`[12 §3] a \`polled\` member inside ${where} of a channel is fatal at bind`, async () => {
+      const attempt = async (inner: typeof plain) => {
+        const type = device('acme.bad', { '@': channel(wrap(inner)) });
+        const { ctx, hw } = await boot();
+        ctx.plugins.add('device', type.kind, type);
+        await hw.resolveDefinition(
+          definition([{ kind: type.kind, count: 1 }], handResolved(type.kind).blocks),
+        );
+        hw.bindTypeInfo(1, definition([], []), { en: 'Unit 1' });
+        return () => hw.bindDefinition(1, handResolved(type.kind), RATES, { en: 'Unit 1' });
+      };
+
+      // The control: the same shape without `polled` binds.
+      expect(await attempt(plain)).not.toThrow();
+      expect(await attempt(stamped)).toThrow();
+    });
+  }
+
+  it('[12 §7] `polled` of a struct that starts with a union follows the block of its tag', async () => {
+    const type = device('acme.state', {
+      '@': polled({
+        state: Values.union('mode', { one: Values.struct({ value: Values.uint16() }) }),
+        total: Values.uint16(),
+      }),
+    });
+    const def = definition(
+      [
+        {
+          kind: type.kind,
+          count: 1,
+          state: { mode: { ...reg(0), options: [{ code: 0, variant: 'one' }] }, value: reg(1) },
+          total: reg(10),
+        },
+      ],
+      [block('tag', 'holdingReg', 0, 2), block('rest', 'holdingReg', 10, 1)],
+    );
+    const { ctx, tx } = await scanned(
+      def,
+      (t) => {
+        t.unit(1, { holdingRegisters: { 0: 0, 1: 5, 10: 9 } });
+      },
+      (c) => {
+        c.plugins.add('device', type.kind, type);
+      },
+    );
+
+    tx.unit(1).fail('timeout', { address: 10 });
+    await nextScan(ctx);
+    expect(await get(ctx, '1.acme.state.01')).toMatchObject({ polled: { stale: false } });
+    tx.unit(1).fail('timeout', { address: 1 });
+    await nextScan(ctx);
+    expect(await get(ctx, '1.acme.state.01')).toMatchObject({ polled: { stale: true } });
+  });
+
+  it('[12 §3] a reading may have it: `polled()` is not fatal', async () => {
+    const type = device('acme.bad', { '@': polled({ value: Values.uint16() }) });
+    const { ctx, hw } = await boot();
+    ctx.plugins.add('device', type.kind, type);
+    await hw.resolveDefinition(
+      definition([{ kind: type.kind, count: 1, value: reg(0) }], handResolved(type.kind).blocks),
+    );
+    hw.bindTypeInfo(1, definition([], []), { en: 'Unit 1' });
+
+    expect(() =>
+      hw.bindDefinition(1, handResolved(type.kind), RATES, { en: 'Unit 1' }),
+    ).not.toThrow();
+    expect(ctx.fatal).toEqual([]);
+  });
+});
+
+describe('writes', () => {
+  it('[12 §7] a write prefers the coil: the register is never touched', async () => {
+    const { ctx, tx } = await scanOutput(0);
+    const from = tx.calls.length;
+
+    await request(ctx, 'SET', '1.acme.output.01', { mode: 'bool', value: false });
+
+    expect(writes(tx, from)).toContainEqual(
+      expect.objectContaining({ method: 'writeSingleCoil', address: 0, value: false }),
+    );
+    expect(writes(tx, from).map(({ address }) => address)).not.toContain(1);
+    expect(tx.unit(1).holdingRegisters.get(1)).toBe(1);
+  });
+
+  it('[12 §7] a bool in a register without a coil uses `updateRegister`; other bits stay', async () => {
+    const def = definition(
+      [{ kind: 'acme.flag', count: 1, value: flagReg(5, 2) }],
+      [block('io', 'holdingReg', 5, 1)],
+    );
+    const { ctx, tx } = await scanned(def, (t) => {
+      t.unit(1, { holdingRegisters: { 5: 0b1001 } });
+    });
+    const from = tx.calls.length;
+
+    await request(ctx, 'SET', '1.acme.flag.01', true);
+    expect(tx.unit(1).holdingRegisters.get(5)).toBe(0b1101);
+    await request(ctx, 'SET', '1.acme.flag.01', false);
+    expect(tx.unit(1).holdingRegisters.get(5)).toBe(0b1001);
+
+    expect(writes(tx, from)).toEqual([
+      expect.objectContaining({ method: 'updateRegister', address: 5, mask: 0b100 }),
+      expect.objectContaining({ method: 'updateRegister', address: 5, mask: 0b100 }),
+    ]);
+  });
+
+  it('[12 §7] contiguous struct registers: exactly one `writeMultipleRegisters`', async () => {
+    const { ctx, tx } = await scanned(NESTED, (t) => {
+      t.unit(1, { holdingRegisters: { 10: 1, 11: 2, 12: 3 } });
+    });
+    const from = tx.calls.length;
+
+    await request(ctx, 'SET', '1.acme.nested.01', { a: 7, b: { c: 8, d: 9 } });
+
+    expect(writes(tx, from)).toEqual([
+      expect.objectContaining({
+        method: 'writeMultipleRegisters',
+        address: 10,
+        values: [7, 8, 9],
+      }),
+    ]);
+  });
+
+  it('[12 §7] the value is written before the mode', async () => {
+    const { ctx, tx } = await scanOutput(0);
+    const from = tx.calls.length;
+
+    await request(ctx, 'SET', '1.acme.output.01', PWM);
+
+    expect(writes(tx, from).map(({ address }) => address)).toEqual([30, 2]);
+  });
+
+  it('[12 §7] a mode excluded by `options[].channels`: `bad-payload`, nothing on the wire', async () => {
+    const def = definition(
+      [
+        {
+          kind: 'acme.analog',
+          count: 2,
+          value: reg(0),
+          mode: {
+            holdingReg: { addr: 10, encoding: 'uint16' },
+            options: [
+              { code: 0, variant: 'voltage' },
+              { code: 1, variant: 'current', channels: [2] },
+            ],
+          },
+        },
+      ],
+      [block('values', 'holdingReg', 0, 2), block('modes', 'holdingReg', 10, 2)],
+    );
+    const world = await scanned(def, (t) => {
+      t.unit(1, { holdingRegisters: { 0: 1, 1: 2, 10: 0, 11: 0 } });
+    });
+    const from = world.tx.calls.length;
+
+    const error = await refused(world, '1.acme.analog.01', { mode: 'current', value: 8000 });
+
+    expect(error.kind).toBe('bad-payload');
+    expect(writes(world.tx, from)).toEqual([]);
+    const allowed = await request(world.ctx, 'SET', '1.acme.analog.02', {
+      mode: 'current',
+      value: 8000,
+    });
+    expect(allowed.ok).toBe(true);
+  });
+
+  it('[12 §9] a successful `SET` is read back before the next scan', async () => {
+    const { ctx, tx } = await scanOutput(0);
+
+    await request(ctx, 'SET', '1.acme.output.01', PWM);
+    const from = tx.calls.length;
+
+    expect(await get(ctx, '1.acme.output.01')).toEqual(PWM);
+    expect(tx.calls.slice(from)).toEqual([]);
+  });
+});
+
+describe('a refused payload', () => {
+  const FLAG = definition(
+    [{ kind: 'acme.flag', count: 1, value: { coil: { addr: 0 } } }],
+    [block('c', 'coil', 0, 1)],
+  );
+  const BIT = definition(
+    [{ kind: 'acme.flag', count: 1, value: flagReg(5, 2) }],
+    [block('io', 'holdingReg', 5, 1)],
+  );
+  /** `b.d` goes on the wire times ten, so it has less room than its schema. */
+  const SCALED = definition(
+    [
+      {
+        kind: 'acme.nested',
+        count: 1,
+        a: reg(10),
+        b: { c: reg(11), d: { ...reg(12), scale: 0.1 } },
+      },
+    ],
+    [block('io', 'holdingReg', 10, 3)],
+  );
+  const memory = { coils: { 0: false }, holdingRegisters: { 5: 0, 10: 1, 11: 2, 12: 3 } };
+
+  const CASES = [
+    ['a struct that is no object', NESTED, '1.acme.nested.01', 5],
+    ['a register that is no number', NESTED, '1.acme.nested.01', { a: 'x', b: { c: 1, d: 1 } }],
+    ['a coil that is no bool', FLAG, '1.acme.flag.01', 1],
+    ['a bit that is no bool', BIT, '1.acme.flag.01', 1],
+    [
+      'a value outside the encoding’s range',
+      SCALED,
+      '1.acme.nested.01',
+      { a: 7, b: { c: 8, d: 60000 } },
+    ],
+  ] as const;
+
+  for (const [what, def, at, payload] of CASES) {
+    it(`[12 §7] ${what}: \`bad-payload\`, nothing on the wire`, async () => {
+      const world = await scanned(def, (tx) => {
+        tx.unit(1, memory);
+      });
+      const from = world.tx.calls.length;
+
+      const error = await refused(world, at, payload);
+
+      expect(error.kind).toBe('bad-payload');
+      expect(writes(world.tx, from)).toEqual([]);
+    });
+  }
+
+  it('[12 §7] a member the payload leaves out is not written', async () => {
+    const type = device('acme.sparse', {
+      '@': channel(Values.struct({ a: Values.uint16(), b: Values.optional(Values.uint16()) })),
+    });
+    const def = definition(
+      [{ kind: type.kind, count: 1, a: reg(10), b: reg(11) }],
+      [block('io', 'holdingReg', 10, 2)],
+    );
+    const { ctx, tx } = await scanned(
+      def,
+      (t) => {
+        t.unit(1, { holdingRegisters: { 10: 1, 11: 2 } });
+      },
+      (c) => {
+        c.plugins.add('device', type.kind, type);
+      },
+    );
+    const from = tx.calls.length;
+
+    const res = await request(ctx, 'SET', '1.acme.sparse.01', { a: 7 });
+
+    expect(res.ok).toBe(true);
+    expect(writes(tx, from).map(({ address }) => address)).toEqual([10]);
+    expect(tx.unit(1).holdingRegisters.get(11)).toBe(2);
+  });
+});
+
+describe('a `SET` without a scanned value', () => {
+  it('[12 §13] before `markReady()`: `unreachable`, nothing on the wire', async () => {
+    const world = await bound(OUTPUT, (tx) => {
+      tx.unit(1, outputMemory);
+    });
+
+    const error = await refused(world, '1.acme.output.01', PWM);
+
+    expect(error.kind).toBe('unreachable');
+    expect(world.tx.calls).toEqual([]);
+  });
+
+  it('[12 §9] before the first good scan it is written; no value is made up', async () => {
+    const { ctx, tx } = await scanned(OUTPUT, (t) => {
+      // Without register 0, block `io` never succeeds.
+      t.unit(1, { coils: { 0: true }, holdingRegisters: { 1: 1, 2: 0, 30: 4000 } });
+    });
+
+    const res = await request(ctx, 'SET', '1.acme.output.01', PWM);
+
+    expect(res.ok).toBe(true);
+    expect(tx.unit(1).holdingRegisters.get(30)).toBe(1234);
+    expect(tx.unit(1).holdingRegisters.get(2)).toBe(1);
+    expect(await get(ctx, '1.acme.output.01')).toEqual({ error: 'unreachable' });
+  });
+});
+
+describe('fields without a handler', () => {
+  const two = device('acme.two', {
+    '@': channel(Values.struct({ on: Values.bool() })),
+    extra: optional(channel(Values.uint16())),
+  });
+  const TWO_FIELDS = definition(
+    [{ kind: two.kind, count: 1, on: { coil: { addr: 0 } } }],
+    [block('c', 'coil', 0, 1)],
+  );
+  const COMMAND = definition(
+    [{ kind: 'acme.command', count: 1, reset: { coil: { addr: 9 } } }],
+    [],
+  );
+  const addTwo = (c: Awaited<ReturnType<typeof boot>>['ctx']) => {
+    c.plugins.add('device', two.kind, two);
+  };
+  const fieldsOf = (kit: Awaited<ReturnType<typeof boot>>['kit']) =>
+    Object.keys(kit.list().find((each) => each.tail === '1.acme.two.01')?.fields ?? {});
+
+  it('[12 §7] an `optional()` field left out of the definition is not bound', async () => {
+    const { ctx, kit } = await scanned(
+      TWO_FIELDS,
+      (tx) => {
+        tx.unit(1, { coils: { 0: false } });
+      },
+      addTwo,
+    );
+
+    expect(fieldsOf(kit)).toEqual(['@']);
+    expect((await request(ctx, 'GET', '1.acme.two.01.extra')).ok).toBe(false);
+  });
+
+  it('[12 §8] a binder handler for a field the definition leaves out binds nothing', async () => {
+    const binder: ModbusKindBinder<typeof two.fields> = {
+      kind: two.kind,
+      bind: () => ({
+        '@': { onGet: () => ({ on: true }), onSet: (value: { on: boolean }) => value },
+        extra: { onGet: () => 1, onSet: (value: number) => value },
+      }),
+    };
+
+    const { kit } = await bound(
+      TWO_FIELDS,
+      () => undefined,
+      (c) => {
+        addTwo(c);
+        c.plugins.add('modbus-binder', binder.kind, binder);
+      },
+    );
+
+    expect(fieldsOf(kit)).toEqual(['@']);
+  });
+
+  it('[12 §8] a `method` with no binder gets no handler from the walk: fatal at bind', async () => {
+    const { hw } = await boot();
+    const resolved = await load(hw, COMMAND);
+    hw.bindTypeInfo(1, COMMAND, { en: 'Unit 1' });
+
+    expect(() => hw.bindDefinition(1, resolved, RATES, { en: 'Unit 1' })).toThrow();
+  });
+});
+
+describe('a failed write', () => {
+  const before = { mode: 'bool', value: true };
+
+  /** `SET` of `PWM`, which writes register 30 and then 2, with the write of `at` failing. */
+  async function failing(kind: 'timeout' | 'unreachable' | ModbusExceptionKind, at: number) {
+    const world = await scanOutput(0);
+    const from = world.tx.calls.length;
+    world.tx.unit(1).fail(kind, { address: at });
+    const error = await refused(world, '1.acme.output.01', PWM);
+    return { ...world, error, sent: writes(world.tx, from).map(({ address }) => address) };
+  }
+
+  it('[12 §7] a later write fails after an earlier success: `timeout`', async () => {
+    const { error, sent } = await failing('illegal-data-value', 2);
+
+    expect(sent).toEqual([30, 2]);
+    expect(error.kind).toBe('timeout');
+    expect(error.detail).toContain('illegal-data-value');
+  });
+
+  for (const kind of [
+    'timeout',
+    'gateway-target-device-failed-to-respond',
+    'acknowledge',
+  ] as const) {
+    it(`[12 §7] \`${kind}\`: the \`SET\` answers \`timeout\``, async () => {
+      const { error } = await failing(kind, 30);
+
+      expect(error.kind).toBe('timeout');
+    });
+  }
+
+  for (const kind of ['unreachable', 'gateway-path-unavailable'] as const) {
+    it(`[12 §7] \`${kind}\`: the \`SET\` answers \`unreachable\``, async () => {
+      const { error } = await failing(kind, 30);
+
+      expect(error.kind).toBe('unreachable');
+    });
+  }
+
+  for (const kind of [
+    'illegal-function',
+    'illegal-data-address',
+    'illegal-data-value',
+    'slave-device-failure',
+    'slave-device-busy',
+    'negative-acknowledge',
+    'memory-parity-error',
+    'unknown-exception',
+  ] as const) {
+    it(`[12 §7] the exception \`${kind}\`: the \`SET\` answers \`bad-payload\``, async () => {
+      const { error } = await failing(kind, 30);
+
+      expect(error.kind).toBe('bad-payload');
+    });
+  }
+
+  it('[12 §7] `detail` names the exception; the cache keeps the old value', async () => {
+    const { ctx, error } = await failing('slave-device-busy', 30);
+
+    expect(error.detail).toContain('slave-device-busy');
+    expect(await get(ctx, '1.acme.output.01')).toEqual(before);
+  });
+
+  it('[12 §7] the first write fails: the second is not sent', async () => {
+    const { sent } = await failing('timeout', 30);
+
+    expect(sent).toEqual([30]);
+  });
+});
