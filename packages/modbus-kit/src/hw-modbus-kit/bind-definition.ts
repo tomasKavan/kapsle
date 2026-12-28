@@ -16,6 +16,7 @@ import {
   tail,
   type BindHandlers,
   type CalendarClock,
+  type CallOutcome,
   type Clock,
   type DeviceType,
   type LocalizedText,
@@ -31,6 +32,7 @@ import { channelHandlers } from './channel-handlers.js';
 import { DefaultScanCache } from './default-scan-cache.js';
 import { hasPolledMember } from './has-polled-member.js';
 import type { ModbusKindBinder } from './modbus-kind-binder.js';
+import { outcomeOf } from './outcome-of.js';
 import type { RateTable } from './rate-table.js';
 import { scheduleOf, startScanLoop } from './scan-loop.js';
 import { UnitReachability } from './unit-reachability.js';
@@ -70,14 +72,7 @@ export function bindDefinition(
   const schedule = scheduleOf(def.blocks, rates);
 
   const cache = new DefaultScanCache(def.blocks, env.calendar);
-  const ctx: WireBindCtx = {
-    tx,
-    unitId,
-    cache,
-    outcomeOf: () => {
-      throw new Error('NotImplemented: WireBindCtx.outcomeOf');
-    },
-  };
+  const ctx: WireBindCtx = { tx, unitId, cache, outcomeOf };
   const reachability = new UnitReachability(kit, cache, log);
   const events = new ValueEvents(reachability, log);
   const unit = String(unitId);
@@ -86,9 +81,7 @@ export function bindDefinition(
   let unbound = false;
 
   /** A unit that may have failed its handshake is not touched (12 §13). */
-  const ready = (): void => {
-    if (stop === undefined) throw new SourceUnreachable('the unit is not ready');
-  };
+  const ready = (): boolean => stop !== undefined;
 
   kit.defineGroup(groupId(unit), { label: unitLabel });
   const groups = def.groups.map((group, order) => {
@@ -105,10 +98,11 @@ export function bindDefinition(
 
   const bindChannel = (feature: ResolvedFeature, kind: Kind, channel: ResolvedChannel): void => {
     const at = tail(`${unit}.${feature.kind}.${String(channel.nn).padStart(2, '0')}`);
-    const given =
-      kind.binder === undefined
-        ? channelHandlers(kind.type.fields, channel, ctx)
-        : kind.binder.bind(ctx, { ...feature, channels: [channel] }, kind.type);
+    // A field the binder returns is the binder's as a whole; the walk serves the others (12 §8).
+    const given = {
+      ...channelHandlers(kind.type.fields, channel, ctx),
+      ...kind.binder?.bind(ctx, { ...feature, channels: [channel] }, kind.type),
+    };
     const handlers = Object.fromEntries(
       Object.entries(given).flatMap(([key, handler]) => {
         const node = channel.fields[key];
@@ -191,10 +185,10 @@ function kindOf(kinds: ReadonlyMap<string, Kind>, { kind }: ResolvedFeature): Ki
   return found;
 }
 
-/** `handler`, refusing until `ready()` passes and calling `written` after each good `SET`. */
+/** `handler`, refusing until `ready()` and calling `written` after each good `SET`. */
 function wrapped(
   handler: NonNullable<DeviceHandlers<DeviceFields>[string]>,
-  ready: () => void,
+  ready: () => boolean,
   written: () => void,
 ): BindHandlers<unknown, unknown, string> {
   const source: BindHandlers<unknown, unknown, string> = handler;
@@ -202,28 +196,34 @@ function wrapped(
   const onGet = source.onGet?.bind(source);
   const onSet = source.onSet?.bind(source);
   const onCall = source.onCall?.bind(source);
+  // A `CALL` resolves it: `driver-kit` answers a thrown `SourceUnreachable` for `GET`/`SET` only.
+  const notReady: CallOutcome<never> = {
+    ok: false,
+    kind: 'unreachable',
+    detail: 'the unit is not ready',
+  };
+  const checkReady = (): void => {
+    if (!ready()) throw new SourceUnreachable(notReady.detail);
+  };
   return {
     ...(onGet === undefined
       ? {}
       : {
           onGet: (req: Request) => {
-            ready();
+            checkReady();
             return onGet(req);
           },
         }),
     ...(onCall === undefined
       ? {}
       : {
-          onCall: (args: unknown, req: Request) => {
-            ready();
-            return onCall(args, req);
-          },
+          onCall: async (args: unknown, req: Request) => (ready() ? onCall(args, req) : notReady),
         }),
     ...(onSet === undefined
       ? {}
       : {
           onSet: async (value: unknown, req: Request) => {
-            ready();
+            checkReady();
             const echo: unknown = await onSet(value, req);
             written();
             return echo;

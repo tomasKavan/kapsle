@@ -11,6 +11,7 @@ import type { ModbusExceptionKind } from '../modbus-exception-kind.js';
 import type { ModbusTransport } from '../modbus-transport.js';
 import { schemaOf, variantNodes } from './schema-of.js';
 import type { WireBindCtx } from './wire-bind-ctx.js';
+import { writeFailure } from './write-failure.js';
 
 /** The most registers one write takes (11 §4). */
 const MAX_REGISTERS = 123;
@@ -182,18 +183,8 @@ function failure(
   outcome: Extract<CallOutcome<unknown, ModbusExceptionKind>, { ok: false }>,
   partly: boolean,
 ): Error {
-  const name = outcome.kind === 'domain-error' ? outcome.domainErrorKind : outcome.kind;
-  const detail = `${name}: ${outcome.detail}`;
-  if (partly) return new SourceTimeout(detail);
-  if (
-    name === 'timeout' ||
-    name === 'gateway-target-device-failed-to-respond' ||
-    name === 'acknowledge'
-  ) {
-    return new SourceTimeout(detail);
-  }
-  if (name === 'unreachable' || name === 'gateway-path-unavailable') {
-    return new SourceUnreachable(detail);
-  }
+  const { kind, detail } = writeFailure(outcome);
+  if (partly || kind === 'timeout') return new SourceTimeout(detail);
+  if (kind === 'unreachable') return new SourceUnreachable(detail);
   return new RejectedPayload(detail);
 }
