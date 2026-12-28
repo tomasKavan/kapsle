@@ -146,18 +146,52 @@ const SHARED: UnresolvedDefinition = {
   ],
 };
 
+const output = createKit('device').device('acme.output', {
+  '@': channel(
+    Values.union('mode', {
+      bool: Values.struct({ value: Values.bool() }),
+      pwm: Values.struct({ value: Values.uint16() }),
+    }),
+  ),
+});
+
+/** No mode register: the duty in 100 decides, `bool` is coil 21. */
+const DERIVED: UnresolvedDefinition = {
+  ...DEFINITION,
+  blocks: [
+    { id: 'registers', type: 'holdingReg', start: 100, count: 1, rate: 'fast' },
+    { id: 'coils', type: 'coil', start: 21, count: 1, rate: 'fast' },
+  ],
+  features: [
+    {
+      kind: 'acme.output',
+      count: 1,
+      mode: { zero: 'bool', nonZero: 'pwm' },
+      value: { coil: { addr: 21 } },
+      pwm: { value: { holdingReg: { addr: 100, encoding: 'uint16' } } },
+    },
+  ],
+};
+
+/** The first registers of the unit that `definition` is bound to. */
+function registers(definition: UnresolvedDefinition): Record<number, number> {
+  if (definition === SHARED) return { 100: 2, 101: 0 };
+  if (definition === DERIVED) return { 100: 0 };
+  return { 100: 11, 101: 22 };
+}
+
 /** Unit 3 of a simulated line, with `definition` bound and scanning. */
 async function setup(definition = DEFINITION) {
   const { sim, transport, clock, close } = await startModbusEngine('tcp', { timeoutMs: 500 });
   onTestFinished(() => close());
   sim.addUnit(3, {
-    holdingRegisters: definition === SHARED ? { 100: 2, 101: 0 } : { 100: 11, 101: 22 },
+    holdingRegisters: registers(definition),
     coils: { 20: false, 21: true, 30: false, 40: false },
   });
 
   const ctx = fakeContext();
   const { log, plugins, calendar } = ctx;
-  for (const type of [level, flag, pump, analog]) plugins.add('device', type.kind, type);
+  for (const type of [level, flag, pump, analog, output]) plugins.add('device', type.kind, type);
   plugins.add('modbus-binder', pumpBinder.kind, pumpBinder);
   plugins.add('device', typeInfo.kind, typeInfo);
   // So that a deadline of a request means the same to the engine.
@@ -280,5 +314,37 @@ e2e(config, (test) => {
     expect(
       await transport.readHoldingRegisters({ unitId: 3, address: 100, count: 2 }),
     ).toMatchObject({ ok: true, result: [0, 0] });
+  });
+
+  test('[12 §14] `bool` ↔ `pwm` switches the old register off, then sets the new one', async () => {
+    const { sim, transport, request, get } = await setup(DERIVED);
+    const writesFrom = (from: number) =>
+      sim.requests
+        .slice(from)
+        .filter(({ fn }) => [5, 6, 16].includes(fn))
+        .map(({ fn, address }) => [fn, address]);
+    const coil = () => transport.readCoils({ unitId: 3, address: 21, count: 1 });
+    const duty = () => transport.readHoldingRegisters({ unitId: 3, address: 100, count: 1 });
+    await vi.waitFor(async () => {
+      expect(await get('3.acme.output.01')).toEqual({ mode: 'bool', value: true });
+    });
+
+    const first = sim.requests.length;
+    expect((await request('SET', '3.acme.output.01', { mode: 'pwm', value: 2400 })).ok).toBe(true);
+    expect(writesFrom(first)).toEqual([
+      [5, 21],
+      [6, 100],
+    ]);
+    expect(await coil()).toMatchObject({ ok: true, result: [false] });
+    expect(await duty()).toMatchObject({ ok: true, result: [2400] });
+
+    const second = sim.requests.length;
+    expect((await request('SET', '3.acme.output.01', { mode: 'bool', value: true })).ok).toBe(true);
+    expect(writesFrom(second)).toEqual([
+      [6, 100],
+      [5, 21],
+    ]);
+    expect(await coil()).toMatchObject({ ok: true, result: [true] });
+    expect(await duty()).toMatchObject({ ok: true, result: [0] });
   });
 });
