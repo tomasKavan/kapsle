@@ -52,6 +52,9 @@ export function decodeValue(
       used.push(...modeBlocks);
       return Object.fromEntries([[tag, option.variant], ...entries]);
     }
+    case 'fixed':
+    case 'derived':
+      throw new Error('NotImplemented: `fixed` and `derived` nodes');
     case 'method':
       throw new Error('a method has no value');
   }
