@@ -1,13 +1,15 @@
 import { driverKit, type DriverKit } from '@kapsle/driver-kit';
 import type { createLineTransport, LineTransport } from '@kapsle/line-kit';
 import type { createModbusTransport, ModbusTransport } from '@kapsle/modbus-kit';
-import { groupId, reservedTails, tail } from '@kapsle/module-sdk';
+import { kvClient, reservedTails } from '@kapsle/module-sdk';
 import type { InstanceContext, ModuleInstance } from '@kapsle/module-sdk';
 
+import { bindCommissioning } from './commissioning-binding.js';
 import { DaliBus } from './dali-bus.js';
 import type { DaliConfig } from './dali-config.js';
 import type { DaliControllerFactory } from './dali-controller-factory.js';
 import { DriverHealth } from './driver-health.js';
+import { GearRecords, type SavedGear } from './gear-records.js';
 import { withMember } from './with-member.js';
 
 interface Transports {
@@ -20,7 +22,9 @@ export class DaliDriver implements ModuleInstance<DaliConfig> {
   readonly #ctx: InstanceContext;
   readonly #transports: Transports;
   readonly #kit: DriverKit;
-  readonly #buses: DaliBus[] = [];
+  readonly #buses = new Map<number, DaliBus>();
+  readonly #records: GearRecords;
+  #saved: readonly SavedGear[] = [];
   #transport: LineTransport | ModbusTransport | undefined;
   #health: DriverHealth | undefined;
 
@@ -37,6 +41,7 @@ export class DaliDriver implements ModuleInstance<DaliConfig> {
       });
     });
     this.#kit = driverKit.create(withMember(ctx, 'messaging', messaging));
+    this.#records = new GearRecords(kvClient(ctx.messaging), ctx.log);
   }
 
   async configure(config: DaliConfig): Promise<void> {
@@ -59,39 +64,46 @@ export class DaliDriver implements ModuleInstance<DaliConfig> {
         : this.#transports.createModbusTransport(config.transport.modbus, this.#ctx);
     const controllers = factory.create(transport, codec.decode(config.ctrl.config), { clock, log });
     if (controllers.size === 0) throw new Error(`${use} has no DALI bus`);
+    const healthChanged = () => this.#health?.update();
     for (const [index, controller] of controllers) {
-      this.#buses.push(new DaliBus(index, controller, () => this.#health?.update()));
+      this.#buses.set(index, new DaliBus(index, controller, { clock, log, healthChanged }));
     }
 
     // The owner of a transport opens it (13 §3).
     this.#transport = transport;
     await transport.open();
-    await Promise.all(this.#buses.map((bus) => bus.controller.open()));
+    await Promise.all(this.#all().map((bus) => bus.controller.open()));
     this.#health = new DriverHealth(this.#ctx, () =>
-      this.#buses.map((bus) => bus.controller.health()),
+      this.#all().map((bus) => bus.controller.health()),
     );
+    this.#saved = await this.#records.list();
   }
 
   start(): Promise<void> {
-    for (const bus of this.#buses) {
-      const root = `bus.${String(bus.index)}`;
-      const parent = groupId(root);
-      this.#kit.defineGroup(parent, { label: { en: `Bus ${String(bus.index)}` } });
-      this.#kit.defineGroup(groupId(`${root}/gear`), { label: { en: 'Gear' }, parent });
-      this.#kit.defineGroup(groupId(`${root}/group`), { label: { en: 'Groups' }, parent });
-      bus.bind(this.#kit, tail(root, 'raw'), parent);
+    for (const bus of this.#all()) bus.bind(this.#kit);
+    // A record of a bus this controller does not have is kept and not bound.
+    for (const { busIndex, shortAddr, label } of this.#saved) {
+      this.#buses.get(busIndex)?.saveGear(this.#kit, shortAddr, label);
     }
+    bindCommissioning(this.#kit, this.#buses, this.#records);
     this.#kit.attach();
+    for (const bus of this.#all()) bus.start();
     return Promise.resolve();
   }
 
-  /** No loop of its own yet: nothing to drain. */
+  /** Ends the loops: the ramps and the `status` poll. */
   drain(): Promise<void> {
+    for (const bus of this.#all()) bus.halt();
     return Promise.resolve();
   }
 
   async stop(): Promise<void> {
-    await Promise.all(this.#buses.map((bus) => bus.controller.close()));
+    for (const bus of this.#all()) bus.halt();
+    await Promise.all(this.#all().map((bus) => bus.controller.close()));
     await this.#transport?.close();
+  }
+
+  #all(): readonly DaliBus[] {
+    return [...this.#buses.values()];
   }
 }

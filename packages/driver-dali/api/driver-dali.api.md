@@ -5,6 +5,7 @@
 ```ts
 
 import type { CallOutcome } from '@kapsle/module-sdk';
+import { ChannelType } from '@kapsle/module-sdk';
 import type { Clock } from '@kapsle/module-sdk';
 import type { Configurable } from '@kapsle/module-sdk';
 import type { createLineTransport } from '@kapsle/line-kit';
@@ -30,6 +31,9 @@ export function createDaliPlugin(deps?: DaliDeps): Plugin<ModuleDescriptor<DaliC
 
 // @public
 export const DALI_BUS_EXCEPTION_KINDS: readonly ["bus-collision-unresolved", "buffer-full", "controller-error"];
+
+// @public
+export const DALI_COMMISSIONING: DaliCommissioning;
 
 // @public
 export const DALI_RAW: DaliRaw;
@@ -79,6 +83,19 @@ export interface DaliBusTransaction {
 
 // @public
 export const DaliBusTransactionCodec: ValueType<DaliBusTransaction>;
+
+// @public
+export type DaliCommissioning = DeviceType<{
+    readonly saveDevice: MethodType<void, {
+        readonly busIndex: number;
+        readonly shortAddr: number;
+        readonly label: string | undefined;
+    }>;
+    readonly removeGear: MethodType<void, {
+        readonly busIndex: number;
+        readonly shortAddr: number;
+    }>;
+}>;
 
 // @public
 export interface DaliConfig {
@@ -179,6 +196,36 @@ export const DaliFrames: {
     verifyShortAddress(addr: number): DaliFrame;
     queryShortAddress(): DaliFrame;
 };
+
+// @public
+export type DaliGear = DeviceType<{
+    readonly '@': ChannelType<{
+        readonly intensity: number;
+    }, DaliLevelSet, DaliBusExceptionKind>;
+    readonly fadeTime: ChannelType<number, number, DaliBusExceptionKind>;
+    readonly fadeRate: ChannelType<number, number, DaliBusExceptionKind>;
+    readonly minLevel: ChannelType<number, number, DaliBusExceptionKind>;
+    readonly maxLevel: ChannelType<number, number, DaliBusExceptionKind>;
+    readonly powerOnLevel: ChannelType<number, number, DaliBusExceptionKind>;
+    readonly systemFailureLevel: ChannelType<number, number, DaliBusExceptionKind>;
+    readonly status: ReadingType<DaliStatusBits>;
+    readonly dimming: ReadingType<string>;
+    readonly up: MethodType<void>;
+    readonly down: MethodType<void>;
+    readonly stop: MethodType<void>;
+}>;
+
+// @public
+export const DaliGear: DaliGear;
+
+// @public
+export interface DaliLevelSet {
+    readonly instant: boolean;
+    readonly intensity: number;
+}
+
+// @public
+export const DaliLevelSetCodec: ValueType<DaliLevelSet>;
 
 // @public
 export const daliPlugin: Plugin<ModuleDescriptor<DaliConfig>>;

@@ -10,6 +10,7 @@ import {
   type Rig,
 } from './testing/dali-driver-fixtures.js';
 import { FakeDaliController } from './testing/fake-dali-controller.js';
+import { introspect as introspected } from './testing/gear-fixtures.js';
 
 const oneBus = () => new RigFactory({ 0: new FakeDaliController() });
 const twoBuses = () => new RigFactory({ 0: new FakeDaliController(), 1: new FakeDaliController() });
@@ -19,6 +20,12 @@ async function introspect(rig: Rig) {
   const response = await rig.get('$introspect');
   if (!response.ok) throw new Error(response.error.detail);
   return response.body;
+}
+
+/** The `dali.raw` devices of `$introspect`, without those of the other sections. */
+async function rawDevices(rig: Rig) {
+  const { devices } = await introspected(rig);
+  return devices.filter((device) => device.kind === 'dali.raw');
 }
 
 describe('configure() of the `dali` driver', () => {
@@ -117,7 +124,7 @@ describe('the running `dali` driver', () => {
     await rig.driver.start();
 
     expect(bus.state).toBe('open');
-    expect(await introspect(rig)).toMatchObject({ devices: [{ tail: 'bus.0.raw' }] });
+    expect(await rawDevices(rig)).toMatchObject([{ tail: 'bus.0.raw' }]);
   });
 
   it('[18 §3] opens every controller at start and closes it at stop', async () => {
@@ -138,18 +145,14 @@ describe('the running `dali` driver', () => {
   ])('[18 §7] $name', async ({ factory, tails }) => {
     const rig = await startedRig({ factory: factory() });
 
-    expect(await introspect(rig)).toMatchObject({
-      devices: tails.map((tail) => ({ tail, kind: 'dali.raw' })),
-    });
+    expect(await rawDevices(rig)).toMatchObject(tails.map((tail) => ({ tail })));
   });
 
   it("[18 §3] takes a bus index from the controller's own map", async () => {
     const factory = new RigFactory({ 2: new FakeDaliController(), 7: new FakeDaliController() });
     const rig = await startedRig({ factory });
 
-    expect(await introspect(rig)).toMatchObject({
-      devices: [{ tail: 'bus.2.raw' }, { tail: 'bus.7.raw' }],
-    });
+    expect(await rawDevices(rig)).toMatchObject([{ tail: 'bus.2.raw' }, { tail: 'bus.7.raw' }]);
   });
 
   it('[18 §7] defines the groups of each bus and puts raw into `bus.<i>`', async () => {
@@ -168,11 +171,9 @@ describe('the running `dali` driver', () => {
         parent: `bus.${i}`,
       });
     }
-    expect(body).toMatchObject({
-      devices: [
-        { tail: 'bus.0.raw', group: 'bus.0' },
-        { tail: 'bus.1.raw', group: 'bus.1' },
-      ],
-    });
+    expect(await rawDevices(rig)).toMatchObject([
+      { tail: 'bus.0.raw', group: 'bus.0' },
+      { tail: 'bus.1.raw', group: 'bus.1' },
+    ]);
   });
 });
