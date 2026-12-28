@@ -1,0 +1,62 @@
+# Section 1 of a Patron with board code 01.
+# Addresses: the vendor map of Patron_S207, section 1.
+schema: 1
+id: modbus/unipi/brain-s207
+transport: modbus
+vendor: unipi
+device: brain-s207
+name: Patron 8DI 8RO board
+handshake: unipi.handshake
+identifies: { boardCodes: ['01'] }
+census: { di: 8, ro: 8 }
+
+blocks:
+  - { id: io, type: holdingReg, start: 0, count: 3, rate: fast } # DI, RO, watchdog status
+  - { id: counters, type: holdingReg, start: 3, count: 16, rate: slow }
+  - { id: config, type: holdingReg, start: 1000, count: 21, rate: slow }
+  - { id: storage, type: holdingReg, start: 4000, count: 2, rate: slow }
+
+groups:
+  - { id: di, label: { en: Digital inputs, cs: Digitální vstupy } }
+  - { id: ro, label: { en: Relay outputs, cs: Reléové výstupy } }
+
+features:
+  - kind: unipi.di
+    count: 8
+    group: di
+    label: 'DI{unit}.{n}'
+    value: { holdingReg: { addr: 0, encoding: bool, bitOffset: 0 } }
+    counter: { holdingReg: { addr: 3, encoding: uint32 } }
+    debounce: { holdingReg: { addr: 1010, encoding: uint16 }, scale: 0.1 } # 100 µs steps → ms
+    directSwitch:
+      enable: { holdingReg: { addr: 1018, encoding: bool, bitOffset: 0 }, coil: { addr: 1007 } }
+      polarity: { holdingReg: { addr: 1019, encoding: bool, bitOffset: 0 }, coil: { addr: 1015 } }
+      toggle: { holdingReg: { addr: 1020, encoding: bool, bitOffset: 0 }, coil: { addr: 1023 } }
+
+  - kind: unipi.ro
+    count: 8
+    group: ro
+    label: 'RO{unit}.{n}'
+    value: { holdingReg: { addr: 1, encoding: bool, bitOffset: 0 }, coil: { addr: 0 } }
+
+  - kind: unipi.sectionWatchdog
+    count: 1
+    enabled: { holdingReg: { addr: 2, encoding: bool, bitOffset: 0 } }
+    rebootDetected:
+      value: { holdingReg: { addr: 2, encoding: bool, bitOffset: 1 } }
+    timeoutMs: { holdingReg: { addr: 1008, encoding: uint16 } }
+    saveConfig: { coil: { addr: 1003 } }
+    reset: { coil: { addr: 1002 } }
+
+  - kind: unipi.info
+    count: 1
+    firmwareVersion: { value: { holdingReg: { addr: 1000, encoding: uint16 } } }
+    firmwareId: { value: { holdingReg: { addr: 1003, encoding: uint16 } } }
+    hardwareId: { value: { holdingReg: { addr: 1004, encoding: uint16 } } }
+    serial: { value: { holdingReg: { addr: 1005, encoding: uint32 } } }
+    vref: { value: { holdingReg: { addr: 1009, encoding: uint16 } } }
+
+  - kind: unipi.storage
+    count: 1
+    eraseCyclesPct: { value: { holdingReg: { addr: 4000, encoding: uint16 } } }
+    goodBlocksPct: { value: { holdingReg: { addr: 4001, encoding: uint16 } } }
