@@ -200,6 +200,7 @@ export interface DriverEntry {
     readonly body: Readonly<Record<string, Value>>;
     // (undocumented)
     readonly run: Placement;
+    readonly runLeftOut?: boolean;
     // (undocumented)
     readonly type: string;
 }

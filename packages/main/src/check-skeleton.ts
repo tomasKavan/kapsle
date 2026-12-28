@@ -197,18 +197,24 @@ export function splitEntry(
   return { head: headOf(schema, entry), body: Object.fromEntries(body) };
 }
 
+/** The decoded `run` has its default, so only the head as written tells (02 §9). */
+function leftOutMark(head: Mapping): Pick<DriverEntry, 'runLeftOut'> {
+  return head['run'] === undefined ? { runLeftOut: true } : {};
+}
+
 /** An entry that has passed `checkEntry`. */
 function toDriverEntry(entry: Mapping): DriverEntry {
   const { head, body } = splitEntry('drivers', entry);
   const { type, run } = DriverHead.codec.decode(head);
-  return { type, run: oneOf(PLACEMENTS, run), body };
+  return { type, run: oneOf(PLACEMENTS, run), ...leftOutMark(head), body };
 }
 
 /** An entry that has passed `checkEntry`. */
 function toApiEntry(entry: Mapping): ApiEntry {
   const { head, body } = splitEntry('apis', entry);
   const { type, run, drivers } = ApiHead.codec.decode(head);
-  return { type, run: oneOf(PLACEMENTS, run), drivers: drivers ?? [], body };
+  const placement = { run: oneOf(PLACEMENTS, run), ...leftOutMark(head) };
+  return { type, ...placement, drivers: drivers ?? [], body };
 }
 
 function checkSection<E>(
