@@ -113,6 +113,12 @@ export const unipiDo: DevicePlugin<UnipiDo['fields']>;
 export const unipiHandshake: Plugin<ModbusHandshake>;
 
 // @public
+export const unipiIaqTh: HwDefinitionPlugin;
+
+// @public
+export const unipiIaqThc: HwDefinitionPlugin;
+
+// @public
 export type UnipiInfo = DeviceType<{
     readonly firmwareVersion: UnipiReading<{
         value: number;
@@ -221,6 +227,9 @@ export type UnipiUptime = DeviceType<{
 
 // @public (undocumented)
 export const unipiUptime: DevicePlugin<UnipiUptime['fields']>;
+
+// @public
+export const unipiXg18: HwDefinitionPlugin;
 
 // (No @packageDocumentation comment for this package)
 

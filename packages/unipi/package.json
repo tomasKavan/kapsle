@@ -141,6 +141,24 @@
         "id": "modbus/unipi/board-4di5ro4ai4ao",
         "path": "./dist/definitions.js",
         "export": "unipiBoard4Di5Ro4Ai4Ao"
+      },
+      {
+        "kind": "hw-definition",
+        "id": "modbus/unipi/xg18",
+        "path": "./dist/definitions.js",
+        "export": "unipiXg18"
+      },
+      {
+        "kind": "hw-definition",
+        "id": "modbus/unipi/iaq-th",
+        "path": "./dist/definitions.js",
+        "export": "unipiIaqTh"
+      },
+      {
+        "kind": "hw-definition",
+        "id": "modbus/unipi/iaq-thc",
+        "path": "./dist/definitions.js",
+        "export": "unipiIaqThc"
       }
     ]
   }
