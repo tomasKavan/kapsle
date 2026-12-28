@@ -35,3 +35,5 @@ export {
   type UnipiSwitch,
   type UnipiUptime,
 } from './device-types.js';
+export { unipiHandshake } from './handshake.js';
+export { unipiSectionWatchdogBinder } from './section-watchdog-binder.js';

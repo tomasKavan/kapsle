@@ -95,13 +95,14 @@ export interface SimulatedModbus {
   readonly close: () => Promise<void>;
 }
 
-/** The real engine and its line on a new simulated line without units. */
+/** The real engine and its line on a new simulated line, without units unless given. */
 export async function startModbusEngine(
   kind: 'tcp' | 'serial',
   tuning: Tuning,
   clockOptions: { readonly skipPauses?: boolean } = {},
+  units: Parameters<typeof startSim>[0]['units'] = [],
 ): Promise<SimulatedModbus> {
-  const sim = await startSim({ transport: kind, units: [] });
+  const sim = await startSim({ transport: kind, units });
   const clock = new RunningClock(clockOptions);
   const ctx = { ...fakeContext(), clock };
   let transport: ModbusTransport | undefined;
