@@ -7,6 +7,7 @@
 import type { Clock } from '@kapsle/module-sdk';
 import type { Logger } from '@kapsle/module-sdk';
 import type { Millis } from '@kapsle/module-sdk';
+import { ValueType } from '@kapsle/module-sdk';
 
 // @public
 export function createLineTransport(config: LineTransportConfig, deps: {
@@ -22,6 +23,9 @@ export interface LineHealth {
     // (undocumented)
     readonly state: 'unknown' | 'connecting' | 'open' | 'reconnecting' | 'closed';
 }
+
+// @public
+export function lineResources(config: LineTransportConfig): readonly string[];
 
 // @public
 export interface LineTransport {
@@ -47,6 +51,9 @@ export type LineTransportConfig = {
     readonly host: string;
     readonly port: number;
 };
+
+// @public
+export const LineTransportConfigCodec: ValueType<LineTransportConfig>;
 
 // @public
 export const packageName: string;

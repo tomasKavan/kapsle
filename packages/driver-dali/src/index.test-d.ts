@@ -1,8 +1,19 @@
 import type { LineTransport } from '@kapsle/line-kit';
 import type { ModbusTransport } from '@kapsle/modbus-kit';
-import type { CallOutcome, Clock, Configurable, Deadline, Logger } from '@kapsle/module-sdk';
+import type {
+  CallOutcome,
+  Clock,
+  Configurable,
+  Deadline,
+  DeviceType,
+  Logger,
+  MethodType,
+  ReadingType,
+  ValueType,
+} from '@kapsle/module-sdk';
 import { describe, expectTypeOf, it } from 'vitest';
 
+import type { DALI_RAW, DaliBusHealthCodec } from './index.js';
 import type {
   DaliAddress,
   DaliAnswer,
@@ -127,6 +138,20 @@ describe('driver-dali: types', () => {
     expectTypeOf<DaliController['onHealth']>().toEqualTypeOf<
       (cb: (h: DaliBusHealth) => void) => void
     >();
+  });
+
+  it('[18 §8] DALI_RAW is `dali.raw`: send, traffic and health', () => {
+    expectTypeOf<typeof DALI_RAW>().toEqualTypeOf<
+      DeviceType<{
+        readonly send: MethodType<DaliBusTransaction, DaliFrame, DaliBusExceptionKind>;
+        readonly traffic: ReadingType<DaliBusTransaction>;
+        readonly health: ReadingType<DaliBusHealth>;
+      }>
+    >();
+  });
+
+  it('[18 §8] DaliBusHealthCodec is typed DaliBusHealth', () => {
+    expectTypeOf<typeof DaliBusHealthCodec>().toEqualTypeOf<ValueType<DaliBusHealth>>();
   });
 
   it('[18 §3] DaliControllerFactory is a Configurable with the three controller members', () => {

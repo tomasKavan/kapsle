@@ -11,6 +11,7 @@ import type { Deadline } from '@kapsle/module-sdk';
 import type { DeviceFields } from '@kapsle/driver-kit';
 import type { DeviceHandlers } from '@kapsle/driver-kit';
 import { DeviceType } from '@kapsle/module-sdk';
+import { DriverId } from '@kapsle/module-sdk';
 import type { DriverKit } from '@kapsle/driver-kit';
 import type { InstanceContext } from '@kapsle/module-sdk';
 import type { KindDefinition } from '@kapsle/module-sdk';
@@ -29,6 +30,7 @@ import type { ResolvedAddress } from '@kapsle/hw-definitions';
 import type { ResolvedDefinition } from '@kapsle/hw-definitions';
 import type { ResolvedFeature } from '@kapsle/hw-definitions';
 import type { UnresolvedDefinition } from '@kapsle/hw-definitions';
+import { ValueType } from '@kapsle/module-sdk';
 
 // @public
 export const binderKind: KindDefinition<ModbusKindBinder>;
@@ -138,6 +140,9 @@ export interface ModbusLib {
 }
 
 // @public
+export function modbusLinks(transport: ModbusTransportConfig): readonly DriverId[];
+
+// @public
 export const modbusPlugin: Plugin<ModuleDescriptor<ModbusDriverConfig>>;
 
 // @public
@@ -178,6 +183,9 @@ export interface ModbusRequestBase {
     readonly deadline?: Deadline;
     readonly unitId: number;
 }
+
+// @public
+export function modbusResources(transport: ModbusTransportConfig): readonly string[];
 
 // @public
 export interface ModbusTransport {
@@ -247,6 +255,9 @@ export type ModbusTransportConfig = {
     readonly driverId: string;
     readonly timeoutMs?: number;
 };
+
+// @public
+export const ModbusTransportConfigCodec: ValueType<ModbusTransportConfig>;
 
 // @public
 export interface ModbusUpdateRegisterArgs {

@@ -15,6 +15,7 @@
       "@kapsle/line-kit": ["../line-kit/src/index.ts"],
       "@kapsle/line-kit/testing": ["../line-kit/src/testing/index.ts"],
       "@kapsle/modbus-kit": ["../modbus-kit/src/index.ts"],
+      "@kapsle/modbus-kit/testing": ["../modbus-kit/src/testing/index.ts"],
       "@kapsle/module-sdk": ["../module-sdk/src/index.ts"],
       "@kapsle/module-sdk/testing": ["../module-sdk/src/testing/index.ts"]
     }
