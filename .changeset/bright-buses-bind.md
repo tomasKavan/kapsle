@@ -4,4 +4,4 @@
 '@kapsle/modbus-kit': patch
 ---
 
-Add the interface of the `dali` driver (`createDaliPlugin`, `daliPlugin`, `DALI_RAW`, `DaliBusHealthCodec`), and the config codecs `LineTransportConfigCodec` and `ModbusTransportConfigCodec`.
+Add the `dali` driver: config, raw access to each bus at `bus.<i>.raw` and `$health`. `line-kit` adds `LineTransportConfigCodec` and `lineResources`; `modbus-kit` adds `ModbusTransportConfigCodec`, `modbusResources` and `modbusLinks`.

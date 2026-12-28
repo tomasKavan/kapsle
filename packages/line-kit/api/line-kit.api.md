@@ -25,6 +25,9 @@ export interface LineHealth {
 }
 
 // @public
+export function lineResources(config: LineTransportConfig): readonly string[];
+
+// @public
 export interface LineTransport {
     close(): Promise<void>;
     flush(): Promise<void>;
