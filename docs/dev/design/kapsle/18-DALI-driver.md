@@ -180,8 +180,13 @@ interface DaliQuery<T> { readonly frame: DaliFrame; decode(a: DaliAnswer | undef
 
 function queryActualLevel(t: DaliAddress): DaliQuery<{ level: number } | { unknown: true }>;
 function queryStatus(t: DaliAddress): DaliQuery<DaliStatusBits | { unknown: true }>;
-function queryGroups(t: DaliAddress): DaliQuery<readonly number[]>;   // issues both QUERY GROUPS 0-7/8-15 internally, decodes to a plain array for the gear's own `groups` field (§9.1) — never a bitmask on this side of the boundary
+function queryGroups0to7(t: DaliAddress): DaliQuery<{ groups: readonly number[] } | { unknown: true }>;    // group numbers, never a bitmask on this side of the boundary
+function queryGroups8to15(t: DaliAddress): DaliQuery<{ groups: readonly number[] } | { unknown: true }>;   // the numbers are 8-15, not 0-7
 ```
+
+No answer and a garbled one both decode to `unknown`.
+
+A gear's real groups are the two halves together. The driver reads them before it re-pushes `groups` (§10.1), and before a `SET` of `groups` (§9.1) when the cache holds none. One half `unknown` ⇒ the groups are unknown and nothing is written; the `SET` answers `unreachable`. Example: `0b00000101` for 0–7 and `0b00000010` for 8–15 → `[0, 2, 9]`; no answer for 8–15 → unknown, never `[0, 2]`.
 
 ## 6. Built-in controller: `dali-foxtron-ASCII`
 
@@ -327,26 +332,56 @@ A DALI bus is slow (~1200 bps) and shared with other masters (DALI is explicitly
 
 ### 10.1. Startup
 
-For every gear/group `bindDevice`'d from KV-store on `configure()` (09 §3.9's replay), this driver **re-pushes its configuration** — `fadeTime`, `fadeRate`, `groups`, scenes — to its own bus, as `'poll'`-priority queue entries. It **never pushes `intensity`**: a restart of kapsle does not change a light. Levels are read back (`queryActualLevel`, same priority) instead. Example: kapsle restarts at 03:00 with a gear at level 0 in KV — the gear stays at its real level, and the cache learns it from the read-back.
+For every gear and group with a record in the KV-store (§11.1) on `configure()` (09 §3.9's replay), this driver **re-pushes its configuration** — `fadeTime`, `fadeRate`, `groups`, each only when it is stored — to its own bus, as `'poll'`-priority queue entries. Groups go first, then gears: a gear's record holds what was written to it last (§11.1). `groups` is sent as the difference (§9.1) from the gear's real groups (§5.2).
+
+It **never pushes `intensity`**: a restart of kapsle does not change a light. Levels are read back (`queryActualLevel`, same priority) instead. Example: kapsle restarts at 03:00 while a gear is off — the gear stays off, and the cache learns level 0 from the read-back.
 
 ## 11. Device management and commissioning
 
-Listing is `$introspect`/`kit.list()` (09 §3.6) — never a bespoke method; the device table already says which buses exist and what each one has bound, so a second listing call would only duplicate it. Binding is dynamic, user-data-backed (09 §3.9, KV-store per 10): `saveDevice(busIndex, shortAddr, label?)` binds `bus.<busIndex>.gear.<shortAddr>`; `removeGear(busIndex, shortAddr)` unbinds it. Both persist immediately (keyed by `busIndex` alongside `shortAddr`), replayed at the next `configure()`.
+Listing is `$introspect`/`kit.list()` (09 §3.6) — never a bespoke method; the device table already says which buses exist and what each one has bound, so a second listing call would only duplicate it. Binding is dynamic, user-data-backed (09 §3.9, KV-store per 10): `saveDevice(busIndex, shortAddr, label?)` binds `bus.<busIndex>.gear.<shortAddr>`; `removeGear(busIndex, shortAddr)` unbinds it. Both persist immediately (§11.1), replayed at the next `configure()`.
 
 Addressing workflow, `method`s on a single, non-bus-indexed `commissioning` tail (§7):
 
 ```ts
-interface CommissioningSession { readonly initialisedAt: Date; /* + resumable search-address bounds */ }
+interface CommissioningSession { readonly initialisedAt: Date; /* + resumable search-address bounds, the device found last */ }
 // one per busIndex, held internally by this driver — never exposed as its own tail
+
+const DiscoverResult = Values.union('outcome', {
+  found: Values.struct({ randomAddress: Values.uint32() }),   // 24 bits; tells two found devices apart
+  none:  Values.struct({}),                                   // no device is left to find
+});
 ```
+
+`discoverNextDevice` answers `DiscoverResult`, every other method `Values.void`. The methods that send frames declare `DALI_BUS_EXCEPTION_KINDS` (§8) as `errorKinds`; `setShortAddress` adds `'no-device'` and `'verify-failed'`.
 
 Every method below takes `busIndex` as its first argument; an argument naming a bus this instance's own controller map (§3) doesn't have is `bad-payload`, before any transport call.
 
-`discoverNextDevice(busIndex)` runs `initialise('unaddressed')` + `randomise()` on that bus only if no session is active for it or the active one's `initialisedAt` is older than the standard's own 15-minute `INITIALISE` validity (checked against this driver's own `Clock`, never a raw `Date.now()` comparison) — every other call resumes that bus's own `COMPARE`/`WITHDRAW` binary search on the random search address from where the previous call left it, returning the next lowest-address device found (or nothing, ending that bus's session with `terminate()` rather than waiting out the 15 minutes). It's a `method`, and a real candidate for `reportProgress` (05 §7.2) — a full narrowing pass is many bus round trips.
+`discoverNextDevice(busIndex)` runs `initialise('unaddressed')` + `randomise()` on that bus only if no session is active for it or the active one's `initialisedAt` is older than the standard's own 15-minute `INITIALISE` validity (checked against this driver's own `Clock`, never a raw `Date.now()` comparison) — every other call resumes that bus's own `COMPARE`/`WITHDRAW` binary search on the random search address from where the previous call left it, answering `found` with the next lowest-address device (or `none`, ending that bus's session with `terminate()` rather than waiting out the 15 minutes). A device found before that got no short address is withdrawn first, so one session never answers the same device twice. It's a `method`, and a real candidate for `reportProgress` (05 §7.2) — a full narrowing pass is many bus round trips.
 
-`setShortAddress(busIndex, addr)` runs `programShortAddress(addr)` then `verifyShortAddress(addr)` against the currently-`withdraw`n device from that bus's active session, then `withdraw()`s it to move on. If `bus.<busIndex>.gear.<addr>` is already `saveDevice`'d (a re-commissioned replacement reusing a known address), this immediately re-runs §10.1's startup reconciliation push for it — the newly-addressed hardware is not assumed to already match what the old one had.
+`setShortAddress(busIndex, addr)` runs `programShortAddress(addr)` then `verifyShortAddress(addr)` against the device that bus's active session found last, then `withdraw()`s it to move on.
+
+- `no-device`: there is no such device — no session, one older than the 15 minutes, or the last device found already has its address. Nothing is sent.
+- `verify-failed`: nothing answered `verifyShortAddress`. The device is not withdrawn, so the call can be repeated.
+
+If `bus.<busIndex>.gear.<addr>` is already `saveDevice`'d (a re-commissioned replacement reusing a known address), this immediately re-runs §10.1's startup reconciliation push for it — the newly-addressed hardware is not assumed to already match what the old one had.
 
 `freeShortAddress(busIndex, addr)` — `setDtr(0xFF)` then, addressed to `addr` on that bus, `storeDtrAsShortAddress`. `freeAllShortAddresses(busIndex)` — the same pair, broadcast on that bus.
+
+### 11.1. What the KV-store holds
+
+One record per saved gear, and one per group whose `fadeTime` or `fadeRate` was set. The key is the device's tail: `bus.0.gear.5`, `bus.0.group.2`.
+
+```ts
+interface GearRecord  { label?: string; fadeTime?: number; fadeRate?: number; groups?: readonly number[] }
+interface GroupRecord { fadeTime?: number; fadeRate?: number }
+```
+
+- `saveDevice` creates the record with `label` only; on a saved gear it changes the label and keeps the rest. `removeGear` deletes it.
+- A successful `SET` of one of these fields writes the record before it answers. The traffic tap (§10) and the re-push (§10.1) write none.
+- A group `SET` of `fadeTime` or `fadeRate` writes the group's record and those of its current members in one `batch` (10 §3), as it does their caches (§9.4).
+- No level is stored: not `intensity`, `minLevel`, `maxLevel`, `powerOnLevel` or `systemFailureLevel`.
+
+Example: gear 5 is in group 2. `gear.5.fadeTime` SET 2, then `group.2.fadeTime` SET 5 → both records hold 5. Then `gear.5.fadeTime` SET 3 → the gear's holds 3, the group's still 5. A restart sends 5 to the group, then 3 to the gear.
 
 ## 12. Testing
 
@@ -365,7 +400,10 @@ Tier 1, against a `FakeLineTransport` (13 §7.1) and a `FakeDaliController` (§1
 - **Multi-bus:** a fixture `DaliControllerFactory` returning a 2-entry map binds `bus.0.raw`/`bus.1.raw` and each one's own `gear`/`group` tails independently; a fixture transaction observed on bus 0 never updates bus 1's cache, even addressed to the same short address.
 - **`$health` aggregation:** bus 0 `degraded` + bus 1 `online` ⇒ this driver's own `$health` reports `degraded`; both `online` ⇒ `online`; `bus.<i>.raw.health` always reflects only its own bus's `DaliController`, never the aggregate.
 - Commissioning: two sessions (one per `busIndex`) are tracked independently — a `discoverNextDevice(0)` mid-session never affects `discoverNextDevice(1)`'s own state; a `busIndex` not in the fixture's own bus map is rejected as `bad-payload` before any transport call, for every commissioning method; a second `discoverNextDevice(busIndex)` inside that bus's own 15-minute window issues no `initialise`/`randomise` frames, one issued after the fixture clock advances past it does; `setShortAddress` against an address already `saveDevice`'d triggers §10.1's reconciliation push, asserted via the fixture transport's call log.
-- Startup reconciliation: a fixture gear restored from a KV fixture is re-pushed to its own bus's transport at `configure()`, not merely re-cached.
+- Commissioning answers (§11): `found` carries the random address; two calls in a row answer two devices; with none left the answer is `none`; `setShortAddress` with no found device answers `no-device` and sends nothing; no answer to `verifyShortAddress` is `verify-failed`, and the repeated call works.
+- Groups query (§5.2): both halves give one array; one half silent or garbled is unknown, and a `SET` of `groups` that needs it answers `unreachable` with no ADD/REMOVE frame sent.
+- Startup reconciliation: a fixture gear restored from a KV fixture is re-pushed to its own bus's transport at `configure()`, not merely re-cached; only stored values are pushed, groups before gears, never a level.
+- Records (§11.1): a successful `SET` of `fadeTime`, `fadeRate` or `groups` is in `FakeKv` before the answer, a failed one is not; a `SET` of a level and a tapped transaction store nothing; a group `SET` writes its own and its members' records in one `batch`; `saveDevice` on a saved gear keeps its `fadeTime`; `removeGear` deletes the record.
 - `dali-foxtron-ASCII`: checksum computed and verified against the datasheet's own worked example (11's own precedent for citing a vendor example verbatim); type-11/13/14 correctly resolve `origin: 'self'`; `sendTwice` and `more` set the `2x` and `S` bits of message `11`; a sequence cut short sends message `10`; type-5 sub-codes map onto the right `DaliBusHealth.detail`; `create()` always returns a one-entry map at `busIndex: 0`.
 
 ### 12.1. Fakes
