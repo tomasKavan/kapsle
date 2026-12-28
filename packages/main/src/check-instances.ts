@@ -14,6 +14,7 @@ import type { ApiEntry, DriverEntry } from './instance-entry.js';
 import type { EntrySource, MergedConfig } from './merge-config.js';
 import type { Placement } from './placement.js';
 import { resolveSecrets } from './resolve-secrets.js';
+import { ruleIssue } from './rule-issue.js';
 import type { Secrets } from './secrets.js';
 
 /** An entry whose module accepts its body (02 §7 step 4). */
@@ -129,7 +130,7 @@ async function checkEntry(
   | { readonly ok: true; readonly instance: CheckedInstance }
   | { readonly ok: false; readonly issues: readonly Issue[] }
 > {
-  const { type, run, source } = entry;
+  const { type, run, runLeftOut, source } = entry;
   const kind = section === 'apis' ? 'api' : 'driver';
   const at = [section, id];
   const loaded = await loadPlugin(registry, kind, type, [...at, 'type']);
@@ -143,11 +144,17 @@ async function checkEntry(
   const checked = await checkPlugin(module, body, at, registry, resolved.issues.length === 0);
   const { config, declaredLinks, resources } = checked;
   const issues = [...checked.issues, ...resolved.issues];
+  // a serial line works only in a process of its own (02 §9)
+  const serial = resources.some((resource) => resource.startsWith('serial:'));
+  if (serial && !runLeftOut && run === 'worker_thread') {
+    const message = 'A serial line needs `run: child_process`';
+    issues.push(ruleIssue([...at, 'run'], 'serial-needs-process', message));
+  }
   if (issues.length > 0) return { ok: false, issues };
 
   const instance: CheckedInstance = Object.freeze({
     type,
-    run,
+    run: serial && runLeftOut ? 'child_process' : run,
     source,
     module,
     body,
