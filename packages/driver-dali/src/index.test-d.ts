@@ -19,6 +19,7 @@ import type {
   DALI_RAW,
   DaliBusHealthCodec,
   DaliGear,
+  DaliGroup,
   DaliLevelSetCodec,
 } from './index.js';
 import type {
@@ -194,6 +195,18 @@ describe('driver-dali: types', () => {
     expectTypeOf<Fields['up']>().toEqualTypeOf<MethodType<void>>();
     expectTypeOf<Fields['down']>().toEqualTypeOf<MethodType<void>>();
     expectTypeOf<Fields['stop']>().toEqualTypeOf<MethodType<void>>();
+  });
+
+  it('[18 §9.4] `dali.group`: no `groups` or `status`, the limits are readings', () => {
+    type Fields = (typeof DaliGroup)['fields'];
+    type Gear = (typeof DaliGear)['fields'];
+
+    expectTypeOf<keyof Fields>().toEqualTypeOf<Exclude<keyof Gear, 'groups' | 'status'>>();
+    expectTypeOf<Fields['minLevel']>().toEqualTypeOf<ReadingType<number>>();
+    expectTypeOf<Fields['maxLevel']>().toEqualTypeOf<ReadingType<number>>();
+    expectTypeOf<Fields['@']>().toEqualTypeOf<Gear['@']>();
+    expectTypeOf<Fields['fadeTime']>().toEqualTypeOf<Gear['fadeTime']>();
+    expectTypeOf<Fields['powerOnLevel']>().toEqualTypeOf<Gear['powerOnLevel']>();
   });
 
   it('[18 §9.1] `groups` of `dali.gear` is a channel of group numbers', () => {
