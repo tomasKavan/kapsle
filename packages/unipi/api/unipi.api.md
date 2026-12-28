@@ -47,6 +47,9 @@ export type DoValue = Readonly<{
 }>;
 
 // @public
+export const packageName: string;
+
+// @public
 export type UnipiAi = DeviceType<{
     readonly '@': UnipiReading<{
         value: AiValue;
