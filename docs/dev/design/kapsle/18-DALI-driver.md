@@ -147,7 +147,7 @@ Three answer states, never conflated (08 §2's "no value yet is not value 0," re
 
 ### 5.1. Constructors — `DaliFrames`
 
-One function per command, `sendTwice` baked in per IEC 62386-102's own classification (opcodes `0x20`–`0x80`, the "configuration commands" block, plus the special commands `INITIALISE`, `RANDOMISE`, `PROGRAM SHORT ADDRESS`) — never left to a caller to get right:
+One function per command, `sendTwice` baked in per IEC 62386-102's own classification (opcodes `0x20`–`0x80`, the "configuration commands" block, plus the special commands `INITIALISE` and `RANDOMISE`) — never left to a caller to get right. `PROGRAM SHORT ADDRESS` is sent twice too: the second frame writes the same address again, so it does no harm where one is enough:
 
 ```ts
 // @kapsle/driver-dali — illustrative subset; every opcode below is a real IEC 62386-102 command
@@ -184,7 +184,23 @@ function queryGroups0to7(t: DaliAddress): DaliQuery<{ groups: readonly number[] 
 function queryGroups8to15(t: DaliAddress): DaliQuery<{ groups: readonly number[] } | { unknown: true }>;   // the numbers are 8-15, not 0-7
 ```
 
-No answer and a garbled one both decode to `unknown`.
+No answer and a garbled one both decode to `unknown`. So does 255 (MASK) from `queryActualLevel`: the gear answers that it cannot tell its level, and `intensity` ends at 254 (§9.1).
+
+```ts
+const DaliStatusBitsCodec = Values.struct({   // the answer byte of QUERY STATUS, 1 = true
+  controlGearFailure:  Values.bool(),         // bit 0
+  lampFailure:         Values.bool(),         // bit 1
+  lampPowerOn:         Values.bool(),         // bit 2
+  limitError:          Values.bool(),         // bit 3 — the last level asked for was outside minLevel–maxLevel
+  fadeRunning:         Values.bool(),         // bit 4
+  resetState:          Values.bool(),         // bit 5 — every setting has its reset value
+  missingShortAddress: Values.bool(),         // bit 6
+  powerCycleSeen:      Values.bool(),         // bit 7 — the gear lost power earlier; it has power now, or it would not answer
+});
+type DaliStatusBits = Infer<typeof DaliStatusBitsCodec>;
+```
+
+The bits and their order are recalled from IEC 62386-102, not checked against its text.
 
 A gear's real groups are the two halves together. The driver reads them into the cache at start-up (§10.1) and when a gear is saved (§11), and again before a `SET` that needs them while they are unknown: of the gear's `groups` (§9.1), of a group's `fadeTime` or `fadeRate` (§9.4). One half `unknown` ⇒ the groups are unknown: the cache holds none, no ADD/REMOVE is sent, and a `SET` of `groups` answers `unreachable`. Example: `0b00000101` for 0–7 and `0b00000010` for 8–15 → `[0, 2, 9]`; no answer for 8–15 → unknown, never `[0, 2]`.
 
@@ -407,6 +423,7 @@ Tier 1, against a `FakeLineTransport` (13 §7.1) and a `FakeDaliController` (§1
 - **`$health` aggregation:** bus 0 `degraded` + bus 1 `online` ⇒ this driver's own `$health` reports `degraded`; both `online` ⇒ `online`; `bus.<i>.raw.health` always reflects only its own bus's `DaliController`, never the aggregate.
 - Commissioning: two sessions (one per `busIndex`) are tracked independently — a `discoverNextDevice(0)` mid-session never affects `discoverNextDevice(1)`'s own state; a `busIndex` not in the fixture's own bus map is rejected as `bad-payload` before any transport call, for every commissioning method; a second `discoverNextDevice(busIndex)` inside that bus's own 15-minute window issues no `initialise`/`randomise` frames, one issued after the fixture clock advances past it does; `setShortAddress` against an address already `saveDevice`'d triggers §10.1's reconciliation push, asserted via the fixture transport's call log.
 - Commissioning answers (§11): `found` carries the random address; two calls in a row answer two devices; with none left the answer is `none`; `setShortAddress` with no found device answers `no-device` and sends nothing; no answer to `verifyShortAddress` is `verify-failed`, and the repeated call works.
+- Status and level queries (§5.2): each status bit alone sets its own field and no other; a level of 0 and of 254 is a level, 255 is unknown.
 - Groups query (§5.2): both halves give one array; one half silent or garbled is unknown, and a `SET` of `groups` that needs it answers `unreachable` with no ADD/REMOVE frame sent.
 - Group members (§9.4), for a saved gear whose record has a `fadeTime` but no `groups`, and which is in group 2 on the bus: its groups are read at `configure()`, those of a new gear after `saveDevice`; `group.2.fadeTime` SET 5 writes its record too, and after a restart the last `fadeTime` sent to it is 5. The same when it is silent at start-up and answers at the group `SET`. When it stays silent, the `SET` succeeds and its cache and record are unchanged; with group 2 in its record it counts as a member. A group `SET` of `@` sends no groups query.
 - Startup reconciliation: a fixture gear restored from a KV fixture is re-pushed to its own bus's transport at `configure()`, not merely re-cached; only stored values are pushed, groups before gears, never a level; a `SET` of `fadeTime` while the re-push waits is not undone by it, on a gear and on a group.
