@@ -126,6 +126,77 @@ describe('dali-foxtron-ASCII sequences', () => {
     expect(b.writtenOfType(SEQUENCE_END)).toEqual([[SEQUENCE_END, 0x00]]);
   });
 
+  /** A `more` frame, confirmed: the converter now holds the sequence. */
+  const startSequence = async (b: Bench): Promise<void> => {
+    const dtr = DaliFrames.setDtr(7);
+    const first = await b.send(dtr, { more: true });
+    await confirm(b, dtr);
+    expect(first.outcome).toMatchObject({ ok: true });
+  };
+
+  it.each<[string, (b: Bench) => Promise<void>]>([
+    ['times out', (b) => b.advance(500)],
+    ['meets a full buffer', (b) => b.receive(0x05, 0x04)],
+    ['meets a checksum error', (b) => b.receive(0x05, 0x05)],
+    ['is an invalid command', (b) => b.receive(0x05, 0x06)],
+  ])('[18 §6] a sequence whose last frame %s writes `0A 00`', async (_name, fail) => {
+    const b = await onlineBench();
+    await startSequence(b);
+    const last = await b.send(OFF);
+    expect(b.writtenOfType(SEQUENCE_END)).toEqual([]);
+
+    await fail(b);
+
+    expect(last.outcome).toMatchObject({ ok: false });
+    expect(b.writtenOfType(SEQUENCE_END)).toEqual([[SEQUENCE_END, 0x00]]);
+  });
+
+  it('[18 §6] a sequence whose last frame the line does not take writes `0A 00`', async () => {
+    const b = await onlineBench();
+    await startSequence(b);
+    vi.spyOn(b.line, 'write').mockRejectedValueOnce(new Error('the write failed'));
+
+    const last = await b.send(OFF);
+
+    expect(last.outcome).toMatchObject({ ok: false, kind: 'unreachable' });
+    expect(b.writtenOfType(SEQUENCE_END)).toEqual([[SEQUENCE_END, 0x00]]);
+  });
+
+  it('[18 §6] close() while a `more` send waits writes `0A 00`', async () => {
+    const b = await onlineBench();
+    await b.send(DaliFrames.setDtr(7), { more: true });
+
+    await b.controller.close();
+    await b.advance(0);
+
+    expect(b.writtenOfType(SEQUENCE_END)).toEqual([[SEQUENCE_END, 0x00]]);
+  });
+
+  it('[18 §6] close() between the frames of a sequence writes `0A 00`', async () => {
+    const b = await onlineBench();
+    await startSequence(b);
+
+    await b.controller.close();
+    await b.advance(0);
+
+    expect(b.writtenOfType(SEQUENCE_END)).toEqual([[SEQUENCE_END, 0x00]]);
+  });
+
+  it('[18 §6] after a complete sequence, a failed frame and close() write no `0A 00`', async () => {
+    const b = await onlineBench();
+    await startSequence(b);
+    await b.send(OFF);
+    await confirm(b, OFF);
+
+    const single = await b.send(OFF);
+    await b.advance(500);
+    await b.controller.close();
+    await b.advance(0);
+
+    expect(single.outcome).toMatchObject({ ok: false, kind: 'timeout' });
+    expect(b.writtenOfType(SEQUENCE_END)).toEqual([]);
+  });
+
   it('[18 §12] a complete sequence writes no `0A 00`', async () => {
     const b = await onlineBench();
     const dtr = DaliFrames.setDtr(7);
