@@ -73,10 +73,15 @@ const fixed =
   () =>
     text;
 
-const AI_MODE = of('Analog Input Configuration(U/I)');
-const AI_VALUE = of('Analog Input value');
+/** The maps name the analog rows of section 1 and of sections 2 and 3 differently. */
+const AI_MODE: Name = (s, n) =>
+  of(`Analog Input Configuration(${s === 1 ? 'U/I' : 'U/I/R'})`)(s, n);
+const AI_VALUE: Name = (s, n) => of(`Analog Input ${s === 1 ? 'value' : 'Value'}`)(s, n);
 const AO_MODE = of('Analog Output Configuration(U/I/R-measure)');
-const AO_VALUE = of('Analog Output value');
+const AO_VALUE: Name = (s, n) =>
+  s === 1
+    ? of('Analog Output value')(s, n)
+    : `${of('Analog Output Value')(s, n)} (0..4000 ~ 0..10V)`;
 const MWD_STATUS = 'Section MasterWatchDog (MWD) Status';
 const MWD_TIMEOUT = 'Section MasterWatchDog (MWD) Timeout (in 1ms)';
 const MWD_SAVE = 'Save current configuration and use on startup';
@@ -101,11 +106,16 @@ const NAMES: Readonly<Record<string, Readonly<Record<string, Name>>>> = {
   'unipi.ai': {
     '@.value.mode': AI_MODE,
     '@.value.voltage10.value': AI_VALUE,
+    '@.value.voltage2_5.value': AI_VALUE,
     '@.value.current20.value': AI_VALUE,
+    '@.value.resistance3w.value': AI_VALUE,
+    '@.value.resistance2w.value': AI_VALUE,
     'inputMode.mode': AI_MODE,
   },
   'unipi.ao': {
     '@.mode': AO_MODE,
+    // A fixed mode has no `mode` register.
+    '@.value': AO_VALUE,
     '@.voltage10.value': AO_VALUE,
     '@.current20.value': AO_VALUE,
   },
@@ -337,7 +347,7 @@ async function bound(def: UnresolvedDefinition, at: Section) {
     expect(res.ok ? 'ok' : res.error, `${where}: ${verb} ${to}`).toBe('ok');
   };
   const channels = (kind: string) => channelsIn(resolved, at.section, kind);
-  return { unit, written, where, get, set, channels };
+  return { unit, written, where, request, get, set, channels };
 }
 
 type World = Awaited<ReturnType<typeof bound>>;
@@ -366,8 +376,8 @@ async function eachWith(
   ).toBeGreaterThan(0);
 }
 
-/** Channels 1–8 differ in these bits, and none is off in all: a swapped address shows. */
-const PATTERNS = [0, 1, 2, 3];
+/** Channels 1–16 differ in these bits, and none is off in all: a swapped address shows. */
+const PATTERNS = [0, 1, 2, 3, 4];
 const bitOf = (n: number, pattern: number): boolean => ((n >> pattern) & 1) === 1;
 
 /** Each `SET` of one channel changes its name in the map and no other channel's. */
@@ -391,12 +401,12 @@ async function writesBools(
 const TIMEOUT = 30_000;
 
 e2e(config, (test) => {
-  test('[38 §2] every Patron section-1 map is covered by exactly one definition', async () => {
+  test('[38 §2] every section of every Patron map is covered by exactly one definition', async () => {
     const definitions = await shipped();
 
-    for (const at of SECTIONS.filter(({ section }) => section === 1)) {
+    for (const at of SECTIONS) {
       const covering = definitions.filter((def) => sectionsOf(def).includes(at));
-      expect(covering, at.map).toHaveLength(1);
+      expect(covering, `${at.map} section ${String(at.section)}`).toHaveLength(1);
     }
   });
 
@@ -494,7 +504,9 @@ e2e(config, (test) => {
     { timeout: TIMEOUT },
     async () => {
       const keys = ['enable', 'polarity', 'toggle'] as const;
-      await eachWith('unipi.di', async ({ unit, written, get, set }, channels) => {
+      await eachWith('unipi.di', async ({ unit, written, get, set }, all16) => {
+        // DI 15 and 16 of a board code 08 have none.
+        const channels = all16.filter(({ fields }) => fields['directSwitch'] !== undefined);
         const name = (key: string, channel: Channel) =>
           nameOf('unipi.di', `directSwitch.${key}`, channel);
         /** The map's coil of the toggle has a name of its own. */
@@ -588,26 +600,43 @@ e2e(config, (test) => {
   });
 
   test(
-    '[12 §11.1] ai: the value in both modes; `inputMode` written',
+    '[12 §11.1] ai: the value in every measuring mode, none when `off`; `inputMode` written',
     { timeout: TIMEOUT },
     async () => {
-      await eachWith('unipi.ai', async ({ unit, get, set }, channels) => {
+      /** Register code, variant and a value of it; `off` has no value. */
+      const twoModes = [
+        [0, 'voltage10', 3.5],
+        [1, 'current20', 12.25],
+      ] as const;
+      const sixModes = [
+        [0, 'off', undefined],
+        [1, 'voltage10', 3.5],
+        [2, 'voltage2_5', 1.25],
+        [3, 'current20', 12.25],
+        [4, 'resistance3w', 1234.5],
+        [5, 'resistance2w', 45000.5],
+      ] as const;
+      await eachWith('unipi.ai', async ({ unit, where, request, get, set }, channels) => {
         for (const c of channels) {
+          const modes = c.s === 1 ? twoModes : sixModes;
           const mode = nameOf('unipi.ai', 'inputMode.mode', c);
           const value = nameOf('unipi.ai', '@.value.voltage10.value', c);
-          for (const [code, variant, number] of [
-            [0, 'voltage10', 3.5],
-            [1, 'current20', 12.25],
-          ] as const) {
+          for (const [code, variant, number] of modes) {
             unit.set(mode, code);
-            unit.set(value, number);
-            await get(c.tail, { value: { mode: variant, value: number } });
+            unit.set(value, number ?? 7.5);
             await get(`${c.tail}.inputMode`, { mode: variant });
+            if (number !== undefined) {
+              await get(c.tail, { value: { mode: variant, value: number } });
+              continue;
+            }
+            await get(c.tail, { value: { mode: variant } });
+            const res = await request('GET', c.tail);
+            expect(res.ok ? res.body : res.error, `${where}: GET ${c.tail}`).toHaveProperty(
+              'value',
+              { mode: variant },
+            );
           }
-          for (const [variant, code] of [
-            ['voltage10', 0],
-            ['current20', 1],
-          ] as const) {
+          for (const [code, variant] of modes) {
             await set('SET', `${c.tail}.inputMode`, { mode: variant });
             expect(unit.get(mode)).toBe(code);
           }
@@ -620,7 +649,9 @@ e2e(config, (test) => {
     '[12 §11.1] ao: value and mode written and read, both modes',
     { timeout: TIMEOUT },
     async () => {
-      await eachWith('unipi.ao', async ({ unit, get, set }, channels) => {
+      await eachWith('unipi.ao', async ({ unit, get, set }, all) => {
+        // A fixed mode has no mode register: the next test.
+        const channels = all.filter(({ fields }) => fields['@']?.type === 'union');
         for (const c of channels) {
           const mode = nameOf('unipi.ao', '@.mode', c);
           const value = nameOf('unipi.ao', '@.voltage10.value', c);
@@ -640,6 +671,44 @@ e2e(config, (test) => {
           }
         }
       });
+    },
+  );
+
+  test(
+    '[38 §4] ao, fixed mode: the value read and written, 0..4000 ↔ 0..10 V; no other mode',
+    { timeout: TIMEOUT },
+    async () => {
+      let fixedChannels = 0;
+      await eachWith('unipi.ao', async ({ unit, written, where, request, get, set }, all) => {
+        const channels = all.filter(({ fields }) => fields['@']?.type === 'fixed');
+        fixedChannels += channels.length;
+        const steps = [
+          [0, 0],
+          [1000, 2.5],
+          [3000, 7.5],
+          [4000, 10],
+        ] as const;
+        const names = channels.map((c) => nameOf('unipi.ao', '@.value', c));
+        for (const [i, c] of channels.entries()) {
+          const value = nameOf('unipi.ao', '@.value', c);
+          for (const [raw, volts] of steps) {
+            unit.set(value, raw);
+            await get(c.tail, { mode: 'voltage10', value: volts });
+          }
+          for (const each of names) unit.set(each, 0);
+          for (const [raw, volts] of [...steps].reverse()) {
+            await set('SET', c.tail, { mode: 'voltage10', value: volts });
+            expect(names.map((each) => unit.get(each))).toEqual(
+              names.map((_, j) => (i === j ? raw : 0)),
+            );
+          }
+          written.clear();
+          const res = await request('SET', c.tail, { mode: 'current20', value: 8 });
+          expect(res.ok ? 'ok' : res.error.kind, `${where}: SET ${c.tail}`).toBe('bad-payload');
+          expect([...written]).toEqual([]);
+        }
+      });
+      expect(fixedChannels, 'no AO with a fixed mode').toBeGreaterThan(0);
     },
   );
 
