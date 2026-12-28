@@ -112,8 +112,9 @@ async function deviceTypes(): Promise<ReadonlyMap<string, DeviceType<Fields>>> {
   return new Map(types);
 }
 
-/** The section-1 definitions of the Patrons. */
-const isPatron = (def: UnresolvedDefinition): boolean => def.id.startsWith('modbus/unipi/brain-');
+/** A Patron section: `brain-*` is section 1, `board-*` a board of a later section. */
+const isPatron = (def: UnresolvedDefinition): boolean =>
+  /^modbus\/unipi\/(brain|board)-/.test(def.id);
 
 const loadPatrons = async (): Promise<readonly UnresolvedDefinition[]> =>
   (await loadAll()).filter(isPatron);
