@@ -5,11 +5,12 @@ import type { BoundDevice, CallOutcome, Clock, Logger } from '@kapsle/module-sdk
 import type { DaliBusExceptionKind } from './dali-bus-exception-kind.js';
 import type { DaliBusHealth } from './dali-bus-health.js';
 import type { DaliController } from './dali-controller.js';
+import type { DaliPriority } from './dali-priority.js';
 import { DALI_RAW, type DaliRaw } from './dali-raw.js';
 import type { DaliBusTransaction, DaliFrame } from './frame-model.js';
 import type { GearRecord, GearRecords } from './gear-records.js';
 import { Gear, type SendEntry, type StoredValues } from './gear.js';
-import { DaliQueue } from './queue.js';
+import { DaliQueue, type EntryFrames, type EntrySettled } from './queue.js';
 import { StatusPoll } from './status-poll.js';
 import { tappedChange, type TappedTarget } from './tapped-change.js';
 
@@ -29,6 +30,7 @@ export class DaliBus {
   readonly #queue: DaliQueue;
   readonly #gears = new Map<number, Gear>();
   readonly #poll: StatusPoll;
+  readonly #halted = new AbortController();
   /** The DTR of the gears, as last seen on the bus. */
   #dtr: number | undefined;
   #last: DaliBusTransaction | undefined;
@@ -54,6 +56,20 @@ export class DaliBus {
   /** `bus.<i>`, the root of the tails and groups of this bus (18 §7). */
   get root(): string {
     return `bus.${String(this.index)}`;
+  }
+
+  /** Aborted by `halt`. */
+  get halted(): AbortSignal {
+    return this.#halted.signal;
+  }
+
+  /** Sends `frames` as one entry of the queue of this bus (18 §3.1). */
+  run(
+    frames: EntryFrames,
+    priority: DaliPriority,
+    settled?: EntrySettled,
+  ): Promise<readonly CallOutcome<DaliBusTransaction, DaliBusExceptionKind>[]> {
+    return this.#queue.run(frames, priority, settled);
   }
 
   /** Defines the groups of the bus and binds `bus.<i>.raw`. */
@@ -91,8 +107,7 @@ export class DaliBus {
       return undefined;
     }
     const at = extendTail(tail(this.root, 'gear'), String(shortAddr));
-    const send: SendEntry = (frames, priority, settled) =>
-      this.#queue.run(frames, priority, settled);
+    const send: SendEntry = (frames, priority, settled) => this.run(frames, priority, settled);
     const store = (values: StoredValues) =>
       this.#deps.records.update(this.index, shortAddr, values);
     const { clock, log } = this.#deps;
@@ -108,6 +123,16 @@ export class DaliBus {
     this.#gears.delete(shortAddr);
   }
 
+  /** Pushes the record of a saved gear to the new hardware at its address (18 §11); not awaited. */
+  gearReplaced(shortAddr: number): void {
+    this.#gears
+      .get(shortAddr)
+      ?.restoreReplaced()
+      .catch((error: unknown) => {
+        this.#deps.log.error('the push to a replaced gear failed', error);
+      });
+  }
+
   /** Starts the startup reconciliation of the bound gears and the `status` poll. */
   start(): void {
     this.#restore([...this.#gears.values()]).catch((error: unknown) => {
@@ -116,8 +141,9 @@ export class DaliBus {
     this.#poll.start(this.#deps.clock);
   }
 
-  /** Ends the poll and the ramps. */
+  /** Ends the poll, the ramps and the waits of commissioning. */
   halt(): void {
+    this.#halted.abort();
     this.#poll.stop();
     for (const gear of this.#gears.values()) gear.halt();
   }
