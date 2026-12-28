@@ -2,7 +2,15 @@ import { describe, expect, it } from 'vitest';
 
 import type { DaliAddress } from './frame-model.js';
 import { DaliFrames } from './frames.js';
-import { expectError, gearRig, getBody, short } from './testing/gear-fixtures.js';
+import {
+  answered,
+  expectError,
+  gearRig,
+  getBody,
+  groupsHighQuery,
+  groupsLowQuery,
+  short,
+} from './testing/gear-fixtures.js';
 
 const GEAR = 'bus.0.gear.5';
 const G5 = short(5);
@@ -127,5 +135,51 @@ describe('the traffic tap', () => {
     expect(rig.emitted(GEAR)).toEqual([]);
     expect(rig.emitted('bus.0.gear.6')).toEqual([]);
     expect(bus.frames()).toEqual([]);
+  });
+});
+
+describe('the traffic tap and `groups`', () => {
+  // The design gives no order after a tap.
+  const sorted = (value: unknown): unknown =>
+    Array.isArray(value) ? value.map(Number).toSorted((a, b) => a - b) : value;
+
+  it.each([
+    { name: 'ADD to the gear', frame: DaliFrames.addToGroup(G5, 3), groups: [0, 2, 3, 9] },
+    { name: 'REMOVE from the gear', frame: DaliFrames.removeFromGroup(G5, 9), groups: [0, 2] },
+    { name: 'ADD broadcast', frame: DaliFrames.addToGroup(BROADCAST, 15), groups: [0, 2, 9, 15] },
+    { name: 'REMOVE broadcast', frame: DaliFrames.removeFromGroup(BROADCAST, 0), groups: [2, 9] },
+  ])('[18 §10] a tapped $name updates known groups and emits', async ({ frame, groups }) => {
+    const { rig, bus } = await gearRig({
+      prepare: (b) => {
+        b.gear(5, [0, 2, 9]);
+      },
+    });
+    bus.clear();
+
+    bus.tap(frame);
+    await rig.settle();
+
+    expect(sorted(await getBody(rig, `${GEAR}.groups`))).toEqual(groups);
+    expect(sorted(rig.emitted(`${GEAR}.groups`).at(-1))).toEqual(groups);
+    expect(bus.frames()).toEqual([]);
+  });
+
+  it.each([
+    { name: 'neither half answered', low: undefined },
+    { name: 'one half answered', low: 0b101 },
+  ])('[18 §10] unknown groups stay unknown after a tap: $name', async ({ low }) => {
+    const { rig, bus } = await gearRig({
+      prepare: (b) => {
+        if (low !== undefined) b.answer(groupsLowQuery(5), answered(groupsLowQuery(5), low));
+        b.answer(groupsHighQuery(5));
+      },
+    });
+
+    bus.tap(DaliFrames.addToGroup(G5, 3));
+    bus.tap(DaliFrames.removeFromGroup(G5, 3));
+    await rig.settle();
+
+    expectError(await rig.get(`${GEAR}.groups`), 'unreachable');
+    expect(rig.emitted(`${GEAR}.groups`)).toEqual([]);
   });
 });

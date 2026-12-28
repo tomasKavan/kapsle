@@ -195,6 +195,12 @@ describe('driver-dali: types', () => {
     expectTypeOf<Fields['stop']>().toEqualTypeOf<MethodType<void>>();
   });
 
+  it('[18 §9.1] `groups` of `dali.gear` is a channel of group numbers', () => {
+    expectTypeOf<(typeof DaliGear)['fields']['groups']>().toEqualTypeOf<
+      ChannelType<readonly number[], readonly number[], DaliBusExceptionKind>
+    >();
+  });
+
   it('[18 §9.1] DaliLevelSetCodec is the level and `instant`', () => {
     expectTypeOf<typeof DaliLevelSetCodec>().toEqualTypeOf<
       ValueType<{ readonly intensity: number; readonly instant: boolean }>

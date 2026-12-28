@@ -1,3 +1,5 @@
+import type { Request, Response } from '@kapsle/module-sdk';
+import { FakeKv } from '@kapsle/module-sdk/testing';
 import { describe, expect, it } from 'vitest';
 
 import { DaliFrames } from './frames.js';
@@ -7,7 +9,10 @@ import {
   gearRig,
   gearTails,
   getBody,
+  groupsHighQuery,
+  groupsLowQuery,
   introspect,
+  isGroupCommand,
   short,
 } from './testing/gear-fixtures.js';
 
@@ -135,5 +140,112 @@ describe('the groups of the gears', () => {
       ]),
     );
     expect(groups?.['driver']).toMatchObject({ label: { en: 'Driver' } });
+  });
+});
+
+/** A kv-store whose writes wait for `release`. */
+class HeldKv extends FakeKv {
+  #release = (): void => undefined;
+  #held: Promise<void> | undefined;
+
+  hold(): void {
+    this.#held = new Promise((resolve) => {
+      this.#release = resolve;
+    });
+  }
+
+  release(): void {
+    this.#release();
+  }
+
+  override async onRequest(req: Request): Promise<Response> {
+    if (req.address.endsWith(':set') || req.address.endsWith(':batch')) await this.#held;
+    return super.onRequest(req);
+  }
+}
+
+const RECORD = { label: 'Hall', fadeTime: 3, fadeRate: 7, groups: [1] };
+const SETS = [
+  { field: 'fadeTime', value: 9 },
+  { field: 'fadeRate', value: 11 },
+  { field: 'groups', value: [2, 9] },
+];
+
+describe('the record of a `SET`', () => {
+  it.each(SETS)(
+    '[18 §12] `$field` is in the kv-store before the answer, the rest is kept',
+    async ({ field, value }) => {
+      const kv = new HeldKv({ [GEAR]: RECORD });
+      const { rig } = await gearRig({
+        kv,
+        prepare: (bus) => {
+          bus.gear(5, [1]);
+        },
+      });
+      kv.hold();
+      let response: Response | undefined;
+
+      const set = rig.set(`${GEAR}.${field}`, value).then((r) => (response = r));
+      await rig.settle();
+
+      expect(response).toBeUndefined();
+      kv.release();
+      bodyOf(await set);
+      expect(kv.data.get(GEAR)).toEqual({ ...RECORD, [field]: value });
+    },
+  );
+
+  it.each(SETS)('[18 §12] a failed `SET` of `$field` is not stored', async ({ field, value }) => {
+    const { rig, bus, kv } = await gearRig({
+      records: { [GEAR]: RECORD },
+      prepare: (b) => {
+        b.gear(5, [1]);
+      },
+    });
+    const failed = { ok: false, kind: 'unreachable', detail: 'line down' } as const;
+    for (const frame of [
+      DaliFrames.storeDtrAsFadeTime(G5),
+      DaliFrames.storeDtrAsFadeRate(G5),
+      DaliFrames.removeFromGroup(G5, 1),
+      DaliFrames.addToGroup(G5, 2),
+      DaliFrames.addToGroup(G5, 9),
+    ]) {
+      bus.answer(frame, failed);
+    }
+
+    expectError(await rig.set(`${GEAR}.${field}`, value), 'unreachable');
+    await rig.settle();
+
+    expect(kv.data.get(GEAR)).toEqual(RECORD);
+  });
+});
+
+describe('the groups of a new gear', () => {
+  const isGroupsQuery = (dataByte: number) => dataByte === 0xc0 || dataByte === 0xc1;
+
+  it('[18 §11] `saveDevice` queues their read as `poll` and answers without waiting', async () => {
+    const { rig, bus } = await gearRig({
+      records: {},
+      queue: { depth: 1, priorities: true },
+      prepare: (b) => {
+        b.gear(5, [0, 2]);
+      },
+    });
+    const release = bus.controller.hold((f) => isGroupsQuery(f.dataByte));
+    let response: Response | undefined;
+
+    const saved = rig.call(SAVE, AT).then((r) => (response = r));
+    await rig.settle();
+    expect(response).toMatchObject({ ok: true });
+
+    release();
+    await saved;
+    await rig.settle();
+
+    expect(bus.frames()).toEqual(expect.arrayContaining([groupsLowQuery(5), groupsHighQuery(5)]));
+    const reads = bus.controller.sent.filter((s) => isGroupsQuery(s.frame.dataByte));
+    expect(reads.map((s) => s.priority)).toEqual(['poll', 'poll']);
+    expect(await getBody(rig, `${GEAR}.groups`)).toEqual([0, 2]);
+    expect(bus.frames().filter(isGroupCommand)).toEqual([]);
   });
 });
