@@ -70,6 +70,10 @@ export type InstanceCheck =
  * `[…ref, 'config', …]`. Codes are those of 06 §5, the module's own `rules`, and:
  * - `rule` `unknown-type`: no such plugin, path `[section, id, 'type']`; nested, `[…ref, 'use']`
  * - `rule` `load-failed`: the plugin cannot be used, the same paths
+ * - `rule` `serial-needs-process`: `run: worker_thread` written with a `serial:` resource, path
+ *   `[section, id, 'run']` (02 §9)
+ *
+ * A `serial:` resource with `runLeftOut` makes `run` of the instance `child_process` (02 §9).
  */
 export async function checkInstances(input: CheckInstancesInput): Promise<InstanceCheck> {
   const { config, registry, log, secrets = {} } = input;
