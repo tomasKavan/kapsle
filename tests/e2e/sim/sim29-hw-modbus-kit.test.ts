@@ -67,7 +67,7 @@ const DEFINITION: UnresolvedDefinition = {
   ],
 };
 
-const { method }= createKit('device');
+const { method } = createKit('device');
 
 const pump: DeviceType<{
   readonly enabled: ChannelType<boolean>;
@@ -117,7 +117,7 @@ const PUMP: UnresolvedDefinition = {
   ],
 };
 
-const analog= createKit('device').device('acme.analog', {
+const analog = createKit('device').device('acme.analog', {
   '@': channel(
     Values.union('mode', {
       voltage: Values.struct({ value: Values.uint16() }),
