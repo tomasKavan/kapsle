@@ -10,7 +10,7 @@ For the common case — every per-channel Unipi kind (`unipi.di`, `unipi.do`, `u
 
 `hw-definitions` ([38](38-Hardware-definitions.md)) reads a file, checks it and computes addresses. It never resolves a `kind` string against a real `DeviceType` — it has no `ctx`. The caller hands it the types.
 
-This file is where a `kind` string becomes a bound device. `resolveDefinition()` (§13) resolves every feature's `kind` to a real `DeviceType` via `resolveDeviceKind` (09 §3.6), and its binder when one exists — `ctx.plugins.has('modbus-binder', kind)` (§8, 04 §6.2). `bindDefinition()` then uses the binder's `bind()` for the handlers; without one, the device is built generically (§7) from whatever `ValueSchema` that `DeviceType` carries. A `kind` with no `device` plugin is an `hw.kind` issue of `resolveDefinition()` (38 §6), with or without a binder; it never reaches `bindDefinition()`. A plugin that is there but doesn't load rejects, as for any driver (09 §3.6).
+This file is where a `kind` string becomes a bound device. `resolveDefinition()` (§13) resolves every feature's `kind` to a real `DeviceType` via `resolveDeviceKind` (09 §3.6), and its binder when one exists — `ctx.plugins.has('modbus-binder', kind)` (§8, 04 §6.2). `bindDefinition()` then takes the handlers field by field: from the binder's `bind()` when it returns the field, else from the generic walk (§7) over the `ValueSchema` that `DeviceType` carries. A `kind` with no `device` plugin is an `hw.kind` issue of `resolveDefinition()` (38 §6), with or without a binder; it never reaches `bindDefinition()`. A plugin that is there but doesn't load rejects, as for any driver (09 §3.6).
 
 ## 3. The YAML↔schema contract
 
@@ -217,6 +217,17 @@ const sectionWatchdogBinder: Plugin<ModbusKindBinder<SectionWatchdogFields>> = (
 export default sectionWatchdogBinder;
 ```
 
+`bind()` returns only the fields the walk can't serve. `bindDefinition()` adds the generic handlers (§7) for every other `reading` and `channel` the feature gives an address, so these read the cache and fail a `SET` like those of any kind:
+
+```text
+unipi.sectionWatchdog
+saveConfig, reset                     → the binder
+enabled, rebootDetected, timeoutMs    → the generic walk
+```
+
+- A field is never shared: when the binder returns it, all its handlers are the binder's.
+- A `method` the binder does not return has no handler. `bindDevice()` refuses the device, unless the field is `optional()` (09 §3.6).
+
 `SectionWatchdogDevice` is a `device` plugin like any other; `hw-modbus-kit` gets it by kind (09 §3.6). A binder is a factory (04 §5.1a) and needs no kit.
 
 A binder is a `modbus-binder` plugin (04 §5.2), its id the device kind it binds. `unipi.sectionWatchdog`'s binder is in `@kapsle/unipi`'s manifest; a third party's is in its own package:
@@ -233,7 +244,7 @@ A binder is a `modbus-binder` plugin (04 §5.2), its id the device kind it binds
 }
 ```
 
-`device` and `modbus-binder` are separate kinds, so the two `acme.wm-relay` entries never collide: one is the type, the other how to talk to it. `bindDefinition()` uses a binder when one exists under the feature's `kind`, the generic walk (§7) otherwise; `resolveDefinition()` resolves it, once per process (04 §6.2).
+`device` and `modbus-binder` are separate kinds, so the two `acme.wm-relay` entries never collide: one is the type, the other how to talk to it. `bindDefinition()` uses a binder when one exists under the feature's `kind`; `resolveDefinition()` resolves it, once per process (04 §6.2).
 
 `modbus-kit` defines the kind:
 
@@ -490,6 +501,7 @@ Tier 1, against a fixture `ResolvedDefinition` and a `FakeModbusTransport` (11 �
 - Channel restriction: a mode `onSet` naming a variant excluded by that channel's own `options[].channels` answers `bad-payload` via `RejectedPayload`, never reaches the transport.
 - Handshake dispatch: `handshake: none` never issues a wire call, asserted against the fixture transport's own call log, and skips the firmware check along with identity; a `handshake` name that is no plugin is fatal before any wire traffic; a fixture `modbus-handshake` plugin resolves and runs.
 - Binder resolution: a fixture `modbus-binder` plugin resolves and binds; a kind with no binder plugin takes the generic walk.
+- Binder and walk in one device (§8): a fixture kind with a `channel`, a subscribed `reading` and a `method`, whose binder returns the `method` only, binds; `GET`, `SET` and the event of the value fields work as without a binder, a refused `SET` answers as §7 says, and the `CALL` reaches the binder. A value field the binder returns never reaches the walk. A required `method` it does not return is fatal at `bindDevice()`.
 - Contiguous-struct batching: a struct value backed by contiguous registers writes as exactly one `writeMultipleRegisters` call — never split into per-field writes.
 - `unipi.pwmOpt` binds exactly once regardless of how many `unipi.do` channels the fixture definition declares.
 - A bool in a register without a coil is set with `updateRegister`; the other bits keep their value.
