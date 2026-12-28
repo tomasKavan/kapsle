@@ -2,12 +2,19 @@ import type { HwDefinitionPlugin } from '@kapsle/hw-definitions';
 
 // The `hw-definition` plugins of 38 §2: the manifest names each by its export.
 
+/** The shipped file of `modbus/unipi/<device>`, relative to the package root. */
+function shipped(device: string, label: string): HwDefinitionPlugin {
+  return () => ({
+    meta: { label: { en: label } },
+    file: `./definitions/modbus/unipi/${device}.yaml`,
+  });
+}
+
 /** `modbus/unipi/brain-s107`: section 1 of a Patron with board code 00. */
-export const unipiBrainS107: HwDefinitionPlugin = () => {
-  throw new Error('NotImplemented: modbus/unipi/brain-s107');
-};
+export const unipiBrainS107: HwDefinitionPlugin = shipped(
+  'brain-s107',
+  'Patron 4DI 4DO 1AI 1AO board',
+);
 
 /** `modbus/unipi/brain-s207`: section 1 of a Patron with board code 01. */
-export const unipiBrainS207: HwDefinitionPlugin = () => {
-  throw new Error('NotImplemented: modbus/unipi/brain-s207');
-};
+export const unipiBrainS207: HwDefinitionPlugin = shipped('brain-s207', 'Patron 8DI 8RO board');
