@@ -1,6 +1,6 @@
 import { createDriverKit } from '@kapsle/driver-kit';
 import type { UnresolvedDefinition } from '@kapsle/hw-definitions';
-import { createHwModbusKit } from '@kapsle/modbus-kit';
+import { createHwModbusKit, type ModbusKindBinder } from '@kapsle/modbus-kit';
 import {
   address,
   channel,
@@ -9,7 +9,11 @@ import {
   millis,
   tail,
   Values,
+  type ChannelType,
+  type DeviceType,
   type Method,
+  type MethodType,
+  type ReadingType,
   type Value,
 } from '@kapsle/module-sdk';
 import { fakeContext } from '@kapsle/module-sdk/testing';
@@ -63,15 +67,69 @@ const DEFINITION: UnresolvedDefinition = {
   ],
 };
 
-/** Unit 3 of a simulated line, with `DEFINITION` bound and scanning. */
-async function setup() {
+const { method } = createKit('device');
+
+const pump: DeviceType<{
+  readonly enabled: ChannelType<boolean>;
+  readonly level: ReadingType<number>;
+  readonly reset: MethodType<void>;
+}> = device('acme.pump', {
+  enabled: channel(Values.bool(), { subscribe: true }),
+  level: reading(Values.uint16(), { subscribe: true }),
+  reset: method('mutates', Values.void),
+});
+
+/** Writes the coil of `reset`, and nothing else. */
+const pumpBinder: ModbusKindBinder<typeof pump.fields> = {
+  kind: pump.kind,
+  bind: (ctx, feature) => ({
+    reset: {
+      onCall: async (_args, { deadline }) => {
+        const node = feature.channels[0]?.fields['reset'];
+        if (node?.type !== 'method') throw new Error('no method node');
+        return ctx.outcomeOf(
+          await ctx.tx.writeSingleCoil({
+            unitId: ctx.unitId,
+            address: node.write.addr,
+            value: true,
+            deadline,
+          }),
+        );
+      },
+    },
+  }),
+};
+
+const PUMP: UnresolvedDefinition = {
+  ...DEFINITION,
+  blocks: [
+    { id: 'registers', type: 'holdingReg', start: 100, count: 1, rate: 'fast' },
+    { id: 'coils', type: 'coil', start: 30, count: 1, rate: 'fast' },
+  ],
+  features: [
+    {
+      kind: 'acme.pump',
+      count: 1,
+      enabled: { coil: { addr: 30 } },
+      level: { holdingReg: { addr: 100, encoding: 'uint16' } },
+      reset: { coil: { addr: 40 } },
+    },
+  ],
+};
+
+/** Unit 3 of a simulated line, with `definition` bound and scanning. */
+async function setup(definition = DEFINITION) {
   const { sim, transport, clock, close } = await startModbusEngine('tcp', { timeoutMs: 500 });
   onTestFinished(() => close());
-  sim.addUnit(3, { holdingRegisters: { 100: 11, 101: 22 }, coils: { 20: false, 21: true } });
+  sim.addUnit(3, {
+    holdingRegisters: { 100: 11, 101: 22 },
+    coils: { 20: false, 21: true, 30: false, 40: false },
+  });
 
   const ctx = fakeContext();
   const { log, plugins, calendar } = ctx;
-  for (const type of [level, flag]) plugins.add('device', type.kind, type);
+  for (const type of [level, flag, pump]) plugins.add('device', type.kind, type);
+  plugins.add('modbus-binder', pumpBinder.kind, pumpBinder);
   plugins.add('device', typeInfo.kind, typeInfo);
   // So that a deadline of a request means the same to the engine.
   await ctx.clock.advance(clock.now());
@@ -83,9 +141,9 @@ async function setup() {
     log,
     plugins,
   });
-  const loaded = await hw.resolveDefinition(DEFINITION);
+  const loaded = await hw.resolveDefinition(definition);
   if (!loaded.ok) throw new Error(`rejected: ${JSON.stringify(loaded.issues)}`);
-  hw.bindTypeInfo(3, DEFINITION, { en: 'Unit 3' });
+  hw.bindTypeInfo(3, definition, { en: 'Unit 3' });
   const binding = hw.bindDefinition(3, loaded.value, { fast: millis(50) }, { en: 'Unit 3' });
   onTestFinished(() => {
     binding.unbind();
@@ -107,7 +165,7 @@ async function setup() {
     Promise.all(
       ['3.acme.level.01', '3.acme.level.02', '3.acme.flag.01', '3.acme.flag.02'].map(get),
     );
-  return { sim, request, all };
+  return { sim, request, get, all };
 }
 
 e2e(config, (test) => {
@@ -138,5 +196,26 @@ e2e(config, (test) => {
       expect(sim.requests.length).toBeGreaterThan(read + 4);
     });
     expect(await all()).toEqual([11, 33, true, true]);
+  });
+
+  test('[12 §14] a binder writes a coil; the walk reads and writes the other fields', async () => {
+    const { sim, request, get } = await setup(PUMP);
+    const fields = () => Promise.all(['enabled', 'level'].map((f) => get(`3.acme.pump.01.${f}`)));
+    await vi.waitFor(async () => {
+      expect(await fields()).toEqual([false, 11]);
+    });
+
+    expect((await request('CALL', '3.acme.pump.01.reset')).ok).toBe(true);
+    expect((await request('SET', '3.acme.pump.01.enabled', true)).ok).toBe(true);
+
+    expect(sim.requests.filter(({ fn }) => [5, 6, 16].includes(fn))).toEqual([
+      expect.objectContaining({ fn: 5, address: 40 }),
+      expect.objectContaining({ fn: 5, address: 30 }),
+    ]);
+    const read = sim.requests.length;
+    await vi.waitFor(() => {
+      expect(sim.requests.length).toBeGreaterThan(read + 4);
+    });
+    expect(await fields()).toEqual([true, 11]);
   });
 });
