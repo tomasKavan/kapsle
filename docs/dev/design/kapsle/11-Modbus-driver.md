@@ -346,6 +346,7 @@ const modbus: ModbusLib = { createModbusTransport, createHwModbusKit };
 const modbusDriver: Plugin<ModuleDescriptor<ModbusDriverConfig>> = ({ Values }) => ({
   meta: { label: { en: 'Modbus' } },
   config: Values.struct({ /* transport: §3 */ }),
+  declaredResources: ({ transport }) => resourcesOf(transport),   // 02 §9: ['serial:/dev/ttyNS0'] or ['tcp:10.0.0.5:502'], none for a relay or a remote; decides the placement (§8)
   isConfigEqual: (a, b) => deepEqual(a.transport, b.transport),
   createInstance: (ctx) => new ModbusDriver(ctx, driverKit.create(ctx), modbus),
 });
@@ -380,9 +381,14 @@ A line that several driver instances need is never shared by one of them exposin
 
 ## 8. Placement: native code and process isolation
 
-RTU's dependency on `serialport` means a `modbus-kit`-based driver on that transport is running native code, in the sense `01 §8` already flags: a crash inside that native binding takes down whichever OS process it's running in, `worker_thread` or `child_process` alike, regardless of which thread triggered it — `worker_thread`'s own isolation guarantee doesn't extend to a native-code fault. Under `child_process`, that fault takes only that one instance's process down; under `worker_thread`, it takes `main` and every other instance sharing that process down with it.
+A driver with a `modbus-rtu` transport always runs in `child_process`: the serial binding under `line-kit` aborts the whole process when it is used in a `worker_thread` (13 §3). `main` places it there because the driver declares a `serial:` resource (02 §9), so the config needs no `run`:
 
-How likely that is in practice is a separate question from whether it's possible, and worth being honest about: `serialport`'s native layer is mature and widely deployed, not the kind of dependency that crashes routinely — this isn't a reason to expect trouble, only a reason the two placements aren't equivalent if it does happen. Whether that residual risk is worth `child_process`'s extra overhead for a given RTU line, versus accepting it for `worker_thread`'s lower cost, is the config author's own call (`01 §3`'s `run:` key) — this file states the consequence, not the answer. Modbus TCP carries no native dependency at all, so this consideration doesn't apply to a pure-TCP driver.
+```yaml
+LINE1: { type: modbus-kit, transport: { kind: modbus-rtu, path: /dev/ttyNS0, baudRate: 19200 } }   # child_process
+GW1:   { type: modbus-kit, transport: { kind: modbus-tcp, host: 10.0.0.5, port: 502 } }            # worker_thread
+```
+
+The cost is one process per serial line, not per driver: drivers that share the line through `modbus-relay` stay in a `worker_thread`. A crash in the native code takes down only the instance that owns the line (01 §8). The other transports use no native code.
 
 ## 9. Testing
 
@@ -407,6 +413,7 @@ Tier 1, `packages/modbus-kit`, against a `FakeLineTransport` scripted with frame
 
 **Tier 2/3 (E2E)** — cases that join modules or touch a transport:
 
+- Placement (§8): in a daemon, a `modbus-rtu` line with no `run`, over the simulator, answers a `CALL` on `MODBUS_RAW`, and its instance runs in `child_process`.
 - `modbus-remote` (§4.1), against a fixture WS API serving a Raw Relay Driver:
   - Every method forwards 1:1; a slave exception arrives as the same `ModbusExceptionKind`.
   - Link down → every call answers `unreachable`, `health()` is `offline`.

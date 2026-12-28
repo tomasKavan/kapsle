@@ -47,6 +47,8 @@ line.health()            // { state: 'reconnecting', consecutiveFailures: 1, las
 
 DTR is on whenever the port is open, after a reconnect too: a converter may take its power from it (18 §6). It is not an option, and a port without DTR opens the same.
 
+**Never in a `worker_thread`.** The binding of `serialport` polls the port on the event loop of the main thread, whichever thread opened it. For a port opened in a worker, the first received byte runs the callback on the wrong thread, and Node aborts the whole process. So `main` places an instance with a serial line in `child_process` (02 §9). For a driver that did not declare its line, `createLineTransport` throws for `kind: 'serial'` in a worker thread, before anything is opened: that instance fails and the daemon goes on.
+
 ## 4. TCP
 
 A plain `net.Socket`. No framing assumptions — `driver-dali`'s Foxtron controller reads the identical ASCII byte stream over this as it does over serial (18 §6); Modbus TCP's own MBAP framing is already unambiguous and length-prefixed, so `modbus-kit` needs nothing extra here either.
@@ -76,6 +78,7 @@ Against the simulator's serial and TCP endpoints (`design/simulator`):
 - Reconnect: a dropped connection (fixture close, or a simulated serial unplug) is retried with backoff; `health()` reports `reconnecting` throughout and `open` once it succeeds — never left at `unknown`.
 - First attempt: with the line down, `open()` resolves and `health()` is `reconnecting`; it goes `open` once the line is back. `close()` ends the retries.
 - `flush()`, serial: bytes that arrived before it never reach `onData` after it resolved; bytes that arrive later do.
+- In a real `Worker` (§3): `createLineTransport` throws for `serial` and the process goes on; for `tcp` it works.
 - `health().consecutiveFailures` resets to 0 on a successful reconnect, and climbs on repeated failures — asserted against a fixture that fails N times before succeeding.
 - No framing behaviour leaks in: a consumer's own multi-write sequence arrives at the fixture's other end as the same bytes, unsegmented by this package into anything message-shaped.
 
