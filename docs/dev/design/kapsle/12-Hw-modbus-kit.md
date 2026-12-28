@@ -227,16 +227,15 @@ A binder never builds a `DeviceType` — the type `kind` names already exists, i
 
 ```ts
 // @kapsle/unipi — modbus-kit is a type-only import (`import type`)
-async function forceCoil(ctx: WireBindCtx, address: number): Promise<CallOutcome<void>> {
-  const r = await ctx.tx.writeSingleCoil({ unitId: ctx.unitId, address, value: true });
-  return r.ok ? { ok: true, result: undefined } : r;
+async function forceCoil(ctx: WireBindCtx, address: number, { deadline }: Request): Promise<CallOutcome<void>> {
+  return ctx.outcomeOf(await ctx.tx.writeSingleCoil({ unitId: ctx.unitId, address, value: true, deadline }));
 }
 
 const sectionWatchdogBinder: Plugin<ModbusKindBinder<SectionWatchdogFields>> = () => ({
   kind: 'unipi.sectionWatchdog',
   bind: (ctx, feature, deviceType) => ({
-    saveConfig: { onCall: () => forceCoil(ctx, feature.channels[0].fields.saveConfig.write.addr) },
-    reset:      { onCall: () => forceCoil(ctx, feature.channels[0].fields.reset.write.addr) },
+    saveConfig: { onCall: (_args, req) => forceCoil(ctx, feature.channels[0].fields.saveConfig.write.addr, req) },
+    reset:      { onCall: (_args, req) => forceCoil(ctx, feature.channels[0].fields.reset.write.addr, req) },
   }),
 });
 export default sectionWatchdogBinder;
@@ -252,6 +251,18 @@ enabled, rebootDetected, timeoutMs    → the generic walk
 
 - A field is never shared: when the binder returns it, all its handlers are the binder's.
 - A `method` the binder does not return has no handler. `bindDevice()` refuses the device, unless the field is `optional()` (09 §3.6).
+
+**A failed `CALL`** answers like a failed `SET`, by the table of §7. `ctx.outcomeOf()` turns the outcome of a write into the answer of the method:
+
+```ts
+// CALL PLC:2.unipi.sectionWatchdog.01.saveConfig
+// writeSingleCoil → timeout                                   → timeout
+// writeSingleCoil → domain-error, 'gateway-path-unavailable'  → unreachable
+// writeSingleCoil → domain-error, 'slave-device-busy'         → bad-payload, detail 'slave-device-busy'
+```
+
+- It resolves `timeout` and `unreachable`, and throws `RejectedPayload` when the device refused. A binder has no kit to take that class from.
+- It sees one write. A method of several writes resolves `timeout` itself when one fails after an earlier one succeeded.
 
 `SectionWatchdogDevice` is a `device` plugin like any other; `hw-modbus-kit` gets it by kind (09 §3.6). A binder is a factory (04 §5.1a) and needs no kit.
 
@@ -518,6 +529,7 @@ interface WireBindCtx {
   readonly tx: ModbusTransport;
   readonly unitId: number;
   readonly cache: ScanCache;
+  outcomeOf(write: CallOutcome<unknown, ModbusExceptionKind>): CallOutcome<void>;   // §8 — what a `CALL` answers after this write; throws RejectedPayload when the device refused it
 }
 
 interface BoundDefinition {
@@ -566,6 +578,7 @@ Tier 1, against a fixture `ResolvedDefinition` and a `FakeModbusTransport` (11 �
 - Handshake dispatch: `handshake: none` never issues a wire call, asserted against the fixture transport's own call log, and skips the firmware check along with identity; a `handshake` name that is no plugin is fatal before any wire traffic; a fixture `modbus-handshake` plugin resolves and runs.
 - Binder resolution: a fixture `modbus-binder` plugin resolves and binds; a kind with no binder plugin takes the generic walk.
 - Binder and walk in one device (§8): a fixture kind with a `channel`, a subscribed `reading` and a `method`, whose binder returns the `method` only, binds; `GET`, `SET` and the event of the value fields work as without a binder, a refused `SET` answers as §7 says, and the `CALL` reaches the binder. A value field the binder returns never reaches the walk. A required `method` it does not return is fatal at `bindDevice()`.
+- A failed `CALL` (§8): a fixture binder's method that writes one coil through `outcomeOf` gives the answer of each row of the table of §7 but the first, with the exception in `detail`. Before `markReady()` the `CALL` answers `unreachable` and sends nothing (§13).
 - Contiguous-struct batching: a struct value backed by contiguous registers writes as exactly one `writeMultipleRegisters` call — never split into per-field writes.
 - `unipi.pwmOpt` binds exactly once regardless of how many `unipi.do` channels the fixture definition declares.
 - A bool in a register without a coil is set with `updateRegister`; the other bits keep their value.
