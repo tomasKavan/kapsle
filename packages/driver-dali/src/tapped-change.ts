@@ -1,5 +1,6 @@
 import type { DaliAddress, DaliFrame } from './frame-model.js';
 import { DaliFrames } from './frames.js';
+import type { GroupChange } from './group-change.js';
 
 /** A setting of a gear that `STORE DTR AS …` writes. */
 export type GearSetting =
@@ -22,7 +23,8 @@ export type TappedTarget = number | 'all';
 export type TappedChange =
   | { readonly kind: 'dtr'; readonly value: number }
   | { readonly kind: 'level'; readonly target: TappedTarget; readonly intensity: number }
-  | { readonly kind: 'setting'; readonly target: TappedTarget; readonly setting: GearSetting };
+  | { readonly kind: 'setting'; readonly target: TappedTarget; readonly setting: GearSetting }
+  | ({ readonly kind: 'group'; readonly target: TappedTarget } & GroupChange);
 
 const settings: readonly GearSetting[] = [
   'fadeTime',
@@ -37,6 +39,10 @@ const settings: readonly GearSetting[] = [
 const settingByOpcode = new Map(
   settings.map((setting) => [STORE_SETTING[setting]({ kind: 'broadcast' }).dataByte, setting]),
 );
+
+// The group number is the low four bits of the opcode.
+const ADD_TO_GROUP = DaliFrames.addToGroup({ kind: 'broadcast' }, 0).dataByte;
+const REMOVE_FROM_GROUP = DaliFrames.removeFromGroup({ kind: 'broadcast' }, 0).dataByte;
 
 /** `undefined` for a group address and for a special command. */
 function targetOf(addressByte: number): TappedTarget | undefined {
@@ -54,6 +60,10 @@ export function tappedChange({ addressByte, dataByte }: DaliFrame): TappedChange
   }
   // OFF
   if (dataByte === 0x00) return { kind: 'level', target, intensity: 0 };
+  const opcode = dataByte & 0xf0;
+  if (opcode === ADD_TO_GROUP || opcode === REMOVE_FROM_GROUP) {
+    return { kind: 'group', target, group: dataByte & 0x0f, member: opcode === ADD_TO_GROUP };
+  }
   const setting = settingByOpcode.get(dataByte);
   return setting === undefined ? undefined : { kind: 'setting', target, setting };
 }

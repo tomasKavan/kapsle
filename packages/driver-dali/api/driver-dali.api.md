@@ -208,6 +208,7 @@ export type DaliGear = DeviceType<{
     readonly maxLevel: ChannelType<number, number, DaliBusExceptionKind>;
     readonly powerOnLevel: ChannelType<number, number, DaliBusExceptionKind>;
     readonly systemFailureLevel: ChannelType<number, number, DaliBusExceptionKind>;
+    readonly groups: ChannelType<readonly number[], readonly number[], DaliBusExceptionKind>;
     readonly status: ReadingType<DaliStatusBits>;
     readonly dimming: ReadingType<string>;
     readonly up: MethodType<void>;

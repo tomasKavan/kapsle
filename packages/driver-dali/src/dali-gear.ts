@@ -20,6 +20,8 @@ export type DaliGear = DeviceType<{
   readonly maxLevel: ChannelType<number, number, DaliBusExceptionKind>;
   readonly powerOnLevel: ChannelType<number, number, DaliBusExceptionKind>;
   readonly systemFailureLevel: ChannelType<number, number, DaliBusExceptionKind>;
+  /** The group numbers of the gear on its own bus, never a bitmask (18 §9.1). */
+  readonly groups: ChannelType<readonly number[], readonly number[], DaliBusExceptionKind>;
   readonly status: ReadingType<DaliStatusBits>;
   /** `up`, `down` or `none`: whether a ramp loop runs (18 §9.3). */
   readonly dimming: ReadingType<string>;
@@ -34,6 +36,7 @@ const { device, channel, method, reading, Values } = createKit('device');
 const refusable = { errorKinds: DALI_BUS_EXCEPTION_KINDS };
 const fade = Values.uint8({ min: 0, max: 15 });
 const level = Values.uint8();
+const groupNumber = Values.uint8({ min: 0, max: 15 });
 
 /** `dali.gear`: one control gear of a bus (18 §9.1). */
 export const DaliGear: DaliGear = device('dali.gear', {
@@ -50,6 +53,7 @@ export const DaliGear: DaliGear = device('dali.gear', {
   maxLevel: { ...channel(level), ...refusable },
   powerOnLevel: { ...channel(level), ...refusable },
   systemFailureLevel: { ...channel(level), ...refusable },
+  groups: { ...channel(Values.array(groupNumber)), ...refusable },
   status: reading(DaliStatusBitsCodec, { subscribe: true }),
   dimming: reading(Values.string({ enumValues: ['up', 'down', 'none'] }), { subscribe: true }),
   up: method('mutates', Values.void),

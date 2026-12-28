@@ -7,7 +7,8 @@ import type { DaliBusHealth } from './dali-bus-health.js';
 import type { DaliController } from './dali-controller.js';
 import { DALI_RAW, type DaliRaw } from './dali-raw.js';
 import type { DaliBusTransaction, DaliFrame } from './frame-model.js';
-import { Gear, type SendEntry } from './gear.js';
+import type { GearRecord, GearRecords } from './gear-records.js';
+import { Gear, type SendEntry, type StoredValues } from './gear.js';
 import { DaliQueue } from './queue.js';
 import { StatusPoll } from './status-poll.js';
 import { tappedChange, type TappedTarget } from './tapped-change.js';
@@ -15,6 +16,7 @@ import { tappedChange, type TappedTarget } from './tapped-change.js';
 export interface DaliBusDeps {
   readonly clock: Clock;
   readonly log: Logger;
+  readonly records: GearRecords;
   /** Runs after each health report of the controller. */
   readonly healthChanged: () => void;
 }
@@ -77,17 +79,28 @@ export class DaliBus {
     );
   }
 
-  /** Binds `bus.<i>.gear.<n>`; on a bound gear it changes the label only. */
-  saveGear(kit: DriverKit, shortAddr: number, label: string | undefined): void {
-    let gear = this.#gears.get(shortAddr);
-    if (gear === undefined) {
-      const at = extendTail(tail(this.root, 'gear'), String(shortAddr));
-      const send: SendEntry = (frames, priority) => this.#queue.run(frames, priority);
-      const { clock, log } = this.#deps;
-      gear = new Gear(at, groupId(`${this.root}/gear`), shortAddr, { clock, log, send });
-      this.#gears.set(shortAddr, gear);
+  /**
+   * Binds `bus.<i>.gear.<n>`; on a bound gear it changes the label only.
+   *
+   * @returns the gear when it was not bound before
+   */
+  saveGear(kit: DriverKit, shortAddr: number, record: GearRecord): Gear | undefined {
+    const bound = this.#gears.get(shortAddr);
+    if (bound !== undefined) {
+      bound.bind(kit, record.label);
+      return undefined;
     }
-    gear.bind(kit, label);
+    const at = extendTail(tail(this.root, 'gear'), String(shortAddr));
+    const send: SendEntry = (frames, priority, settled) =>
+      this.#queue.run(frames, priority, settled);
+    const store = (values: StoredValues) =>
+      this.#deps.records.update(this.index, shortAddr, values);
+    const { clock, log } = this.#deps;
+    const group = groupId(`${this.root}/gear`);
+    const gear = new Gear(at, group, shortAddr, record, { clock, log, send, store });
+    this.#gears.set(shortAddr, gear);
+    gear.bind(kit, record.label);
+    return gear;
   }
 
   removeGear(kit: DriverKit, shortAddr: number): void {
@@ -95,8 +108,11 @@ export class DaliBus {
     this.#gears.delete(shortAddr);
   }
 
-  /** Starts the `status` poll. */
+  /** Starts the startup reconciliation of the bound gears and the `status` poll. */
   start(): void {
+    this.#restore([...this.#gears.values()]).catch((error: unknown) => {
+      this.#deps.log.error('the start-up of the gears failed', error);
+    });
     this.#poll.start(this.#deps.clock);
   }
 
@@ -104,6 +120,11 @@ export class DaliBus {
   halt(): void {
     this.#poll.stop();
     for (const gear of this.#gears.values()) gear.halt();
+  }
+
+  /** One gear at a time: all at once would fill the queue (18 §3.1). */
+  async #restore(gears: readonly Gear[]): Promise<void> {
+    for (const gear of gears) await gear.restore();
   }
 
   async #send(frame: DaliFrame): Promise<CallOutcome<DaliBusTransaction, DaliBusExceptionKind>> {
@@ -120,6 +141,8 @@ export class DaliBus {
       this.#dtr = change.value;
     } else if (change.kind === 'level') {
       for (const gear of this.#named(change.target)) gear.levelSeen(change.intensity);
+    } else if (change.kind === 'group') {
+      for (const gear of this.#named(change.target)) gear.groupSeen(change);
     } else if (this.#dtr !== undefined) {
       for (const gear of this.#named(change.target)) gear.settingSeen(change.setting, this.#dtr);
     }
