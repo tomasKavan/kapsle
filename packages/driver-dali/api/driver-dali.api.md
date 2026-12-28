@@ -4,8 +4,145 @@
 
 ```ts
 
+import { Infer } from '@kapsle/module-sdk';
+import { ValueType } from '@kapsle/module-sdk';
+
+// @public
+export type DaliAddress = {
+    readonly kind: 'short';
+    readonly address: number;
+} | {
+    readonly kind: 'group';
+    readonly group: number;
+} | {
+    readonly kind: 'broadcast';
+};
+
+// @public
+export interface DaliAnswer {
+    readonly garbled: boolean;
+    readonly value?: number;
+}
+
+// @public
+export interface DaliBusTransaction {
+    readonly backward?: DaliAnswer;
+    // (undocumented)
+    readonly forward: DaliFrame;
+    // (undocumented)
+    readonly observedAt: Date;
+    // (undocumented)
+    readonly origin: 'self' | 'other' | 'unknown';
+}
+
+// @public
+export const DaliBusTransactionCodec: ValueType<DaliBusTransaction>;
+
+// @public
+export interface DaliFrame {
+    // (undocumented)
+    readonly addressByte: number;
+    // (undocumented)
+    readonly dataByte: number;
+    readonly sendTwice: boolean;
+}
+
+// @public
+export const DaliFrameCodec: ValueType<DaliFrame>;
+
+// @public
+export const DaliFrames: {
+    dapc(t: DaliAddress, level: number): DaliFrame;
+    off(t: DaliAddress, opts?: {
+        readonly fade?: boolean;
+    }): DaliFrame;
+    up(t: DaliAddress): DaliFrame;
+    down(t: DaliAddress): DaliFrame;
+    stepUp(t: DaliAddress): DaliFrame;
+    stepDown(t: DaliAddress): DaliFrame;
+    recallMaxLevel(t: DaliAddress): DaliFrame;
+    recallMinLevel(t: DaliAddress): DaliFrame;
+    enableDapcSequence(t: DaliAddress): DaliFrame;
+    goToScene(t: DaliAddress, scene: number): DaliFrame;
+    reset(t: DaliAddress): DaliFrame;
+    storeDtrAsFadeTime(t: DaliAddress): DaliFrame;
+    storeDtrAsFadeRate(t: DaliAddress): DaliFrame;
+    storeDtrAsMinLevel(t: DaliAddress): DaliFrame;
+    storeDtrAsMaxLevel(t: DaliAddress): DaliFrame;
+    storeDtrAsPowerOnLevel(t: DaliAddress): DaliFrame;
+    storeDtrAsSystemFailureLevel(t: DaliAddress): DaliFrame;
+    storeDtrAsShortAddress(t: DaliAddress): DaliFrame;
+    storeDtrAsScene(t: DaliAddress, scene: number): DaliFrame;
+    removeFromScene(t: DaliAddress, scene: number): DaliFrame;
+    addToGroup(t: DaliAddress, group: number): DaliFrame;
+    removeFromGroup(t: DaliAddress, group: number): DaliFrame;
+    setDtr(value: number): DaliFrame;
+    initialise(scope: "unaddressed" | "all" | {
+        readonly shortAddress: number;
+    }): DaliFrame;
+    randomise(): DaliFrame;
+    compare(): DaliFrame;
+    withdraw(): DaliFrame;
+    terminate(): DaliFrame;
+    searchAddrH(byte: number): DaliFrame;
+    searchAddrM(byte: number): DaliFrame;
+    searchAddrL(byte: number): DaliFrame;
+    programShortAddress(addr: number): DaliFrame;
+    verifyShortAddress(addr: number): DaliFrame;
+    queryShortAddress(): DaliFrame;
+};
+
+// @public
+export interface DaliQuery<T> {
+    // (undocumented)
+    decode(a: DaliAnswer | undefined): T;
+    // (undocumented)
+    readonly frame: DaliFrame;
+}
+
+// @public
+export type DaliStatusBits = Infer<typeof DaliStatusBitsCodec>;
+
+// @public
+export const DaliStatusBitsCodec: ValueType<{
+    readonly controlGearFailure: boolean;
+    readonly lampFailure: boolean;
+    readonly lampPowerOn: boolean;
+    readonly limitError: boolean;
+    readonly fadeRunning: boolean;
+    readonly resetState: boolean;
+    readonly missingShortAddress: boolean;
+    readonly powerCycleSeen: boolean;
+}>;
+
 // @public
 export const packageName: string;
+
+// @public
+export function queryActualLevel(t: DaliAddress): DaliQuery<{
+    level: number;
+} | {
+    unknown: true;
+}>;
+
+// @public
+export function queryGroups0to7(t: DaliAddress): DaliQuery<{
+    groups: readonly number[];
+} | {
+    unknown: true;
+}>;
+
+// @public
+export function queryGroups8to15(t: DaliAddress): DaliQuery<{
+    groups: readonly number[];
+} | {
+    unknown: true;
+}>;
+
+// @public
+export function queryStatus(t: DaliAddress): DaliQuery<DaliStatusBits | {
+    unknown: true;
+}>;
 
 // (No @packageDocumentation comment for this package)
 
