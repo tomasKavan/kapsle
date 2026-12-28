@@ -377,14 +377,14 @@ A successful `SET`'s own requested value is written straight into the cache — 
 `UP`/`DOWN` are each a single ~200ms ramp-and-stop, not a continuous action (per the standard's own timing) — continuous dimming is this driver re-issuing the same command back-to-back. `up()`/`down()` starts a `scheduleRepeating(clock, 200ms, 'skip', ...)` loop (each send is a `'set'`-priority queue entry) that keeps sending the same command until one of these ends it:
 
 - `stop()` is called, or a 10 s deadline passes;
-- a `SET` of the gear's `@` (21-01 §3.1);
+- a `SET` of `@`, of the gear or of a group it is a current member of (21-01 §3.1, §9.4);
 - the gear's own cached intensity is at `maxLevel` or above (`up`), at `minLevel` or below (`down` — `DOWN` never crosses into off, matching §9.2's off/minLevel split). This is checked before every frame, the first one too. While the intensity or the limit is unknown, it does not end the loop.
 
 `dimming` reflects `'up'|'down'|'none'` for exactly as long as the loop runs, emitted on every transition.
 
-**The level during a loop is not known.** `UP`/`DOWN` have no backward frame, and the driver neither asks nor estimates: mid-loop only the traffic tap or a group `SET` (§9.4) changes the cached intensity. So a loop usually ends by `stop()` or after 10 s; a gear that reaches its limit earlier stays there, and further frames do nothing.
+**The level during a loop is not known.** `UP`/`DOWN` have no backward frame, and the driver neither asks nor estimates: mid-loop only the traffic tap changes the cached intensity. So a loop usually ends by `stop()` or after 10 s; a gear that reaches its limit earlier stays there, and further frames do nothing.
 
-One `queryActualLevel` updates the cache 200 ms after the last frame, when its ramp is over. It is not sent when a `SET` of `@` has succeeded since that frame — its value is the cache (§10), and the gear may still be fading — or when a new loop has started, which ends with its own.
+One `queryActualLevel` updates the cache 200 ms after the last frame, when its ramp is over. It is not sent when a `SET` of `@`, the gear's or such a group's, has succeeded since that frame — its value is the cache (§10), and the gear may still be fading — or when a new loop has started, which ends with its own.
 
 ```text
 cache 100, maxLevel 254   up()      → dimming 'up'; UP every 200 ms; intensity stays 100
@@ -393,11 +393,26 @@ cache 100, maxLevel 254   up()      → dimming 'up'; UP every 200 ms; intensity
 
 ### 9.4. `DaliGroup` — `bus.<i>.group.<0-15>`, all 16 always bound
 
-Mirrors `DaliGear`'s `@`/`fadeTime`/`fadeRate`/`powerOnLevel`/`systemFailureLevel`/`up`/`down`/`stop`/`dimming` exactly, on the same bus as its members (a group number is local to one bus — bus 0's group 3 and bus 1's group 3 are unrelated). Differs in two ways: `minLevel`/`maxLevel` are `reading`-only here (never `channel`) — computed live as the lowest `minLevel`/highest `maxLevel` over the group's own current members, never written through this field directly (a group-addressed `STORE DTR AS MIN/MAX LEVEL` is still reachable via `DALI_RAW.send` if genuinely needed — this convenience field just isn't how). And a group's own `@`/`fadeTime`/`fadeRate`/`powerOnLevel`/`systemFailureLevel` cache is **sticky**: set only by a direct write to the group, never re-derived from a member's own later, individually-addressed change — but the reverse direction does propagate: a successful group `SET` writes the same value into every current member gear's own cache too (from `groups`, §9.1) and emits for each, so a client watching one gear stays in sync without polling. No `groups`/`status` fields — a group has no failure state of its own to report.
+Mirrors `DaliGear`'s `@`/`fadeTime`/`fadeRate`/`powerOnLevel`/`systemFailureLevel`/`up`/`down`/`stop`/`dimming` exactly, on the same bus as its members (a group number is local to one bus — bus 0's group 3 and bus 1's group 3 are unrelated). Differs in three ways. The level after `up`/`down` is read from the members (below). `minLevel`/`maxLevel` are `reading`-only here (never `channel`) — computed live as the lowest `minLevel`/highest `maxLevel` over the group's own current members, unknown with no current member or while one member's limit is unknown, never written through this field directly (a group-addressed `STORE DTR AS MIN/MAX LEVEL` is still reachable via `DALI_RAW.send` if genuinely needed — this convenience field just isn't how). And a group's own `@`/`fadeTime`/`fadeRate`/`powerOnLevel`/`systemFailureLevel` cache is **sticky**: set only by a direct write to the group or after its own `up`/`down`, never by a broadcast, never re-derived from a member's own later, individually-addressed change — but the reverse direction does propagate: a successful group `SET` writes the same value into every current member gear's own cache too (from `groups`, §9.1) and emits for each, so a client watching one gear stays in sync without polling. No `groups`/`status` fields — a group has no failure state of its own to report.
 
 **Current members** are the saved gears on this bus that have the group in their real groups (§5.2) or, while those are unknown, in their record (§11.1). A group `SET` of `fadeTime` or `fadeRate` first reads the groups of every saved gear where they are unknown, because these two fields are also written to the members' records. Other group `SET`s use what is known and read nothing.
 
 A gear whose groups stay unknown, and that has none in its record, is not a member: its cache and record stay, and the group `SET` goes on. A silent gear most likely did not hear the group's frames either, so its record still matches it.
+
+**The level after a group's `up`/`down`.** All members answer a group-addressed query at once, which is garbled when they differ (§5). So the group itself is never queried:
+
+- Each `UP`/`DOWN` sent to the group makes the group's cached `intensity` unknown: `GET` answers `unreachable`, no event is sent, and the loop goes on (§9.3).
+- 200 ms after the last frame, each current member gets one `queryActualLevel`, one at a time, which updates its own cache. The rules of §9.3 for not sending it apply to the group's `@` and loop, and to each member's own.
+- When every current member has answered the same level, it is the group's `intensity` too. Otherwise that stays unknown until a `SET` or a tapped level.
+
+```text
+maxLevel 254; group.2 SET 254, down(), stop()   → gears 5 and 7 are queried
+          both answer 180         → gears and group: 180, emitted
+          180 and 176             → gear 5: 180, gear 7: 176, group unknown
+group.2 up()                      → UP is sent in both cases
+```
+
+**A group `SET` of `@` during a loop** ends the loop of the group and of every current member, as the gear's own `SET` does. A `SET` of one member's `@` does not end the group's loop, which also drives the others.
 
 A group `SET` of `powerOnLevel` or `systemFailureLevel` sends the same commands as the gear's own (§9.1), group-addressed. A gear that is also written through its short address, or through another group, keeps whichever was written last — the administrator's to avoid.
 
@@ -406,7 +421,7 @@ A group `SET` of `powerOnLevel` or `systemFailureLevel` sends the same commands 
 A DALI bus is slow (~1200 bps) and shared with other masters (DALI is explicitly multi-master, §6) — scanning every gear the way `hw-modbus-kit`'s `ScanCache` scans registers (12 §9) would congest it, not just waste cycles. So the update strategy inverts hw-modbus-kit's own default:
 
 - **A successful `SET`'s own requested value is the cache update.** No read-back `QUERY ACTUAL LEVEL` round trip after a plain write — the bus transaction's own success is the confirmation, per the design note that started this section.
-- **The raw traffic tap (§8) freshens the cache reactively, best-effort.** A `DaliBusTransaction` this driver recognizes as addressed to a known gear/group on that same bus (any origin) updates that field's cache the same way a `SET` would — this is how another controller's or a wall switch's change is ever seen at all, short of polling. A transaction never crosses buses: it only ever updates the cache of the bus it was actually observed on.
+- **The raw traffic tap (§8) freshens the cache reactively, best-effort.** A `DaliBusTransaction` this driver recognizes as addressed to a known gear/group on that same bus (any origin) updates that field's cache the same way a `SET` would, for a group also its current members' (§9.4) — this is how another controller's or a wall switch's change is ever seen at all, short of polling. A transaction never crosses buses: it only ever updates the cache of the bus it was actually observed on.
 - **The one genuine background poll is sparse and narrow: `status` only**, per bus — lamp/ballast failure is the one thing neither a `SET`'s own success nor the traffic tap can ever surface, since nothing generates bus traffic for a lamp quietly failing on its own. A round runs at start and then every 5 minutes (`scheduleRepeating`, `'skip'`); the interval is fixed, with no config key. It sends one `queryStatus` per saved gear, each when the one before is done: 64 at once would fill the queue (§3.1), and a client's `SET` would get `buffer-full`.
 - **Staleness** (`08 §2`'s "no value yet ≠ value 0", carried over from `hw-modbus-kit`'s `polled` convention) means "never yet confirmed by any of the above," not "older than N seconds" — the same definition 12 §9 already settled on, just fed by different sources here.
 
@@ -416,7 +431,7 @@ For every gear and group with a record in the KV-store (§11.1) on `configure()`
 
 The real groups of every saved gear are read, same priority, also when its record has no `groups`: a group must know its members (§9.4).
 
-It **never pushes `intensity`**: a restart of kapsle does not change a light. Levels are read back (`queryActualLevel`, same priority) instead. Example: kapsle restarts at 03:00 while a gear is off — the gear stays off, and the cache learns level 0 from the read-back.
+It **never pushes `intensity`**: a restart of kapsle does not change a light. The level of every saved gear is read back (`queryActualLevel`, same priority) instead. A group's is not (§9.4): it is unknown until a `SET`, a tapped level or its own `up`/`down`. Example: kapsle restarts at 03:00 while a gear is off — the gear stays off, and the cache learns level 0 from the read-back.
 
 ## 11. Device management and commissioning
 
@@ -477,7 +492,10 @@ Tier 1, against a `FakeLineTransport` (13 §7.1) and a `FakeDaliController` (§1
 - Answer classification: no `backward` at all, `backward.garbled`, and `backward.value` are three distinct, correctly-decoded fixture cases — never conflated (08 §2's rule, exercised here).
 - Cache: a `SET`'s own success updates `@` with no fixture "read-back" call ever issued; a fixture traffic-tap transaction addressed to a known gear updates its cache the same way; `status`'s poll is the only recurring fixture-transport traffic in an otherwise idle test: one `queryStatus` per saved gear at start and again after 5 minutes, never two of them waiting.
 - Group propagation: a group `SET` updates every current member's own cache and emits per-member events; a later individual gear `SET` never retroactively changes the group's own sticky cache.
-- Group aggregate `minLevel`/`maxLevel`: recomputed correctly as membership changes, rejected as a `SET` target (read-only).
+- Tap and groups: a tapped level to a group address updates the group and its current members; a tapped broadcast updates the gears and no group.
+- Group aggregate `minLevel`/`maxLevel`: recomputed correctly as membership changes, unknown with no member or one unknown limit, rejected as a `SET` target (read-only).
+- Group `up()`/`down()`/`stop()` (§9.4): after the first frame the group's `intensity` is `unreachable`; 200 ms after the last one each current member is queried once, never two waiting, and no query goes to the group address. Equal answers set the group's level; different ones, or a silent member, leave it unknown and the next `up()` sends a frame. A successful group `SET` ends the loop with no query. A member whose own `@` was `SET` after the last frame is not queried.
+- A group `SET` of `@` ends a member's running loop: with no query when it succeeds, with one when it fails. A member's own `SET` leaves the group's loop running.
 - `up()`/`down()`/`stop()`: `dimming` transitions `'none'→'up'→'none'` correctly; a fixture gear already at `maxLevel` never issues a first `up()` frame at all; `stop()` mid-sequence issues exactly one `queryActualLevel` to reconcile, 200 ms after the last frame. The loop's own frames cause no `queryActualLevel` and no `intensity` event; a tapped level at the limit ends the loop; with an unknown limit it ends after 10 s; a successful `SET` of `@` ends it with no query, a failed one with one.
 - **Multi-bus:** a fixture `DaliControllerFactory` returning a 2-entry map binds `bus.0.raw`/`bus.1.raw` and each one's own `gear`/`group` tails independently; a fixture transaction observed on bus 0 never updates bus 1's cache, even addressed to the same short address.
 - **`$health` aggregation:** bus 0 `degraded` + bus 1 `online` ⇒ this driver's own `$health` reports `degraded`; both `online` ⇒ `online`; `bus.<i>.raw.health` always reflects only its own bus's `DaliController`, never the aggregate.
@@ -486,7 +504,7 @@ Tier 1, against a `FakeLineTransport` (13 §7.1) and a `FakeDaliController` (§1
 - Status and level queries (§5.2): each status bit alone sets its own field and no other; a level of 0 and of 254 is a level, 255 is unknown.
 - Groups query (§5.2): both halves give one array; one half silent or garbled is unknown, and a `SET` of `groups` that needs it answers `unreachable` with no ADD/REMOVE frame sent.
 - Group members (§9.4), for a saved gear whose record has a `fadeTime` but no `groups`, and which is in group 2 on the bus: its groups are read at `configure()`, those of a new gear after `saveDevice`; `group.2.fadeTime` SET 5 writes its record too, and after a restart the last `fadeTime` sent to it is 5. The same when it is silent at start-up and answers at the group `SET`. When it stays silent, the `SET` succeeds and its cache and record are unchanged; with group 2 in its record it counts as a member. A group `SET` of `@` sends no groups query.
-- Startup reconciliation: a fixture gear restored from a KV fixture is re-pushed to its own bus's transport at `configure()`, not merely re-cached; only stored values are pushed, groups before gears, never a level; a `SET` of `fadeTime` while the re-push waits is not undone by it, on a gear and on a group.
+- Startup reconciliation: a fixture gear restored from a KV fixture is re-pushed to its own bus's transport at `configure()`, not merely re-cached; only stored values are pushed, groups before gears, never a level; the levels of the gears are read, a group's is `unreachable`; a `SET` of `fadeTime` while the re-push waits is not undone by it, on a gear and on a group.
 - Records (§11.1): a successful `SET` of `fadeTime`, `fadeRate` or `groups` is in `FakeKv` before the answer, a failed one is not; a `SET` of a level and a tapped transaction store nothing; a group `SET` writes its own and its members' records in one `batch`; `saveDevice` on a saved gear keeps its `fadeTime`; `removeGear` deletes the record.
 - `dali-foxtron-ASCII`: checksum computed and verified against the datasheet's own worked example (11's own precedent for citing a vendor example verbatim); type-11/13/14 correctly resolve `origin: 'self'`; `sendTwice` and `more` set the `2x` and `S` bits of message `11`; a sequence cut short sends message `10`; type-5 sub-codes map onto the right `DaliBusHealth.detail`; `create()` always returns a one-entry map at `busIndex: 0`.
 - `dali-foxtron-ASCII`, outcomes (§6.1): each row of the table; a shorter `deadline` ends the `send` earlier, a longer one does not extend it; after a `timeout` the frame was written once; a confirmation of another frame, and a late one, go to `onTraffic` and end no wait; a `2x` frame gives one transaction with one confirmation and with two, and the same frame sent again succeeds in both cases; a 24-bit frame does not reach `onTraffic`.
