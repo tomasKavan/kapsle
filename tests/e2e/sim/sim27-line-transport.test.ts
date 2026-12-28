@@ -1,7 +1,11 @@
+import { Worker } from 'node:worker_threads';
+import type { LineTransportConfig } from '@kapsle/line-kit';
 import { expect, onTestFinished, vi } from 'vitest';
 
 import { e2e, makeConfig } from '../harness/define.js';
 import { startSimulatedLine, type SimulatedLine } from '../harness/line-kit.js';
+import type { LineWorkerMessage } from '../harness/line-worker.js';
+import { startSimulatedRawLine } from '../harness/platform-sim.js';
 
 const config = makeConfig({
   id: 'line-transport',
@@ -33,7 +37,64 @@ async function exchange(h: SimulatedLine, got: () => Buffer, text: string): Prom
   });
 }
 
+/** Starts the line of `config` in a real `Worker`, and collects what the worker reports. */
+function startInWorker(config: LineTransportConfig) {
+  const worker = new Worker(new URL('../harness/line-worker.ts', import.meta.url), {
+    workerData: config,
+  });
+  onTestFinished(async () => {
+    await worker.terminate();
+  });
+  const messages: LineWorkerMessage[] = [];
+  const failures: unknown[] = [];
+  worker.on('message', (message: LineWorkerMessage) => {
+    messages.push(message);
+  });
+  worker.on('error', (error) => {
+    failures.push(error);
+  });
+  return { messages, failures };
+}
+
+/** Starting a thread and loading the packages in it take real time. */
+const WAIT = { timeout: 10_000, interval: 10 };
+
 e2e(config, (test) => {
+  test('[13 §7] in a worker thread, createLineTransport throws for serial and the process goes on', async () => {
+    const far = await startSimulatedRawLine({ transport: 'serial' });
+    if (far.endpoint.kind !== 'serial') throw new Error('not a serial line');
+
+    const worker = startInWorker({ kind: 'serial', path: far.endpoint.path, baudRate: 115200 });
+
+    await vi.waitFor(() => {
+      expect(worker.messages).toHaveLength(1);
+    }, WAIT);
+    expect(worker.messages[0]).toMatchObject({ type: 'refused' });
+    expect(worker.failures).toEqual([]);
+  });
+
+  test('[13 §7] in a worker thread, a tcp line works', async () => {
+    const far = await startSimulatedRawLine({ transport: 'tcp' });
+    if (far.endpoint.kind !== 'tcp') throw new Error('not a tcp line');
+    const { host, port } = far.endpoint;
+
+    const worker = startInWorker({ kind: 'tcp', host, port });
+    const got = () =>
+      Buffer.concat(
+        worker.messages.flatMap((message) => (message.type === 'data' ? [message.bytes] : [])),
+      );
+
+    await vi.waitFor(() => {
+      expect(worker.failures).toEqual([]);
+      expect(worker.messages[0]).toEqual({ type: 'open', state: 'open' });
+      expect(Buffer.from(far.received)).toEqual(bytes('ping'));
+    }, WAIT);
+    far.send(bytes('pong'));
+    await vi.waitFor(() => {
+      expect(got()).toEqual(bytes('pong'));
+    }, WAIT);
+  });
+
   for (const kind of ['tcp', 'serial'] as const) {
     test(`[13 §7] a dropped line is retried and data flows again, over ${kind}`, async () => {
       const { h, got } = await start(kind);
