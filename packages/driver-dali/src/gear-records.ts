@@ -1,0 +1,77 @@
+import { Values, type KvClient, type Logger } from '@kapsle/module-sdk';
+
+/** What the kv-store holds per saved gear (18 §11.1). */
+const GearRecordCodec = Values.struct({
+  label: Values.optional(Values.string()),
+  fadeTime: Values.optional(Values.uint8({ min: 0, max: 15 })),
+  fadeRate: Values.optional(Values.uint8({ min: 0, max: 15 })),
+  groups: Values.optional(Values.array(Values.uint8({ min: 0, max: 15 }))),
+});
+
+export interface SavedGear {
+  readonly busIndex: number;
+  readonly shortAddr: number;
+  readonly label: string | undefined;
+}
+
+/** The key of a record is the tail of its device. */
+const key = (busIndex: number, shortAddr: number): string =>
+  `bus.${String(busIndex)}.gear.${String(shortAddr)}`;
+
+const GEAR_KEY = /^bus\.(\d+)\.gear\.(\d+)$/;
+
+/** The records of the saved gears (18 §11.1). */
+export class GearRecords {
+  readonly #kv: KvClient;
+  readonly #log: Logger;
+
+  constructor(kv: KvClient, log: Logger) {
+    this.#kv = kv;
+    this.#log = log;
+  }
+
+  /** Every saved gear; a record that cannot be read is logged and left out. */
+  async list(): Promise<readonly SavedGear[]> {
+    const saved: SavedGear[] = [];
+    for (const found of await this.#kv.list()) {
+      const match = GEAR_KEY.exec(found);
+      if (match === null) continue;
+      const busIndex = Number(match[1]);
+      const shortAddr = Number(match[2]);
+      if (shortAddr > 63) continue;
+      const record = await this.#read(found);
+      if (record !== undefined) saved.push({ busIndex, shortAddr, label: record.label });
+    }
+    return saved;
+  }
+
+  /**
+   * Creates the record, or changes its label and keeps the rest.
+   *
+   * @returns the label now stored
+   */
+  async save({ busIndex, shortAddr, label }: SavedGear): Promise<string | undefined> {
+    const at = key(busIndex, shortAddr);
+    const old = await this.#read(at);
+    const record = {
+      label: label ?? old?.label,
+      fadeTime: old?.fadeTime,
+      fadeRate: old?.fadeRate,
+      groups: old?.groups,
+    };
+    await this.#kv.set(at, GearRecordCodec.codec.encode(record));
+    return record.label;
+  }
+
+  async delete(busIndex: number, shortAddr: number): Promise<void> {
+    await this.#kv.delete(key(busIndex, shortAddr));
+  }
+
+  async #read(at: string) {
+    const value = await this.#kv.get(at);
+    if (value === undefined) return undefined;
+    if (GearRecordCodec.codec.validate(value)) return GearRecordCodec.codec.decode(value);
+    this.#log.warn('a gear record cannot be read', { key: at });
+    return undefined;
+  }
+}
