@@ -4,9 +4,11 @@ import {
   createKit,
   deadlineFrom,
   driverId,
+  messageId,
   millis,
   tail,
   type CallOutcome,
+  type ResponseError,
   type Value,
 } from '@kapsle/module-sdk';
 import { fakeContext, type FakeContext } from '@kapsle/module-sdk/testing';
@@ -115,6 +117,10 @@ interface Script {
   /** `undefined`: the method succeeds. */
   answer: (unitId: number) => Failure | undefined;
   health: (unitId: number | undefined) => Promise<CallOutcome<ModbusRawHealth>>;
+  /** What the messaging layer answers to a method instead of the owner (05 §8). */
+  refusal?: Exclude<ResponseError['kind'], 'domain-error'>;
+  /** A method `CALL` gets no answer at all. */
+  silent?: boolean;
 }
 
 function healthy(state: ModbusHealth['state']): Promise<CallOutcome<ModbusRawHealth>> {
@@ -156,7 +162,16 @@ function makeOwner(consumer: FakeContext) {
   };
 
   consumer.messaging.peer(RS, {
-    onRequest: (req) => ctx.messaging.request(req),
+    onRequest: (req) => {
+      const method = req.method === 'CALL' && req.address !== address(RS, tail('raw.health'));
+      if (method && script.silent === true) return new Promise(() => undefined);
+      if (method && script.refusal !== undefined) {
+        const error = { kind: script.refusal, detail: 'refused by the messaging layer' };
+        const id = messageId('refusal');
+        return Promise.resolve({ v: 1, id, re: id, ok: false, error });
+      }
+      return ctx.messaging.request(req);
+    },
     onEmit: ctx.messaging.onEmit,
     expand: ctx.messaging.expand,
   });
@@ -332,6 +347,61 @@ describe('the requests of a modbus-relay facade', () => {
     expect(calls(ctx)[0]?.deadline).toEqual(deadline);
   });
 
+  it.each([
+    { refusal: 'not-ready', kind: 'unreachable' },
+    { refusal: 'unknown-address', kind: 'unreachable' },
+    { refusal: 'deadline-exceeded', kind: 'timeout' },
+    { refusal: 'link-down', kind: 'timeout' },
+  ] as const)(
+    '[05 §8] a write the messaging layer answers `$refusal` is `$kind`',
+    async ({ refusal, kind }) => {
+      const { owner, t } = await matched();
+      owner.script.refusal = refusal;
+
+      expect(await t.writeSingleRegister({ ...AT, value: 7 })).toMatchObject({ ok: false, kind });
+    },
+  );
+
+  it('[05 §8] a link that drops under a write in flight is `timeout`', async () => {
+    const { ctx, owner, t } = await matched();
+    owner.script.silent = true;
+    const write = t.writeSingleRegister({ ...AT, value: 7 });
+    await settle(owner.ctx, ctx);
+
+    ctx.messaging.linkDown(RS);
+
+    expect(await write).toMatchObject({ ok: false, kind: 'timeout' });
+  });
+
+  it('[05 §8] with the link down after the check matched: `unreachable`, no `CALL`', async () => {
+    const { ctx, owner, t } = await matched();
+    ctx.messaging.linkDown(RS);
+    await settle(owner.ctx, ctx);
+
+    expect(await t.writeSingleRegister({ ...AT, value: 7 })).toMatchObject({
+      ok: false,
+      kind: 'unreachable',
+    });
+
+    expect(calls(ctx, { health: true })).toEqual([]);
+    expect(t.health(3).state).toBe('offline');
+  });
+
+  it('[09 §6] `raw` in `$unreachable` is no match; requests pass once it is out', async () => {
+    const { ctx, owner, t } = await matched();
+
+    owner.kit.setReachable([tail('raw')], false);
+    await settle(owner.ctx, ctx);
+
+    expect(await read(t)).toMatchObject({ ok: false, kind: 'unreachable' });
+    expect(t.health().state).toBe('offline');
+    expect(calls(ctx, { health: true })).toEqual([]);
+
+    owner.kit.setReachable([tail('raw')], true);
+    await settle(owner.ctx, ctx);
+    expect(await read(t)).toEqual(OK);
+  });
+
   it('[11 §9] one step outside the limits rejects with `RejectedPayload`, no `CALL`', async () => {
     const { ctx, t } = await matched();
     const at = { unitId: 1, address: 0 };
@@ -454,6 +524,34 @@ describe('the health of a modbus-relay facade', () => {
     await settle(owner.ctx, ctx);
 
     expect(t.health(3).state).toBe('degraded');
+  });
+
+  it('[11 §4] a request whose deadline has passed does not wait for the health read', async () => {
+    const { ctx, owner, t } = await matched();
+    owner.script.silent = true;
+    owner.script.health = () => new Promise(() => undefined);
+    const settled: unknown[] = [];
+    const deadline = deadlineFrom(ctx.clock, millis(200));
+    void t
+      .readHoldingRegisters({ unitId: 3, address: 16, count: 2, deadline })
+      .then((outcome) => settled.push(outcome));
+
+    await ctx.clock.advance(millis(200));
+    await settle(owner.ctx, ctx);
+
+    expect(settled).toMatchObject([{ ok: false, kind: 'timeout' }]);
+  });
+
+  it('[11 §4] a late health read does not undo a later answered request', async () => {
+    const { ctx, owner, t, answer } = await hangingHealthRead();
+    await ctx.clock.advance(millis(200));
+    owner.script.answer = () => undefined;
+    expect(await read(t)).toEqual(OK);
+
+    answer(await healthy('offline'));
+    await settle(owner.ctx, ctx);
+
+    expect(t.health(3).state).toBe('online');
   });
 
   it('[11 §4] a request held back by the check sets the unit `offline`', async () => {

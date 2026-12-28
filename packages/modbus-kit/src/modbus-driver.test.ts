@@ -303,6 +303,7 @@ describe('the descriptor of the `modbus-kit` driver', () => {
     { ...RTU, ...tuned, dataBits: 7, stopBits: 2, parity: 'even' },
     RELAY,
     { kind: 'modbus-remote', url: 'wss://plc1/api', driverId: 'rs485-1' },
+    { kind: 'modbus-remote', url: 'wss://plc1/api', driverId: 'rs485-1', timeoutMs: 100 },
   ])('[11 §4] accepts the transport %j', async (transport) => {
     const { config } = await descriptor();
 
