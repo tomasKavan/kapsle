@@ -64,6 +64,8 @@ export class FoxtronController implements DaliController {
   #waiting: Waiting | undefined;
   /** A `2x` frame confirmed once: a second confirmation of it is dropped (18 §6.1). */
   #confirmed: DaliFrame | undefined;
+  /** A `more` frame went out and no later frame has completed the sequence. */
+  #sequenceOpen = false;
   /** The `lastOpenAt` of the line the power status was last asked on. */
   #askedOn: Millis | null = null;
   /** Ends the wait for the power status. */
@@ -93,6 +95,7 @@ export class FoxtronController implements DaliController {
     this.#closed.abort();
     this.#powerWait?.abort();
     this.#waiting?.end({ ok: false, kind: 'unreachable', detail: 'the controller is closed' });
+    this.#endSequence();
     return Promise.resolve();
   }
 
@@ -103,7 +106,7 @@ export class FoxtronController implements DaliController {
     }
     if (this.#closed.signal.aborted || this.#line.health().state !== 'open') {
       this.#lookAtLine();
-      this.#endSequence(opts);
+      this.#endSequence();
       return Promise.resolve({ ok: false, kind: 'unreachable', detail: 'the line is not open' });
     }
     if (this.#confirmed !== undefined && sameBytes(this.#confirmed, frame)) {
@@ -122,7 +125,8 @@ export class FoxtronController implements DaliController {
           this.#waiting = undefined;
           over.abort();
           // before the caller goes on, so that nothing is written in between
-          if (!outcome.ok) this.#endSequence(opts);
+          if (!outcome.ok) this.#endSequence();
+          else if (opts?.more !== true) this.#sequenceOpen = false;
           resolve(outcome);
         },
       };
@@ -134,6 +138,7 @@ export class FoxtronController implements DaliController {
       const parameter = (opts?.more === true ? 0b10 : 0) | (frame.sendTwice ? 0b01 : 0);
       // Message `11`, priority 0 (the converter picks it), 16 bits (protocol v1.7 §4.2).
       const data = [0x0b, 0x00, 0x10, frame.addressByte, frame.dataByte, parameter];
+      if (opts?.more === true) this.#sequenceOpen = true;
       this.#write(data, () => {
         waiting.end({
           ok: false,
@@ -164,8 +169,10 @@ export class FoxtronController implements DaliController {
   }
 
   /** A sequence cut short is closed, so other masters get the bus back (18 §6). */
-  #endSequence(opts: DaliSendOptions | undefined): void {
-    if (opts?.more === true && !this.#closed.signal.aborted) this.#write(END_SEQUENCE);
+  #endSequence(): void {
+    if (!this.#sequenceOpen) return;
+    this.#sequenceOpen = false;
+    this.#write(END_SEQUENCE);
   }
 
   /** Runs `then` after `ms`, unless `signal` aborts first. */
