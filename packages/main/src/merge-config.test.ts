@@ -24,14 +24,29 @@ describe('mergeConfig: static and dynamic', () => {
       PLC: {
         type: 'onboard',
         run: 'worker_thread',
+        runLeftOut: true,
         body: { source: 'autogen' },
         source: 'dynamic',
       },
       kv: DEFAULT_KV,
     });
     expect(merged.apis).toEqual({
-      ws: { type: 'ws', run: 'worker_thread', drivers: ['*', 'main'], body: {}, source: 'static' },
-      mqtt: { type: 'mqtt', run: 'worker_thread', drivers: ['PLC'], body: {}, source: 'dynamic' },
+      ws: {
+        type: 'ws',
+        run: 'worker_thread',
+        runLeftOut: true,
+        drivers: ['*', 'main'],
+        body: {},
+        source: 'static',
+      },
+      mqtt: {
+        type: 'mqtt',
+        run: 'worker_thread',
+        runLeftOut: true,
+        drivers: ['PLC'],
+        body: {},
+        source: 'dynamic',
+      },
     });
   });
 
