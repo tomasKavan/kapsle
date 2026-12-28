@@ -139,7 +139,7 @@ function decodeValue(schema: ValueSchema, node: ResolvedNode, ctx: WireBindCtx):
     case 'struct':
       return Object.fromEntries(Object.entries(schema.fields).map(([k, sub]) =>
         k === 'polled'
-          ? [k, ctx.cache.polledStatus(blockOf(node))]        // the block of the struct's first read address — §5
+          ? [k, polledOf(node, ctx)]                          // from the blocks the struct reads — "`polled` of a reading" below
           : [k, decodeValue(sub, node.members[k], ctx)]));
     case 'union': {
       const code = ctx.cache.get(node.tag.read);
@@ -208,7 +208,21 @@ SET { mode: 'current20', value: 8 }    3000 = 0 → 1019 = 1 → 3000 = 8       
 // writeSingleCoil → domain-error, 'slave-device-busy'   → bad-payload, detail 'slave-device-busy'
 ```
 
-`ResolvedAddress` carries its own `blockId`, so the `polled` case is a direct lookup. `blockId` is never a property of `WireBindCtx` itself (§10).
+**`polled` of a reading.** The registers of one reading can be in several blocks. `polledOf` takes the `blockId` of every address the value is read from now: of a union, the mode and the members of the current variant only.
+
+- `stale` is true when any of these blocks is stale (§9).
+- `readAt` is the one of the first address, in the order of the schema. A union gives its members before its mode, so `readAt` is the mode's only when the variant has no value.
+
+```text
+unipi.ai, M527 section 2: value at 6, mode at 1019, two blocks
+the block of the value fails           → stale: true,  readAt stays at the last good read of the value
+the block of the mode fails            → stale: true,  readAt goes on with the value
+mode 'off', the block of 6 fails       → stale: false, readAt of the mode: 6 is not read
+
+unipi.di: value in a fast block, counter in a slow one
+the input changes                      → readAt of `value`; 21-03 §3 times a press by it
+the block of the counter fails         → stale: true,  readAt goes on with `value`
+```
 
 A worked trace against §3's `unipi.do` feature, `onSet({ mode: 'pwm', value: 4000 })`: `decodeValue`/`encodeValue` walk `DOValue`'s `union` arm, resolve `variant: pwm` to `code: 1`, write register 30+`channelIndex` (`pwm.value`, one register) first, then holding register 2 (`mode`). Against `unipi.ao`'s feature from the same board, `onSet({ mode: 'current20', value: 8 })` on AO1: the `current20` option lists `channels: [3, 4]`, so it is not among channel 1's options, and `encodeValue` throws `RejectedPayload` before either register write.
 
@@ -314,7 +328,7 @@ Owned entirely by this file. `driver-kit` does not provide a generic scan/stalen
 // @kapsle/modbus-kit — hw-modbus-kit
 interface ScanCache {
   get(addr: ResolvedAddress): number | boolean | undefined;        // §6's stages 1–3 applied; undefined until the block's first successful scan — the caller answers `unreachable`
-  polledStatus(blockId: string): { readAt: Date; stale: boolean };  // §5's `polled` field, one call
+  polledStatus(blockId: string): { readAt: Date; stale: boolean };  // of one block; §7 makes the `polled` of a reading from it
   patch(addr: ResolvedAddress, value: number | boolean): void;     // a successful SET updates the cache at once; the next scan confirms it
 }
 
@@ -390,7 +404,7 @@ SET { mode: 'bool', value: true }     → written as always · $unreachable: []
 
 It is reachable again once the register holds the code of an option, from a scan or a `SET`. The warning is logged when the device enters this state, not at every scan.
 
-`stale` is deliberately **not** "older than N seconds" — it's "the most recent scan attempt for this block failed, or none has ever succeeded." A block that scans successfully once and is then never touched again (a driver bug, say) reports `stale: false` forever; that's a gap to know about, not one this file closes.
+`stale` of a block is deliberately **not** "older than N seconds" — it's "the most recent scan attempt for this block failed, or none has ever succeeded." A block that scans successfully once and is then never touched again (a driver bug, say) reports `stale: false` forever; that's a gap to know about, not one this file closes.
 
 ## 10. Handshake
 
@@ -564,6 +578,7 @@ Tier 1, against a fixture `ResolvedDefinition` and a `FakeModbusTransport` (11 �
 - Schema-walk roundtrip: a struct with a nested struct field, and a union whose active variant is picked from a live `mode` register, both decode and encode correctly; a union field path that doesn't match the current variant is never fabricated.
 - `polled` synthesis: a `reading`-shaped fixture kind built with `polled()` never sees `polled` as a YAML key; a fixture `channel` (or `setSchema`) declaring a `polled` member is fatal at `bindDevice()` time, before `attach()`.
 - Stale-after-failure: a block's first scan succeeds, then a later scan attempt fails — the next `onGet`'s `polled.stale` is `true`, while `polled.readAt` still reports the last *successful* snapshot's time, never the failed attempt's. This is the case §9's `stale = lastScanAt === null` design would have missed.
+- A reading on two blocks (§7): with a union, a failed scan of the value's block or of the mode's block makes it `stale`, and `readAt` is the value's in both cases; a failed block that only another variant reads does not, and a variant without a value has the `readAt` of the mode. With two values, `readAt` is the first one's, also while the block of the second is the slower one or fails; that failure makes the reading `stale`.
 - Events (§9): a scan that changes one channel of a block emits that one only, the first scan every subscribeable field that got a value, the same words nothing; the first failed scan emits the block's readings with `stale: true` and none of its channels, the next failed one nothing; a `SET` emits the new value once and the scan after it nothing; a failed `SET` emits nothing; a field on two blocks is emitted when either changes its value.
 - Reachability (§9): bound devices are unreachable until the first successful read; a unit going `offline` lists all its devices but `typeInfo`, one failed block of an online unit lists none; a successful read clears the list.
 - A mode code without an option (§9): `GET` answers `unreachable`, a scan emits no value, only that device of the unit is listed, and two scans log one warning; a scan that reads a known code, or a `SET`, makes it reachable again.
