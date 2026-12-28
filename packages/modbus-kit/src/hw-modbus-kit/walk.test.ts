@@ -174,7 +174,6 @@ describe('a `fixed` or `derived` node', () => {
 
   it.each(MODES)('[38 §5] `polled` takes no block from a `%s` node', async (type, mode) => {
     const { node, wire } = await walked(type, mode);
-    // `polled` first: its block is looked up before any member is decoded.
     const { schema } = Values.struct({ polled: Values.struct({}), value: Values.bool() });
     const struct = { type: 'struct' as const, members: { value: node } };
 
@@ -185,7 +184,34 @@ describe('a `fixed` or `derived` node', () => {
     const { node, schema, tx, wire, deadline } = await walked(type, mode);
     const value = { mode: 'bool', value: true };
 
-    await expect(writeValue(schema, node, value, wire, deadline)).rejects.toThrow('NotImplemented');
+    const written = writeValue(schema, node, value, wire, deadline, () => false);
+
+    await expect(written).rejects.toThrow('NotImplemented');
+    expect(writes(tx)).toEqual([]);
+  });
+
+  it.each(MODES)('[38 §5] no write beside a variant with a `%s` node', async (type, mode) => {
+    const { node, schema, tx, wire, deadline } = await walked(type, mode);
+    const at = (addr: number) => {
+      const address = { space: 'holdingReg', addr, encoding: 'uint16', scale: 1 } as const;
+      const whole = { ...address, integer: true };
+      return { type: 'value', read: whole, write: whole } as const;
+    };
+    // Written by hand. The mode is not read yet, so the write looks at every other variant.
+    const union = {
+      type: 'union',
+      tag: at(2),
+      options: [
+        { variant: 'bool', code: 0 },
+        { variant: 'pwm', code: 1 },
+      ],
+      variants: { bool: { value: at(1) }, pwm: { value: node } },
+    } as const;
+    const value = { mode: 'bool', value: 1 };
+
+    const written = writeValue(schema, union, value, wire, deadline, () => false);
+
+    await expect(written).rejects.toThrow('NotImplemented');
     expect(writes(tx)).toEqual([]);
   });
 });
