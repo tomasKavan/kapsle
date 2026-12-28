@@ -59,6 +59,18 @@
         "export": "daliRawDevice"
       },
       {
+        "kind": "device",
+        "id": "dali.gear",
+        "path": "./dist/dali-gear.js",
+        "export": "daliGearDevice"
+      },
+      {
+        "kind": "device",
+        "id": "dali.commissioning",
+        "path": "./dist/dali-commissioning.js",
+        "export": "daliCommissioningDevice"
+      },
+      {
         "kind": "dali-controller",
         "id": "dali-foxtron-ASCII",
         "path": "./dist/index.js",
