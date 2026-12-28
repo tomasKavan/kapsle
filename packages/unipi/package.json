@@ -129,6 +129,18 @@
         "id": "modbus/unipi/brain-s207",
         "path": "./dist/definitions.js",
         "export": "unipiBrainS207"
+      },
+      {
+        "kind": "hw-definition",
+        "id": "modbus/unipi/board-16di14ro",
+        "path": "./dist/definitions.js",
+        "export": "unipiBoard16Di14Ro"
+      },
+      {
+        "kind": "hw-definition",
+        "id": "modbus/unipi/board-4di5ro4ai4ao",
+        "path": "./dist/definitions.js",
+        "export": "unipiBoard4Di5Ro4Ai4Ao"
       }
     ]
   }

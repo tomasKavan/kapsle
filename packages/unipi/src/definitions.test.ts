@@ -139,9 +139,17 @@ function channelCounts(def: ResolvedDefinition): Record<string, number> {
   return counts;
 }
 
-/** Every channel of one kind, over all definitions. At least one. */
-async function channelsOf(kind: string): Promise<readonly ResolvedChannel[]> {
-  const found = (await resolveAll())
+/** The board codes of section 1 of a Patron. */
+const SECTION_1 = ['00', '01'];
+
+/** Every channel of one kind, over the definitions of `codes`, or over all. At least one. */
+async function channelsOf(
+  kind: string,
+  codes?: readonly string[],
+): Promise<readonly ResolvedChannel[]> {
+  const definitions =
+    codes === undefined ? await resolveAll() : await Promise.all(codes.map((code) => board(code)));
+  const found = definitions
     .flatMap((def) => def.features)
     .filter((feature) => feature.kind === kind)
     .flatMap((feature) => feature.channels);
@@ -167,7 +175,33 @@ const MODES = [
   [1, 'current20'],
 ];
 
-describe('the Patron section-1 definitions', () => {
+/** The modes of an AI on a section 2 or 3 (research/02 §4.5). */
+const SIX_MODES = [
+  [0, 'off'],
+  [1, 'voltage10'],
+  [2, 'voltage2_5'],
+  [3, 'current20'],
+  [4, 'resistance3w'],
+  [5, 'resistance2w'],
+];
+
+const DIRECT_SWITCH = ['enable', 'polarity', 'toggle'];
+
+/** Both fields of an AI offer `expected`, on one mode register. */
+function expectAiModes({ fields }: ResolvedChannel, expected: typeof MODES): void {
+  const value = unionOf(membersOf(fields['@'])['value']);
+  const inputMode = unionOf(fields['inputMode']);
+
+  expect(modes(value)).toEqual(expected);
+  expect(modes(inputMode)).toEqual(expected);
+  expect(inputMode.tag.write).toEqual(value.tag.write ?? inputMode.tag.write);
+  expect([inputMode.tag.read.space, inputMode.tag.read.addr]).toEqual([
+    value.tag.read.space,
+    value.tag.read.addr,
+  ]);
+}
+
+describe('the Patron definitions', () => {
   it('[38 §2] each `hw-definition` is `modbus/unipi/<device>`, passes the guard and ships its file', async () => {
     const found = await plugins();
 
@@ -193,7 +227,7 @@ describe('the Patron section-1 definitions', () => {
     await expect(resolveAll()).resolves.toHaveLength(contributed('hw-definition').length);
   });
 
-  it('[38 §3.1] `unipi.handshake`; one definition for board code 00 and one for 01, with its census', async () => {
+  it('[38 §3.1] `unipi.handshake`; one definition per board code 00, 01, 08 and 13, with its census', async () => {
     for (const def of await resolveAll()) expect(def.handshake).toBe('unipi.handshake');
 
     const none = { di: 0, do: 0, ro: 0, ai: 0, ao: 0 };
@@ -205,6 +239,14 @@ describe('the Patron section-1 definitions', () => {
       ao: 1,
     });
     expect({ ...none, ...(await board('01')).census }).toEqual({ ...none, di: 8, ro: 8 });
+    expect({ ...none, ...(await board('08')).census }).toEqual({ ...none, di: 16, ro: 14 });
+    expect({ ...none, ...(await board('13')).census }).toEqual({
+      ...none,
+      di: 4,
+      ro: 5,
+      ai: 4,
+      ao: 4,
+    });
   });
 
   it('[12 §11] board code 00 has the kinds of its board and no other', async () => {
@@ -231,17 +273,51 @@ describe('the Patron section-1 definitions', () => {
     });
   });
 
-  it('[12 §11.1] `unipi.di` has `value`, `counter`, `debounce` and `directSwitch`', async () => {
+  it('[12 §11] board code 08 has the kinds of its board and no other', async () => {
+    expect(channelCounts(await board('08'))).toEqual({
+      'unipi.di': 16,
+      'unipi.ro': 14,
+      'unipi.sectionWatchdog': 1,
+      'unipi.info': 1,
+    });
+  });
+
+  it('[12 §11] board code 13 has the kinds of its board and no other', async () => {
+    expect(channelCounts(await board('13'))).toEqual({
+      'unipi.di': 4,
+      'unipi.ro': 5,
+      'unipi.ai': 4,
+      'unipi.ao': 4,
+      'unipi.sectionWatchdog': 1,
+      'unipi.info': 1,
+    });
+  });
+
+  it('[12 §11.1] every `unipi.di` has `value`, `counter` and `debounce`', async () => {
     for (const { fields } of await channelsOf('unipi.di')) {
       expect(Object.keys(membersOf(fields['@']))).toEqual(
         expect.arrayContaining(['value', 'counter']),
       );
       expect(fields['debounce']).toBeDefined();
-      expect(Object.keys(membersOf(fields['directSwitch'])).sort()).toEqual([
-        'enable',
-        'polarity',
-        'toggle',
-      ]);
+    }
+  });
+
+  it('[38 §4] every DI of board codes 00, 01 and 13 has `directSwitch`', async () => {
+    for (const { fields } of await channelsOf('unipi.di', [...SECTION_1, '13'])) {
+      expect(Object.keys(membersOf(fields['directSwitch'])).sort()).toEqual(DIRECT_SWITCH);
+    }
+  });
+
+  it('[38 §4] board code 08 has `directSwitch` on DI 1–14 and leaves it out on 15 and 16', async () => {
+    const channels = await channelsOf('unipi.di', ['08']);
+
+    expect(channels.map(({ nn }) => nn)).toEqual(Array.from({ length: 16 }, (_, i) => i + 1));
+    for (const { nn, fields } of channels) {
+      const directSwitch = fields['directSwitch'];
+      expect(
+        directSwitch === undefined ? [] : Object.keys(membersOf(directSwitch)).sort(),
+        `DI ${String(nn)}`,
+      ).toEqual(nn <= 14 ? DIRECT_SWITCH : []);
     }
   });
 
@@ -251,25 +327,30 @@ describe('the Patron section-1 definitions', () => {
     }
   });
 
-  it('[12 §11.1] `unipi.ai` offers voltage10 and current20; both fields use one mode register', async () => {
-    for (const { fields } of await channelsOf('unipi.ai')) {
-      const value = unionOf(membersOf(fields['@'])['value']);
-      const inputMode = unionOf(fields['inputMode']);
+  it('[12 §11.1] `unipi.ai` of section 1 offers voltage10 and current20, on one mode register', async () => {
+    for (const channel of await channelsOf('unipi.ai', ['00'])) expectAiModes(channel, MODES);
+  });
 
-      expect(modes(value)).toEqual(MODES);
-      expect(modes(inputMode)).toEqual(MODES);
-      expect(inputMode.tag.write).toEqual(value.tag.write ?? inputMode.tag.write);
-      expect([inputMode.tag.read.space, inputMode.tag.read.addr]).toEqual([
-        value.tag.read.space,
-        value.tag.read.addr,
-      ]);
+  it('[12 §11.1] `unipi.ai` of board code 13 offers codes 0–5, on one mode register', async () => {
+    for (const channel of await channelsOf('unipi.ai', ['13'])) expectAiModes(channel, SIX_MODES);
+  });
+
+  it('[12 §15] `unipi.ao` of section 1 offers voltage10 and current20, and no `resistance`', async () => {
+    for (const { fields } of await channelsOf('unipi.ao', ['00'])) {
+      // The options are the modes the channel offers: `resistance` is not one.
+      expect(modes(fields['@'])).toEqual(MODES);
     }
   });
 
-  it('[12 §15] `unipi.ao` offers voltage10 and current20, and no `resistance`', async () => {
-    for (const { fields } of await channelsOf('unipi.ao')) {
-      // The options are the modes the channel offers: `resistance` is not one.
-      expect(modes(fields['@'])).toEqual(MODES);
+  it('[38 §4] `unipi.ao` of board code 13 has `mode: { fixed: voltage10 }`, scaled 0.0025', async () => {
+    for (const { fields } of await channelsOf('unipi.ao', ['13'])) {
+      expect(fields['@']).toMatchObject({
+        type: 'fixed',
+        variant: 'voltage10',
+        members: {
+          value: { type: 'value', read: { scale: 0.0025 }, write: { scale: 0.0025 } },
+        },
+      });
     }
   });
 

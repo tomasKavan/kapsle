@@ -73,6 +73,12 @@ export type UnipiAo = DeviceType<{
 export const unipiAo: DevicePlugin<UnipiAo['fields']>;
 
 // @public
+export const unipiBoard16Di14Ro: HwDefinitionPlugin;
+
+// @public
+export const unipiBoard4Di5Ro4Ai4Ao: HwDefinitionPlugin;
+
+// @public
 export const unipiBrainS107: HwDefinitionPlugin;
 
 // @public
