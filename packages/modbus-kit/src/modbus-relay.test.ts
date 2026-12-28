@@ -151,7 +151,7 @@ function makeOwner(consumer: FakeContext) {
       writeMultipleCoils: handler(RESULTS.writeMultipleCoils),
       writeMultipleRegisters: handler(RESULTS.writeMultipleRegisters),
       updateRegister: handler(RESULTS.updateRegister),
-      health: { onCall: (args: ModbusHealthArgs) => script.health(args?.unitId) },
+      health: { onCall: (args: ModbusHealthArgs) => script.health(args.unitId) },
     });
   };
 

@@ -219,14 +219,22 @@ describe('the `modbus-kit` driver', () => {
     });
   });
 
-  it('[11 §6] `health` without a payload is the line', async () => {
+  it('[11 §6] `health {}` is the whole line', async () => {
     const { ask } = await askedUnits();
 
-    const line = await ask('health');
+    const line = await ask('health', {});
 
     expect(line.ok && MODBUS_RAW.fields.health.resultCodec.decode(line.body)).toMatchObject({
       state: 'degraded',
     });
+  });
+
+  it('[11 §6] `health` without a payload answers `bad-payload`', async () => {
+    const { ask } = await startDriver();
+
+    const response = await ask('health');
+
+    expect(response).toMatchObject({ ok: false, error: { kind: 'bad-payload' } });
   });
 
   it('[11 §6] a `lastSuccessAt` of `null` is absent', async () => {
