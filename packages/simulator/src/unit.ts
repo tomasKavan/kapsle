@@ -51,6 +51,8 @@ const DIGITAL_OUTPUT = /^(?:Digital|Relay) Output \d+\.\d+$/;
 // `(raw value)` rows are a second view of the same channel and are not counted.
 const ANALOG_OUTPUT = /^Analog Output [Vv]alue \d+\.\d+(?: \(.*\))?$/;
 const ANALOG_INPUT = /^Analog Input [Vv]alue \d+\.\d+$/;
+// Takes writes (simulator/03 §3), though the xS11 and xS51 maps mark it `R`.
+const RESET_COIL = 'Reset group MCU';
 
 function float32Words(value: number): readonly [low: number, high: number] {
   const view = new DataView(new ArrayBuffer(4));
@@ -83,7 +85,8 @@ export function createUnit(map: UnitMap): Unit {
   for (const item of map.items) {
     const space = item.kind === 'coil' ? 'coil' : item.space;
     spaces.add(space);
-    if (item.kind === 'reserved' || item.writable) {
+    const reset = item.kind === 'coil' && item.name === RESET_COIL;
+    if (item.kind === 'reserved' || item.writable || reset) {
       const long = item.kind === 'dword' || item.kind === 'real' ? 2 : 1;
       const size = item.kind === 'reserved' ? item.count : long;
       for (let offset = 0; offset < size; offset++) {
