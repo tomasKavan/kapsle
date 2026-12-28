@@ -99,7 +99,7 @@ export class Gear {
   readonly #group: GroupId;
   readonly #address: DaliAddress;
   readonly #deps: GearDeps;
-  readonly #cache: Cache = {};
+  #cache: Cache = {};
   readonly #ramp: Ramp;
   /** The values of the record, current before the next queue entry takes its turn. */
   readonly #stored: StoredValues;
@@ -225,8 +225,7 @@ export class Gear {
 
   /** `restore` for other hardware at this address: what was read of the old one does not hold. */
   restoreReplaced(): Promise<void> {
-    delete this.#cache.groups;
-    delete this.#cache.intensity;
+    this.#cache = {};
     return this.restore();
   }
 

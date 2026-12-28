@@ -24,7 +24,7 @@ const done = { ok: true as const, result: undefined };
 
 interface Session {
   readonly initialisedAt: Millis;
-  /** No device still to find has a lower random address. */
+  /** No device still to find has a lower random address, unless an answer to COMPARE was lost. */
   low: number;
   /** The device found last, until it is withdrawn. */
   found?: { readonly randomAddress: number; addressed: boolean } | undefined;
@@ -69,8 +69,15 @@ export class Commissioner {
         this.#session = undefined;
         return { ok: true, result: { outcome: 'none' } };
       }
-      let low = session.low;
+      let low = 0;
       let high = HIGHEST_ADDRESS;
+      // A lost "yes" leaves the bound above a device, which would then never be found.
+      if (session.low > 0) {
+        const missed = await this.#compare(session.low - 1);
+        if (!missed.ok) return missed;
+        if (missed.result) high = session.low - 1;
+        else low = session.low;
+      }
       while (low < high) {
         const middle = Math.floor((low + high) / 2);
         const below = await this.#compare(middle);
