@@ -17,6 +17,9 @@ export function hasUnknownMode(node: ResolvedNode, cache: ScanCache): boolean {
         hasUnknownMode(member, cache),
       );
     }
+    case 'fixed':
+    case 'derived':
+      throw new Error('NotImplemented: `fixed` and `derived` nodes');
     case 'value':
     case 'method':
       return false;

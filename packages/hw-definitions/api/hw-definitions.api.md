@@ -166,6 +166,15 @@ export type ResolvedNode = {
     readonly options: readonly ResolvedOption[];
     readonly variants: Readonly<Record<string, Readonly<Record<string, ResolvedNode>>>>;
 } | {
+    readonly type: 'fixed';
+    readonly variant: string;
+    readonly members: Readonly<Record<string, ResolvedNode>>;
+} | {
+    readonly type: 'derived';
+    readonly zero: string;
+    readonly nonZero: string;
+    readonly variants: Readonly<Record<string, Readonly<Record<string, ResolvedValueNode>>>>;
+} | {
     readonly type: 'method';
     readonly write: ResolvedAddress;
 };

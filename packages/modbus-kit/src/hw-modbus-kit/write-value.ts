@@ -109,6 +109,9 @@ function collect(
       addLeaf(node.tag, option.code, into.tags);
       return;
     }
+    case 'fixed':
+    case 'derived':
+      throw new Error('NotImplemented: `fixed` and `derived` nodes');
     case 'method':
       throw new Error('a method has no value');
   }

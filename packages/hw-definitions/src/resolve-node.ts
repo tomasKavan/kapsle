@@ -89,6 +89,9 @@ function resolveUnion(
     const keys = claimedKeys(schema);
     reportRepeated(context, keys, path);
     checkKeys(context, mapping, keys, path);
+    if (followsNoRegister(mapping[schema.tag])) {
+      throw new Error('NotImplemented: `fixed`, `zero` and `nonZero`');
+    }
     const tagPath = [...path, schema.tag];
     const tag = resolveTag(context, schema, mapping[schema.tag], tagPath, writable);
     const variants = Object.fromEntries(
@@ -100,6 +103,12 @@ function resolveUnion(
     const node: ResolvedNode | undefined = tag && { type: 'union', ...tag, variants };
     return node;
   });
+}
+
+/** Whether the tag is written as `fixed` or as `zero` and `nonZero` (38 §4). */
+function followsNoRegister(tag: Value | undefined): boolean {
+  if (typeof tag !== 'object' || tag === null) return false;
+  return ['fixed', 'zero', 'nonZero'].some((key) => Object.hasOwn(tag, key));
 }
 
 /** The members of one variant: those beside the tag, overridden under the variant's name. */

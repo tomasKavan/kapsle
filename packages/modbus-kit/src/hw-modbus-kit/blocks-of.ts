@@ -14,6 +14,9 @@ export function blocksOf(node: ResolvedNode): readonly string[] {
           Object.values(members).flatMap(blocksOf),
         ),
       ];
+    case 'fixed':
+    case 'derived':
+      throw new Error('NotImplemented: `fixed` and `derived` nodes');
     case 'method':
       return [];
   }
