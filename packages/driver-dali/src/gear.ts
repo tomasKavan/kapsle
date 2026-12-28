@@ -99,6 +99,12 @@ export class Gear {
         maxLevel: this.#setting('maxLevel'),
         powerOnLevel: this.#setting('powerOnLevel'),
         systemFailureLevel: this.#setting('systemFailureLevel'),
+        groups: {
+          onGet: () => {
+            throw new Error('NotImplemented: groups');
+          },
+          onSet: () => Promise.reject(new Error('NotImplemented: groups')),
+        },
         status: { onGet: () => known(this.#cache.status) },
         dimming: { onGet: () => this.#ramp.direction },
         up: move('up'),
