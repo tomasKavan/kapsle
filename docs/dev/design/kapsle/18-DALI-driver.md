@@ -374,7 +374,22 @@ A successful `SET`'s own requested value is written straight into the cache — 
 
 ### 9.3. `up`/`down`/`stop`/`dimming`
 
-`UP`/`DOWN` are each a single ~200ms ramp-and-stop, not a continuous action (per the standard's own timing) — continuous dimming is this driver re-issuing the same command back-to-back. `up()`/`down()` starts a `scheduleRepeating(clock, 200ms, 'skip', ...)` loop (each send is a `'set'`-priority queue entry) that keeps sending the same command until: `stop()` is called, a 10 s deadline passes, or the gear's own cached intensity (updated from each iteration — there's no backward frame for `UP`/`DOWN`, so a `queryActualLevel` runs once the loop actually stops, never mid-loop) reaches `maxLevel` (`up`) or `minLevel` (`down` — `DOWN` never crosses into off, matching §9.2's off/minLevel split). `dimming` reflects `'up'|'down'|'none'` for exactly as long as the loop runs, emitted on every transition.
+`UP`/`DOWN` are each a single ~200ms ramp-and-stop, not a continuous action (per the standard's own timing) — continuous dimming is this driver re-issuing the same command back-to-back. `up()`/`down()` starts a `scheduleRepeating(clock, 200ms, 'skip', ...)` loop (each send is a `'set'`-priority queue entry) that keeps sending the same command until one of these ends it:
+
+- `stop()` is called, or a 10 s deadline passes;
+- a `SET` of the gear's `@` (21-01 §3.1);
+- the gear's own cached intensity is at `maxLevel` or above (`up`), at `minLevel` or below (`down` — `DOWN` never crosses into off, matching §9.2's off/minLevel split). This is checked before every frame, the first one too. While the intensity or the limit is unknown, it does not end the loop.
+
+`dimming` reflects `'up'|'down'|'none'` for exactly as long as the loop runs, emitted on every transition.
+
+**The level during a loop is not known.** `UP`/`DOWN` have no backward frame, and the driver neither asks nor estimates: mid-loop only the traffic tap or a group `SET` (§9.4) changes the cached intensity. So a loop usually ends by `stop()` or after 10 s; a gear that reaches its limit earlier stays there, and further frames do nothing.
+
+One `queryActualLevel` updates the cache 200 ms after the last frame, when its ramp is over. It is not sent when a `SET` of `@` has succeeded since that frame — its value is the cache (§10), and the gear may still be fading — or when a new loop has started, which ends with its own.
+
+```text
+cache 100, maxLevel 254   up()      → dimming 'up'; UP every 200 ms; intensity stays 100
+                          stop()    → dimming 'none'; 200 ms after the last UP: queryActualLevel → 187, emitted
+```
 
 ### 9.4. `DaliGroup` — `bus.<i>.group.<0-15>`, all 16 always bound
 
@@ -392,7 +407,7 @@ A DALI bus is slow (~1200 bps) and shared with other masters (DALI is explicitly
 
 - **A successful `SET`'s own requested value is the cache update.** No read-back `QUERY ACTUAL LEVEL` round trip after a plain write — the bus transaction's own success is the confirmation, per the design note that started this section.
 - **The raw traffic tap (§8) freshens the cache reactively, best-effort.** A `DaliBusTransaction` this driver recognizes as addressed to a known gear/group on that same bus (any origin) updates that field's cache the same way a `SET` would — this is how another controller's or a wall switch's change is ever seen at all, short of polling. A transaction never crosses buses: it only ever updates the cache of the bus it was actually observed on.
-- **The one genuine background poll is sparse and narrow: `status` only**, on a `scheduleRepeating(clock, minutes, 'skip', ...)` cadence, per bus — lamp/ballast failure is the one thing neither a `SET`'s own success nor the traffic tap can ever surface, since nothing generates bus traffic for a lamp quietly failing on its own.
+- **The one genuine background poll is sparse and narrow: `status` only**, per bus — lamp/ballast failure is the one thing neither a `SET`'s own success nor the traffic tap can ever surface, since nothing generates bus traffic for a lamp quietly failing on its own. A round runs at start and then every 5 minutes (`scheduleRepeating`, `'skip'`); the interval is fixed, with no config key. It sends one `queryStatus` per saved gear, each when the one before is done: 64 at once would fill the queue (§3.1), and a client's `SET` would get `buffer-full`.
 - **Staleness** (`08 §2`'s "no value yet ≠ value 0", carried over from `hw-modbus-kit`'s `polled` convention) means "never yet confirmed by any of the above," not "older than N seconds" — the same definition 12 §9 already settled on, just fed by different sources here.
 
 ### 10.1. Startup
@@ -460,10 +475,10 @@ Tier 1, against a `FakeLineTransport` (13 §7.1) and a `FakeDaliController` (§1
 - Instant nonzero `SET`: asserts exactly `enableDapcSequence → dapc` on the fixture transport's own call log — never the DTR dance — and that `fadeTime`'s own cached value is untouched by it.
 - `DaliBusTransaction.observedAt` comes from a `FakeClock`, never real wall time — advancing the fake clock changes it deterministically.
 - Answer classification: no `backward` at all, `backward.garbled`, and `backward.value` are three distinct, correctly-decoded fixture cases — never conflated (08 §2's rule, exercised here).
-- Cache: a `SET`'s own success updates `@` with no fixture "read-back" call ever issued; a fixture traffic-tap transaction addressed to a known gear updates its cache the same way; `status`'s poll interval is the only recurring fixture-transport traffic in an otherwise idle test.
+- Cache: a `SET`'s own success updates `@` with no fixture "read-back" call ever issued; a fixture traffic-tap transaction addressed to a known gear updates its cache the same way; `status`'s poll is the only recurring fixture-transport traffic in an otherwise idle test: one `queryStatus` per saved gear at start and again after 5 minutes, never two of them waiting.
 - Group propagation: a group `SET` updates every current member's own cache and emits per-member events; a later individual gear `SET` never retroactively changes the group's own sticky cache.
 - Group aggregate `minLevel`/`maxLevel`: recomputed correctly as membership changes, rejected as a `SET` target (read-only).
-- `up()`/`down()`/`stop()`: `dimming` transitions `'none'→'up'→'none'` correctly; a fixture gear already at `maxLevel` never issues a first `up()` frame at all; `stop()` mid-sequence issues exactly one `queryActualLevel` to reconcile.
+- `up()`/`down()`/`stop()`: `dimming` transitions `'none'→'up'→'none'` correctly; a fixture gear already at `maxLevel` never issues a first `up()` frame at all; `stop()` mid-sequence issues exactly one `queryActualLevel` to reconcile, 200 ms after the last frame. The loop's own frames cause no `queryActualLevel` and no `intensity` event; a tapped level at the limit ends the loop; with an unknown limit it ends after 10 s; a successful `SET` of `@` ends it with no query, a failed one with one.
 - **Multi-bus:** a fixture `DaliControllerFactory` returning a 2-entry map binds `bus.0.raw`/`bus.1.raw` and each one's own `gear`/`group` tails independently; a fixture transaction observed on bus 0 never updates bus 1's cache, even addressed to the same short address.
 - **`$health` aggregation:** bus 0 `degraded` + bus 1 `online` ⇒ this driver's own `$health` reports `degraded`; both `online` ⇒ `online`; `bus.<i>.raw.health` always reflects only its own bus's `DaliController`, never the aggregate.
 - Commissioning: two sessions (one per `busIndex`) are tracked independently — a `discoverNextDevice(0)` mid-session never affects `discoverNextDevice(1)`'s own state; a `busIndex` not in the fixture's own bus map is rejected as `bad-payload` before any transport call, for every commissioning method; a second `discoverNextDevice(busIndex)` inside that bus's own 15-minute window issues no `initialise`/`randomise` frames, one issued after the fixture clock advances past it does; `setShortAddress` against an address already `saveDevice`'d triggers §10.1's reconciliation push, asserted via the fixture transport's call log.
