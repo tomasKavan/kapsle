@@ -180,8 +180,16 @@ SET { mode: 'current20', value: 8 }    3000 = 0  → 1019 = 1 → 3000 = 8      
 SET { mode: 'current20', value: 9 }    3000 = 9  → 1019 = 1                 same mode
 ```
 
-- The old mode is the one in the cache. When it is not known (not read yet, or a code without an option), the register goes through 0 if any other option of the channel uses it.
-- When a write fails after the 0, the output stays at 0.
+- The `SET`s of one endpoint run one at a time, in the order they came: the first write of the next one waits until the one before has ended. The line mutex (11 §2) holds a single request, so without this the writes of two `SET`s could mix.
+- The old mode is the one in the cache when the `SET` starts to write. When it is not known, the register goes through 0 if any other option of the channel uses it. Not known is: not read yet, a code without an option, or a `SET` of this endpoint answered `timeout` and neither a scan of the mode's block nor a `SET` has succeeded since. A `GET` still answers from the cache.
+- When the mode write after the 0 fails, the output stays at 0.
+- A mode that something else changed after the last scan is not noticed.
+
+```text
+the output is in current20
+SET { mode: 'voltage10', value: 5 }    3000 = 0 → 1019 = 0 → 3000 = 5 fails     timeout; the cache still says current20
+SET { mode: 'current20', value: 8 }    3000 = 0 → 1019 = 1 → 3000 = 8           not known, so through 0
+```
 
 **A failed write** (11 §5) ends the `SET` with one of the errors of 09 §3.6. The first row that fits:
 
@@ -552,6 +560,8 @@ Tier 1, against a fixture `ResolvedDefinition` and a `FakeModbusTransport` (11 �
 - Channel restriction: a mode `onSet` naming a variant excluded by that channel's own `options[].channels` answers `bad-payload` via `RejectedPayload`, never reaches the transport.
 - A `fixed` mode (§7): `GET` answers its variant and no mode register is read; a `SET` writes the value only; a `SET` of another mode answers `bad-payload` and sends nothing.
 - Order of the writes (§7), asserted against the call log: the same mode, and a new mode with a register of its own, write value then mode; a new mode on the register of the old one writes 0, mode, value; so does a `SET` while the mode is not known. When the second or third of these writes fails, the `SET` answers `timeout` and nothing more is sent.
+- The old mode after a failed `SET` (§7): after a `timeout`, of the first write or a later one, a `SET` of the mode in the cache writes 0, mode, value; after a scan of the mode, or a `SET` that succeeded, it writes value then mode again. After a first write that was refused or not sent, the old mode is still known.
+- Two `SET`s of one endpoint at once (§7): all writes of the first are in the call log before any of the second, also when the first fails; the second goes by the mode the first left. `SET`s of two channels do not wait for each other.
 - A set type that has no value for a variant (§11.1): the `SET` writes the mode only, and `GET` answers the variant with its measured value.
 - Handshake dispatch: `handshake: none` never issues a wire call, asserted against the fixture transport's own call log, and skips the firmware check along with identity; a `handshake` name that is no plugin is fatal before any wire traffic; a fixture `modbus-handshake` plugin resolves and runs.
 - Binder resolution: a fixture `modbus-binder` plugin resolves and binds; a kind with no binder plugin takes the generic walk.
