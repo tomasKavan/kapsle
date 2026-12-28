@@ -356,6 +356,7 @@ export const UPDATE_REGISTER: ModbusRaw['fields']['updateRegister'];
 export interface WireBindCtx {
     // (undocumented)
     readonly cache: ScanCache;
+    outcomeOf(write: CallOutcome<unknown, ModbusExceptionKind>): CallOutcome<void>;
     // (undocumented)
     readonly tx: ModbusTransport;
     // (undocumented)
