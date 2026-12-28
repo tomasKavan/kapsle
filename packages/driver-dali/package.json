@@ -57,6 +57,12 @@
         "id": "dali.raw",
         "path": "./dist/dali-raw.js",
         "export": "daliRawDevice"
+      },
+      {
+        "kind": "dali-controller",
+        "id": "dali-foxtron-ASCII",
+        "path": "./dist/index.js",
+        "export": "foxtronAsciiPlugin"
       }
     ]
   }

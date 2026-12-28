@@ -234,6 +234,9 @@ export type DaliTransportConfig = {
 };
 
 // @public
+export const foxtronAsciiPlugin: Plugin<DaliControllerFactory<object>>;
+
+// @public
 export function isDaliControllerFactory(mod: unknown, id: string): mod is DaliControllerFactory<unknown>;
 
 // @public
