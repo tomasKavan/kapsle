@@ -13,7 +13,8 @@
   "types": "./dist/index.d.ts",
   "files": [
     "dist",
-    "!dist/**/*.test.*"
+    "!dist/**/*.test.*",
+    "definitions"
   ],
   "scripts": {
     "build": "tsc -b",
@@ -116,6 +117,18 @@
         "id": "unipi.sectionWatchdog",
         "path": "./dist/section-watchdog-binder.js",
         "export": "unipiSectionWatchdogBinder"
+      },
+      {
+        "kind": "hw-definition",
+        "id": "modbus/unipi/brain-s107",
+        "path": "./dist/definitions.js",
+        "export": "unipiBrainS107"
+      },
+      {
+        "kind": "hw-definition",
+        "id": "modbus/unipi/brain-s207",
+        "path": "./dist/definitions.js",
+        "export": "unipiBrainS207"
       }
     ]
   }

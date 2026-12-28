@@ -7,6 +7,7 @@
 import type { ChannelType } from '@kapsle/module-sdk';
 import type { DevicePlugin } from '@kapsle/module-sdk';
 import type { DeviceType } from '@kapsle/module-sdk';
+import type { HwDefinitionPlugin } from '@kapsle/hw-definitions';
 import type { MethodType } from '@kapsle/module-sdk';
 import type { ModbusHandshake } from '@kapsle/modbus-kit';
 import type { ModbusKindBinder } from '@kapsle/modbus-kit';
@@ -70,6 +71,12 @@ export type UnipiAo = DeviceType<{
 
 // @public (undocumented)
 export const unipiAo: DevicePlugin<UnipiAo['fields']>;
+
+// @public
+export const unipiBrainS107: HwDefinitionPlugin;
+
+// @public
+export const unipiBrainS207: HwDefinitionPlugin;
 
 // @public
 export type UnipiDi = DeviceType<{
