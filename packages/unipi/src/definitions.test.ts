@@ -494,3 +494,102 @@ describe('the xG18 and IAQ definitions', () => {
     }
   });
 });
+
+const EXTENSIONS = ['modbus/unipi/xs11', 'modbus/unipi/xs51'];
+
+/** The definition of an id, resolved with the `unipi.*` types. */
+async function definition(id: string): Promise<ResolvedDefinition> {
+  const resolved = resolveDefinition(await loaded(id), await deviceTypes());
+  if (!resolved.ok) throw new Error(`${id}: ${JSON.stringify(resolved.issues)}`);
+  return resolved.value;
+}
+
+/** The channels of one kind of the xS51. At least one. */
+async function xs51(kind: string): Promise<readonly ResolvedChannel[]> {
+  const found = (await definition('modbus/unipi/xs51')).features
+    .filter((feature) => feature.kind === kind)
+    .flatMap((feature) => feature.channels);
+  expect(found.length).toBeGreaterThan(0);
+  return found;
+}
+
+describe('the xS11 and xS51 definitions', () => {
+  it('[38 §2] the manifest has `modbus/unipi/xs11` and `xs51`; each passes the guard and ships its file', async () => {
+    const found = await plugins();
+
+    for (const id of EXTENSIONS) {
+      const plugin = found.find((each) => each.id === id);
+      if (plugin === undefined) throw new Error(`no plugin ${id}`);
+      const { file } = plugin.definition;
+      expect(existsSync(`${ROOT}/${file}`), file).toBe(true);
+      expect(MANIFEST.files).toContain(file.replace(/^\.\//, '').split('/')[0]);
+    }
+  });
+
+  it('[38 §3] both load with no issue: `id`, `transport`, `vendor: unipi`', async () => {
+    const definitions = await loadAll();
+
+    for (const id of EXTENSIONS) {
+      expect(definitions.find((def) => def.id === id)).toMatchObject({
+        transport: 'modbus',
+        vendor: 'unipi',
+      });
+    }
+  });
+
+  it('[38 §4] both resolve with the `unipi.*` types with no issue', async () => {
+    for (const id of EXTENSIONS) await expect(definition(id)).resolves.toMatchObject({ id });
+  });
+
+  it('[38 §3.1] `handshake: unipi.handshake`, each with its census', async () => {
+    const none = { di: 0, do: 0, ro: 0, ai: 0, ao: 0 };
+    const xs11 = await definition('modbus/unipi/xs11');
+    const other = await definition('modbus/unipi/xs51');
+
+    expect([xs11.handshake, other.handshake]).toEqual(['unipi.handshake', 'unipi.handshake']);
+    expect({ ...none, ...xs11.census }).toEqual({ ...none, di: 12, ro: 13 });
+    expect({ ...none, ...other.census }).toEqual({ ...none, di: 4, ro: 5, ai: 4, ao: 4 });
+  });
+
+  it('[12 §11] the xS11 has the kinds of its board and no other', async () => {
+    expect(channelCounts(await definition('modbus/unipi/xs11'))).toEqual({
+      'unipi.di': 12,
+      'unipi.ro': 13,
+      'unipi.led': 3,
+      'unipi.sectionWatchdog': 1,
+      'unipi.info': 1,
+    });
+  });
+
+  it('[12 §11] the xS51 has the kinds of its board and no other', async () => {
+    expect(channelCounts(await definition('modbus/unipi/xs51'))).toEqual({
+      'unipi.di': 4,
+      'unipi.ro': 5,
+      'unipi.led': 3,
+      'unipi.ai': 4,
+      'unipi.ao': 4,
+      'unipi.sectionWatchdog': 1,
+      'unipi.info': 1,
+    });
+  });
+
+  it('[12 §11.1] `unipi.ai` of the xS51 offers six modes; both fields use one mode register', async () => {
+    for (const channel of await xs51('unipi.ai')) expectAiModes(channel, SIX_MODES);
+  });
+
+  it('[12 §11.1] `unipi.ao` of the xS51 is `fixed` voltage10', async () => {
+    for (const { fields } of await xs51('unipi.ao')) {
+      expect(fields['@']).toMatchObject({ type: 'fixed', variant: 'voltage10' });
+    }
+  });
+
+  it('[15 §10] the `rate` of every block of an extension is fast or slow', async () => {
+    for (const id of EXTENSIONS) {
+      const { blocks } = await definition(id);
+      expect(blocks.length).toBeGreaterThan(0);
+      for (const block of blocks) {
+        expect(['fast', 'slow'], `${id} ${block.id}`).toContain(block.rate);
+      }
+    }
+  });
+});

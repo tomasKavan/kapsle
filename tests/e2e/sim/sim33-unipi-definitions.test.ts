@@ -68,13 +68,22 @@ interface Section {
 const XG18 = 'modbus/unipi/xg18';
 const IAQ_TH = 'modbus/unipi/iaq-th';
 const IAQ_THC = 'modbus/unipi/iaq-thc';
+const XS11 = 'modbus/unipi/xs11';
+const XS51 = 'modbus/unipi/xs51';
 
 /** The map of each definition that is no Patron section. */
 const MAPS: Readonly<Record<string, string>> = {
   [XG18]: 'extensions/Extension_xG18',
   [IAQ_TH]: 'accessories/Accessory_IAQ',
   [IAQ_THC]: 'accessories/Accessory_IAQ',
+  [XS11]: 'extensions/Extension_xS11',
+  [XS51]: 'extensions/Extension_xS51',
 };
+
+/** The definitions with I/O channels: Patron sections, and the extensions xS11 and xS51. */
+type Family = 'patron' | 'extensions';
+const familyOf = ({ id }: { readonly id: string }): Family =>
+  id === XS11 || id === XS51 ? 'extensions' : 'patron';
 
 /** The `Content` of the vendor map for one leaf of a channel; `s` section, `n` channel. */
 type Name = (s: number, n: number) => string;
@@ -103,6 +112,32 @@ const MWD_SAVE = 'Save current configuration and use on startup';
 const MWD_RESET = 'Reset section MCU';
 
 type Names = Readonly<Record<string, Readonly<Record<string, Name>>>>;
+
+const EXT_AI_MODE = of('Analog Input Configuration(U/I/R)');
+const EXT_AI_VALUE = of('Analog Input Value');
+const EXT_MWD_STATUS = 'Group MasterWatchDog (MWD) Status';
+
+/** Where an extension map names a leaf otherwise, or has a leaf no Patron section 1 has. */
+const EXTENSION_NAMES: Names = {
+  'unipi.ai': {
+    '@.value.mode': EXT_AI_MODE,
+    '@.value.voltage10.value': EXT_AI_VALUE,
+    '@.value.voltage2_5.value': EXT_AI_VALUE,
+    '@.value.current20.value': EXT_AI_VALUE,
+    '@.value.resistance3w.value': EXT_AI_VALUE,
+    '@.value.resistance2w.value': EXT_AI_VALUE,
+    'inputMode.mode': EXT_AI_MODE,
+  },
+  'unipi.ao': {
+    '@.value': (s, n) => `Analog Output Value ${String(s)}.${String(n)} (0..4000 ~ 0..10V)`,
+  },
+  'unipi.sectionWatchdog': {
+    enabled: fixed(EXT_MWD_STATUS),
+    'rebootDetected.value': fixed(EXT_MWD_STATUS),
+    timeoutMs: fixed('Group MasterWatchDog (MWD) Timeout (in 1ms)'),
+    reset: fixed('Reset group MCU'),
+  },
+};
 
 /** Leaf path of a channel → map name. A leaf that is not here fails the check. */
 const NAMES: Names = {
@@ -387,6 +422,7 @@ interface Channel {
   /** Section and channel number, for the map names. */
   readonly s: number;
   readonly n: number;
+  readonly family: Family;
   /** The tail of the device. */
   readonly tail: string;
   readonly fields: Readonly<Record<string, ResolvedNode>>;
@@ -399,13 +435,20 @@ function channelsIn(def: ResolvedDefinition, section: number, kind: string): rea
     .map(({ nn, fields }) => ({
       s: section,
       n: nn,
+      family: familyOf(def),
       tail: `${String(section)}.${kind}.${String(nn).padStart(2, '0')}`,
       fields,
     }));
 }
 
-function nameOf(kind: string, path: string, { s, n }: Channel, names: Names = NAMES): string {
-  const name = names[kind]?.[path];
+function nameOf(
+  kind: string,
+  path: string,
+  { s, n, family }: Channel,
+  names: Names = NAMES,
+): string {
+  const own = family === 'extensions' ? EXTENSION_NAMES[kind]?.[path] : undefined;
+  const name = own ?? names[kind]?.[path];
   if (name === undefined) throw new Error(`no map name for ${kind} ${path}`);
   return name(s, n);
 }
@@ -454,15 +497,21 @@ async function bound(def: UnresolvedDefinition, at: Section) {
 
 type World = Awaited<ReturnType<typeof bound>>;
 
+/** These have tests of their own. */
+const OWN_TESTS: readonly string[] = [XG18, IAQ_TH, IAQ_THC];
+
 /**
- * Runs `body` on every Patron definition and map section that has a channel of `kind`, at once. At
- * least one has.
+ * Runs `body` on every Patron and xS definition, or those of one family, and map section that has a
+ * channel of `kind`, at once. At least one has.
  */
 async function eachWith(
   kind: string,
   body: (world: World, channels: readonly Channel[]) => Promise<void>,
+  family?: Family,
 ): Promise<void> {
-  const all = (await cases()).filter(({ def }) => MAPS[def.id] === undefined);
+  const all = (await cases()).filter(
+    ({ def }) => !OWN_TESTS.includes(def.id) && (family ?? familyOf(def)) === familyOf(def),
+  );
   const counts = await Promise.all(
     all.map(async ({ def, at }) => {
       if (!def.features.some((feature) => feature.kind === kind)) return 0;
@@ -545,6 +594,13 @@ e2e(config, (test) => {
       const covering = definitions.filter((def) => sectionsOf(def).includes(at));
       expect(covering, `${at.map} section ${String(at.section)}`).toHaveLength(1);
     }
+  });
+
+  test('[38 §2] every definition has its map', async () => {
+    const definitions = await shipped();
+
+    for (const def of definitions) expect(sectionsOf(def).length, def.id).toBeGreaterThan(0);
+    expect(definitions.map((def) => def.id)).toEqual(expect.arrayContaining(Object.keys(MAPS)));
   });
 
   test(
@@ -765,32 +821,108 @@ e2e(config, (test) => {
         [4, 'resistance3w', 1234.5],
         [5, 'resistance2w', 45000.5],
       ] as const;
-      await eachWith('unipi.ai', async ({ unit, where, request, get, set }, channels) => {
-        for (const c of channels) {
-          const modes = c.s === 1 ? twoModes : sixModes;
-          const mode = nameOf('unipi.ai', 'inputMode.mode', c);
-          const value = nameOf('unipi.ai', '@.value.voltage10.value', c);
-          for (const [code, variant, number] of modes) {
-            unit.set(mode, code);
-            unit.set(value, number ?? 7.5);
-            await get(`${c.tail}.inputMode`, { mode: variant });
-            if (number !== undefined) {
-              await get(c.tail, { value: { mode: variant, value: number } });
-              continue;
+      await eachWith(
+        'unipi.ai',
+        async ({ unit, where, request, get, set }, channels) => {
+          for (const c of channels) {
+            const modes = c.s === 1 ? twoModes : sixModes;
+            const mode = nameOf('unipi.ai', 'inputMode.mode', c);
+            const value = nameOf('unipi.ai', '@.value.voltage10.value', c);
+            for (const [code, variant, number] of modes) {
+              unit.set(mode, code);
+              unit.set(value, number ?? 7.5);
+              await get(`${c.tail}.inputMode`, { mode: variant });
+              if (number !== undefined) {
+                await get(c.tail, { value: { mode: variant, value: number } });
+                continue;
+              }
+              await get(c.tail, { value: { mode: variant } });
+              const res = await request('GET', c.tail);
+              expect(res.ok ? res.body : res.error, `${where}: GET ${c.tail}`).toHaveProperty(
+                'value',
+                { mode: variant },
+              );
             }
-            await get(c.tail, { value: { mode: variant } });
-            const res = await request('GET', c.tail);
-            expect(res.ok ? res.body : res.error, `${where}: GET ${c.tail}`).toHaveProperty(
-              'value',
-              { mode: variant },
-            );
+            for (const [code, variant] of modes) {
+              await set('SET', `${c.tail}.inputMode`, { mode: variant });
+              expect(unit.get(mode)).toBe(code);
+            }
           }
-          for (const [code, variant] of modes) {
-            await set('SET', `${c.tail}.inputMode`, { mode: variant });
-            expect(unit.get(mode)).toBe(code);
+        },
+        'patron',
+      );
+    },
+  );
+
+  test(
+    '[12 §11.1] ai: the value in every mode of an extension; `inputMode` written',
+    { timeout: TIMEOUT },
+    async () => {
+      const steps = [
+        [0, 'off', undefined],
+        [1, 'voltage10', 3.5],
+        [2, 'voltage2_5', 1.25],
+        [3, 'current20', 12.25],
+        [4, 'resistance3w', 1500],
+        [5, 'resistance2w', 47_000],
+      ] as const;
+      await eachWith(
+        'unipi.ai',
+        async ({ unit, get, set }, channels) => {
+          for (const c of channels) {
+            const mode = nameOf('unipi.ai', 'inputMode.mode', c);
+            const value = nameOf('unipi.ai', '@.value.voltage10.value', c);
+            for (const [code, variant, base] of steps) {
+              // Its own number per channel: a swapped address shows.
+              const number = base === undefined ? undefined : base + c.n / 4;
+              unit.set(mode, code);
+              if (number !== undefined) unit.set(value, number);
+              await get(c.tail, {
+                value: { mode: variant, ...(number === undefined ? {} : { value: number }) },
+              });
+              await get(`${c.tail}.inputMode`, { mode: variant });
+            }
+            for (const [code, variant] of steps) {
+              await set('SET', `${c.tail}.inputMode`, { mode: variant });
+              expect(unit.get(mode)).toBe(code);
+            }
           }
-        }
-      });
+        },
+        'extensions',
+      );
+    },
+  );
+
+  test(
+    '[12 §11.1] ao: value read and written, raw 0..4000 ↔ 0..10 V',
+    { timeout: TIMEOUT },
+    async () => {
+      await eachWith(
+        'unipi.ao',
+        async ({ unit, get, set }, channels) => {
+          const name = (c: Channel) => nameOf('unipi.ao', '@.value', c);
+          const volts = (value: number) => ({ mode: 'voltage10', value });
+          // Its own count per channel: a swapped address shows.
+          for (const c of channels) unit.set(name(c), 400 * c.n);
+          for (const c of channels) await get(c.tail, volts(c.n));
+          for (const c of channels) {
+            for (const [raw, value] of [
+              [0, 0],
+              [1000, 2.5],
+              [4000, 10],
+            ] as const) {
+              unit.set(name(c), raw);
+              await get(c.tail, volts(value));
+            }
+          }
+          for (const c of channels) await set('SET', c.tail, volts(c.n + 0.5));
+          for (const c of channels) {
+            expect(unit.get(name(c))).toBe(400 * c.n + 200);
+            await get(c.tail, volts(c.n + 0.5));
+          }
+        },
+        'extensions',
+      );
     },
   );
 
@@ -867,24 +999,25 @@ e2e(config, (test) => {
     async () => {
       await eachWith('unipi.sectionWatchdog', async ({ unit, written, get, set }, channels) => {
         for (const c of channels) {
-          unit.set(MWD_STATUS, 0b01);
-          unit.set(MWD_TIMEOUT, 5000);
+          const name = (path: string) => nameOf('unipi.sectionWatchdog', path, c);
+          const status = name('enabled');
+          const timeout = name('timeoutMs');
+          unit.set(status, 0b01);
+          unit.set(timeout, 5000);
           await get(`${c.tail}.enabled`, true);
           await get(`${c.tail}.rebootDetected`, { value: false });
           await get(`${c.tail}.timeoutMs`, 5000);
-          unit.set(MWD_STATUS, 0b10);
+          unit.set(status, 0b10);
           await get(`${c.tail}.enabled`, false);
           await get(`${c.tail}.rebootDetected`, { value: true });
 
           await set('SET', `${c.tail}.enabled`, true);
-          expect(unit.get(MWD_STATUS)).toBe(0b11);
+          expect(unit.get(status)).toBe(0b11);
           await set('SET', `${c.tail}.timeoutMs`, 2500);
-          expect(unit.get(MWD_TIMEOUT)).toBe(2500);
+          expect(unit.get(timeout)).toBe(2500);
 
-          for (const [method, coil] of [
-            ['saveConfig', MWD_SAVE],
-            ['reset', MWD_RESET],
-          ] as const) {
+          for (const method of ['saveConfig', 'reset'] as const) {
+            const coil = name(method);
             written.clear();
             await set('CALL', `${c.tail}.${method}`);
             expect([...written]).toEqual([[coil, true]]);
