@@ -117,9 +117,9 @@ export interface ModbusHealth {
 }
 
 // @public
-export type ModbusHealthArgs = {
-    readonly unitId: number;
-} | undefined;
+export interface ModbusHealthArgs {
+    readonly unitId: number | undefined;
+}
 
 // @public
 export interface ModbusKindBinder<F extends DeviceFields = DeviceFields> {

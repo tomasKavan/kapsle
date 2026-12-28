@@ -47,8 +47,11 @@ export interface ModbusUpdateRegisterArgs {
   readonly value: number;
 }
 
-/** `undefined` asks for the whole line. */
-export type ModbusHealthArgs = { readonly unitId: number } | undefined;
+/** The args of `health`. */
+export interface ModbusHealthArgs {
+  /** `undefined` asks for the whole line. */
+  readonly unitId: number | undefined;
+}
 
 /** `ModbusHealth` as it crosses the wire. */
 export interface ModbusRawHealth {
@@ -108,7 +111,7 @@ const updateRegisterArgs = Values.struct({
   mask: Values.uint16(),
   value: Values.uint16(),
 });
-const healthArgs = Values.optional(Values.struct({ unitId: Values.uint16() }));
+const healthArgs = Values.struct({ unitId: Values.optional(Values.uint16()) });
 const healthResult = Values.struct({
   state: Values.string(),
   consecutiveFailures: Values.uint32(),
