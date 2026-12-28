@@ -28,6 +28,7 @@ import { blocksOf } from './blocks-of.js';
 import { decodeValue } from './decode-value.js';
 import { DefaultScanCache } from './default-scan-cache.js';
 import { hasUnknownMode } from './has-unknown-mode.js';
+import { outcomeOf } from './outcome-of.js';
 import type { ModbusKindBinder } from './modbus-kind-binder.js';
 import { writeValue } from './write-value.js';
 
@@ -153,7 +154,7 @@ describe('a `fixed` or `derived` node', () => {
     const cache = new DefaultScanCache(def.blocks, ctx.calendar);
     const deadline = deadlineFrom(ctx.clock, defaultRequestTimeout);
     const { schema } = output.fields['@'];
-    return { node, schema, tx, wire: { tx, unitId: 1, cache }, deadline };
+    return { node, schema, tx, wire: { tx, unitId: 1, cache, outcomeOf }, deadline };
   };
 
   it.each(MODES)('[38 §5] a definition with a `%s` node is not bound', async (type, mode) => {
