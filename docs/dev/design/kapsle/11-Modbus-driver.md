@@ -275,7 +275,7 @@ export const WRITE_MULTIPLE_COILS     = method('mutates', Values.void, ModbusMul
 export const WRITE_MULTIPLE_REGISTERS = method('mutates', Values.void, ModbusMultipleRegistersArgsCodec, { errorKinds: MODBUS_EXCEPTION_KINDS });
 export const UPDATE_REGISTER          = method('mutates', Values.uint16(), ModbusUpdateRegisterArgsCodec, { errorKinds: MODBUS_EXCEPTION_KINDS });
 
-const ModbusHealthArgsCodec = Values.optional(Values.struct({ unitId: Values.uint16() }));   // omitted ⇒ whole-line health, same as ModbusTransport.health() itself
+const ModbusHealthArgsCodec = Values.struct({ unitId: Values.optional(Values.uint16()) });   // absent ⇒ whole-line health, same as ModbusTransport.health() itself
 const ModbusHealthCodec = Values.struct({ state: Values.string(), consecutiveFailures: Values.uint32(), lastSuccessAt: Values.optional(Values.timestamp()) })   // state: one of ModbusHealth.state; absent lastSuccessAt = null;
 export const HEALTH = method('none', ModbusHealthCodec, ModbusHealthArgsCodec);   // not a function code — see below
 
@@ -295,7 +295,13 @@ Eight of the methods are one per function code, deliberately not collapsed into 
 
 `updateRegister` is here so that a relayed or remote line can use it: the lock it needs is at the owner of the wire.
 
-`health` is not a function code at all — it's the one way a `kind: 'modbus-relay'` facade (§4) learns the owning line's breaker state without a local `ModbusTransport` object of its own to call `health()` on directly. `onCall` for it is a pure forward to `t.health(a?.unitId)`, always `{ok: true, ...}`, since a local, synchronous state read never fails the way a wire call can.
+`health` is not a function code at all — it's the one way a `kind: 'modbus-relay'` facade (§4) learns the owning line's breaker state without a local `ModbusTransport` object of its own to call `health()` on directly. `onCall` for it is a pure forward to `t.health(a.unitId)`, always `{ok: true, ...}`, since a local, synchronous state read never fails the way a wire call can.
+
+```text
+CALL rs485-1:raw.health { unitId: 3 }   → unit 3
+CALL rs485-1:raw.health {}              → the whole line
+CALL rs485-1:raw.health                 → bad-payload: the arguments are a struct, never left out
+```
 
 ```ts
 interface ModbusDriverConfig {
@@ -324,7 +330,7 @@ class ModbusDriver implements ModuleInstance<ModbusDriverConfig> {
       writeMultipleCoils:     { onCall: (a, req) => t.writeMultipleCoils({ ...a, deadline: req.deadline }) },
       writeMultipleRegisters: { onCall: (a, req) => t.writeMultipleRegisters({ ...a, deadline: req.deadline }) },
       updateRegister:         { onCall: (a, req) => t.updateRegister({ ...a, deadline: req.deadline }) },
-      health:                 { onCall: (a) => ({ ok: true, result: t.health(a?.unitId) }) },
+      health:                 { onCall: (a) => ({ ok: true, result: t.health(a.unitId) }) },
     });
     this.kit.attach();
   }
