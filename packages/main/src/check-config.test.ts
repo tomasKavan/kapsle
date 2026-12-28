@@ -109,6 +109,19 @@ describe('`config check`', () => {
     expect(causes(await check())).toEqual([rule(['drivers', 'A', 'name'], 'name-forbidden')]);
   });
 
+  it('[02 §10.3] returns the issue of a serial line in a `worker_thread`', async () => {
+    await config.writeStatic(
+      'drivers:\n  A: { type: module-ok, name: a, run: worker_thread, resource: "serial:/dev/ttyUSB0" }\n',
+    );
+
+    expect(await check()).toEqual([
+      {
+        ...rule(['drivers', 'A', 'run'], 'serial-needs-process'),
+        message: { en: 'A serial line needs `run: child_process`' },
+      },
+    ]);
+  });
+
   it('[02 §7] returns the issue of a static file that does not parse', async () => {
     await config.writeStatic('drivers: [');
 
