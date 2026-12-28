@@ -27,3 +27,29 @@ export type { RateTable } from './hw-modbus-kit/rate-table.js';
 export type { ScanCache } from './hw-modbus-kit/scan-cache.js';
 export type { TypeInfoDevice } from './hw-modbus-kit/type-info-device.js';
 export type { WireBindCtx } from './hw-modbus-kit/wire-bind-ctx.js';
+
+export type { ModbusDriverConfig } from './modbus-driver-config.js';
+export type { ModbusLib } from './modbus-lib.js';
+export { modbusPlugin } from './modbus-plugin.js';
+export {
+  HEALTH,
+  MODBUS_RAW,
+  READ_COILS,
+  READ_DISCRETE_INPUTS,
+  READ_HOLDING_REGISTERS,
+  READ_INPUT_REGISTERS,
+  UPDATE_REGISTER,
+  WRITE_MULTIPLE_COILS,
+  WRITE_MULTIPLE_REGISTERS,
+  WRITE_SINGLE_COIL,
+  WRITE_SINGLE_REGISTER,
+  type ModbusHealthArgs,
+  type ModbusRaw,
+  type ModbusRawHealth,
+  type ModbusReadArgs,
+  type ModbusUpdateRegisterArgs,
+  type ModbusWriteMultipleCoilsArgs,
+  type ModbusWriteMultipleRegistersArgs,
+  type ModbusWriteSingleCoilArgs,
+  type ModbusWriteSingleRegisterArgs,
+} from './modbus-raw.js';
