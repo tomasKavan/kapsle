@@ -107,7 +107,10 @@ export interface Rig {
 /** A driver not yet configured, over fake transports. */
 export async function daliRig(options: RigOptions): Promise<Rig> {
   const id = driverId('DALI1');
-  const ctx = fakeContext({ id, type: 'dali', ...(options.start && { start: options.start }) });
+  // Frozen as the daemon's context is (`main`, `bootstrap.ts`).
+  const ctx = Object.freeze(
+    fakeContext({ id, type: 'dali', ...(options.start && { start: options.start }) }),
+  );
   ctx.plugins.add('device', DALI_RAW.kind, DALI_RAW);
   ctx.plugins.add('dali-controller', options.factory.ctrlKind, options.factory);
 

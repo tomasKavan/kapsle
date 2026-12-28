@@ -108,6 +108,18 @@ describe('configure() of the `dali` driver', () => {
 });
 
 describe('the running `dali` driver', () => {
+  it('[18 §2] is created, configures and starts on a frozen context', async () => {
+    const bus = new FakeDaliController();
+    const rig = await daliRig({ factory: new RigFactory({ 0: bus }) });
+    expect(Object.isFrozen(rig.ctx)).toBe(true);
+
+    await rig.configure();
+    await rig.driver.start();
+
+    expect(bus.state).toBe('open');
+    expect(await introspect(rig)).toMatchObject({ devices: [{ tail: 'bus.0.raw' }] });
+  });
+
   it('[18 §3] opens every controller at start and closes it at stop', async () => {
     const buses = [new FakeDaliController(), new FakeDaliController()] as const;
     const rig = await startedRig({ factory: new RigFactory({ 0: buses[0], 1: buses[1] }) });
