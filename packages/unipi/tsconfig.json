@@ -12,6 +12,9 @@
     },
     {
       "path": "../hw-definitions"
+    },
+    {
+      "path": "../modbus-kit"
     }
   ]
 }

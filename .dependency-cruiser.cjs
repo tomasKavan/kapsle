@@ -53,7 +53,7 @@ const WORKSPACE_DEPS = {
 
   // Plugin packages.
   'driver-onboard': ['module-sdk', 'driver-kit', 'modbus-kit', 'hw-definitions'], // ships in @kapsle/unipi
-  unipi: ['module-sdk', 'hw-definitions'],
+  unipi: ['module-sdk', 'hw-definitions', 'modbus-kit'], // modbus-kit for types only (12 §8)
   home: ['module-sdk', 'driver-kit', 'ws-kit'], // driver-home, the Home API, the Matter bridge (19, 35, 37)
   'driver-almanac': ['module-sdk', 'driver-kit', 'home'],
   'driver-ism8i': ['module-sdk', 'driver-kit', 'home'],

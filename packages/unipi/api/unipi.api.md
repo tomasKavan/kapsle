@@ -8,7 +8,10 @@ import type { ChannelType } from '@kapsle/module-sdk';
 import type { DevicePlugin } from '@kapsle/module-sdk';
 import type { DeviceType } from '@kapsle/module-sdk';
 import type { MethodType } from '@kapsle/module-sdk';
+import type { ModbusHandshake } from '@kapsle/modbus-kit';
+import type { ModbusKindBinder } from '@kapsle/modbus-kit';
 import type { OptionalEndpointType } from '@kapsle/module-sdk';
+import type { Plugin } from '@kapsle/module-sdk';
 import type { ReadingType } from '@kapsle/module-sdk';
 
 // @public
@@ -94,6 +97,9 @@ export type UnipiDo = DeviceType<{
 export const unipiDo: DevicePlugin<UnipiDo['fields']>;
 
 // @public
+export const unipiHandshake: Plugin<ModbusHandshake>;
+
+// @public
 export type UnipiInfo = DeviceType<{
     readonly firmwareVersion: UnipiReading<{
         value: number;
@@ -159,6 +165,9 @@ export type UnipiSectionWatchdog = DeviceType<{
 
 // @public (undocumented)
 export const unipiSectionWatchdog: DevicePlugin<UnipiSectionWatchdog['fields']>;
+
+// @public
+export const unipiSectionWatchdogBinder: Plugin<ModbusKindBinder<UnipiSectionWatchdog['fields']>>;
 
 // @public
 export type UnipiStorage = DeviceType<{
