@@ -225,7 +225,7 @@ The panel and the 2VV app write the same SHARE registers as this driver (researc
 
 ## 7. Placement
 
-In-process, as every Modbus driver (11 §8). One instance per unit; several units on one line are several instances on one Raw Relay Driver.
+As every Modbus driver (11 §8): `worker_thread` on a relay, `child_process` when it owns the serial line. One instance per unit; several units on one line are several instances on one Raw Relay Driver.
 
 ## 8. Commissioning
 
