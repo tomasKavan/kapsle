@@ -43,6 +43,8 @@ export {
   unipiIaqTh,
   unipiIaqThc,
   unipiXg18,
+  unipiXs11,
+  unipiXs51,
 } from './definitions.js';
 export { unipiHandshake } from './handshake.js';
 export { unipiSectionWatchdogBinder } from './section-watchdog-binder.js';

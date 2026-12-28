@@ -159,6 +159,18 @@
         "id": "modbus/unipi/iaq-thc",
         "path": "./dist/definitions.js",
         "export": "unipiIaqThc"
+      },
+      {
+        "kind": "hw-definition",
+        "id": "modbus/unipi/xs11",
+        "path": "./dist/definitions.js",
+        "export": "unipiXs11"
+      },
+      {
+        "kind": "hw-definition",
+        "id": "modbus/unipi/xs51",
+        "path": "./dist/definitions.js",
+        "export": "unipiXs51"
       }
     ]
   }

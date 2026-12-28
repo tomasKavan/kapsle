@@ -231,6 +231,12 @@ export const unipiUptime: DevicePlugin<UnipiUptime['fields']>;
 // @public
 export const unipiXg18: HwDefinitionPlugin;
 
+// @public
+export const unipiXs11: HwDefinitionPlugin;
+
+// @public
+export const unipiXs51: HwDefinitionPlugin;
+
 // (No @packageDocumentation comment for this package)
 
 ```
