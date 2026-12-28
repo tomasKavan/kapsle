@@ -3,7 +3,6 @@ import { isDeepStrictEqual } from 'node:util';
 import { driverKit, type DriverKit } from '@kapsle/driver-kit';
 import type { BoundDevice, CallOutcome, Clock, GroupId, Logger, Tail } from '@kapsle/module-sdk';
 
-import { checkSent } from './check-sent.js';
 import type { DaliBusExceptionKind } from './dali-bus-exception-kind.js';
 import { DaliGear } from './dali-gear.js';
 import type { DaliLevelSet } from './dali-level-set.js';
@@ -81,6 +80,18 @@ const isFade = (setting: GearSetting): setting is FadeSetting =>
   setting === 'fadeTime' || setting === 'fadeRate';
 
 const allOk = (outcomes: Outcomes): boolean => outcomes.every((outcome) => outcome.ok);
+
+/** Throws what a `SET` with a failed frame answers (09 §3.6). */
+function checkSent(outcomes: Outcomes): void {
+  for (const outcome of outcomes) {
+    if (outcome.ok) continue;
+    if (outcome.kind === 'domain-error') {
+      throw new driverKit.DomainRefusal(outcome.domainErrorKind);
+    }
+    if (outcome.kind === 'timeout') throw new driverKit.SourceTimeout(outcome.detail);
+    throw new driverKit.SourceUnreachable(outcome.detail);
+  }
+}
 
 /** A saved gear: its cache and its `dali.gear` device (18 §9.1). */
 export class Gear {
