@@ -70,7 +70,14 @@ export function bindDefinition(
   const schedule = scheduleOf(def.blocks, rates);
 
   const cache = new DefaultScanCache(def.blocks, env.calendar);
-  const ctx: WireBindCtx = { tx, unitId, cache };
+  const ctx: WireBindCtx = {
+    tx,
+    unitId,
+    cache,
+    outcomeOf: () => {
+      throw new Error('NotImplemented: WireBindCtx.outcomeOf');
+    },
+  };
   const reachability = new UnitReachability(kit, cache, log);
   const events = new ValueEvents(reachability, log);
   const unit = String(unitId);
