@@ -1,4 +1,4 @@
-import type { ResolvedNode } from '@kapsle/hw-definitions';
+import type { ResolvedNode, ResolvedValueNode } from '@kapsle/hw-definitions';
 import type { ValueSchema } from '@kapsle/module-sdk';
 
 // `resolveDefinition()` builds the nodes from the schema, so a mismatch here is a bug.
@@ -23,8 +23,18 @@ function isOfType<T extends ValueSchema['type']>(
 
 /** The nodes of one variant of a union. */
 export function variantNodes(
-  node: Extract<ResolvedNode, { type: 'union' }>,
+  node: Extract<ResolvedNode, { type: 'union' | 'derived' }>,
   variant: string,
 ): Readonly<Record<string, ResolvedNode>> {
   return node.variants[variant] ?? {};
+}
+
+/** The one value of a variant of a derived mode; that of `nonZero` decides the mode (38 §4). */
+export function derivedValue(
+  node: Extract<ResolvedNode, { type: 'derived' }>,
+  variant: string,
+): ResolvedValueNode {
+  const [value] = Object.values(node.variants[variant] ?? {});
+  if (value === undefined) throw new Error(`no value in the variant "${variant}"`);
+  return value;
 }

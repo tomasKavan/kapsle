@@ -18,8 +18,9 @@ export function hasUnknownMode(node: ResolvedNode, cache: ScanCache): boolean {
       );
     }
     case 'fixed':
+      return Object.values(node.members).some((member) => hasUnknownMode(member, cache));
+    // Every number names a variant.
     case 'derived':
-      throw new Error('NotImplemented: `fixed` and `derived` nodes');
     case 'value':
     case 'method':
       return false;
