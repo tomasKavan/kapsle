@@ -570,6 +570,21 @@ describe('`zero` and `nonZero`', () => {
     expectRule(issues, 'hw.encoding', ['features', 0, 'pwm', 'value']);
   });
 
+  it.each(['bool', 'pwm'])('[38 §4] the member of `%s` left out is `hw.field`', (variant) => {
+    const issues = issuesOf(union, { ...derived('bool', 'pwm'), [variant]: {} });
+
+    expectFieldAt(issues, ['features', 0]);
+  });
+
+  it.each<[string, Feature]>([
+    ['bool', { bool: { value: bit(200) } }],
+    ['pwm', { pwm: { value: hold(200) } }],
+  ])('[38 §6] the member of `%s` outside every block is `hw.not-read`', (variant, moved) => {
+    const issues = issuesOf(union, { ...derived('bool', 'pwm'), ...moved });
+
+    expectRule(issues, 'hw.not-read', ['features', 0, variant, 'value']);
+  });
+
   it.each<[string, Value]>([
     ['holdingReg', { addr: 0, encoding: 'uint16' }],
     ['coil', { addr: 0 }],

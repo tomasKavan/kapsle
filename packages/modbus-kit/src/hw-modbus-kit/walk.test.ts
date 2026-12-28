@@ -1,5 +1,12 @@
 import type { ResolvedDefinition } from '@kapsle/hw-definitions';
-import { createKit, Values, type Value, type ValueType } from '@kapsle/module-sdk';
+import {
+  createKit,
+  deadlineFrom,
+  defaultRequestTimeout,
+  Values,
+  type Value,
+  type ValueType,
+} from '@kapsle/module-sdk';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -10,13 +17,19 @@ import {
   get,
   load,
   nextScan,
+  output,
   RATES,
   request,
   scanned,
   writes,
 } from '../testing/hw-fixtures.js';
 import type { ModbusExceptionKind } from '../modbus-exception-kind.js';
+import { blocksOf } from './blocks-of.js';
+import { decodeValue } from './decode-value.js';
+import { DefaultScanCache } from './default-scan-cache.js';
+import { hasUnknownMode } from './has-unknown-mode.js';
 import type { ModbusKindBinder } from './modbus-kind-binder.js';
+import { writeValue } from './write-value.js';
 
 const reg = (addr: number) => ({ holdingReg: { addr, encoding: 'uint16' } });
 const flagReg = (addr: number, bitOffset: number) => ({
@@ -108,6 +121,71 @@ describe('the schema walk', () => {
     await request(ctx, 'SET', '1.acme.output.01', { mode: 'bool', value: false });
 
     expect(writes(tx, from).map(({ address }) => address)).not.toContain(30);
+  });
+});
+
+describe('a `fixed` or `derived` node', () => {
+  const MODES: readonly [string, Value][] = [
+    ['fixed', { fixed: 'bool' }],
+    ['derived', { zero: 'bool', nonZero: 'pwm' }],
+  ];
+  const moded = (type: string, mode: Value) =>
+    definition(
+      [
+        {
+          kind: 'acme.output',
+          count: 1,
+          mode,
+          value: { coil: { addr: 0 } },
+          ...(type === 'derived' ? { pwm: { value: reg(30) } } : {}),
+        },
+      ],
+      [block('coils', 'coil', 0, 1), block('pwm', 'holdingReg', 30, 1)],
+    );
+
+  /** The node of the only channel, and what the walk needs beside it. */
+  const walked = async (type: string, mode: Value) => {
+    const { ctx, hw, tx } = await boot();
+    const def = await load(hw, moded(type, mode));
+    const node = def.features[0]?.channels[0]?.fields['@'];
+    if (node === undefined) throw new Error('no node');
+    expect(node.type).toBe(type);
+    const cache = new DefaultScanCache(def.blocks, ctx.calendar);
+    const deadline = deadlineFrom(ctx.clock, defaultRequestTimeout);
+    const { schema } = output.fields['@'];
+    return { node, schema, tx, wire: { tx, unitId: 1, cache }, deadline };
+  };
+
+  it.each(MODES)('[38 §5] a definition with a `%s` node is not bound', async (type, mode) => {
+    const { hw } = await boot();
+    const def = await load(hw, moded(type, mode));
+
+    expect(() => hw.bindDefinition(1, def, RATES, { en: 'Unit 1' })).toThrow('NotImplemented');
+  });
+
+  it.each(MODES)('[38 §5] a `%s` node is not read', async (type, mode) => {
+    const { node, schema, wire } = await walked(type, mode);
+
+    expect(() => blocksOf(node)).toThrow('NotImplemented');
+    expect(() => hasUnknownMode(node, wire.cache)).toThrow('NotImplemented');
+    expect(() => decodeValue(schema, node, wire.cache)).toThrow('NotImplemented');
+  });
+
+  it.each(MODES)('[38 §5] `polled` takes no block from a `%s` node', async (type, mode) => {
+    const { node, wire } = await walked(type, mode);
+    // `polled` first: its block is looked up before any member is decoded.
+    const { schema } = Values.struct({ polled: Values.struct({}), value: Values.bool() });
+    const struct = { type: 'struct' as const, members: { value: node } };
+
+    expect(() => decodeValue(schema, struct, wire.cache)).toThrow('NotImplemented');
+  });
+
+  it.each(MODES)('[38 §5] a `%s` node is not written', async (type, mode) => {
+    const { node, schema, tx, wire, deadline } = await walked(type, mode);
+    const value = { mode: 'bool', value: true };
+
+    await expect(writeValue(schema, node, value, wire, deadline)).rejects.toThrow('NotImplemented');
+    expect(writes(tx)).toEqual([]);
   });
 });
 
