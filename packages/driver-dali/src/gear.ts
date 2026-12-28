@@ -1,14 +1,21 @@
 import { isDeepStrictEqual } from 'node:util';
 
 import { driverKit, type DriverKit } from '@kapsle/driver-kit';
-import type { BoundDevice, CallOutcome, Clock, GroupId, Logger, Tail } from '@kapsle/module-sdk';
+import type { BoundDevice, GroupId, Tail } from '@kapsle/module-sdk';
 
-import type { DaliBusExceptionKind } from './dali-bus-exception-kind.js';
+import {
+  allOk,
+  checkAtMost,
+  checkSent,
+  Control,
+  known,
+  type ControlDeps,
+  type FadeValues,
+  type Limits,
+  type Outcomes,
+} from './control.js';
 import { DaliGear } from './dali-gear.js';
-import type { DaliLevelSet } from './dali-level-set.js';
 import type { DaliPriority } from './dali-priority.js';
-import type { DaliAddress, DaliBusTransaction, DaliFrame } from './frame-model.js';
-import { DaliFrames } from './frames.js';
 import {
   groupChanges,
   groupFrame,
@@ -24,104 +31,45 @@ import {
   type DaliQuery,
   type DaliStatusBits,
 } from './queries.js';
-import type { EntryFrames, EntrySettled } from './queue.js';
-import { Ramp, type RampDirection } from './ramp.js';
-import { STORE_SETTING, type GearSetting } from './tapped-change.js';
-
-type Outcomes = readonly CallOutcome<DaliBusTransaction, DaliBusExceptionKind>[];
-
-/** Sends one entry through the queue of the gear's bus (18 §3.1). */
-export type SendEntry = (
-  frames: EntryFrames,
-  priority: DaliPriority,
-  settled?: EntrySettled,
-) => Promise<Outcomes>;
+import type { EntrySettled } from './queue.js';
+import type { RampDirection } from './ramp.js';
+import type { GearSetting } from './tapped-change.js';
 
 /** The values of a record that start-up pushes to the gear (18 §10.1). */
-export interface StoredValues {
-  fadeTime?: number | undefined;
-  fadeRate?: number | undefined;
+export interface StoredValues extends FadeValues {
   groups?: readonly number[] | undefined;
 }
 
-export interface GearDeps {
-  readonly clock: Clock;
-  readonly log: Logger;
-  readonly send: SendEntry;
+export interface GearDeps extends ControlDeps {
   /** Writes values into the record of this gear (18 §11.1). */
   readonly store: (values: StoredValues) => Promise<void>;
 }
 
-/** The highest level, fade time or rate, and group number (18 §9.1). */
-const MAX_LEVEL = 254;
-const MAX_FADE = 15;
+/** The highest group number (18 §9.1). */
 const MAX_GROUP = 15;
 
-/** What is confirmed of a gear; a member never confirmed is absent (18 §10). */
-type Cache = { -readonly [K in GearSetting]?: number } & {
-  intensity?: number;
-  groups?: readonly number[];
-  status?: DaliStatusBits;
-};
-
-type FadeSetting = 'fadeTime' | 'fadeRate';
-
-function known<T>(value: T | undefined): T {
-  if (value === undefined) throw new driverKit.SourceUnreachable('not confirmed yet');
-  return value;
-}
-
-// The limits of a `SET` payload are advisory (06 §5.1), so the driver refuses the value itself.
-function checkAtMost(value: number, max: number): void {
-  if (value > max) throw new driverKit.RejectedPayload(`${String(value)} is above ${String(max)}`);
-}
-
-const isFade = (setting: GearSetting): setting is FadeSetting =>
-  setting === 'fadeTime' || setting === 'fadeRate';
-
-const allOk = (outcomes: Outcomes): boolean => outcomes.every((outcome) => outcome.ok);
-
-/** Throws what a `SET` with a failed frame answers (09 §3.6). */
-function checkSent(outcomes: Outcomes): void {
-  for (const outcome of outcomes) {
-    if (outcome.ok) continue;
-    if (outcome.kind === 'domain-error') {
-      throw new driverKit.DomainRefusal(outcome.domainErrorKind);
-    }
-    if (outcome.kind === 'timeout') throw new driverKit.SourceTimeout(outcome.detail);
-    throw new driverKit.SourceUnreachable(outcome.detail);
-  }
-}
-
 /** A saved gear: its cache and its `dali.gear` device (18 §9.1). */
-export class Gear {
+export class Gear extends Control {
+  readonly shortAddr: number;
   readonly #at: Tail;
   readonly #group: GroupId;
-  readonly #address: DaliAddress;
-  readonly #deps: GearDeps;
-  #cache: Cache = {};
-  readonly #ramp: Ramp;
-  /** The values of the record, current before the next queue entry takes its turn. */
-  readonly #stored: StoredValues;
-  /** What a client `SET` asks for and the bus has not yet answered. */
-  readonly #pending: StoredValues = {};
+  readonly #store: GearDeps['store'];
+  #groups: readonly number[] | undefined;
+  #status: DaliStatusBits | undefined;
+  #storedGroups: readonly number[] | undefined;
+  /** What a client `SET` of `groups` asks for and the bus has not yet answered. */
+  #pendingGroups: readonly number[] | undefined;
   #device: BoundDevice<DaliGear['fields']> | undefined;
   #label: string | undefined;
-  #halted = false;
   #removed = false;
 
   constructor(at: Tail, group: GroupId, shortAddr: number, stored: StoredValues, deps: GearDeps) {
+    super({ kind: 'short', address: shortAddr }, stored, deps);
+    this.shortAddr = shortAddr;
     this.#at = at;
     this.#group = group;
-    this.#address = { kind: 'short', address: shortAddr };
-    this.#stored = { ...stored };
-    this.#deps = deps;
-    this.#ramp = new Ramp(deps.clock, deps.log, {
-      step: (direction) => deps.send([DaliFrames[direction](this.#address)], 'set'),
-      atLimit: (direction) => this.#atLimit(direction),
-      readLevel: () => this.#readLevel('set'),
-      dimming: (state) => this.#device?.fields.dimming?.emit(state),
-    });
+    this.#store = deps.store;
+    this.#storedGroups = stored.groups;
   }
 
   /** Binds the device, again when the label has changed: a label is fixed per binding (09 §3.6). */
@@ -131,40 +79,18 @@ export class Gear {
       kit.unbindDevice(this.#at);
     }
     this.#label = label;
-    const move = (direction: RampDirection) => ({
-      onCall: () => {
-        this.#ramp.start(direction);
-        return Promise.resolve({ ok: true as const, result: undefined });
-      },
-    });
     this.#device = kit.bindDevice(
       this.#at,
       DaliGear,
       {
-        '@': {
-          onGet: () => ({ intensity: known(this.#cache.intensity) }),
-          onSet: (value: DaliLevelSet) => this.#setLevel(value),
-        },
-        fadeTime: this.#setting('fadeTime'),
-        fadeRate: this.#setting('fadeRate'),
-        minLevel: this.#setting('minLevel'),
-        maxLevel: this.#setting('maxLevel'),
-        powerOnLevel: this.#setting('powerOnLevel'),
-        systemFailureLevel: this.#setting('systemFailureLevel'),
+        ...this.controlHandlers(),
+        minLevel: this.setting('minLevel'),
+        maxLevel: this.setting('maxLevel'),
         groups: {
-          onGet: () => known(this.#cache.groups),
+          onGet: () => known(this.#groups),
           onSet: (value: readonly number[]) => this.#setGroups(value),
         },
-        status: { onGet: () => known(this.#cache.status) },
-        dimming: { onGet: () => this.#ramp.direction },
-        up: move('up'),
-        down: move('down'),
-        stop: {
-          onCall: () => {
-            this.#ramp.end();
-            return Promise.resolve({ ok: true as const, result: undefined });
-          },
-        },
+        status: { onGet: () => known(this.#status) },
       },
       { group: this.#group, ...(label !== undefined && { label }) },
     );
@@ -176,171 +102,132 @@ export class Gear {
     kit.unbindDevice(this.#at);
   }
 
-  /** Ends the ramp and the start-up of the gear; nothing more is sent for them. */
-  halt(): void {
-    this.#halted = true;
-    this.#ramp.dispose();
+  /** By its real groups or, while those are unknown, by its record (18 §9.4). */
+  isMemberOf(group: number): boolean {
+    return (this.#groups ?? this.#storedGroups)?.includes(group) === true;
   }
 
-  levelSeen(intensity: number): void {
-    if (this.#cache.intensity === intensity) return;
-    this.#cache.intensity = intensity;
-    this.#device?.fields['@']?.emit({ intensity });
+  get groupsUnknown(): boolean {
+    return this.#groups === undefined;
   }
 
-  settingSeen(setting: GearSetting, value: number): void {
-    if (isFade(setting) && value > MAX_FADE) return;
-    if (this.#cache[setting] === value) return;
-    this.#cache[setting] = value;
-    this.#device?.fields[setting]?.emit(value);
+  get minLevel(): number | undefined {
+    return this.cache.minLevel;
+  }
+
+  get maxLevel(): number | undefined {
+    return this.cache.maxLevel;
+  }
+
+  /** Changes with each `SET` of the level that succeeds and each new loop of the gear. */
+  get levelMark(): number {
+    return this.ramp.mark;
+  }
+
+  /**
+   * The level query after a group's `up`/`down`.
+   *
+   * @param mark `levelMark` at the last frame of the group's loop
+   * @returns the level answered; `undefined` when none was, or when no query is due (18 §9.3)
+   */
+  async levelAfterGroup(
+    mark: number | undefined,
+    signal: AbortSignal,
+  ): Promise<number | undefined> {
+    // A query behind a `SET` under way would read the level mid-fade.
+    await this.ramp.setsSettled();
+    if (signal.aborted || this.halted || this.ramp.direction !== 'none') return undefined;
+    if (mark !== undefined && mark !== this.ramp.mark) return undefined;
+    return this.#readLevel('set');
   }
 
   /** A tapped ADD or REMOVE; unknown groups stay unknown (18 §10). */
   groupSeen(change: GroupChange): void {
-    const groups = this.#cache.groups;
-    if (groups !== undefined) this.#groupsAre(withChanges(groups, [change]));
+    if (this.#groups !== undefined) this.#groupsAre(withChanges(this.#groups, [change]));
   }
 
   /** Reads the real groups; with one half unknown they stay unknown (18 §5.2). */
   async readGroups(priority: DaliPriority): Promise<void> {
-    if (this.#halted) return;
-    const low = await this.#ask(queryGroups0to7(this.#address), priority);
+    if (this.halted) return;
+    const low = await this.#ask(queryGroups0to7(this.address), priority);
     if (low === undefined || 'unknown' in low) return;
-    const high = await this.#ask(queryGroups8to15(this.#address), priority);
+    const high = await this.#ask(queryGroups8to15(this.address), priority);
     if (high === undefined || 'unknown' in high) return;
     this.#groupsAre(groupSet([...low.groups, ...high.groups]));
   }
 
-  /** The startup reconciliation of the gear; no level is ever pushed (18 §10.1). */
+  /**
+   * The startup reconciliation of the gear, after its groups were read; no level is ever pushed
+   * (18 §10.1).
+   */
   async restore(): Promise<void> {
-    await this.readGroups('poll');
-    if (!this.#halted && this.#stored.groups !== undefined && this.#cache.groups !== undefined) {
-      await this.#changeGroups(() => this.#pending.groups ?? this.#stored.groups, 'poll');
+    if (!this.halted && this.#storedGroups !== undefined && this.#groups !== undefined) {
+      await this.#changeGroups(() => this.#pendingGroups ?? this.#storedGroups, 'poll');
     }
-    await this.#restoreFade('fadeTime');
-    await this.#restoreFade('fadeRate');
+    await this.restoreFade('fadeTime');
+    await this.restoreFade('fadeRate');
     // A level already known is newer than what a read would bring.
-    if (!this.#halted && this.#cache.intensity === undefined) await this.#readLevel('poll');
+    if (!this.halted && this.cache.intensity === undefined) await this.#readLevel('poll');
   }
 
   /** `restore` for other hardware at this address: what was read of the old one does not hold. */
-  restoreReplaced(): Promise<void> {
-    this.#cache = {};
-    return this.restore();
+  async restoreReplaced(): Promise<void> {
+    this.cache = {};
+    this.#groups = undefined;
+    this.#status = undefined;
+    await this.readGroups('poll');
+    await this.restore();
   }
 
   /** One `queryStatus` of the sparse poll (18 §10). */
   async pollStatus(): Promise<void> {
     if (this.#removed) return;
-    const status = await this.#ask(queryStatus(this.#address), 'poll');
+    const status = await this.#ask(queryStatus(this.address), 'poll');
     if (status === undefined || 'unknown' in status) return;
-    if (isDeepStrictEqual(this.#cache.status, status)) return;
-    this.#cache.status = status;
+    if (isDeepStrictEqual(this.#status, status)) return;
+    this.#status = status;
     this.#device?.fields.status?.emit(status);
   }
 
+  protected emitLevel(intensity: number): void {
+    this.#device?.fields['@']?.emit({ intensity });
+  }
+
+  protected emitSetting(setting: GearSetting, value: number): void {
+    this.#device?.fields[setting]?.emit(value);
+  }
+
+  protected emitDimming(state: RampDirection | 'none'): void {
+    this.#device?.fields.dimming?.emit(state);
+  }
+
+  protected async reconcileLevel(): Promise<void> {
+    await this.#readLevel('set');
+  }
+
+  protected limits(): Limits {
+    return { minLevel: this.minLevel, maxLevel: this.maxLevel };
+  }
+
+  protected record(values: FadeValues): Promise<void> {
+    return this.#store(values);
+  }
+
   async #ask<T>(query: DaliQuery<T>, priority: DaliPriority): Promise<T | undefined> {
-    const [outcome] = await this.#deps.send([query.frame], priority);
+    const [outcome] = await this.deps.send([query.frame], priority);
     return outcome?.ok === true ? query.decode(outcome.result.backward) : undefined;
   }
 
-  async #readLevel(priority: DaliPriority): Promise<void> {
-    const answer = await this.#ask(queryActualLevel(this.#address), priority);
-    if (answer !== undefined && 'level' in answer) this.levelSeen(answer.level);
-  }
-
-  #atLimit(direction: RampDirection): boolean {
-    const { intensity, minLevel, maxLevel } = this.#cache;
-    if (intensity === undefined) return false;
-    return direction === 'up'
-      ? maxLevel !== undefined && intensity >= maxLevel
-      : minLevel !== undefined && intensity <= minLevel;
-  }
-
-  /** 18 §9.2. */
-  #levelFrames({ intensity, instant }: DaliLevelSet): readonly DaliFrame[] {
-    const t = this.#address;
-    if (intensity === 0) return [DaliFrames.off(t, { fade: !instant })];
-    const dapc = DaliFrames.dapc(t, intensity);
-    return instant ? [DaliFrames.enableDapcSequence(t), dapc] : [dapc];
-  }
-
-  async #setLevel(value: DaliLevelSet): Promise<DaliLevelSet> {
-    checkAtMost(value.intensity, MAX_LEVEL);
-    // A `SET` ends a running loop (21-01 §3.1).
-    this.#ramp.end();
-    const sent = this.#deps.send(this.#levelFrames(value), 'set').then(checkSent);
-    this.#ramp.levelSet(
-      sent.then(
-        () => true,
-        () => false,
-      ),
-    );
-    await sent;
-    this.levelSeen(value.intensity);
-    return value;
-  }
-
-  #setting(setting: GearSetting) {
-    return {
-      onGet: () => known(this.#cache[setting]),
-      onSet: async (value: number) => {
-        if (isFade(setting)) {
-          await this.#setFade(setting, value);
-        } else {
-          checkSent(await this.#deps.send(this.#settingFrames(setting, value), 'set'));
-          this.settingSeen(setting, value);
-        }
-        return value;
-      },
-    };
-  }
-
-  #settingFrames(setting: GearSetting, value: number): readonly DaliFrame[] {
-    return [DaliFrames.setDtr(value), STORE_SETTING[setting](this.#address)];
-  }
-
-  async #setFade(setting: FadeSetting, value: number): Promise<void> {
-    checkAtMost(value, MAX_FADE);
-    this.#pending[setting] = value;
-    const settle = (ok: boolean): void => {
-      if (ok) this.#stored[setting] = value;
-      if (this.#pending[setting] === value) this.#pending[setting] = undefined;
-    };
-    try {
-      const frames = this.#settingFrames(setting, value);
-      checkSent(
-        await this.#deps.send(frames, 'set', (outcomes) => {
-          settle(allOk(outcomes));
-        }),
-      );
-    } finally {
-      // Nothing is left to do, unless the queue threw.
-      if (this.#pending[setting] === value) this.#pending[setting] = undefined;
-    }
-    this.settingSeen(setting, value);
-    await this.#deps.store({ [setting]: value });
-  }
-
-  async #restoreFade(setting: FadeSetting): Promise<void> {
-    if (this.#halted || this.#stored[setting] === undefined) return;
-    let value: number | undefined;
-    await this.#deps.send(
-      // Taken at the entry's turn: a client `SET` that went before must not be undone.
-      () => {
-        value = this.#pending[setting] ?? this.#stored[setting];
-        return value === undefined ? [] : this.#settingFrames(setting, value);
-      },
-      'poll',
-      (outcomes) => {
-        if (value !== undefined && allOk(outcomes)) this.settingSeen(setting, value);
-      },
-    );
+  async #readLevel(priority: DaliPriority): Promise<number | undefined> {
+    const answer = await this.#ask(queryActualLevel(this.address), priority);
+    if (answer === undefined || !('level' in answer)) return undefined;
+    this.levelSeen(answer.level);
+    return answer.level;
   }
 
   #groupsAre(groups: readonly number[]): void {
-    if (isDeepStrictEqual(this.#cache.groups, groups)) return;
-    this.#cache.groups = groups;
+    if (isDeepStrictEqual(this.#groups, groups)) return;
+    this.#groups = groups;
     this.#device?.fields.groups?.emit(groups);
   }
 
@@ -354,18 +241,17 @@ export class Gear {
     settled?: EntrySettled,
   ): Promise<Outcomes> {
     let changes: readonly GroupChange[] = [];
-    return this.#deps.send(
+    return this.deps.send(
       () => {
-        const real = this.#cache.groups;
+        const real = this.#groups;
         const target = wanted();
         changes = real === undefined || target === undefined ? [] : groupChanges(real, target);
-        return changes.map((change) => groupFrame(this.#address, change));
+        return changes.map((change) => groupFrame(this.address, change));
       },
       priority,
       (outcomes) => {
-        const done = changes.slice(0, outcomes.filter((outcome) => outcome.ok).length);
-        const real = this.#cache.groups;
-        if (real !== undefined) this.#groupsAre(withChanges(real, done));
+        const sent = changes.slice(0, outcomes.filter((outcome) => outcome.ok).length);
+        if (this.#groups !== undefined) this.#groupsAre(withChanges(this.#groups, sent));
         settled?.(outcomes);
       },
     );
@@ -374,10 +260,10 @@ export class Gear {
   async #setGroups(value: readonly number[]): Promise<readonly number[]> {
     for (const group of value) checkAtMost(group, MAX_GROUP);
     const groups = groupSet(value);
-    this.#pending.groups = groups;
+    this.#pendingGroups = groups;
     try {
-      if (this.#cache.groups === undefined) await this.readGroups('set');
-      if (this.#cache.groups === undefined) {
+      if (this.#groups === undefined) await this.readGroups('set');
+      if (this.#groups === undefined) {
         throw new driverKit.SourceUnreachable('the groups of the gear are unknown');
       }
       const sent = this.#changeGroups(
@@ -385,15 +271,15 @@ export class Gear {
         'set',
         (outcomes) => {
           if (!allOk(outcomes)) return;
-          this.#stored.groups = groups;
-          if (this.#pending.groups === groups) delete this.#pending.groups;
+          this.#storedGroups = groups;
+          if (this.#pendingGroups === groups) this.#pendingGroups = undefined;
         },
       );
       checkSent(await sent);
     } finally {
-      if (this.#pending.groups === groups) delete this.#pending.groups;
+      if (this.#pendingGroups === groups) this.#pendingGroups = undefined;
     }
-    await this.#deps.store({ groups });
+    await this.#store({ groups });
     return groups;
   }
 }

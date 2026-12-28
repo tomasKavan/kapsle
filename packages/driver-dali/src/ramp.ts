@@ -3,13 +3,13 @@ import type { Clock, Logger, RepeatingTask } from '@kapsle/module-sdk';
 
 export type RampDirection = 'up' | 'down';
 
-/** What a ramp drives: one gear. */
+/** What a ramp drives: a gear or a group. */
 export interface RampTarget {
   /** Sends one `UP` or `DOWN`; resolves once it is off the queue. */
   step(direction: RampDirection): Promise<unknown>;
   atLimit(direction: RampDirection): boolean;
-  /** Reads the level back into the cache. */
-  readLevel(): Promise<void>;
+  /** Reads the level back into the cache; `signal` aborts when a new loop starts. */
+  readLevel(signal: AbortSignal): Promise<void>;
   dimming(state: RampDirection | 'none'): void;
 }
 
@@ -18,7 +18,7 @@ const STEP = millis(200);
 /** A loop ends after this (18 §9.3). */
 const LONGEST = millis(10_000);
 
-/** The `up`/`down` loop of a gear and the level query that follows it (18 §9.3). */
+/** The `up`/`down` loop of a gear or group and the level query that follows it (18 §9.3). */
 export class Ramp {
   readonly #clock: Clock;
   readonly #log: Logger;
@@ -34,6 +34,7 @@ export class Ramp {
   readonly #sets = new Set<Promise<void>>();
   /** A `SET` of the level succeeded after the last frame of the loop: no query is needed. */
   #levelSet = false;
+  #mark = 0;
 
   constructor(clock: Clock, log: Logger, target: RampTarget) {
     this.#clock = clock;
@@ -45,12 +46,18 @@ export class Ramp {
     return this.#direction;
   }
 
+  /** Changes with each loop started and each `SET` of the level that succeeded. */
+  get mark(): number {
+    return this.#mark;
+  }
+
   /** Replaces a running loop; does nothing but end it when the gear is at the limit. */
   start(direction: RampDirection): void {
     if (this.#target.atLimit(direction)) {
       this.end();
       return;
     }
+    this.#mark += 1;
     this.#query?.abort();
     this.#loop?.stop();
     const until = this.#clock.now() + LONGEST;
@@ -81,13 +88,20 @@ export class Ramp {
     const noted: Promise<void> = done
       .then(
         (ok) => {
-          if (ok) this.#levelSet = true;
+          if (!ok) return;
+          this.#levelSet = true;
+          this.#mark += 1;
         },
         // The sender reports it.
         () => undefined,
       )
       .finally(() => this.#sets.delete(noted));
     this.#sets.add(noted);
+  }
+
+  /** Resolves when no `SET` of the level is under way. */
+  async setsSettled(): Promise<void> {
+    while (this.#sets.size > 0) await Promise.all(this.#sets);
   }
 
   /** Leaves nothing pending, and reads nothing back. */
@@ -120,8 +134,8 @@ export class Ramp {
     const wait = Math.max(0, this.#frameAt + STEP - this.#clock.now());
     await this.#clock.sleep(millis(wait), signal);
     // A `SET` may start during the wait; a query queued behind it would read the level mid-fade.
-    while (this.#sets.size > 0) await Promise.all(this.#sets);
-    if (!signal.aborted && !this.#levelSet) await this.#target.readLevel();
+    await this.setsSettled();
+    if (!signal.aborted && !this.#levelSet) await this.#target.readLevel(signal);
   }
 
   #show(direction: RampDirection | 'none'): void {

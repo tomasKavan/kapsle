@@ -16,15 +16,12 @@ export const STORE_SETTING: Readonly<Record<GearSetting, (t: DaliAddress) => Dal
   systemFailureLevel: (t) => DaliFrames.storeDtrAsSystemFailureLevel(t),
 };
 
-/** The gears a frame names: one short address, or all. */
-export type TappedTarget = number | 'all';
-
 /** What a frame seen on the bus changes in the cache (18 §10). */
 export type TappedChange =
   | { readonly kind: 'dtr'; readonly value: number }
-  | { readonly kind: 'level'; readonly target: TappedTarget; readonly intensity: number }
-  | { readonly kind: 'setting'; readonly target: TappedTarget; readonly setting: GearSetting }
-  | ({ readonly kind: 'group'; readonly target: TappedTarget } & GroupChange);
+  | { readonly kind: 'level'; readonly target: DaliAddress; readonly intensity: number }
+  | { readonly kind: 'setting'; readonly target: DaliAddress; readonly setting: GearSetting }
+  | ({ readonly kind: 'group'; readonly target: DaliAddress } & GroupChange);
 
 const settings: readonly GearSetting[] = [
   'fadeTime',
@@ -44,10 +41,13 @@ const settingByOpcode = new Map(
 const ADD_TO_GROUP = DaliFrames.addToGroup({ kind: 'broadcast' }, 0).dataByte;
 const REMOVE_FROM_GROUP = DaliFrames.removeFromGroup({ kind: 'broadcast' }, 0).dataByte;
 
-/** `undefined` for a group address and for a special command. */
-function targetOf(addressByte: number): TappedTarget | undefined {
-  if ((addressByte | 0x01) === 0xff) return 'all';
-  return (addressByte & 0x80) === 0 ? (addressByte >> 1) & 0x3f : undefined;
+/** `undefined` for a special command. */
+function targetOf(addressByte: number): DaliAddress | undefined {
+  if ((addressByte | 0x01) === 0xff) return { kind: 'broadcast' };
+  if ((addressByte & 0x80) === 0) return { kind: 'short', address: (addressByte >> 1) & 0x3f };
+  // 100GGGGS
+  if ((addressByte & 0xe0) === 0x80) return { kind: 'group', group: (addressByte >> 1) & 0x0f };
+  return undefined;
 }
 
 export function tappedChange({ addressByte, dataByte }: DaliFrame): TappedChange | undefined {

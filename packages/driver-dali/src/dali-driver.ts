@@ -9,7 +9,7 @@ import { DaliBus } from './dali-bus.js';
 import type { DaliConfig } from './dali-config.js';
 import type { DaliControllerFactory } from './dali-controller-factory.js';
 import { DriverHealth } from './driver-health.js';
-import { GearRecords, type SavedGear } from './gear-records.js';
+import { GearRecords, type SavedGear, type SavedGroup } from './gear-records.js';
 import { withMember } from './with-member.js';
 
 interface Transports {
@@ -25,6 +25,7 @@ export class DaliDriver implements ModuleInstance<DaliConfig> {
   readonly #buses = new Map<number, DaliBus>();
   readonly #records: GearRecords;
   #saved: readonly SavedGear[] = [];
+  #savedGroups: readonly SavedGroup[] = [];
   #transport: LineTransport | ModbusTransport | undefined;
   #health: DriverHealth | undefined;
 
@@ -78,10 +79,14 @@ export class DaliDriver implements ModuleInstance<DaliConfig> {
       this.#all().map((bus) => bus.controller.health()),
     );
     this.#saved = await this.#records.list();
+    this.#savedGroups = await this.#records.listGroups();
   }
 
   start(): Promise<void> {
-    for (const bus of this.#all()) bus.bind(this.#kit);
+    for (const bus of this.#all()) {
+      const groups = this.#savedGroups.filter(({ busIndex }) => busIndex === bus.index);
+      bus.bind(this.#kit, new Map(groups.map(({ group, record }) => [group, record])));
+    }
     // A record of a bus this controller does not have is kept and not bound.
     for (const { busIndex, shortAddr, record } of this.#saved) {
       this.#buses.get(busIndex)?.saveGear(this.#kit, shortAddr, record);
