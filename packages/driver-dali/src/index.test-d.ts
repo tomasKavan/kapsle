@@ -2,6 +2,7 @@ import type { LineTransport } from '@kapsle/line-kit';
 import type { ModbusTransport } from '@kapsle/modbus-kit';
 import type {
   CallOutcome,
+  ChannelType,
   Clock,
   Configurable,
   Deadline,
@@ -13,7 +14,13 @@ import type {
 } from '@kapsle/module-sdk';
 import { describe, expectTypeOf, it } from 'vitest';
 
-import type { DALI_RAW, DaliBusHealthCodec } from './index.js';
+import type {
+  DALI_COMMISSIONING,
+  DALI_RAW,
+  DaliBusHealthCodec,
+  DaliGear,
+  DaliLevelSetCodec,
+} from './index.js';
 import type {
   DaliAddress,
   DaliAnswer,
@@ -152,6 +159,64 @@ describe('driver-dali: types', () => {
 
   it('[18 §8] DaliBusHealthCodec is typed DaliBusHealth', () => {
     expectTypeOf<typeof DaliBusHealthCodec>().toEqualTypeOf<ValueType<DaliBusHealth>>();
+  });
+
+  it('[18 §9.1] the fields of `dali.gear`, `groups` aside', () => {
+    type Fields = (typeof DaliGear)['fields'];
+    type Setting = ChannelType<number, number, DaliBusExceptionKind>;
+
+    expectTypeOf<Exclude<keyof Fields, 'groups'>>().toEqualTypeOf<
+      | '@'
+      | 'fadeTime'
+      | 'fadeRate'
+      | 'minLevel'
+      | 'maxLevel'
+      | 'powerOnLevel'
+      | 'systemFailureLevel'
+      | 'status'
+      | 'dimming'
+      | 'up'
+      | 'down'
+      | 'stop'
+    >();
+    expectTypeOf<Fields['@']>().toEqualTypeOf<
+      ChannelType<
+        { readonly intensity: number },
+        { readonly intensity: number; readonly instant: boolean },
+        DaliBusExceptionKind
+      >
+    >();
+    expectTypeOf<Fields['fadeTime']>().toEqualTypeOf<Setting>();
+    expectTypeOf<Fields['systemFailureLevel']>().toEqualTypeOf<Setting>();
+    expectTypeOf<Fields['status']>().toEqualTypeOf<ReadingType<DaliStatusBits>>();
+    expectTypeOf<Fields['dimming']>().toEqualTypeOf<ReadingType<string>>();
+    expectTypeOf<Fields['up']>().toEqualTypeOf<MethodType<void>>();
+    expectTypeOf<Fields['down']>().toEqualTypeOf<MethodType<void>>();
+    expectTypeOf<Fields['stop']>().toEqualTypeOf<MethodType<void>>();
+  });
+
+  it('[18 §9.1] DaliLevelSetCodec is the level and `instant`', () => {
+    expectTypeOf<typeof DaliLevelSetCodec>().toEqualTypeOf<
+      ValueType<{ readonly intensity: number; readonly instant: boolean }>
+    >();
+  });
+
+  it('[18 §11] `commissioning` has `saveDevice` and `removeGear`, `busIndex` first', () => {
+    type Fields = (typeof DALI_COMMISSIONING)['fields'];
+
+    expectTypeOf<Fields['saveDevice']>().toExtend<
+      MethodType<
+        void,
+        {
+          readonly busIndex: number;
+          readonly shortAddr: number;
+          readonly label: string | undefined;
+        }
+      >
+    >();
+    expectTypeOf<Fields['removeGear']>().toExtend<
+      MethodType<void, { readonly busIndex: number; readonly shortAddr: number }>
+    >();
   });
 
   it('[18 §3] DaliControllerFactory is a Configurable with the three controller members', () => {

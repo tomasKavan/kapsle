@@ -8,6 +8,7 @@ import {
   address,
   createKit,
   driverId,
+  millis,
   tail,
   Values,
   type ModuleDescriptor,
@@ -16,11 +17,18 @@ import {
   type Response,
   type ValueType,
 } from '@kapsle/module-sdk';
-import { fakeContext, FakePluginRegistry, type FakeContext } from '@kapsle/module-sdk/testing';
+import {
+  fakeContext,
+  FakeKv,
+  FakePluginRegistry,
+  type FakeContext,
+} from '@kapsle/module-sdk/testing';
 
+import { DALI_COMMISSIONING } from '../dali-commissioning.js';
 import type { DaliConfig, DaliTransportConfig } from '../dali-config.js';
 import type { DaliController } from '../dali-controller.js';
 import type { DaliDeps } from '../dali-deps.js';
+import { DaliGear } from '../dali-gear.js';
 import { createDaliPlugin } from '../dali-plugin.js';
 import { DALI_RAW } from '../dali-raw.js';
 import type { FakeDaliController } from './fake-dali-controller.js';
@@ -81,10 +89,13 @@ export interface RigOptions {
   /** `ctrl`; the factory's id without a config by default. */
   readonly ctrl?: { readonly use: string; readonly config?: unknown };
   readonly start?: Date;
+  /** The kv-store the driver links as `kv`; an empty one by default. */
+  readonly kv?: FakeKv;
 }
 
 export interface Rig {
   readonly ctx: FakeContext;
+  readonly kv: FakeKv;
   readonly driver: ModuleInstance<DaliConfig>;
   /** What `createLineTransport` was called with, and returned. */
   readonly lines: readonly {
@@ -100,6 +111,9 @@ export interface Rig {
   configure(): Promise<void>;
   get(name: string): Promise<Response>;
   call(name: string, payload?: Request['payload']): Promise<Response>;
+  set(name: string, payload: Request['payload']): Promise<Response>;
+  /** Lets what is due now settle; no time passes. */
+  settle(): Promise<void>;
   /** The values emitted at `name`, in order. */
   emitted(name: string): readonly unknown[];
 }
@@ -112,6 +126,10 @@ export async function daliRig(options: RigOptions): Promise<Rig> {
     fakeContext({ id, type: 'dali', ...(options.start && { start: options.start }) }),
   );
   ctx.plugins.add('device', DALI_RAW.kind, DALI_RAW);
+  ctx.plugins.add('device', DaliGear.kind, DaliGear);
+  ctx.plugins.add('device', DALI_COMMISSIONING.kind, DALI_COMMISSIONING);
+  const kv = options.kv ?? new FakeKv();
+  ctx.messaging.peer(driverId('kv'), kv);
   ctx.plugins.add('dali-controller', options.factory.ctrlKind, options.factory);
 
   const lines: Rig['lines'][number][] = [];
@@ -146,12 +164,15 @@ export async function daliRig(options: RigOptions): Promise<Rig> {
 
   return {
     ctx,
+    kv,
     driver,
     lines,
     modbus,
     configure: () => driver.configure(config),
     get: (name) => ask('GET', name),
     call: (name, payload) => ask('CALL', name, payload),
+    set: (name, payload) => ask('SET', name, payload),
+    settle: () => ctx.clock.advance(millis(0)),
     emitted: (name) =>
       ctx.messaging.events
         .filter((event) => event.address === at(name))
