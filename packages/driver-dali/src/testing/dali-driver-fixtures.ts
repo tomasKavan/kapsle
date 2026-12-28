@@ -29,6 +29,7 @@ import type { DaliConfig, DaliTransportConfig } from '../dali-config.js';
 import type { DaliController } from '../dali-controller.js';
 import type { DaliDeps } from '../dali-deps.js';
 import { DaliGear } from '../dali-gear.js';
+import { DaliGroup } from '../dali-group.js';
 import { createDaliPlugin } from '../dali-plugin.js';
 import { DALI_RAW } from '../dali-raw.js';
 import type { FakeDaliController } from './fake-dali-controller.js';
@@ -127,6 +128,7 @@ export async function daliRig(options: RigOptions): Promise<Rig> {
   );
   ctx.plugins.add('device', DALI_RAW.kind, DALI_RAW);
   ctx.plugins.add('device', DaliGear.kind, DaliGear);
+  ctx.plugins.add('device', DaliGroup.kind, DaliGroup);
   ctx.plugins.add('device', DALI_COMMISSIONING.kind, DALI_COMMISSIONING);
   const kv = options.kv ?? new FakeKv();
   ctx.messaging.peer(driverId('kv'), kv);

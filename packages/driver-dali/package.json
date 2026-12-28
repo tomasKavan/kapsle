@@ -66,6 +66,12 @@
       },
       {
         "kind": "device",
+        "id": "dali.group",
+        "path": "./dist/dali-group.js",
+        "export": "daliGroupDevice"
+      },
+      {
+        "kind": "device",
         "id": "dali.commissioning",
         "path": "./dist/dali-commissioning.js",
         "export": "daliCommissioningDevice"

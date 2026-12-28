@@ -234,6 +234,26 @@ export type DaliGear = DeviceType<{
 export const DaliGear: DaliGear;
 
 // @public
+export type DaliGroup = DeviceType<{
+    readonly '@': ChannelType<{
+        readonly intensity: number;
+    }, DaliLevelSet, DaliBusExceptionKind>;
+    readonly fadeTime: ChannelType<number, number, DaliBusExceptionKind>;
+    readonly fadeRate: ChannelType<number, number, DaliBusExceptionKind>;
+    readonly minLevel: ReadingType<number>;
+    readonly maxLevel: ReadingType<number>;
+    readonly powerOnLevel: ChannelType<number, number, DaliBusExceptionKind>;
+    readonly systemFailureLevel: ChannelType<number, number, DaliBusExceptionKind>;
+    readonly dimming: ReadingType<string>;
+    readonly up: MethodType<void>;
+    readonly down: MethodType<void>;
+    readonly stop: MethodType<void>;
+}>;
+
+// @public
+export const DaliGroup: DaliGroup;
+
+// @public
 export interface DaliLevelSet {
     readonly instant: boolean;
     readonly intensity: number;

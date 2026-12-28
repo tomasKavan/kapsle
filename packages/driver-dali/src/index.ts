@@ -8,6 +8,7 @@ export { DALI_COMMISSIONING, type DaliCommissioning } from './dali-commissioning
 export type { DaliConfig, DaliTransportConfig } from './dali-config.js';
 export type { DaliDeps } from './dali-deps.js';
 export { DaliGear } from './dali-gear.js';
+export { DaliGroup } from './dali-group.js';
 export { DaliLevelSetCodec, type DaliLevelSet } from './dali-level-set.js';
 export { createDaliPlugin, daliPlugin } from './dali-plugin.js';
 export { DALI_RAW, type DaliRaw } from './dali-raw.js';
