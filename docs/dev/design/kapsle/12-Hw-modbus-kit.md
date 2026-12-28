@@ -23,10 +23,10 @@ One consequence worth stating on its own: **there is no `perSection` attribute.*
 ```yaml
 - kind: unipi.do
   count: 4
+  mode:   { zero: bool, nonZero: pwm }                            # no mode register: the duty tells it (38 §4)
   value:  { coil: { addr: 0 }, holdingReg: { addr: 1, encoding: bool, bitOffset: 0 } }
-  mode:   { holdingReg: { addr: 2, encoding: uint16 }, options: [{ code: 0, variant: bool }, { code: 1, variant: pwm }] }
   pwm:
-    value: { holdingReg: { addr: 30, encoding: uint16 } }        # duty only — per-channel, stays on unipi.do
+    value: { holdingReg: { addr: 16, encoding: uint16 } }        # duty only — per-channel, stays on unipi.do
 
 - kind: unipi.pwmOpt
   count: 1                                                        # one per section — an ordinary count, not a new attribute
@@ -152,6 +152,14 @@ function decodeValue(schema: ValueSchema, node: ResolvedNode, ctx: WireBindCtx):
       const members = { type: 'struct', members: node.members } as const;
       return { [schema.tag]: node.variant, ...decodeValue(schema.variants[node.variant], members, ctx) };
     }
+    case 'derived': {                                         // a union whose mode follows a value (38 §4)
+      const [source] = Object.values(node.variants[node.nonZero]);
+      const number = ctx.cache.get(source.read);
+      if (number === undefined) throw new SourceUnreachable('not read yet');
+      const variant = number === 0 ? node.zero : node.nonZero;
+      const members = { type: 'struct', members: node.variants[variant] } as const;
+      return { [schema.tag]: variant, ...decodeValue(schema.variants[variant], members, ctx) };
+    }
     case 'method': throw new Error('a method has no value');  // bound by a binder only (§8)
   }
 }
@@ -162,11 +170,11 @@ function encodeValue(schema: ValueSchema, node: ResolvedNode, value: unknown, ct
   //    `writeSingleCoil` (FC5) is atomic per bit; a bool in a register without a coil writes with
   //    `updateRegister` (11 §4), mask `1 << bitOffset`;
   //  - registers of one struct that are next to each other batch into one writeMultipleRegisters;
-  //  - writes are ordered value first, then mode; a register that two modes share goes through 0 — "Order of the writes" below;
+  //  - writes are ordered value first, then mode; a register that two modes share goes through 0; a derived mode has its own order — "Order of the writes" below;
   //    on a failed write no further write is sent, the cache is not patched and `onSet` throws — the table below;
   //  - addresses and counts are checked against the Modbus limits (unit 0–255, ≤ 125 registers, ≤ 2000 coils per read; ≤ 123 / 1968 per write) before the wire;
   //  - a mismatched mode write (schema.tag's value naming a variant this channel's options
-  //    exclude, or another variant than the `fixed` one) throws RejectedPayload (09 §3.6) before
+  //    exclude, or one a `fixed` or `derived` node does not have) throws RejectedPayload (09 §3.6) before
   //    any write reaches the wire.
 }
 ```
@@ -190,6 +198,28 @@ the output is in current20
 SET { mode: 'voltage10', value: 5 }    3000 = 0 → 1019 = 0 → 3000 = 5 fails     timeout; the cache still says current20
 SET { mode: 'current20', value: 8 }    3000 = 0 → 1019 = 1 → 3000 = 8           not known, so through 0
 ```
+
+**A derived mode** (38 §4) has no register to write. Each variant drives the output through a register of its own, so the old way is switched off (`false` or 0) before the new one is set, in two requests:
+
+```text
+unipi.do.01: coil 0, and the duty in 16
+
+bool → pwm 2400      coil 0 = 0 → 16 = 2400
+pwm → bool true      16 = 0 → coil 0 = 1
+same mode            only its own register
+mode not known       as a change of the mode
+```
+
+- When the mode changes and the second write fails, the output is off, or already in its new state when that write timed out. When the mode was not known, it can also go on as before.
+- The mode is not known in the same cases as above; its block is the one of the number that decides it. It is also not known while the cache does not have the register of the other variant as off:
+
+  ```text
+  another master left coil 0 on and 16 at 2400       GET: { mode: 'pwm', value: 2400 }
+  SET { mode: 'pwm', value: 0 }                      coil 0 = 0 → 16 = 0      with 16 = 0 alone, coil 0 would stay on
+  ```
+
+- A successful `SET` patches every register it wrote.
+- `SET { mode: 'pwm', value: 0 }` reads back as `{ mode: 'bool', value: false }`: the output is off in both.
 
 **A failed write** (11 §5) ends the `SET` with one of the errors of 09 §3.6. The first row that fits:
 
@@ -224,7 +254,7 @@ the input changes                      → readAt of `value`; 21-03 §3 times a 
 the block of the counter fails         → stale: true,  readAt goes on with `value`
 ```
 
-A worked trace against §3's `unipi.do` feature, `onSet({ mode: 'pwm', value: 4000 })`: `decodeValue`/`encodeValue` walk `DOValue`'s `union` arm, resolve `variant: pwm` to `code: 1`, write register 30+`channelIndex` (`pwm.value`, one register) first, then holding register 2 (`mode`). Against `unipi.ao`'s feature from the same board, `onSet({ mode: 'current20', value: 8 })` on AO1: the `current20` option lists `channels: [3, 4]`, so it is not among channel 1's options, and `encodeValue` throws `RejectedPayload` before either register write.
+A worked trace against §3's `unipi.do` feature, `onSet({ mode: 'pwm', value: 4000 })`: the output is in `bool`, so `encodeValue` writes `false` to coil 0+`channelIndex` first, then 4000 to register 16+`channelIndex` (`pwm.value`). Against `unipi.ao`'s feature from the same board, `onSet({ mode: 'current20', value: 8 })` on AO1: the `current20` option lists `channels: [3, 4]`, so it is not among channel 1's options, and `encodeValue` throws `RejectedPayload` before either register write.
 
 ## 8. The escape hatch — `ModbusKindBinder`
 
@@ -397,9 +427,9 @@ Block `i` of `n` starts `i × (shortest rate ÷ n)` after the loop starts, so th
 **A mode code without an option.** A mode register can hold a code that is not among the options of its channel, for example after another Modbus master wrote it. The device then has no value, and is unreachable like one with a malformed source (17 §2), also while its unit answers:
 
 ```text
-options of 2.unipi.do.01: 0 → bool, 1 → pwm
-a scan reads 7                        → GET: unreachable · $unreachable: ['2.unipi.do.01'] · no event of its value · one warning
-SET { mode: 'bool', value: true }     → written as always · $unreachable: []
+options of 1.unipi.ao.01: 0 → voltage10, 1 → current20
+a scan reads 7                        → GET: unreachable · $unreachable: ['1.unipi.ao.01'] · no event of its value · one warning
+SET { mode: 'voltage10', value: 5 }   → written as §7 says · $unreachable: []
 ```
 
 It is reachable again once the register holds the code of an option, from a scan or a `SET`. The warning is logged when the device enters this state, not at every scan.
@@ -442,7 +472,7 @@ All `unipi.`-prefixed, except §11.3's `sensor.*` (09 §3.14) and §11.5's third
 | Kind | Fields | Notes |
 |---|---|---|
 | `unipi.di` | `@`: reading `{value: bool, counter: uint32}`, subscribe · `debounce`: channel\<uint16, ms\> · `directSwitch`: optional channel `{enable: bool, polarity: bool, toggle: bool}` | |
-| `unipi.do` | `@`: channel, union `mode ∈ {bool: {value: bool}, pwm: {value: uint16}}`, subscribe | duty only; `prescaler`/`cycle` live on `unipi.pwmOpt` |
+| `unipi.do` | `@`: channel, union `mode ∈ {bool: {value: bool}, pwm: {value: uint16}}`, subscribe | duty only; `prescaler`/`cycle` live on `unipi.pwmOpt`; the mode follows the duty (38 §4) and is written as §7 says |
 | `unipi.ro` | `@`: channel\<bool\>, subscribe | |
 | `unipi.led` | `@`: channel\<bool\>, subscribe | covers ULED, including Edge's unit-0 instance |
 | `unipi.ai` | `@`: reading `{value: union('mode', {off, voltage10, voltage2_5, current20, resistance3w, resistance2w})}`, subscribe · `inputMode`: channel, union `mode` of the same names without values | per-option `channels` restriction (Edge); `conversionTime` hint on a resistance option |
@@ -625,6 +655,8 @@ Tier 1, against a fixture `ResolvedDefinition` and a `FakeModbusTransport` (11 �
 - Write-prefers-coil: a fixture value declaring both `holdingReg` and `coil` writes only through the coil on `SET`, asserted against the fixture transport's own call log — the register is never touched.
 - Channel restriction: a mode `onSet` naming a variant excluded by that channel's own `options[].channels` answers `bad-payload` via `RejectedPayload`, never reaches the transport.
 - A `fixed` mode (§7): `GET` answers its variant and no mode register is read; a `SET` writes the value only; a `SET` of another mode answers `bad-payload` and sends nothing.
+- A derived mode (§7), read: `GET` answers `zero` for 0, `nonZero` for any other number, and `unreachable` until the number is read.
+- A derived mode (§7), written, asserted against the call log: a change of the mode switches the old register off, then sets the new one, in both directions; the same mode writes its own register only; both are written while the mode is not known, also when the cache has both registers on. When the second write fails, the `SET` answers `timeout`. After a `SET` that succeeded, `GET` and the event have the new mode before the next scan; a `SET` of `nonZero` with 0 reads back as `zero`, off.
 - Order of the writes (§7), asserted against the call log: the same mode, and a new mode with a register of its own, write value then mode; a new mode on the register of the old one writes 0, mode, value; so does a `SET` while the mode is not known. When the second or third of these writes fails, the `SET` answers `timeout` and nothing more is sent.
 - The old mode after a failed `SET` (§7): after a `timeout`, of the first write or a later one, a `SET` of the mode in the cache writes 0, mode, value; after a scan of the mode, or a `SET` that succeeded, it writes value then mode again. After a first write that was refused or not sent, the old mode is still known.
 - Two `SET`s of one endpoint at once (§7): all writes of the first are in the call log before any of the second, also when the first fails; the second goes by the mode the first left. `SET`s of two channels do not wait for each other.
@@ -644,6 +676,8 @@ Tier 1, against a fixture `ResolvedDefinition` and a `FakeModbusTransport` (11 �
 - The registry (§8): a fixture `kind` with no `device` plugin is an `hw.kind` issue of `resolveDefinition()`, naming the kind (§2); a fixture binder plugin is used in preference to the generic walk for `method` fields, which the generic walk never attempts.
 
 ## 15. Open
+
+What a digital output does while its coil is on and its duty is not 0, to measure on the rig. kapsle alone never brings an output into this state (§7), and nothing waits for it.
 
 `resistance` on the section-1 AO, to measure on the rig. Until then a definition leaves this option out; nothing else waits for it.
 
