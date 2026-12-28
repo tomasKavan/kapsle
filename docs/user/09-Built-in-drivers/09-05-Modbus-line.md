@@ -23,11 +23,10 @@ A serial line (RS-485):
 drivers:
   LINE1:
     type: modbus-kit
-    run: child_process    # needed for a serial port
     transport: { kind: modbus-rtu, path: /dev/ttyUSB0, baudRate: 19200 }
 ```
 
-Without `run: child_process`, `LINE1` fails to start and the log says `a serial line cannot run in a worker thread`. Other drivers and APIs still start.
+An instance with a serial port runs in its own process by itself, as with `run: child_process`. `run: worker_thread` here is an error, ``A serial line needs `run: child_process` ``: in the static config kapsle does not start, in the [dynamic config](../04-Configuration/04-02-Dynamic-config.md) only `LINE1` is left out.
 
 The [WebSocket API](../04-Configuration/04-01-WS-API.md) has no login yet: **anyone who reaches it can write to your devices.**
 
@@ -108,4 +107,4 @@ await line.close();
 
 - Name `LINE1` in the `declaredLinks` of your module.
 - Right after `open()`, requests answer `unreachable` until the target is checked.
-- To own a line instead, pass a `modbus-tcp` or `modbus-rtu` transport. With `modbus-rtu`, your driver needs `run: child_process`.
+- To own a line instead, pass a `modbus-tcp` or `modbus-rtu` transport. With `modbus-rtu`, return `serial:<path>` from your module's `declaredResources`: kapsle then runs your driver in `child_process`.
