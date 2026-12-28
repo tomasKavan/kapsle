@@ -167,6 +167,9 @@ function writesOf(node: ResolvedNode): readonly ResolvedAddress[] {
       return Object.values(node.variants).flatMap((members) =>
         Object.values(members).flatMap(writesOf),
       );
+    case 'fixed':
+    case 'derived':
+      throw new Error('NotImplemented: `fixed` and `derived` nodes');
     case 'method':
       return [];
   }
