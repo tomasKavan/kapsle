@@ -204,9 +204,9 @@ Some devices genuinely change datatype depending on runtime state — an analog 
 ```ts
 // AO — one channel, three mutually exclusive value shapes
 const AOValue = Values.union('mode', {
-  voltage10:  Values.struct({ value: Values.uint16({ unit: 'mV', min: 0, max: 10_000, scaler: 1 }) }),
-  voltage2_5: Values.struct({ value: Values.uint16({ unit: 'mV', min: 0, max: 2_500,  scaler: 1 }) }),
-  current20:  Values.struct({ value: Values.uint16({ unit: 'uA', min: 4_000, max: 20_000, scaler: 1 }) }),
+  voltage10:  Values.struct({ value: Values.float32({ unit: 'V',  min: 0, max: 10 }) }),
+  voltage2_5: Values.struct({ value: Values.float32({ unit: 'V',  min: 0, max: 2.5 }) }),
+  current20:  Values.struct({ value: Values.float32({ unit: 'mA', min: 0, max: 20 }) }),
 });
 const AO = channel(AOValue, { subscribe: true });
 
@@ -229,7 +229,7 @@ Binding is one `bindDevice()` call, same as any other `channel` wrapped as a sin
 const AODevice = device('AO', { '@': AO });
 kit.bindDevice(tail, AODevice, {
   '@': {
-    onGet: () => this.readCurrentModeAndValue(),                 // { mode: 'voltage10', value: 3200 }
+    onGet: () => this.readCurrentModeAndValue(),                 // { mode: 'voltage10', value: 3.2 }
     onSet: (v) => {
       if (v.mode !== this.hwMode) throw new RejectedPayload(`AO is in ${this.hwMode} mode`);   // §3.6
       this.writeHw(v.value);
@@ -250,9 +250,9 @@ kit.bindDevice(tail, AODevice, {
       "schema": {
         "type": "union", "tag": "mode",
         "variants": {
-          "voltage10":  { "type": "struct", "fields": { "value": { "type": "primitive", "format": "uint16", "unit": "mV", "min": 0, "max": 10000, "scaler": 1 } } },
-          "voltage2_5": { "type": "struct", "fields": { "value": { "type": "primitive", "format": "uint16", "unit": "mV", "min": 0, "max": 2500,  "scaler": 1 } } },
-          "current20":  { "type": "struct", "fields": { "value": { "type": "primitive", "format": "uint16", "unit": "uA", "min": 4000, "max": 20000, "scaler": 1 } } }
+          "voltage10":  { "type": "struct", "fields": { "value": { "type": "primitive", "format": "float32", "unit": "V",  "min": 0, "max": 10 } } },
+          "voltage2_5": { "type": "struct", "fields": { "value": { "type": "primitive", "format": "float32", "unit": "V",  "min": 0, "max": 2.5 } } },
+          "current20":  { "type": "struct", "fields": { "value": { "type": "primitive", "format": "float32", "unit": "mA", "min": 0, "max": 20 } } }
         }
       }
     }

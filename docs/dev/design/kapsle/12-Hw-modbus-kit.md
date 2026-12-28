@@ -148,6 +148,10 @@ function decodeValue(schema: ValueSchema, node: ResolvedNode, ctx: WireBindCtx):
       const members = { type: 'struct', members: node.variants[opt.variant] } as const;
       return { [schema.tag]: opt.variant, ...decodeValue(schema.variants[opt.variant], members, ctx) };
     }
+    case 'fixed': {                                           // a union without a mode register (38 §4)
+      const members = { type: 'struct', members: node.members } as const;
+      return { [schema.tag]: node.variant, ...decodeValue(schema.variants[node.variant], members, ctx) };
+    }
     case 'method': throw new Error('a method has no value');  // bound by a binder only (§8)
   }
 }
@@ -158,13 +162,26 @@ function encodeValue(schema: ValueSchema, node: ResolvedNode, value: unknown, ct
   //    `writeSingleCoil` (FC5) is atomic per bit; a bool in a register without a coil writes with
   //    `updateRegister` (11 §4), mask `1 << bitOffset`;
   //  - registers of one struct that are next to each other batch into one writeMultipleRegisters;
-  //  - writes are ordered value first, then mode: a failure after the first leaves the channel in its old mode with a new value that is not yet used;
+  //  - writes are ordered value first, then mode; a register that two modes share goes through 0 — "Order of the writes" below;
   //    on a failed write no further write is sent, the cache is not patched and `onSet` throws — the table below;
   //  - addresses and counts are checked against the Modbus limits (unit 0–255, ≤ 125 registers, ≤ 2000 coils per read; ≤ 123 / 1968 per write) before the wire;
   //  - a mismatched mode write (schema.tag's value naming a variant this channel's options
-  //    exclude) throws RejectedPayload (09 §3.6) before any write reaches the wire.
+  //    exclude, or another variant than the `fixed` one) throws RejectedPayload (09 §3.6) before
+  //    any write reaches the wire.
 }
 ```
+
+**Order of the writes.** The value goes first, then the mode: a failure in between leaves the channel in its old mode, with a new value that is not used yet. That does not hold when the mode changes and the old mode uses the same register: the old mode would drive the output with the new number. Such a register is set to 0 first, and gets its value after the mode:
+
+```text
+unipi.ao of section 1: 3000 is V or mA, as the mode register 1019 says; the output is at 2 V
+
+SET { mode: 'current20', value: 8 }    3000 = 0  → 1019 = 1 → 3000 = 8      never 8 V on the terminal
+SET { mode: 'current20', value: 9 }    3000 = 9  → 1019 = 1                 same mode
+```
+
+- The old mode is the one in the cache. When it is not known (not read yet, or a code without an option), the register goes through 0 if any other option of the channel uses it.
+- When a write fails after the 0, the output stays at 0.
 
 **A failed write** (11 §5) ends the `SET` with one of the errors of 09 §3.6. The first row that fits:
 
@@ -185,7 +202,7 @@ function encodeValue(schema: ValueSchema, node: ResolvedNode, value: unknown, ct
 
 `ResolvedAddress` carries its own `blockId`, so the `polled` case is a direct lookup. `blockId` is never a property of `WireBindCtx` itself (§10).
 
-A worked trace against §3's `unipi.do` feature, `onSet({ mode: 'pwm', value: 4000 })`: `decodeValue`/`encodeValue` walk `DOValue`'s `union` arm, resolve `variant: pwm` to `code: 1`, write register 30+`channelIndex` (`pwm.value`, one register) first, then holding register 2 (`mode`). Against `unipi.ao`'s feature from the same board, `onSet({ mode: 'current20', value: 8000 })` on AO1: the `current20` option lists `channels: [3, 4]`, so it is not among channel 1's options, and `encodeValue` throws `RejectedPayload` before either register write.
+A worked trace against §3's `unipi.do` feature, `onSet({ mode: 'pwm', value: 4000 })`: `decodeValue`/`encodeValue` walk `DOValue`'s `union` arm, resolve `variant: pwm` to `code: 1`, write register 30+`channelIndex` (`pwm.value`, one register) first, then holding register 2 (`mode`). Against `unipi.ao`'s feature from the same board, `onSet({ mode: 'current20', value: 8 })` on AO1: the `current20` option lists `channels: [3, 4]`, so it is not among channel 1's options, and `encodeValue` throws `RejectedPayload` before either register write.
 
 ## 8. The escape hatch — `ModbusKindBinder`
 
@@ -396,7 +413,41 @@ All `unipi.`-prefixed, except §11.3's `sensor.*` (09 §3.14) and §11.5's third
 | `unipi.ro` | `@`: channel\<bool\>, subscribe | |
 | `unipi.led` | `@`: channel\<bool\>, subscribe | covers ULED, including Edge's unit-0 instance |
 | `unipi.ai` | `@`: reading `{value: union('mode', {off, voltage10, voltage2_5, current20, resistance3w, resistance2w})}`, subscribe | per-option `channels` restriction (Edge); `conversionTime` hint on a resistance option |
-| `unipi.ao` | `@`: channel, union `mode ∈ {voltage10, voltage2_5, current20, resistance}` | section-1 AOR (resistance-measure) is just the `resistance` option — no separate kind |
+| `unipi.ao` | `@`: channel, union `mode ∈ {voltage10, voltage2_5, current20, resistance}`, subscribe | section-1 AOR (resistance-measure) is just the `resistance` option — no separate kind; an AO without a mode register has a `fixed` mode (38 §4) |
+
+Analog values are `float32` in V, mA and Ω, whatever the register holds; `scale` converts a raw count (38 §3.5). The limits are advisory (06 §5.1).
+
+```ts
+const volts = (max: number) => Values.struct({ value: Values.float32({ unit: 'V', min: 0, max }) });
+const milliamps = Values.struct({ value: Values.float32({ unit: 'mA', min: 0, max: 20 }) });
+const ohms = (max: number) => Values.struct({ value: Values.float32({ unit: 'Ω', min: 0, max }) });
+
+// unipi.ai
+'@': polled({
+  value: Values.union('mode', {
+    off: Values.struct({}),
+    voltage10: volts(10), voltage2_5: volts(2.5), current20: milliamps,
+    resistance3w: ohms(2_000), resistance2w: ohms(100_000),
+  }),
+}, { subscribe: true })
+
+// unipi.ao
+const driven = { voltage10: volts(10), voltage2_5: volts(2.5), current20: milliamps };
+'@': channel(Values.union('mode', { ...driven, resistance: ohms(2_000) }), {
+  subscribe: true,
+  set: Values.union('mode', { ...driven, resistance: Values.struct({}) }),
+})
+```
+
+```text
+GET PLC:2.unipi.ai.01                                → { value: { mode: 'voltage10', value: 3.2 }, polled: { … } }
+GET PLC:2.unipi.ai.02                                → { value: { mode: 'off' }, polled: { … } }
+SET PLC:1.unipi.ao.01 { mode: 'current20', value: 8 }
+SET PLC:1.unipi.ao.01 { mode: 'resistance' }         only switches the mode: a measured value cannot be set
+GET PLC:1.unipi.ao.01                                → { mode: 'resistance', value: 1098.4 }
+```
+
+After a switch to `resistance` the measured value is the one of the last scan until the next scan reads it again.
 
 ### 11.2 Section-wide, `count: 1`
 
@@ -499,6 +550,9 @@ Tier 1, against a fixture `ResolvedDefinition` and a `FakeModbusTransport` (11 �
 - A failed write (§7): each row of the table gives its answer, with the exception in `detail`; the cache keeps the old value; when the first write fails, the second is not sent.
 - Write-prefers-coil: a fixture value declaring both `holdingReg` and `coil` writes only through the coil on `SET`, asserted against the fixture transport's own call log — the register is never touched.
 - Channel restriction: a mode `onSet` naming a variant excluded by that channel's own `options[].channels` answers `bad-payload` via `RejectedPayload`, never reaches the transport.
+- A `fixed` mode (§7): `GET` answers its variant and no mode register is read; a `SET` writes the value only; a `SET` of another mode answers `bad-payload` and sends nothing.
+- Order of the writes (§7), asserted against the call log: the same mode, and a new mode with a register of its own, write value then mode; a new mode on the register of the old one writes 0, mode, value; so does a `SET` while the mode is not known. When the second or third of these writes fails, the `SET` answers `timeout` and nothing more is sent.
+- A set type that has no value for a variant (§11.1): the `SET` writes the mode only, and `GET` answers the variant with its measured value.
 - Handshake dispatch: `handshake: none` never issues a wire call, asserted against the fixture transport's own call log, and skips the firmware check along with identity; a `handshake` name that is no plugin is fatal before any wire traffic; a fixture `modbus-handshake` plugin resolves and runs.
 - Binder resolution: a fixture `modbus-binder` plugin resolves and binds; a kind with no binder plugin takes the generic walk.
 - Binder and walk in one device (§8): a fixture kind with a `channel`, a subscribed `reading` and a `method`, whose binder returns the `method` only, binds; `GET`, `SET` and the event of the value fields work as without a binder, a refused `SET` answers as §7 says, and the `CALL` reaches the binder. A value field the binder returns never reaches the walk. A required `method` it does not return is fatal at `bindDevice()`.
@@ -513,4 +567,9 @@ Tier 1, against a fixture `ResolvedDefinition` and a `FakeModbusTransport` (11 �
 
 ## 15. Open
 
-None.
+`resistance` on the section-1 AO, to measure on the rig. Until then a definition leaves this option out; nothing else waits for it.
+
+| | EVOK | Other source |
+|---|---|---|
+| register of the measured value | 3004 | the vendor map calls 3004 "(Internal) Analog Output measured voltage value" |
+| mode code | 3 | 2 (research/02 §4.5) |
