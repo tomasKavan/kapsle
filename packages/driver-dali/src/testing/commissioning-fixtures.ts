@@ -21,6 +21,9 @@ export interface SimGear {
   groupBits: number;
   fadeTime: number | undefined;
   fadeRate: number | undefined;
+  /** What QUERY ACTUAL LEVEL and QUERY STATUS answer; without one the gear is silent. */
+  level: number | undefined;
+  status: number | undefined;
   initialised: boolean;
   withdrawn: boolean;
   /** PROGRAM SHORT ADDRESS does nothing. */
@@ -31,6 +34,9 @@ const YES: DaliAnswer = { garbled: false, value: 0xff };
 const GARBLED: DaliAnswer = { garbled: true };
 
 const value = (byte: number): DaliAnswer => ({ garbled: false, value: byte });
+
+const answerOf = (byte: number | undefined): DaliAnswer[] =>
+  byte === undefined ? [] : [value(byte)];
 
 /** Several gears that answer at once collide. */
 const together = (answers: readonly DaliAnswer[]): DaliAnswer | undefined =>
@@ -65,6 +71,8 @@ export class CommissioningBus extends FakeDaliController {
       groupBits: bitsOf(options?.groups ?? []),
       fadeTime: undefined,
       fadeRate: undefined,
+      level: undefined,
+      status: undefined,
       initialised: false,
       withdrawn: false,
       ignoresProgram: false,
@@ -171,6 +179,8 @@ export class CommissioningBus extends FakeDaliController {
     }
     if (opcode === 0xc0) return together(named.map((g) => value(g.groupBits & 0xff)));
     if (opcode === 0xc1) return together(named.map((g) => value(g.groupBits >> 8)));
+    if (opcode === 0x90) return together(named.flatMap((g) => answerOf(g.status)));
+    if (opcode === 0xa0) return together(named.flatMap((g) => answerOf(g.level)));
     return undefined;
   }
 }

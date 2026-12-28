@@ -235,6 +235,29 @@ function searchAddressOf(frames: readonly DaliFrame[]): number {
   );
 }
 
+describe('a lost answer to `COMPARE`', () => {
+  it('[18 §11] a later call of the same session finds the missed gear', async () => {
+    const { rig, bus } = await commissioningRig({
+      prepare: (b) => {
+        b.add(0x100000);
+      },
+    });
+    const compare = DaliFrames.compare();
+    let compares = 0;
+    // The first COMPARE asks whether any device is left, the second is the first of the search.
+    bus.intercept = (frame) =>
+      sameAs(compare)(frame) && (compares += 1) === 2 ? sent(compare) : undefined;
+
+    // The call that lost the answer may miss the gear; the next one must not.
+    const answers = [bodyOf(await discover(rig))];
+    answers.push(bodyOf(await discover(rig)));
+
+    expect(answers).toContainEqual(found(0x100000));
+    expect(bodyOf(await discover(rig))).toEqual(NONE);
+    expect(count(bus, INITIALISE)).toBe(1);
+  });
+});
+
 describe('a refused or failed discoverNextDevice', () => {
   it('[18 §12] an unknown `busIndex` is `bad-payload` before any frame', async () => {
     const { rig, bus, other } = await commissioningRig();

@@ -14,11 +14,13 @@ import {
 import type { Rig } from './testing/dali-driver-fixtures.js';
 import {
   bodyOf,
+  expectError,
   getBody,
   groupsHighQuery,
   groupsLowQuery,
   isGroupCommand,
   short,
+  transaction,
 } from './testing/gear-fixtures.js';
 
 const GEAR = 'bus.0.gear.5';
@@ -96,6 +98,73 @@ describe('setShortAddress on a saved address', () => {
     expect(bus.frames().filter(isArcPower)).toEqual([]);
     expect(bus.frames()).not.toContainEqual(DaliFrames.off(G5));
     expect([...kv.data]).toEqual([[GEAR, RECORD]]);
+  });
+});
+
+describe('what is known of a replaced gear', () => {
+  /** As `replacedRig`, with every value of the old gear confirmed before it is removed. */
+  async function knownThenReplaced() {
+    let old: SimGear | undefined;
+    const setup = await commissioningRig({
+      records: { [GEAR]: { label: 'Hall', fadeTime: 3 } },
+      prepare: (b) => {
+        old = b.add(1, { shortAddr: 5 });
+        old.level = 200;
+        old.status = 0x04;
+      },
+    });
+    const { rig, bus } = setup;
+    for (const [field, level] of [
+      ['minLevel', 100],
+      ['maxLevel', 220],
+      ['powerOnLevel', 180],
+      ['systemFailureLevel', 170],
+    ] as const) {
+      bodyOf(await rig.set(`${GEAR}.${field}`, level));
+    }
+    // Another master sets the fade rate: it is cached, and not in the record.
+    bus.traffic(transaction(DaliFrames.setDtr(9)));
+    bus.traffic(transaction(DaliFrames.storeDtrAsFadeRate(G5)));
+    await rig.settle();
+    for (const field of ['minLevel', 'maxLevel', 'powerOnLevel', 'fadeRate', 'status']) {
+      bodyOf(await rig.get(`${GEAR}.${field}`));
+    }
+
+    if (old !== undefined) bus.remove(old);
+    const gear = bus.add(2);
+    gear.level = 100;
+    await discover(rig);
+    bodyOf(await setFive(rig));
+    await rig.settle();
+    bus.clear();
+    return setup;
+  }
+
+  it.each(['minLevel', 'maxLevel', 'powerOnLevel', 'systemFailureLevel', 'status', 'fadeRate'])(
+    '[18 §11] `%s` of the old gear is unknown after the push',
+    async (field) => {
+      const { rig } = await knownThenReplaced();
+
+      expectError(await rig.get(`${GEAR}.${field}`), 'unreachable');
+    },
+  );
+
+  it('[18 §11] what was pushed or read from the new gear is known', async () => {
+    const { rig } = await knownThenReplaced();
+
+    expect(await getBody(rig, `${GEAR}.fadeTime`)).toBe(3);
+    expect(await getBody(rig, `${GEAR}.groups`)).toEqual([]);
+    expect(await getBody(rig, GEAR)).toEqual({ intensity: 100 });
+  });
+
+  it('[18 §11] `down` is not stopped by the `minLevel` of the old gear', async () => {
+    const { rig, bus } = await knownThenReplaced();
+
+    bodyOf(await rig.call(`${GEAR}.down`));
+    await rig.settle();
+    bodyOf(await rig.call(`${GEAR}.stop`));
+
+    expect(bus.frames()).toContainEqual(DaliFrames.down(G5));
   });
 });
 
