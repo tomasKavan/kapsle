@@ -4,8 +4,201 @@
 
 ```ts
 
+import type { ChannelType } from '@kapsle/module-sdk';
+import type { DevicePlugin } from '@kapsle/module-sdk';
+import type { DeviceType } from '@kapsle/module-sdk';
+import type { MethodType } from '@kapsle/module-sdk';
+import type { OptionalEndpointType } from '@kapsle/module-sdk';
+import type { ReadingType } from '@kapsle/module-sdk';
+
+// @public
+export type AiMeasuredMode = 'voltage10' | 'voltage2_5' | 'current20' | 'resistance3w' | 'resistance2w';
+
+// @public
+export type AiValue = AnalogMode<'off'> | AnalogValue<AiMeasuredMode>;
+
+// @public
+export type AnalogMode<M extends string> = Readonly<{
+    mode: M;
+}>;
+
+// @public
+export type AnalogValue<M extends string> = Readonly<{
+    mode: M;
+    value: number;
+}>;
+
+// @public
+export type AoDrivenMode = 'voltage10' | 'voltage2_5' | 'current20';
+
+// @public
+export type AoSetValue = AnalogValue<AoDrivenMode> | AnalogMode<'resistance'>;
+
+// @public
+export type AoValue = AnalogValue<AoDrivenMode | 'resistance'>;
+
+// @public
+export type DoValue = Readonly<{
+    mode: 'bool';
+    value: boolean;
+}> | Readonly<{
+    mode: 'pwm';
+    value: number;
+}>;
+
 // @public
 export const packageName: string;
+
+// @public
+export type UnipiAi = DeviceType<{
+    readonly '@': UnipiReading<{
+        value: AiValue;
+    }>;
+    readonly inputMode: ChannelType<AnalogMode<'off' | AiMeasuredMode>>;
+}>;
+
+// @public (undocumented)
+export const unipiAi: DevicePlugin<UnipiAi['fields']>;
+
+// @public
+export type UnipiAo = DeviceType<{
+    readonly '@': ChannelType<AoValue, AoSetValue>;
+}>;
+
+// @public (undocumented)
+export const unipiAo: DevicePlugin<UnipiAo['fields']>;
+
+// @public
+export type UnipiDi = DeviceType<{
+    readonly '@': UnipiReading<{
+        value: boolean;
+        counter: number;
+    }>;
+    readonly debounce: ChannelType<number>;
+    readonly directSwitch: OptionalEndpointType<ChannelType<Readonly<{
+        enable: boolean;
+        polarity: boolean;
+        toggle: boolean;
+    }>>>;
+}>;
+
+// @public (undocumented)
+export const unipiDi: DevicePlugin<UnipiDi['fields']>;
+
+// @public
+export type UnipiDo = DeviceType<{
+    readonly '@': ChannelType<DoValue>;
+}>;
+
+// @public (undocumented)
+export const unipiDo: DevicePlugin<UnipiDo['fields']>;
+
+// @public
+export type UnipiInfo = DeviceType<{
+    readonly firmwareVersion: UnipiReading<{
+        value: number;
+    }>;
+    readonly firmwareId: UnipiReading<{
+        value: number;
+    }>;
+    readonly hardwareId: UnipiReading<{
+        value: number;
+    }>;
+    readonly serial: UnipiReading<{
+        value: number;
+    }>;
+    readonly vref: UnipiReading<{
+        value: number;
+    }>;
+}>;
+
+// @public (undocumented)
+export const unipiInfo: DevicePlugin<UnipiInfo['fields']>;
+
+// @public (undocumented)
+export const unipiLed: DevicePlugin<UnipiSwitch['fields']>;
+
+// @public
+export type UnipiLedLevel = DeviceType<{
+    readonly '@': ChannelType<number>;
+}>;
+
+// @public (undocumented)
+export const unipiLedLevel: DevicePlugin<UnipiLedLevel['fields']>;
+
+// @public
+export type UnipiPwmOpt = DeviceType<{
+    readonly prescaler: ChannelType<number>;
+    readonly cycle: ChannelType<number>;
+}>;
+
+// @public (undocumented)
+export const unipiPwmOpt: DevicePlugin<UnipiPwmOpt['fields']>;
+
+// @public
+export type UnipiReading<F> = ReadingType<F & {
+    polled: {
+        readAt: Date;
+        stale: boolean;
+    };
+}>;
+
+// @public (undocumented)
+export const unipiRo: DevicePlugin<UnipiSwitch['fields']>;
+
+// @public
+export type UnipiSectionWatchdog = DeviceType<{
+    readonly enabled: ChannelType<boolean>;
+    readonly rebootDetected: UnipiReading<{
+        value: boolean;
+    }>;
+    readonly timeoutMs: ChannelType<number>;
+    readonly saveConfig: MethodType<void>;
+    readonly reset: MethodType<void>;
+}>;
+
+// @public (undocumented)
+export const unipiSectionWatchdog: DevicePlugin<UnipiSectionWatchdog['fields']>;
+
+// @public
+export type UnipiStorage = DeviceType<{
+    readonly eraseCyclesPct: UnipiReading<{
+        value: number;
+    }>;
+    readonly goodBlocksPct: UnipiReading<{
+        value: number;
+    }>;
+    readonly powerCycles: OptionalEndpointType<UnipiReading<{
+        value: number;
+    }>>;
+    readonly vendor1: OptionalEndpointType<UnipiReading<{
+        value: number;
+    }>>;
+    readonly vendor2: OptionalEndpointType<UnipiReading<{
+        value: number;
+    }>>;
+    readonly vendor3: OptionalEndpointType<UnipiReading<{
+        value: number;
+    }>>;
+}>;
+
+// @public (undocumented)
+export const unipiStorage: DevicePlugin<UnipiStorage['fields']>;
+
+// @public
+export type UnipiSwitch = DeviceType<{
+    readonly '@': ChannelType<boolean>;
+}>;
+
+// @public
+export type UnipiUptime = DeviceType<{
+    readonly '@': UnipiReading<{
+        value: number;
+    }>;
+}>;
+
+// @public (undocumented)
+export const unipiUptime: DevicePlugin<UnipiUptime['fields']>;
 
 // (No @packageDocumentation comment for this package)
 

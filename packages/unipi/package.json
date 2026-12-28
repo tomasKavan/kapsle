@@ -30,6 +30,80 @@
     "node": ">=24.0.0"
   },
   "kapsle": {
-    "manifest": 2
+    "manifest": 2,
+    "contributes": [
+      {
+        "kind": "device",
+        "id": "unipi.di",
+        "path": "./dist/device-types.js",
+        "export": "unipiDi"
+      },
+      {
+        "kind": "device",
+        "id": "unipi.do",
+        "path": "./dist/device-types.js",
+        "export": "unipiDo"
+      },
+      {
+        "kind": "device",
+        "id": "unipi.ro",
+        "path": "./dist/device-types.js",
+        "export": "unipiRo"
+      },
+      {
+        "kind": "device",
+        "id": "unipi.led",
+        "path": "./dist/device-types.js",
+        "export": "unipiLed"
+      },
+      {
+        "kind": "device",
+        "id": "unipi.ai",
+        "path": "./dist/device-types.js",
+        "export": "unipiAi"
+      },
+      {
+        "kind": "device",
+        "id": "unipi.ao",
+        "path": "./dist/device-types.js",
+        "export": "unipiAo"
+      },
+      {
+        "kind": "device",
+        "id": "unipi.sectionWatchdog",
+        "path": "./dist/device-types.js",
+        "export": "unipiSectionWatchdog"
+      },
+      {
+        "kind": "device",
+        "id": "unipi.pwmOpt",
+        "path": "./dist/device-types.js",
+        "export": "unipiPwmOpt"
+      },
+      {
+        "kind": "device",
+        "id": "unipi.info",
+        "path": "./dist/device-types.js",
+        "export": "unipiInfo"
+      },
+      {
+        "kind": "device",
+        "id": "unipi.storage",
+        "path": "./dist/device-types.js",
+        "export": "unipiStorage"
+      },
+      {
+        "kind": "device",
+        "id": "unipi.uptime",
+        "path": "./dist/device-types.js",
+        "export": "unipiUptime"
+      },
+      {
+        "kind": "device",
+        "id": "unipi.ledLevel",
+        "path": "./dist/device-types.js",
+        "export": "unipiLedLevel"
+      }
+    ]
   }
 }
