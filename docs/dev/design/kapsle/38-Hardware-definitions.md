@@ -184,6 +184,17 @@ pwm:
 
 An option is `code`, `variant`, and optionally `unit`, `range: [min, max]`, `channels` and `conversionTime`. `channels` lists the channels that have the option, counted from 1 within the feature; without it, all of them.
 
+**A union without a tag register.** `fixed` names the one variant the hardware has, in place of the addresses and `options`:
+
+```yaml
+- kind: unipi.ao                      # Patron M527, section 2: 0–10 V only
+  count: 4
+  mode:  { fixed: voltage10 }
+  value: { holdingReg: { addr: 2, encoding: uint16 }, scale: 0.0025 }     # 0..4000 → 0..10 V
+```
+
+The feature has only the members of this variant, beside the tag or under its name. A key of another variant is rejected.
+
 - A field declared `optional()` may be left out. Every other field, and every member of a field that is there, is required.
 - A key the `DeviceType` does not have is rejected. So are two meanings of one key: a member of `@`, a field, a variant and a feature key (§3.3) never share a name.
 - An `array` schema cannot be written in a definition.
@@ -254,6 +265,8 @@ type ResolvedNode =
   | { readonly type: 'union';  readonly tag: ResolvedValueNode;
       readonly options: readonly ResolvedOption[];           // only those of this channel
       readonly variants: Readonly<Record<string, Readonly<Record<string, ResolvedNode>>>> }
+  | { readonly type: 'fixed';  readonly variant: string;     // a union without a tag register (§4)
+      readonly members: Readonly<Record<string, ResolvedNode>> }
   | { readonly type: 'method'; readonly write: ResolvedAddress };
 
 interface ResolvedAddress {
@@ -288,7 +301,7 @@ Every issue of a file is reported at once. `path` points into the file; `code` i
 | `hw.group` | a group the file does not declare | `loadDefinition` |
 | `hw.label` | `labels` of another length than `count`; `label` together with `labels` | `loadDefinition` |
 | `hw.block` | an overlap, a count over the limit, an end past address 65535, a repeated id | `loadDefinition` |
-| `hw.field` | §4: a missing or unknown key, a name clash, an unknown `variant` | `resolveDefinition` |
+| `hw.field` | §4: a missing or unknown key, a name clash, an unknown `variant` or `fixed` | `resolveDefinition` |
 | `hw.not-writable` | `inputReg` or `discreteInput` on a writable field | `resolveDefinition` |
 | `hw.encoding` | §3.5: a type mismatch, `scale` on `bool` | `resolveDefinition` |
 | `hw.not-read` | a value with no read address in a block, or split over two blocks | `resolveDefinition` |
@@ -305,6 +318,7 @@ Tier 1 (`basics/03-Testing.md`) only, with `FakePluginRegistry` and a fake `read
 - Addresses: a table of `addr`, `bitOffset`, strides and `count` against expected per-channel addresses, the 16-bit crossing included.
 - `decode` and `encode`: every encoding with its limits, the word order, `scale` with rounding, a value out of range, a register bit that keeps the others.
 - Fields: struct, union with shared and overridden members, `@` primitive, `optional()` left out, options filtered by `channels`.
+- `fixed` (§4): resolves with only its own members; an unknown variant and a key of another variant are `hw.field`; an address or `options` beside it is `unknown-field`.
 - Read and write addresses: the register is read and the coil written when both exist.
 - Load checks: one fixture per `rule` of §6, asserting `path`; two faults in one file give two issues.
 - The end of a block (§3.2): one whose last address is 65535 loads, one that ends a register or a bit later is `hw.block`.
