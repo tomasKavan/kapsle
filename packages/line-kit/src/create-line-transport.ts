@@ -1,3 +1,5 @@
+import { isMainThread } from 'node:worker_threads';
+
 import type { Clock, Logger } from '@kapsle/module-sdk';
 
 import { connectSerial } from './connect-serial.js';
@@ -22,6 +24,9 @@ export function createLineTransport(
   const own = { ...config };
   switch (own.kind) {
     case 'serial': {
+      if (!isMainThread) {
+        throw new Error('line transport: a serial line cannot run in a worker thread');
+      }
       if (own.path === '') throw new Error('line transport: `path` is empty');
       return superviseLine(() => connectSerial(own, deps.log), own.path, deps);
     }
