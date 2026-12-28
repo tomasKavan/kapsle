@@ -1,8 +1,6 @@
 /** Stored gears on scripted buses, for the tests of this package; not exported. */
-import type { Value } from '@kapsle/client';
-import { millis, type CallOutcome, type Response } from '@kapsle/module-sdk';
+import { millis, type CallOutcome, type Response, type Value } from '@kapsle/module-sdk';
 import { FakeKv } from '@kapsle/module-sdk/testing';
-import { expect } from 'vitest';
 
 import type { DaliBusExceptionKind } from '../dali-bus-exception-kind.js';
 import type { DaliAddress, DaliAnswer, DaliBusTransaction, DaliFrame } from '../frame-model.js';
@@ -128,8 +126,14 @@ export async function getBody(rig: Rig, name: string): Promise<Value> {
   return bodyOf(await rig.get(name));
 }
 
+/** Throws unless `response` failed with `kind`. */
 export function expectError(response: Response, kind: string): void {
-  expect(response).toMatchObject({ ok: false, error: { kind } });
+  if (response.ok) throw new Error(`expected \`${kind}\`, got ${JSON.stringify(response.body)}`);
+  if (response.error.kind !== kind) {
+    throw new Error(
+      `expected \`${kind}\`, got \`${response.error.kind}\`: ${response.error.detail}`,
+    );
+  }
 }
 
 interface Introspected {
