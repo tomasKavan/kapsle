@@ -124,7 +124,7 @@ describe('the running `dali` driver', () => {
     await rig.driver.start();
 
     expect(bus.state).toBe('open');
-    expect(await introspect(rig)).toMatchObject({ devices: [{ tail: 'bus.0.raw' }] });
+    expect(await rawDevices(rig)).toMatchObject([{ tail: 'bus.0.raw' }]);
   });
 
   it('[18 §3] opens every controller at start and closes it at stop', async () => {
