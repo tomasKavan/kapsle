@@ -12,6 +12,7 @@ const MAX_PORT = 65_535;
  * A serial or TCP line that reconnects by itself (13 §2, §5). Nothing is opened before `open()`.
  *
  * @throws on a malformed `path`, `host` or `port`
+ * @throws for `kind: 'serial'` in a worker thread, before anything is opened (13 §3)
  */
 export function createLineTransport(
   config: LineTransportConfig,
