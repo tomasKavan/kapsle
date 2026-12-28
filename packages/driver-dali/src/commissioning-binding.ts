@@ -12,7 +12,11 @@ interface GearArgs {
 
 const done = { ok: true as const, result: undefined };
 
-/** Binds the `commissioning` tail: `saveDevice` and `removeGear` (18 §11). */
+const notImplemented = (name: string) => (): never => {
+  throw new Error(`NotImplemented: ${name}`);
+};
+
+/** Binds the `commissioning` tail (18 §11). */
 export function bindCommissioning(
   kit: DriverKit,
   buses: ReadonlyMap<number, DaliBus>,
@@ -45,6 +49,10 @@ export function bindCommissioning(
     tail('commissioning'),
     DALI_COMMISSIONING,
     {
+      discoverNextDevice: { onCall: notImplemented('discoverNextDevice') },
+      setShortAddress: { onCall: notImplemented('setShortAddress') },
+      freeShortAddress: { onCall: notImplemented('freeShortAddress') },
+      freeAllShortAddresses: { onCall: notImplemented('freeAllShortAddresses') },
       saveDevice: {
         onCall: async (args: GearArgs & { readonly label: string | undefined }) => {
           const bus = busOf(args);

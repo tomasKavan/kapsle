@@ -23,6 +23,7 @@ export {
   type DaliBusTransaction,
   type DaliFrame,
 } from './frame-model.js';
+export { DiscoverResultCodec, type DiscoverResult } from './discover-result.js';
 export { foxtronAsciiPlugin } from './foxtron-plugin.js';
 export { DaliFrames } from './frames.js';
 export {
