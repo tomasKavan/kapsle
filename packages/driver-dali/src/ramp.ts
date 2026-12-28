@@ -31,7 +31,7 @@ export class Ramp {
   #frameAt = 0;
   #inFlight = 0;
   /** The `SET`s of the level under way. */
-  #sets: Promise<unknown> = Promise.resolve();
+  readonly #sets = new Set<Promise<void>>();
   /** A `SET` of the level succeeded after the last frame of the loop: no query is needed. */
   #levelSet = false;
 
@@ -78,14 +78,16 @@ export class Ramp {
 
   /** A `SET` of the level is under way; `done` tells whether it succeeded. */
   levelSet(done: Promise<boolean>): void {
-    const noted = done.then(
-      (ok) => {
-        if (ok) this.#levelSet = true;
-      },
-      // The sender reports it.
-      () => undefined,
-    );
-    this.#sets = Promise.all([this.#sets, noted]);
+    const noted: Promise<void> = done
+      .then(
+        (ok) => {
+          if (ok) this.#levelSet = true;
+        },
+        // The sender reports it.
+        () => undefined,
+      )
+      .finally(() => this.#sets.delete(noted));
+    this.#sets.add(noted);
   }
 
   /** Leaves nothing pending, and reads nothing back. */
@@ -117,7 +119,8 @@ export class Ramp {
     await this.#frame;
     const wait = Math.max(0, this.#frameAt + STEP - this.#clock.now());
     await this.#clock.sleep(millis(wait), signal);
-    await this.#sets;
+    // A `SET` may start during the wait; a query queued behind it would read the level mid-fade.
+    while (this.#sets.size > 0) await Promise.all(this.#sets);
     if (!signal.aborted && !this.#levelSet) await this.#target.readLevel();
   }
 
