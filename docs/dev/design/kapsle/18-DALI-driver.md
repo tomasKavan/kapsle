@@ -208,11 +208,56 @@ A gear's real groups are the two halves together. The driver reads them into the
 
 Foxtron DALI232/DALI232e/DALInet/DALI2net, ASCII protocol (their own "Communication protocol", not their Modbus RTU mode — that would be a `modbus`-backed `ctrlKind`, §4.2, not this one).
 
-Framing: `SOH (0x01) | data (ASCII hex pairs) | checksum (ASCII hex pair) | ETB (0x17)`; checksum is the one's complement of the data bytes' sum mod 256, `0xFF - (sum % 0x100)`: data `01 00 10 FF 10` gives `0xDF`. Message types used: `11`/`13`/`14` (sender-differentiated send/receive) in preference to `1`/`3`/`4` — the only way `DaliBusTransaction.origin` can distinguish `'self'` from `'other'` rather than falling back to `'unknown'`. Type `5` (bus fault/mains/buffer/checksum/invalid-command) maps directly onto `DaliBusHealth.detail`.
+Framing: `SOH (0x01) | data (ASCII hex pairs) | checksum (ASCII hex pair) | ETB (0x17)`; checksum is the one's complement of the data bytes' sum mod 256, `0xFF - (sum % 0x100)`: data `01 00 10 FF 10` gives `0xDF`. Message types used: `11`/`13`/`14` (sender-differentiated send/receive) in preference to `1`/`3`/`4` — the only way `DaliBusTransaction.origin` can distinguish `'self'` from `'other'` rather than falling back to `'unknown'`. Type `5` (bus fault/mains/buffer/checksum/invalid-command) ends a waiting `send` (§6.1) and sets the health (§6.2).
 
 The converter itself does the repeating and the grouping, in the parameter byte of message `11`: bit 0 (`2x`) for a `sendTwice` frame, bit 1 (`S`) for a frame sent with `more`. A sequence that stops early is closed with message `10`. The controller declares no `queue` (§3): one frame is in flight, the converter's own message queue is not used. Serial: 19200 baud, 8 data bits, even parity, 1 stop bit, DTR held on by `line-kit` (13 §3) — this converter is DTR-powered when it has no external supply. TCP (`DALInet`/`DALI2net`): identical ASCII messages over a plain socket, port 23 (bus 1) or 24 (bus 2) — no separate framing, confirming `line-kit`'s "one byte pipe, protocol decides framing" split was the right cut.
 
 Every physical bus this family exposes is its own TCP port (or, for `DALI232`/`DALI232e`, its own serial port) — never two buses sharing one connection — so this controller kind always returns a one-entry `ReadonlyMap` at `busIndex: 0` (§3). `DALInet`'s second bus, where the hardware has one, is a second driver instance pointed at port 24 (§7's second worked example), not a second entry here.
+
+### 6.1. Outcome of a `send`
+
+The first of these ends it:
+
+| What happens | Outcome |
+|---|---|
+| the line is not open or does not take the message | `unreachable`, at once |
+| message `13` or `14` with this frame | success |
+| message `14` with bit length 0: our frame was unreadable on the bus | `bus-collision-unresolved` |
+| message `5`, code 4 | `buffer-full` |
+| message `5`, codes 1–3, 5 and 6 | `controller-error` |
+| 500 ms have passed since the write, also when the line dropped | `timeout` |
+
+- The 500 ms are fixed, as the default of Modbus TCP (11 §4). A `deadline` can only shorten them. Nothing is sent again.
+- A `13` or `14` with another frame does not end the wait. It is a late confirmation: it goes to `onTraffic` as `'self'`, also when no `send` waits, so the cache still learns of it (§10).
+- The protocol does not say if a `2x` frame is confirmed once or twice. The first confirmation ends the `send`. After it, another one with the same frame is the second and is dropped, unless a new `send` of that frame waits.
+- A message whose DALI frame is not 16 bits long has no `DaliFrame` (§5), so it never goes to `onTraffic`.
+
+```text
+write  0B 00 10 FF 20 01     RESET to all gears, 2x
+read   0E 10 FF 20           success, and one transaction to onTraffic
+read   0E 10 FF 20           dropped
+read   04 10 FF 20           another master's RESET: to onTraffic as 'other'
+```
+
+### 6.2. Health
+
+| What happens | `state` | `detail` |
+|---|---|---|
+| nothing yet | `unknown` | |
+| a readable `3`, `4`, `13` or `14` (bit length not 0); code 0 | `online` | |
+| code 1 | `offline` | `short-circuit` |
+| code 2 | `offline` | `mains-voltage` |
+| code 3 | `offline` | `unsuitable-power-supply` |
+| code 4 | `degraded` | `buffer-full` |
+| code 5 | `degraded` | `checksum-error` |
+| code 6 | `degraded` | `invalid-command` |
+| a `send` ends with `timeout`, or the power status is not answered within 500 ms | `degraded` | |
+| the line is not open | `offline` | |
+
+- A state stays until another row applies, but `degraded` never replaces `offline`. Example: without bus power every `send` times out, and the health still says `short-circuit`.
+- `probing` is not used. `lastGoodAt` is the time of the last `online` row. `onHealth` is called when `state` or `detail` changes.
+- Message `5` reports events, not the present state. So the controller asks for the power status (message `6`, item 3) in `open()` and each time the line has opened again. The value in the answer, message `7`, counts as the code of a message `5`: `06 03` → `07 03 00 01` is code 1. `open()` does not wait for the answer.
+- `line-kit` does not push its state (13 §5): until `close()`, the controller looks at `line.health()` every 5 s, as often as Modbus probes a unit (11 §4). A new `lastOpenAt` means that the line has opened again.
 
 ## 7. Addressing and multi-bus
 
@@ -429,6 +474,8 @@ Tier 1, against a `FakeLineTransport` (13 §7.1) and a `FakeDaliController` (§1
 - Startup reconciliation: a fixture gear restored from a KV fixture is re-pushed to its own bus's transport at `configure()`, not merely re-cached; only stored values are pushed, groups before gears, never a level; a `SET` of `fadeTime` while the re-push waits is not undone by it, on a gear and on a group.
 - Records (§11.1): a successful `SET` of `fadeTime`, `fadeRate` or `groups` is in `FakeKv` before the answer, a failed one is not; a `SET` of a level and a tapped transaction store nothing; a group `SET` writes its own and its members' records in one `batch`; `saveDevice` on a saved gear keeps its `fadeTime`; `removeGear` deletes the record.
 - `dali-foxtron-ASCII`: checksum computed and verified against the datasheet's own worked example (11's own precedent for citing a vendor example verbatim); type-11/13/14 correctly resolve `origin: 'self'`; `sendTwice` and `more` set the `2x` and `S` bits of message `11`; a sequence cut short sends message `10`; type-5 sub-codes map onto the right `DaliBusHealth.detail`; `create()` always returns a one-entry map at `busIndex: 0`.
+- `dali-foxtron-ASCII`, outcomes (§6.1): each row of the table; a shorter `deadline` ends the `send` earlier, a longer one does not extend it; after a `timeout` the frame was written once; a confirmation of another frame, and a late one, go to `onTraffic` and end no wait; a `2x` frame gives one transaction with one confirmation and with two, and the same frame sent again succeeds in both cases; a 24-bit frame does not reach `onTraffic`.
+- `dali-foxtron-ASCII`, health (§6.2): each row of the table; a `timeout` after code 1 leaves `offline` with `short-circuit`; the power status is asked once in `open()` and once after the line dropped and came back; with the line down at `open()`, once after it came up; `onHealth` is not called when nothing changed.
 
 ### 12.1. Fakes
 
