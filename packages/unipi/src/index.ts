@@ -35,6 +35,11 @@ export {
   type UnipiSwitch,
   type UnipiUptime,
 } from './device-types.js';
-export { unipiBrainS107, unipiBrainS207 } from './definitions.js';
+export {
+  unipiBoard16Di14Ro,
+  unipiBoard4Di5Ro4Ai4Ao,
+  unipiBrainS107,
+  unipiBrainS207,
+} from './definitions.js';
 export { unipiHandshake } from './handshake.js';
 export { unipiSectionWatchdogBinder } from './section-watchdog-binder.js';

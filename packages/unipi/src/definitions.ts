@@ -18,3 +18,13 @@ export const unipiBrainS107: HwDefinitionPlugin = shipped(
 
 /** `modbus/unipi/brain-s207`: section 1 of a Patron with board code 01. */
 export const unipiBrainS207: HwDefinitionPlugin = shipped('brain-s207', 'Patron 8DI 8RO board');
+
+/** `modbus/unipi/board-16di14ro`: a section 2 or 3 of a Patron with board code 08. */
+export const unipiBoard16Di14Ro: HwDefinitionPlugin = () => {
+  throw new Error('NotImplemented: modbus/unipi/board-16di14ro');
+};
+
+/** `modbus/unipi/board-4di5ro4ai4ao`: a section 2 or 3 of a Patron with board code 13. */
+export const unipiBoard4Di5Ro4Ai4Ao: HwDefinitionPlugin = () => {
+  throw new Error('NotImplemented: modbus/unipi/board-4di5ro4ai4ao');
+};
