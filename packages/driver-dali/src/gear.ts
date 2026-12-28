@@ -99,7 +99,7 @@ export class Gear {
   readonly #group: GroupId;
   readonly #address: DaliAddress;
   readonly #deps: GearDeps;
-  readonly #cache: Cache = {};
+  #cache: Cache = {};
   readonly #ramp: Ramp;
   /** The values of the record, current before the next queue entry takes its turn. */
   readonly #stored: StoredValues;
@@ -221,6 +221,12 @@ export class Gear {
     await this.#restoreFade('fadeRate');
     // A level already known is newer than what a read would bring.
     if (!this.#halted && this.#cache.intensity === undefined) await this.#readLevel('poll');
+  }
+
+  /** `restore` for other hardware at this address: what was read of the old one does not hold. */
+  restoreReplaced(): Promise<void> {
+    this.#cache = {};
+    return this.restore();
   }
 
   /** One `queryStatus` of the sparse poll (18 §10). */

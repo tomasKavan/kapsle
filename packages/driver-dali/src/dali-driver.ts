@@ -86,7 +86,7 @@ export class DaliDriver implements ModuleInstance<DaliConfig> {
     for (const { busIndex, shortAddr, record } of this.#saved) {
       this.#buses.get(busIndex)?.saveGear(this.#kit, shortAddr, record);
     }
-    bindCommissioning(this.#kit, this.#buses, this.#records, this.#ctx.log);
+    bindCommissioning(this.#kit, this.#buses, this.#records, this.#ctx);
     this.#kit.attach();
     for (const bus of this.#all()) bus.start();
     return Promise.resolve();

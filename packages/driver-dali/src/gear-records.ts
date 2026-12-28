@@ -1,5 +1,7 @@
 import { Values, type KvClient, type Logger, type ValueType } from '@kapsle/module-sdk';
 
+import { inTurn } from './in-turn.js';
+
 /** What the kv-store holds per saved gear (18 §11.1). */
 export interface GearRecord {
   readonly label?: string | undefined;
@@ -31,7 +33,8 @@ const GEAR_KEY = /^bus\.(\d+)\.gear\.(\d+)$/;
 export class GearRecords {
   readonly #kv: KvClient;
   readonly #log: Logger;
-  #last: Promise<unknown> = Promise.resolve();
+  /** One change at a time: two that read the same old record would lose one of them. */
+  readonly #inTurn = inTurn();
 
   constructor(kv: KvClient, log: Logger) {
     this.#kv = kv;
@@ -92,14 +95,6 @@ export class GearRecords {
     return this.#inTurn(async () => {
       await this.#kv.delete(key(busIndex, shortAddr));
     });
-  }
-
-  /** One change at a time: two that read the same old record would lose one of them. */
-  #inTurn<T>(change: () => Promise<T>): Promise<T> {
-    const next = this.#last.then(change);
-    // The caller of the failed change gets its error; the next one runs all the same.
-    this.#last = next.catch(() => undefined);
-    return next;
   }
 
   async #write(at: string, record: GearRecord): Promise<GearRecord> {

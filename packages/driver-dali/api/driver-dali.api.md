@@ -86,6 +86,20 @@ export const DaliBusTransactionCodec: ValueType<DaliBusTransaction>;
 
 // @public
 export type DaliCommissioning = DeviceType<{
+    readonly discoverNextDevice: MethodType<DiscoverResult, {
+        readonly busIndex: number;
+    }, DaliBusExceptionKind>;
+    readonly setShortAddress: MethodType<void, {
+        readonly busIndex: number;
+        readonly addr: number;
+    }, DaliBusExceptionKind | 'no-device' | 'verify-failed'>;
+    readonly freeShortAddress: MethodType<void, {
+        readonly busIndex: number;
+        readonly addr: number;
+    }, DaliBusExceptionKind>;
+    readonly freeAllShortAddresses: MethodType<void, {
+        readonly busIndex: number;
+    }, DaliBusExceptionKind>;
     readonly saveDevice: MethodType<void, {
         readonly busIndex: number;
         readonly shortAddr: number;
@@ -280,6 +294,21 @@ export type DaliTransportConfig = {
     readonly kind: 'modbus';
     readonly modbus: ModbusTransportConfig;
 };
+
+// @public
+export type DiscoverResult =
+/** `randomAddress` has 24 bits and tells two found devices apart. */
+    {
+    readonly outcome: 'found';
+    readonly randomAddress: number;
+}
+/** No device is left to find. */
+| {
+    readonly outcome: 'none';
+};
+
+// @public
+export const DiscoverResultCodec: ValueType<DiscoverResult>;
 
 // @public
 export const foxtronAsciiPlugin: Plugin<DaliControllerFactory<object>>;

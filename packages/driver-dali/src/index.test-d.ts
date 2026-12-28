@@ -34,6 +34,7 @@ import type {
   DaliQuery,
   DaliSendOptions,
   DaliStatusBits,
+  DiscoverResult,
 } from './index.js';
 
 describe('driver-dali: types', () => {
@@ -222,6 +223,31 @@ describe('driver-dali: types', () => {
     >();
     expectTypeOf<Fields['removeGear']>().toExtend<
       MethodType<void, { readonly busIndex: number; readonly shortAddr: number }>
+    >();
+  });
+
+  it('[18 §11] discovery and addressing methods of `commissioning`, `busIndex` first', () => {
+    type Fields = (typeof DALI_COMMISSIONING)['fields'];
+    type Bus = { readonly busIndex: number };
+    type Address = { readonly busIndex: number; readonly addr: number };
+
+    expectTypeOf<Fields['discoverNextDevice']>().toEqualTypeOf<
+      MethodType<DiscoverResult, Bus, DaliBusExceptionKind>
+    >();
+    expectTypeOf<Fields['setShortAddress']>().toEqualTypeOf<
+      MethodType<void, Address, DaliBusExceptionKind | 'no-device' | 'verify-failed'>
+    >();
+    expectTypeOf<Fields['freeShortAddress']>().toEqualTypeOf<
+      MethodType<void, Address, DaliBusExceptionKind>
+    >();
+    expectTypeOf<Fields['freeAllShortAddresses']>().toEqualTypeOf<
+      MethodType<void, Bus, DaliBusExceptionKind>
+    >();
+  });
+
+  it('[18 §11] DiscoverResult', () => {
+    expectTypeOf<DiscoverResult>().toEqualTypeOf<
+      { readonly outcome: 'found'; readonly randomAddress: number } | { readonly outcome: 'none' }
     >();
   });
 
