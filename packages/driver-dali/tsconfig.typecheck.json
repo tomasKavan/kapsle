@@ -19,6 +19,7 @@
       "@kapsle/module-sdk/testing": ["../module-sdk/src/testing/index.ts"]
     }
   },
-  "include": ["src/**/*.ts"],
+  // The last one types an import of `modbus-kit`'s source.
+  "include": ["src/**/*.ts", "../modbus-kit/src/modbus-serial-crc16.d.ts"],
   "references": []
 }

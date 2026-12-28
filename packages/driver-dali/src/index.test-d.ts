@@ -1,11 +1,20 @@
+import type { LineTransport } from '@kapsle/line-kit';
+import type { ModbusTransport } from '@kapsle/modbus-kit';
+import type { CallOutcome, Clock, Configurable, Deadline, Logger } from '@kapsle/module-sdk';
 import { describe, expectTypeOf, it } from 'vitest';
 
 import type {
   DaliAddress,
   DaliAnswer,
+  DaliBusExceptionKind,
+  DaliBusHealth,
   DaliBusTransaction,
+  DaliController,
+  DaliControllerFactory,
   DaliFrame,
+  DaliPriority,
   DaliQuery,
+  DaliSendOptions,
   DaliStatusBits,
 } from './index.js';
 
@@ -62,5 +71,79 @@ describe('driver-dali: types', () => {
       | 'powerCycleSeen'
     >();
     expectTypeOf<DaliStatusBits[keyof DaliStatusBits]>().toEqualTypeOf<boolean>();
+  });
+
+  it('[18 §3] DaliBusExceptionKind', () => {
+    expectTypeOf<DaliBusExceptionKind>().toEqualTypeOf<
+      'bus-collision-unresolved' | 'buffer-full' | 'controller-error'
+    >();
+  });
+
+  it('[18 §3] DaliBusHealth', () => {
+    expectTypeOf<keyof DaliBusHealth>().toEqualTypeOf<'state' | 'detail' | 'lastGoodAt'>();
+    expectTypeOf<DaliBusHealth['state']>().toEqualTypeOf<
+      'unknown' | 'probing' | 'online' | 'degraded' | 'offline'
+    >();
+    expectTypeOf<DaliBusHealth['detail']>().toEqualTypeOf<
+      | 'short-circuit'
+      | 'mains-voltage'
+      | 'unsuitable-power-supply'
+      | 'buffer-full'
+      | 'checksum-error'
+      | 'invalid-command'
+      | undefined
+    >();
+    expectTypeOf<DaliBusHealth['lastGoodAt']>().toEqualTypeOf<Date | null>();
+  });
+
+  it('[18 §3] DaliSendOptions', () => {
+    expectTypeOf<DaliSendOptions>().toEqualTypeOf<{
+      readonly deadline?: Deadline;
+      readonly priority?: DaliPriority;
+      readonly more?: boolean;
+    }>();
+    expectTypeOf<DaliPriority>().toEqualTypeOf<'commissioning' | 'set' | 'poll'>();
+  });
+
+  it('[18 §3] DaliController', () => {
+    expectTypeOf<keyof DaliController>().toEqualTypeOf<
+      'open' | 'close' | 'send' | 'queue' | 'onTraffic' | 'health' | 'onHealth'
+    >();
+    expectTypeOf<DaliController['open']>().toEqualTypeOf<() => Promise<void>>();
+    expectTypeOf<DaliController['close']>().toEqualTypeOf<() => Promise<void>>();
+    expectTypeOf<DaliController['send']>().toEqualTypeOf<
+      (
+        frame: DaliFrame,
+        opts?: DaliSendOptions,
+      ) => Promise<CallOutcome<DaliBusTransaction, DaliBusExceptionKind>>
+    >();
+    expectTypeOf<DaliController['queue']>().toEqualTypeOf<
+      { readonly depth: number; readonly priorities?: boolean } | undefined
+    >();
+    expectTypeOf<DaliController['onTraffic']>().toEqualTypeOf<
+      (cb: (t: DaliBusTransaction) => void) => void
+    >();
+    expectTypeOf<DaliController['health']>().toEqualTypeOf<() => DaliBusHealth>();
+    expectTypeOf<DaliController['onHealth']>().toEqualTypeOf<
+      (cb: (h: DaliBusHealth) => void) => void
+    >();
+  });
+
+  it('[18 §3] DaliControllerFactory is a Configurable with the three controller members', () => {
+    type Factory = DaliControllerFactory<{ unit: number }>;
+
+    expectTypeOf<Factory>().toExtend<Configurable<{ unit: number }>>();
+    expectTypeOf<keyof Factory>().toEqualTypeOf<
+      keyof Configurable<{ unit: number }> | 'ctrlKind' | 'acceptsTransport' | 'create'
+    >();
+    expectTypeOf<Factory['ctrlKind']>().toEqualTypeOf<string>();
+    expectTypeOf<Factory['acceptsTransport']>().toEqualTypeOf<readonly ('line' | 'modbus')[]>();
+    expectTypeOf<Factory['create']>().toEqualTypeOf<
+      (
+        transport: LineTransport | ModbusTransport,
+        config: { unit: number },
+        deps: { clock: Clock; log: Logger },
+      ) => ReadonlyMap<number, DaliController>
+    >();
   });
 });
