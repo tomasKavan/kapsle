@@ -445,7 +445,7 @@ All `unipi.`-prefixed, except §11.3's `sensor.*` (09 §3.14) and §11.5's third
 | `unipi.do` | `@`: channel, union `mode ∈ {bool: {value: bool}, pwm: {value: uint16}}`, subscribe | duty only; `prescaler`/`cycle` live on `unipi.pwmOpt` |
 | `unipi.ro` | `@`: channel\<bool\>, subscribe | |
 | `unipi.led` | `@`: channel\<bool\>, subscribe | covers ULED, including Edge's unit-0 instance |
-| `unipi.ai` | `@`: reading `{value: union('mode', {off, voltage10, voltage2_5, current20, resistance3w, resistance2w})}`, subscribe | per-option `channels` restriction (Edge); `conversionTime` hint on a resistance option |
+| `unipi.ai` | `@`: reading `{value: union('mode', {off, voltage10, voltage2_5, current20, resistance3w, resistance2w})}`, subscribe · `inputMode`: channel, union `mode` of the same names without values | per-option `channels` restriction (Edge); `conversionTime` hint on a resistance option |
 | `unipi.ao` | `@`: channel, union `mode ∈ {voltage10, voltage2_5, current20, resistance}`, subscribe | section-1 AOR (resistance-measure) is just the `resistance` option — no separate kind; an AO without a mode register has a `fixed` mode (38 §4) |
 
 Analog values are `float32` in V, mA and Ω, whatever the register holds; `scale` converts a raw count (38 §3.5). The limits are advisory (06 §5.1).
@@ -454,33 +454,57 @@ Analog values are `float32` in V, mA and Ω, whatever the register holds; `scale
 const volts = (max: number) => Values.struct({ value: Values.float32({ unit: 'V', min: 0, max }) });
 const milliamps = Values.struct({ value: Values.float32({ unit: 'mA', min: 0, max: 20 }) });
 const ohms = (max: number) => Values.struct({ value: Values.float32({ unit: 'Ω', min: 0, max }) });
+const none = Values.struct({});
 
 // unipi.ai
 '@': polled({
   value: Values.union('mode', {
-    off: Values.struct({}),
+    off: none,
     voltage10: volts(10), voltage2_5: volts(2.5), current20: milliamps,
     resistance3w: ohms(2_000), resistance2w: ohms(100_000),
   }),
-}, { subscribe: true })
+}, { subscribe: true }),
+inputMode: channel(Values.union('mode', {
+  off: none,
+  voltage10: none, voltage2_5: none, current20: none,
+  resistance3w: none, resistance2w: none,
+}))
 
 // unipi.ao
 const driven = { voltage10: volts(10), voltage2_5: volts(2.5), current20: milliamps };
 '@': channel(Values.union('mode', { ...driven, resistance: ohms(2_000) }), {
   subscribe: true,
-  set: Values.union('mode', { ...driven, resistance: Values.struct({}) }),
+  set: Values.union('mode', { ...driven, resistance: none }),
 })
 ```
 
 ```text
 GET PLC:2.unipi.ai.01                                → { value: { mode: 'voltage10', value: 3.2 }, polled: { … } }
 GET PLC:2.unipi.ai.02                                → { value: { mode: 'off' }, polled: { … } }
+SET PLC:2.unipi.ai.02.inputMode { mode: 'resistance2w' }
 SET PLC:1.unipi.ao.01 { mode: 'current20', value: 8 }
 SET PLC:1.unipi.ao.01 { mode: 'resistance' }         only switches the mode: a measured value cannot be set
 GET PLC:1.unipi.ao.01                                → { mode: 'resistance', value: 1098.4 }
 ```
 
-After a switch to `resistance` the measured value is the one of the last scan until the next scan reads it again.
+After a switch of the mode, a measured value is the number of the last scan until the next scan reads it again: an input at 3.2 V set to `resistance2w` first answers 3.2 Ω.
+
+**`inputMode`** sets the mode of an input, because `@` is a `reading` and has no `SET`. It is a setting beside the reading, like `debounce` of `unipi.di`. Both fields use one mode register, so a definition writes it twice:
+
+```yaml
+- kind: unipi.ai                      # Patron M527, section 2
+  count: 4
+  value:
+    mode: &mode
+      holdingReg: { addr: 1019, encoding: uint16 }
+      options: [{ code: 0, variant: off }, { code: 1, variant: voltage10 }]     # and the other modes
+    value: { holdingReg: { addr: 6, encoding: float32 } }
+  inputMode: { mode: *mode }
+```
+
+- The generic walk serves it (§7). A `SET` writes the mode register only, and `@` sends its event at once (§9).
+- It has no `subscribe`: `@` carries the mode.
+- An input without a mode register has the same `fixed` mode in both fields (38 §4).
 
 ### 11.2 Section-wide, `count: 1`
 
@@ -590,6 +614,7 @@ Tier 1, against a fixture `ResolvedDefinition` and a `FakeModbusTransport` (11 �
 - The old mode after a failed `SET` (§7): after a `timeout`, of the first write or a later one, a `SET` of the mode in the cache writes 0, mode, value; after a scan of the mode, or a `SET` that succeeded, it writes value then mode again. After a first write that was refused or not sent, the old mode is still known.
 - Two `SET`s of one endpoint at once (§7): all writes of the first are in the call log before any of the second, also when the first fails; the second goes by the mode the first left. `SET`s of two channels do not wait for each other.
 - A set type that has no value for a variant (§11.1): the `SET` writes the mode only, and `GET` answers the variant with its measured value.
+- A `channel` on the mode register of a `reading` (§11.1): a `SET` writes this register only, both fields answer the new mode, and the reading emits it once, before the next scan. A mode the channel excludes answers `bad-payload` and sends nothing. While the register holds a code without an option, a `SET` still works and makes the device reachable again.
 - Handshake dispatch: `handshake: none` never issues a wire call, asserted against the fixture transport's own call log, and skips the firmware check along with identity; a `handshake` name that is no plugin is fatal before any wire traffic; a fixture `modbus-handshake` plugin resolves and runs.
 - Binder resolution: a fixture `modbus-binder` plugin resolves and binds; a kind with no binder plugin takes the generic walk.
 - Binder and walk in one device (§8): a fixture kind with a `channel`, a subscribed `reading` and a `method`, whose binder returns the `method` only, binds; `GET`, `SET` and the event of the value fields work as without a binder, a refused `SET` answers as §7 says, and the `CALL` reaches the binder. A value field the binder returns never reaches the walk. A required `method` it does not return is fatal at `bindDevice()`.
