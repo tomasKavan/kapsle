@@ -513,8 +513,23 @@ After a switch of the mode, a measured value is the number of the last scan unti
 | `unipi.sectionWatchdog` | `enabled`: channel\<bool\> · `rebootDetected`: reading\<bool\>, subscribe · `timeoutMs`: channel\<uint16\> · `saveConfig`: method (mutates, void, via §8) · `reset`: method (mutates, void, via §8) | holding 0 bit0/bit1, holding 1008, coil 1003, coil 1002 |
 | `unipi.pwmOpt` | `prescaler`: channel\<uint16\> · `cycle`: channel\<uint16\> | holding 1017/1018 |
 | `unipi.info` | `firmwareVersion`/`firmwareId`/`hardwareId`: reading\<uint16\> · `serial`: reading\<uint32\> · `vref`: reading\<uint16\> | holding 1000/1003/1004/1005-6/1009 — diagnostic; never re-checked after `handshake()` (§10) |
-| `unipi.storage` | `eraseCyclesPct`/`goodBlocksPct`: reading\<uint16\> · `powerCycles`: optional reading\<uint16\> · `vendor1`/`vendor2`/`vendor3`: optional reading\<uint16\> | holding 4000–4005, unit-0 only, whole controller not per section; absent on Unipi 1.1 |
+| `unipi.storage` | `eraseCyclesPct`/`goodBlocksPct`: reading\<uint16\> · `powerCycles`: optional reading\<uint16\> · `vendor1`/`vendor2`/`vendor3`: optional reading\<uint16\> | holding 4000–4005 of section 1, one per controller; absent on Unipi 1.1 |
 | `unipi.lteConn` | `mode`/`networkType`: reading\<uint16\>, raw — enum undocumented anywhere in the corpus, including the LTE-capable Edge model · `rssiDbm`: reading\<int16\> · `signalQuality`: reading\<uint16\> | holding 4200–4203, Edge unit-0 only |
+
+**`unipi.storage`** belongs to the definition of a section-1 board, when the vendor map lists the registers. `unipitcp` serves them at unit 1 as at unit 0, so no unit-0 definition is needed.
+
+```yaml
+# a section-1 board of a Patron: its map lists 4000 and 4001 only
+blocks:
+  - { id: storage, type: holdingReg, start: 4000, count: 2, rate: slow }
+features:
+  - kind: unipi.storage
+    count: 1
+    eraseCyclesPct: { value: { holdingReg: { addr: 4000, encoding: uint16 } } }
+    goodBlocksPct:  { value: { holdingReg: { addr: 4001, encoding: uint16 } } }
+```
+
+An optional field whose register is not in the map is left out, and the block does not cover that register: one unknown address fails the read of the whole block.
 
 ### 11.3 Sensor / accessory — single-`@`, no siblings unless noted
 
