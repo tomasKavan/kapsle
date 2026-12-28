@@ -528,6 +528,61 @@ describe('a new mode on a part of the old one’s registers', () => {
   });
 });
 
+describe('a new mode on a register the old one reaches through a nested mode', () => {
+  const on = Values.struct({ value: Values.bool() });
+
+  /** `voltage` holds the mode `span`, `current` is a value on register `addr`. */
+  const nested = (
+    range: Readonly<Record<string, Value>>,
+    span: Parameters<typeof Values.union>[1],
+    addr: number,
+  ) =>
+    moded(
+      { voltage: Values.struct({ range: Values.union('span', span) }), current: measured },
+      { range, value: reg(addr) },
+      { 10: 0 },
+    );
+
+  /** `low` is bit 0 of register 1, `high` is register 0. */
+  const DERIVED_SPAN = {
+    span: { zero: 'low', nonZero: 'high' },
+    value: { holdingReg: { addr: 1, encoding: 'bool', bitOffset: 0 } },
+    high: { value: reg(0) },
+  };
+
+  for (const [variant, addr] of [
+    ['nonZero', 0],
+    ['zero', 1],
+  ] as const) {
+    it(`[12 §7] a register of the \`${variant}\` variant of a derived mode: 0, mode, value`, async () => {
+      const world = await nested(DERIVED_SPAN, { low: on, high: measured }, addr);
+
+      expect(await written(world, MODED, amps(8))).toEqual([
+        [addr, 0],
+        [10, 1],
+        [addr, 8],
+      ]);
+    });
+  }
+
+  it('[12 §7] a register of a union inside the old mode: 0, mode, value', async () => {
+    const span = {
+      holdingReg: { addr: 12, encoding: 'uint16' },
+      options: [
+        { code: 0, variant: 'low' },
+        { code: 1, variant: 'high' },
+      ],
+    };
+    const world = await nested({ span, value: reg(0) }, { low: measured, high: measured }, 0);
+
+    expect(await written(world, MODED, amps(8))).toEqual([
+      [0, 0],
+      [10, 1],
+      [0, 8],
+    ]);
+  });
+});
+
 describe('two modes on bits of one register', () => {
   const bit = (bitOffset: number) => ({ holdingReg: { addr: 0, encoding: 'bool', bitOffset } });
   const on = Values.struct({ value: Values.bool() });
@@ -970,6 +1025,27 @@ describe('a derived mode, written', () => {
     expect(await get(world.ctx, OUT)).toEqual(off);
     await nextScan(world.ctx);
     expect(await get(world.ctx, OUT)).toEqual(off);
+  });
+
+  it('[12 §7] a `bool` on a register bit, not read yet: off with `false`, then the number', async () => {
+    const bit = { holdingReg: { addr: 1, encoding: 'bool', bitOffset: 0 } };
+    const def = definition(
+      [{ ...featureOf('acme.output'), value: bit }],
+      [block('bit', 'holdingReg', 1, 1), block('duty', 'holdingReg', 16, 1)],
+    );
+    // Without register 1, its block never succeeds.
+    const world = await scanned(def, (tx) => {
+      tx.unit(1, { holdingRegisters: { 16: 0 } });
+    });
+    world.tx.unit(1, { holdingRegisters: { 1: 1 } });
+    const from = world.tx.calls.length;
+
+    expect(await set(world, OUT, pwm(2400))).toMatchObject({ ok: true });
+    expect(writes(world.tx, from)).toMatchObject([
+      { method: 'updateRegister', address: 1, mask: 1, value: 0 },
+      { address: 16, value: 2400 },
+    ]);
+    expect(world.tx.unit(1).holdingRegisters.get(1)).toBe(0);
   });
 
   it('[12 §7] a variant the node does not have: `bad-payload`, nothing sent', async () => {
