@@ -1,5 +1,5 @@
 import { driverKit, type DriverKit } from '@kapsle/driver-kit';
-import { groupId, tail } from '@kapsle/module-sdk';
+import { groupId, tail, type Logger } from '@kapsle/module-sdk';
 
 import type { DaliBus } from './dali-bus.js';
 import { DALI_COMMISSIONING } from './dali-commissioning.js';
@@ -17,6 +17,7 @@ export function bindCommissioning(
   kit: DriverKit,
   buses: ReadonlyMap<number, DaliBus>,
   records: GearRecords,
+  log: Logger,
 ): void {
   const group = groupId('driver');
   // Shown last (09 §3.8).
@@ -48,8 +49,12 @@ export function bindCommissioning(
         onCall: async (args: GearArgs & { readonly label: string | undefined }) => {
           const bus = busOf(args);
           return inTurn(async () => {
-            const label = await records.save(args);
-            bus.saveGear(kit, args.shortAddr, label);
+            const record = await records.save(args);
+            const added = bus.saveGear(kit, args.shortAddr, record);
+            // Not awaited: a gear without power can be saved (18 §11).
+            added?.readGroups('poll').catch((error: unknown) => {
+              log.error('the groups of a new gear were not read', error);
+            });
           });
         },
       },

@@ -1,7 +1,14 @@
-import { Values, type KvClient, type Logger } from '@kapsle/module-sdk';
+import { Values, type KvClient, type Logger, type ValueType } from '@kapsle/module-sdk';
 
 /** What the kv-store holds per saved gear (18 §11.1). */
-const GearRecordCodec = Values.struct({
+export interface GearRecord {
+  readonly label?: string | undefined;
+  readonly fadeTime?: number | undefined;
+  readonly fadeRate?: number | undefined;
+  readonly groups?: readonly number[] | undefined;
+}
+
+const GearRecordCodec: ValueType<GearRecord> = Values.struct({
   label: Values.optional(Values.string()),
   fadeTime: Values.optional(Values.uint8({ min: 0, max: 15 })),
   fadeRate: Values.optional(Values.uint8({ min: 0, max: 15 })),
@@ -11,7 +18,7 @@ const GearRecordCodec = Values.struct({
 export interface SavedGear {
   readonly busIndex: number;
   readonly shortAddr: number;
-  readonly label: string | undefined;
+  readonly record: GearRecord;
 }
 
 /** The key of a record is the tail of its device. */
@@ -24,6 +31,7 @@ const GEAR_KEY = /^bus\.(\d+)\.gear\.(\d+)$/;
 export class GearRecords {
   readonly #kv: KvClient;
   readonly #log: Logger;
+  #last: Promise<unknown> = Promise.resolve();
 
   constructor(kv: KvClient, log: Logger) {
     this.#kv = kv;
@@ -40,7 +48,7 @@ export class GearRecords {
       const shortAddr = Number(match[2]);
       if (shortAddr > 63) continue;
       const record = await this.#read(found);
-      if (record !== undefined) saved.push({ busIndex, shortAddr, label: record.label });
+      if (record !== undefined) saved.push({ busIndex, shortAddr, record });
     }
     return saved;
   }
@@ -48,23 +56,55 @@ export class GearRecords {
   /**
    * Creates the record, or changes its label and keeps the rest.
    *
-   * @returns the label now stored
+   * @returns the record now stored
    */
-  async save({ busIndex, shortAddr, label }: SavedGear): Promise<string | undefined> {
-    const at = key(busIndex, shortAddr);
-    const old = await this.#read(at);
-    const record = {
-      label: label ?? old?.label,
-      fadeTime: old?.fadeTime,
-      fadeRate: old?.fadeRate,
-      groups: old?.groups,
-    };
-    await this.#kv.set(at, GearRecordCodec.codec.encode(record));
-    return record.label;
+  save(gear: {
+    readonly busIndex: number;
+    readonly shortAddr: number;
+    readonly label: string | undefined;
+  }): Promise<GearRecord> {
+    const at = key(gear.busIndex, gear.shortAddr);
+    return this.#inTurn(async () => {
+      const old = await this.#read(at);
+      return this.#write(at, {
+        label: gear.label ?? old?.label,
+        fadeTime: old?.fadeTime,
+        fadeRate: old?.fadeRate,
+        groups: old?.groups,
+      });
+    });
   }
 
-  async delete(busIndex: number, shortAddr: number): Promise<void> {
-    await this.#kv.delete(key(busIndex, shortAddr));
+  /** Writes values into the record of a saved gear; a gear without one gets none (18 §11.1). */
+  update(
+    busIndex: number,
+    shortAddr: number,
+    values: Partial<Omit<GearRecord, 'label'>>,
+  ): Promise<void> {
+    const at = key(busIndex, shortAddr);
+    return this.#inTurn(async () => {
+      const old = await this.#read(at);
+      if (old !== undefined) await this.#write(at, { ...old, ...values });
+    });
+  }
+
+  delete(busIndex: number, shortAddr: number): Promise<void> {
+    return this.#inTurn(async () => {
+      await this.#kv.delete(key(busIndex, shortAddr));
+    });
+  }
+
+  /** One change at a time: two that read the same old record would lose one of them. */
+  #inTurn<T>(change: () => Promise<T>): Promise<T> {
+    const next = this.#last.then(change);
+    // The caller of the failed change gets its error; the next one runs all the same.
+    this.#last = next.catch(() => undefined);
+    return next;
+  }
+
+  async #write(at: string, record: GearRecord): Promise<GearRecord> {
+    await this.#kv.set(at, GearRecordCodec.codec.encode(record));
+    return record;
   }
 
   async #read(at: string) {

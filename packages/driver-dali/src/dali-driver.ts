@@ -66,7 +66,8 @@ export class DaliDriver implements ModuleInstance<DaliConfig> {
     if (controllers.size === 0) throw new Error(`${use} has no DALI bus`);
     const healthChanged = () => this.#health?.update();
     for (const [index, controller] of controllers) {
-      this.#buses.set(index, new DaliBus(index, controller, { clock, log, healthChanged }));
+      const deps = { clock, log, healthChanged, records: this.#records };
+      this.#buses.set(index, new DaliBus(index, controller, deps));
     }
 
     // The owner of a transport opens it (13 §3).
@@ -82,10 +83,10 @@ export class DaliDriver implements ModuleInstance<DaliConfig> {
   start(): Promise<void> {
     for (const bus of this.#all()) bus.bind(this.#kit);
     // A record of a bus this controller does not have is kept and not bound.
-    for (const { busIndex, shortAddr, label } of this.#saved) {
-      this.#buses.get(busIndex)?.saveGear(this.#kit, shortAddr, label);
+    for (const { busIndex, shortAddr, record } of this.#saved) {
+      this.#buses.get(busIndex)?.saveGear(this.#kit, shortAddr, record);
     }
-    bindCommissioning(this.#kit, this.#buses, this.#records);
+    bindCommissioning(this.#kit, this.#buses, this.#records, this.#ctx.log);
     this.#kit.attach();
     for (const bus of this.#all()) bus.start();
     return Promise.resolve();
