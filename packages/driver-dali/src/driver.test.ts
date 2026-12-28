@@ -26,7 +26,8 @@ describe('configure() of the `dali` driver', () => {
     const factory = oneBus();
     const rig = await daliRig({
       factory,
-      ctrl: { use: 'dali-fake', config: { since: '2026-01-02T03:04:05.000Z' } },
+      // A `timestamp` is epoch seconds on the wire (06 §2): 2026-01-02T03:04:05Z.
+      ctrl: { use: 'dali-fake', config: { since: 1_767_323_045 } },
     });
 
     await rig.configure();
@@ -47,7 +48,11 @@ describe('configure() of the `dali` driver', () => {
 
   it('[18 §2] rejects a `ctrl.config` the factory refuses', async () => {
     const factory = oneBus();
-    const rig = await daliRig({ factory, ctrl: { use: 'dali-fake', config: { since: 7 } } });
+    // A date string is not the wire form of a `timestamp` (06 §2).
+    const rig = await daliRig({
+      factory,
+      ctrl: { use: 'dali-fake', config: { since: '2026-01-02T03:04:05.000Z' } },
+    });
 
     await expect(rig.configure()).rejects.toThrow();
     expect(factory.created).toEqual([]);
