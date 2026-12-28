@@ -18,3 +18,14 @@ export interface WrittenValue extends WrittenAddresses {
 export interface WrittenTag extends WrittenAddresses {
   readonly options: readonly (ResolvedOption & { readonly channels?: readonly number[] })[];
 }
+
+/** The tag of a union without a tag register (38 §4). */
+export interface WrittenFixedTag {
+  readonly fixed: string;
+}
+
+/** The tag of a union that follows a value (38 §4). */
+export interface WrittenDerivedTag {
+  readonly zero: string;
+  readonly nonZero: string;
+}

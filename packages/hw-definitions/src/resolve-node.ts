@@ -1,17 +1,23 @@
 import type { Issue, StructSchema, UnionSchema, Value, ValueSchema } from '@kapsle/module-sdk';
 
-import { tagSchema, valueSchema } from './address-schema.js';
+import { fixedTagSchema, tagSchema } from './address-schema.js';
 import type { ChannelContext } from './channel-context.js';
-import { claimedKeys, reportRepeated, structFields } from './claimed-keys.js';
+import { claimedKeys, reportRepeated } from './claimed-keys.js';
 import { mappingSchema, resolveWritten } from './parse-written.js';
-import { resolveValue } from './resolve-value.js';
+import { resolveDerived } from './resolve-derived.js';
+import { resolvePrimitive, resolveValue } from './resolve-value.js';
 import type { ResolvedNode, ResolvedValueNode } from './resolved-node.js';
 import type { ResolvedOption } from './resolved-option.js';
 import { ruleIssue } from './rule-issue.js';
-
-type Mapping = Readonly<Record<string, Value>>;
-/** What is written for a member, and where. */
-type Written = (name: string) => readonly [Value | undefined, Issue['path']];
+import {
+  checkKeys,
+  checkOtherVariants,
+  membersOf,
+  variantMembers,
+  variantWritten,
+  type Mapping,
+  type Written,
+} from './union-keys.js';
 
 /** The node of a field or member, or `undefined` once an issue is reported (38 §4). */
 export function resolveNode(
@@ -27,27 +33,7 @@ export function resolveNode(
   }
   if (schema.type === 'struct') return resolveStruct(context, schema, written, path, writable);
   if (schema.type === 'union') return resolveUnion(context, schema, written, path, writable);
-  // Only a primitive schema has a `format`; no encoding fits the others.
-  const { format } = { format: undefined, ...schema };
-  return resolveWritten(context, valueSchema, written, path, (parsed) => {
-    if (parsed.scale !== undefined && format === 'bool') {
-      context.issues.push(ruleIssue([...path, 'scale'], 'hw.encoding', 'A bool has no scale'));
-    }
-    return resolveValue(context, parsed, path, { format, writable });
-  });
-}
-
-/** Reports the keys of a mapping that the type does not have. */
-function checkKeys(
-  context: ChannelContext,
-  mapping: Mapping,
-  known: readonly string[],
-  path: Issue['path'],
-): void {
-  for (const key of Object.keys(mapping)) {
-    if (known.includes(key)) continue;
-    context.issues.push(ruleIssue([...path, key], 'hw.field', 'The type has no such key'));
-  }
+  return resolvePrimitive(context, schema, written, path, writable);
 }
 
 function resolveMembers(
@@ -72,7 +58,7 @@ function resolveStruct(
   writable: boolean,
 ): ResolvedNode | undefined {
   return resolveWritten(context, mappingSchema, written, path, (mapping): ResolvedNode => {
-    checkKeys(context, mapping, claimedKeys(schema), path);
+    checkKeys(context, Object.keys(mapping), claimedKeys(schema), path);
     const at: Written = (name) => [mapping[name], [...path, name]];
     return { type: 'struct', members: resolveMembers(context, schema.fields, at, writable) };
   });
@@ -88,52 +74,73 @@ function resolveUnion(
   return resolveWritten(context, mappingSchema, written, path, (mapping) => {
     const keys = claimedKeys(schema);
     reportRepeated(context, keys, path);
-    checkKeys(context, mapping, keys, path);
-    if (followsNoRegister(mapping[schema.tag])) {
-      throw new Error('NotImplemented: `fixed`, `zero` and `nonZero`');
+    checkKeys(context, Object.keys(mapping), keys, path);
+    const tag = mapping[schema.tag];
+    if (hasKey(tag, 'fixed')) return resolveFixed(context, schema, mapping, path, writable);
+    if (hasKey(tag, 'zero') || hasKey(tag, 'nonZero')) {
+      return resolveDerived(context, schema, mapping, path, writable);
     }
-    const tagPath = [...path, schema.tag];
-    const tag = resolveTag(context, schema, mapping[schema.tag], tagPath, writable);
-    const variants = Object.fromEntries(
-      Object.entries(schema.variants).map(([variant, members]) => [
-        variant,
-        resolveVariant(context, schema.tag, members, mapping, path, variant, writable),
-      ]),
-    );
-    const node: ResolvedNode | undefined = tag && { type: 'union', ...tag, variants };
-    return node;
+    return resolveTagged(context, schema, mapping, path, writable);
   });
 }
 
-/** Whether the tag is written as `fixed` or as `zero` and `nonZero` (38 §4). */
-function followsNoRegister(tag: Value | undefined): boolean {
-  if (typeof tag !== 'object' || tag === null) return false;
-  return ['fixed', 'zero', 'nonZero'].some((key) => Object.hasOwn(tag, key));
+function hasKey(written: Value | undefined, key: string): boolean {
+  return typeof written === 'object' && written !== null && Object.hasOwn(written, key);
 }
 
-/** The members of one variant: those beside the tag, overridden under the variant's name. */
+/** A union with a tag register: every variant is there. */
+function resolveTagged(
+  context: ChannelContext,
+  schema: UnionSchema,
+  mapping: Mapping,
+  path: Issue['path'],
+  writable: boolean,
+): ResolvedNode | undefined {
+  const tagPath = [...path, schema.tag];
+  const tag = resolveTag(context, schema, mapping[schema.tag], tagPath, writable);
+  const variants = Object.fromEntries(
+    Object.entries(schema.variants).map(([variant, each]) => {
+      const members = membersOf(schema, each);
+      return [variant, resolveVariant(context, members, mapping, path, variant, writable)];
+    }),
+  );
+  return tag && { type: 'union', ...tag, variants };
+}
+
+/** A union without a tag register: only the variant `fixed` names is there. */
+function resolveFixed(
+  context: ChannelContext,
+  schema: UnionSchema,
+  mapping: Mapping,
+  path: Issue['path'],
+  writable: boolean,
+): ResolvedNode | undefined {
+  const tagPath = [...path, schema.tag];
+  return resolveWritten(context, fixedTagSchema, mapping[schema.tag], tagPath, ({ fixed }) => {
+    const members = variantMembers(schema, fixed);
+    if (members === undefined) {
+      const at = [...tagPath, 'fixed'];
+      context.issues.push(ruleIssue(at, 'hw.field', `No variant "${fixed}"`));
+      return undefined;
+    }
+    checkOtherVariants(context, schema, mapping, [fixed, ...Object.keys(members)], path);
+    return {
+      type: 'fixed',
+      variant: fixed,
+      members: resolveVariant(context, members, mapping, path, fixed, writable),
+    };
+  });
+}
+
 function resolveVariant(
   context: ChannelContext,
-  tag: string,
-  schema: ValueSchema,
+  members: Readonly<Record<string, ValueSchema>>,
   mapping: Mapping,
   path: Issue['path'],
   variant: string,
   writable: boolean,
 ): Readonly<Record<string, ResolvedNode>> {
-  const members = Object.fromEntries(
-    Object.entries(structFields(schema)).filter(([name]) => name !== tag),
-  );
-  const own = [...path, variant];
-  // Spreading the `undefined` of a rejected override leaves none.
-  const override: Mapping = {
-    ...resolveWritten(context, mappingSchema, mapping[variant] ?? {}, own, (parsed) => parsed),
-  };
-  checkKeys(context, override, Object.keys(members), own);
-  const at: Written = (name) =>
-    override[name] === undefined
-      ? [mapping[name], [...path, name]]
-      : [override[name], [...own, name]];
+  const at = variantWritten(context, Object.keys(members), mapping, path, variant);
   return resolveMembers(context, members, at, writable);
 }
 
