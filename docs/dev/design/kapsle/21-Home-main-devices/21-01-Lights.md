@@ -282,5 +282,6 @@ Part of the mapping table (37, `driver-home/matter-map`). Values per research/ma
 |---|---|
 | any SET, `moveTo…`, `onOff` | the target at once, whatever the fade (19 §6) |
 | `move`, `moveColorTemp` | each step as it happens; 37 reports at most once a second |
+| `move` through a gear's own `up()`/`down()` (§3.4) | the level once, after the movement ends (18 §9.3) |
 | a source changed elsewhere, fading on its own | each value the source reports |
 | `onFor` | `onOff` true at once; `onForRemaining` counts down |
