@@ -3,7 +3,7 @@ import type { ResolvedAddress, ResolvedNode } from '@kapsle/hw-definitions';
 import type { Value, ValueSchema } from '@kapsle/module-sdk';
 
 import type { ScanCache } from './scan-cache.js';
-import { schemaOf, variantNodes } from './schema-of.js';
+import { derivedValue, schemaOf, variantNodes } from './schema-of.js';
 
 /**
  * The wire value of one field, from the cache (12 §7); the caller applies the field's codec.
@@ -35,29 +35,48 @@ export function decodeValue(
       return Object.fromEntries(entries);
     }
     case 'union': {
-      const { tag, variants } = schemaOf(schema, 'union');
       const modeBlocks: string[] = [];
       const code = read(node.tag.read, cache, modeBlocks);
       const option = node.options.find((o) => o.code === code);
       if (option === undefined) {
         throw new SourceUnreachable(`no option for mode code ${String(code)}`);
       }
-      const { fields } = schemaOf(variants[option.variant], 'struct');
-      const members = variantNodes(node, option.variant);
-      const entries = Object.entries(fields).flatMap(([name, field]): [string, Value][] => {
-        const member = members[name];
-        return member === undefined ? [] : [[name, decodeValue(field, member, cache, used)]];
-      });
+      const { variant } = option;
+      const value = decodeVariant(schema, variant, variantNodes(node, variant), cache, used);
       // A union gives its members before its mode (12 §7).
       used.push(...modeBlocks);
-      return Object.fromEntries([[tag, option.variant], ...entries]);
+      return value;
     }
     case 'fixed':
-    case 'derived':
-      throw new Error('NotImplemented: `fixed` and `derived` nodes');
+      return decodeVariant(schema, node.variant, node.members, cache, used);
+    case 'derived': {
+      const modeBlocks: string[] = [];
+      const number = read(derivedValue(node, node.nonZero).read, cache, modeBlocks);
+      const variant = number === 0 ? node.zero : node.nonZero;
+      const value = decodeVariant(schema, variant, variantNodes(node, variant), cache, used);
+      used.push(...modeBlocks);
+      return value;
+    }
     case 'method':
       throw new Error('a method has no value');
   }
+}
+
+/** The wire value of a union in `variant`: the tag and the members of the variant. */
+function decodeVariant(
+  schema: ValueSchema,
+  variant: string,
+  members: Readonly<Record<string, ResolvedNode>>,
+  cache: ScanCache,
+  used: string[],
+): Value {
+  const { tag, variants } = schemaOf(schema, 'union');
+  const { fields } = schemaOf(variants[variant], 'struct');
+  const entries = Object.entries(fields).flatMap(([name, field]): [string, Value][] => {
+    const member = members[name];
+    return member === undefined ? [] : [[name, decodeValue(field, member, cache, used)]];
+  });
+  return Object.fromEntries([[tag, variant], ...entries]);
 }
 
 function read(address: ResolvedAddress, cache: ScanCache, used: string[]): number | boolean {

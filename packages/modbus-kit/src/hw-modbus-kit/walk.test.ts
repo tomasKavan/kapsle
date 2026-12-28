@@ -1,12 +1,7 @@
+import { setImmediate } from 'node:timers/promises';
+
 import type { ResolvedDefinition } from '@kapsle/hw-definitions';
-import {
-  createKit,
-  deadlineFrom,
-  defaultRequestTimeout,
-  Values,
-  type Value,
-  type ValueType,
-} from '@kapsle/module-sdk';
+import { createKit, Values, type Value, type ValueType } from '@kapsle/module-sdk';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -14,23 +9,18 @@ import {
   boot,
   bound,
   definition,
+  emitted,
   get,
   load,
   nextScan,
-  output,
   RATES,
   request,
   scanned,
+  unreachable,
   writes,
 } from '../testing/hw-fixtures.js';
 import type { ModbusExceptionKind } from '../modbus-exception-kind.js';
-import { blocksOf } from './blocks-of.js';
-import { decodeValue } from './decode-value.js';
-import { DefaultScanCache } from './default-scan-cache.js';
-import { hasUnknownMode } from './has-unknown-mode.js';
-import { outcomeOf } from './outcome-of.js';
 import type { ModbusKindBinder } from './modbus-kind-binder.js';
-import { writeValue } from './write-value.js';
 
 const reg = (addr: number) => ({ holdingReg: { addr, encoding: 'uint16' } });
 const flagReg = (addr: number, bitOffset: number) => ({
@@ -122,97 +112,6 @@ describe('the schema walk', () => {
     await request(ctx, 'SET', '1.acme.output.01', { mode: 'bool', value: false });
 
     expect(writes(tx, from).map(({ address }) => address)).not.toContain(30);
-  });
-});
-
-describe('a `fixed` or `derived` node', () => {
-  const MODES: readonly [string, Value][] = [
-    ['fixed', { fixed: 'bool' }],
-    ['derived', { zero: 'bool', nonZero: 'pwm' }],
-  ];
-  const moded = (type: string, mode: Value) =>
-    definition(
-      [
-        {
-          kind: 'acme.output',
-          count: 1,
-          mode,
-          value: { coil: { addr: 0 } },
-          ...(type === 'derived' ? { pwm: { value: reg(30) } } : {}),
-        },
-      ],
-      [block('coils', 'coil', 0, 1), block('pwm', 'holdingReg', 30, 1)],
-    );
-
-  /** The node of the only channel, and what the walk needs beside it. */
-  const walked = async (type: string, mode: Value) => {
-    const { ctx, hw, tx } = await boot();
-    const def = await load(hw, moded(type, mode));
-    const node = def.features[0]?.channels[0]?.fields['@'];
-    if (node === undefined) throw new Error('no node');
-    expect(node.type).toBe(type);
-    const cache = new DefaultScanCache(def.blocks, ctx.calendar);
-    const deadline = deadlineFrom(ctx.clock, defaultRequestTimeout);
-    const { schema } = output.fields['@'];
-    return { node, schema, tx, wire: { tx, unitId: 1, cache, outcomeOf }, deadline };
-  };
-
-  it.each(MODES)('[38 §5] a definition with a `%s` node is not bound', async (type, mode) => {
-    const { hw } = await boot();
-    const def = await load(hw, moded(type, mode));
-
-    expect(() => hw.bindDefinition(1, def, RATES, { en: 'Unit 1' })).toThrow('NotImplemented');
-  });
-
-  it.each(MODES)('[38 §5] a `%s` node is not read', async (type, mode) => {
-    const { node, schema, wire } = await walked(type, mode);
-
-    expect(() => blocksOf(node)).toThrow('NotImplemented');
-    expect(() => hasUnknownMode(node, wire.cache)).toThrow('NotImplemented');
-    expect(() => decodeValue(schema, node, wire.cache)).toThrow('NotImplemented');
-  });
-
-  it.each(MODES)('[38 §5] `polled` takes no block from a `%s` node', async (type, mode) => {
-    const { node, wire } = await walked(type, mode);
-    const { schema } = Values.struct({ polled: Values.struct({}), value: Values.bool() });
-    const struct = { type: 'struct' as const, members: { value: node } };
-
-    expect(() => decodeValue(schema, struct, wire.cache)).toThrow('NotImplemented');
-  });
-
-  it.each(MODES)('[38 §5] a `%s` node is not written', async (type, mode) => {
-    const { node, schema, tx, wire, deadline } = await walked(type, mode);
-    const value = { mode: 'bool', value: true };
-
-    const written = writeValue(schema, node, value, wire, deadline, () => false);
-
-    await expect(written).rejects.toThrow('NotImplemented');
-    expect(writes(tx)).toEqual([]);
-  });
-
-  it.each(MODES)('[38 §5] no write beside a variant with a `%s` node', async (type, mode) => {
-    const { node, schema, tx, wire, deadline } = await walked(type, mode);
-    const at = (addr: number) => {
-      const address = { space: 'holdingReg', addr, encoding: 'uint16', scale: 1 } as const;
-      const whole = { ...address, integer: true };
-      return { type: 'value', read: whole, write: whole } as const;
-    };
-    // Written by hand. The mode is not read yet, so the write looks at every other variant.
-    const union = {
-      type: 'union',
-      tag: at(2),
-      options: [
-        { variant: 'bool', code: 0 },
-        { variant: 'pwm', code: 1 },
-      ],
-      variants: { bool: { value: at(1) }, pwm: { value: node } },
-    } as const;
-    const value = { mode: 'bool', value: 1 };
-
-    const written = writeValue(schema, union, value, wire, deadline, () => false);
-
-    await expect(written).rejects.toThrow('NotImplemented');
-    expect(writes(tx)).toEqual([]);
   });
 });
 
@@ -342,6 +241,17 @@ describe('polled', () => {
   });
 });
 
+/** `readAt` and `stale` of the reading at `at`. */
+async function polledOf(ctx: Awaited<ReturnType<typeof scanned>>['ctx'], at: string) {
+  const body = await get(ctx, at);
+  const value: unknown =
+    typeof body === 'object' && body !== null && 'polled' in body && body.polled;
+  if (typeof value !== 'object' || value === null || !('readAt' in value && 'stale' in value)) {
+    throw new Error(`no \`polled\`: ${JSON.stringify(body)}`);
+  }
+  return { readAt: Number(value.readAt), stale: value.stale === true };
+}
+
 /** The registers of one reading in several blocks. */
 describe('`polled` of a reading on several blocks', () => {
   const measured = Values.struct({ value: Values.uint16() });
@@ -394,17 +304,6 @@ describe('`polled` of a reading on several blocks', () => {
         ctx.plugins.add('device', pair.kind, pair);
       },
     );
-
-  /** `readAt` and `stale` of the reading at `at`. */
-  async function polledOf(ctx: Awaited<ReturnType<typeof scanned>>['ctx'], at: string) {
-    const body = await get(ctx, at);
-    const value: unknown =
-      typeof body === 'object' && body !== null && 'polled' in body && body.polled;
-    if (typeof value !== 'object' || value === null || !('readAt' in value && 'stale' in value)) {
-      throw new Error(`no \`polled\`: ${JSON.stringify(body)}`);
-    }
-    return { readAt: Number(value.readAt), stale: value.stale === true };
-  }
 
   /** Scanned, then some scans with the block of `address` refused. */
   async function failing(
@@ -815,5 +714,213 @@ describe('a failed write', () => {
     const { sent } = await failing('timeout', 30);
 
     expect(sent).toEqual([30]);
+  });
+});
+
+/** A union over `mode` as the value of a polled reading. */
+const sensed = device('acme.sensed', {
+  '@': polled(
+    {
+      value: Values.union('mode', {
+        bool: Values.struct({ value: Values.bool() }),
+        pwm: Values.struct({ value: Values.uint16() }),
+      }),
+    },
+    { subscribe: true },
+  ),
+});
+const SENSED = '1.acme.sensed.01';
+
+/** `sensed` over `value`, scanned; the unit has `memory`. */
+const sense = (
+  value: Value,
+  blocks: Parameters<typeof definition>[1],
+  memory: Parameters<Awaited<ReturnType<typeof boot>>['tx']['unit']>[1],
+) =>
+  scanned(
+    definition([{ kind: sensed.kind, count: 1, value }], blocks),
+    (tx) => {
+      tx.unit(1, memory);
+    },
+    (ctx) => {
+      ctx.plugins.add('device', sensed.kind, sensed);
+    },
+  );
+
+describe('a `fixed` mode, read', () => {
+  it('[12 §14] `GET` answers the variant of `fixed`; no mode register is read', async () => {
+    const def = definition(
+      [{ kind: 'acme.output', count: 1, mode: { fixed: 'pwm' }, value: reg(30) }],
+      [block('pwm', 'holdingReg', 30, 1)],
+    );
+    const { ctx, tx } = await scanned(def, (t) => {
+      t.unit(1, { holdingRegisters: { 30: 4000 } });
+    });
+
+    expect(await get(ctx, '1.acme.output.01')).toEqual({ mode: 'pwm', value: 4000 });
+    expect(await unreachable(ctx)).toEqual([]);
+    expect(new Set(tx.calls.map(({ address }) => address))).toEqual(new Set([30]));
+  });
+
+  it('[12 §7] in a reading, the value and `polled` come from its members only', async () => {
+    const { ctx, tx } = await sense(
+      { mode: { fixed: 'pwm' }, value: reg(0) },
+      [block('value', 'holdingReg', 0, 1)],
+      { holdingRegisters: { 0: 3 } },
+    );
+    await setImmediate();
+    expect(await get(ctx, SENSED)).toMatchObject({
+      value: { mode: 'pwm', value: 3 },
+      polled: { stale: false },
+    });
+    const from = ctx.messaging.events.length;
+
+    tx.unit(1).holdingRegisters.set(0, 4);
+    await nextScan(ctx);
+    await setImmediate();
+
+    expect(emitted(ctx, SENSED, from)).toMatchObject([{ value: { mode: 'pwm', value: 4 } }]);
+    const before = await polledOf(ctx, SENSED);
+    tx.unit(1).fail('slave-device-busy', { address: 0, times: 100 });
+    await nextScan(ctx);
+    expect(await polledOf(ctx, SENSED)).toEqual({ readAt: before.readAt, stale: true });
+  });
+
+  it('[12 §9] a union inside a `fixed` variant, a code without an option: unreachable', async () => {
+    const measured = Values.struct({ value: Values.uint16() });
+    const type = device('acme.ranged', {
+      '@': channel(
+        Values.union('mode', {
+          voltage: Values.struct({
+            range: Values.union('span', { low: measured, high: measured }),
+          }),
+          current: measured,
+        }),
+        { subscribe: true },
+      ),
+    });
+    const span = {
+      holdingReg: { addr: 12, encoding: 'uint16' },
+      options: [
+        { code: 0, variant: 'low' },
+        { code: 1, variant: 'high' },
+      ],
+    };
+    const def = definition(
+      [{ kind: type.kind, count: 1, mode: { fixed: 'voltage' }, range: { span, value: reg(0) } }],
+      [block('value', 'holdingReg', 0, 1), block('span', 'holdingReg', 12, 1)],
+    );
+    const at = '1.acme.ranged.01';
+
+    const { ctx } = await scanned(
+      def,
+      (tx) => {
+        tx.unit(1, { holdingRegisters: { 0: 2, 12: 7 } });
+      },
+      (c) => {
+        c.plugins.add('device', type.kind, type);
+      },
+    );
+    await setImmediate();
+
+    expect(await get(ctx, at)).toEqual({ error: 'unreachable' });
+    expect(await unreachable(ctx)).toEqual([at]);
+    expect(emitted(ctx, at)).toEqual([]);
+  });
+});
+
+/** `acme.output` with a derived mode: the number in register 16 decides, `bool` is coil 0. */
+const DERIVED_BLOCKS = [block('coil', 'coil', 0, 1), block('duty', 'holdingReg', 16, 1)];
+const DERIVED_VALUE = {
+  mode: { zero: 'bool', nonZero: 'pwm' },
+  value: { coil: { addr: 0 } },
+  pwm: { value: reg(16) },
+};
+
+describe('a derived mode, read', () => {
+  const OUT = '1.acme.output.01';
+  const derived = (coil: boolean, duty?: number) =>
+    scanned(
+      definition([{ kind: 'acme.output', count: 1, ...DERIVED_VALUE }], DERIVED_BLOCKS),
+      (tx) => {
+        tx.unit(1, {
+          coils: { 0: coil },
+          // Without the register, its block never succeeds.
+          ...(duty === undefined ? {} : { holdingRegisters: { 16: duty } }),
+        });
+      },
+    );
+
+  it.each([
+    [true, 0, { mode: 'bool', value: true }],
+    [false, 0, { mode: 'bool', value: false }],
+    [false, 1, { mode: 'pwm', value: 1 }],
+    [true, 2400, { mode: 'pwm', value: 2400 }],
+  ])('[12 §14] coil %s, number %d: `zero` for 0, else `nonZero`', async (coil, duty, body) => {
+    const { ctx } = await derived(coil, duty);
+
+    expect(await get(ctx, OUT)).toEqual(body);
+  });
+
+  it('[12 §14] until the number is read: `unreachable`, no event of the value', async () => {
+    const { ctx, tx } = await derived(true);
+    await setImmediate();
+
+    expect(await get(ctx, OUT)).toEqual({ error: 'unreachable' });
+    expect(emitted(ctx, OUT)).toEqual([]);
+
+    tx.unit(1, { holdingRegisters: { 16: 0 } });
+    await nextScan(ctx);
+    await setImmediate();
+    expect(emitted(ctx, OUT)).toEqual([{ mode: 'bool', value: true }]);
+  });
+
+  it('[12 §9] a scan that changes only the number’s block emits the new mode', async () => {
+    const { ctx, tx } = await derived(true, 0);
+    await setImmediate();
+    const from = ctx.messaging.events.length;
+
+    tx.unit(1).holdingRegisters.set(16, 2400);
+    await nextScan(ctx);
+    await setImmediate();
+    tx.unit(1).holdingRegisters.set(16, 0);
+    await nextScan(ctx);
+    await setImmediate();
+
+    expect(emitted(ctx, OUT, from)).toEqual([
+      { mode: 'pwm', value: 2400 },
+      { mode: 'bool', value: true },
+    ]);
+  });
+
+  /** A derived reading, scanned, then the block of `address` refused. */
+  async function failing(duty: number, address: number) {
+    const { ctx, tx } = await sense(DERIVED_VALUE, DERIVED_BLOCKS, {
+      coils: { 0: true },
+      holdingRegisters: { 16: duty },
+    });
+    const before = await polledOf(ctx, SENSED);
+    tx.unit(1).fail('slave-device-busy', { address, times: 100 });
+    for (let i = 0; i < 3; i += 1) await nextScan(ctx);
+    return { before, after: await polledOf(ctx, SENSED) };
+  }
+
+  it('[12 §7] `zero`, the number’s block fails: stale, `readAt` goes on with the member', async () => {
+    const { before, after } = await failing(0, 16);
+
+    expect(after.stale).toBe(true);
+    expect(after.readAt).toBeGreaterThan(before.readAt);
+  });
+
+  it('[12 §7] `nonZero`, the number’s block fails: stale, `readAt` of the number', async () => {
+    const { before, after } = await failing(2400, 16);
+
+    expect(after).toEqual({ readAt: before.readAt, stale: true });
+  });
+
+  it('[12 §7] `nonZero`, the block of `zero`’s member fails: not stale', async () => {
+    const { after } = await failing(2400, 0);
+
+    expect(after.stale).toBe(false);
   });
 });

@@ -9,7 +9,8 @@ import type { CallOutcome, Deadline, Value, ValueSchema } from '@kapsle/module-s
 
 import type { ModbusExceptionKind } from '../modbus-exception-kind.js';
 import type { ModbusTransport } from '../modbus-transport.js';
-import { schemaOf, variantNodes } from './schema-of.js';
+import type { ScanCache } from './scan-cache.js';
+import { derivedValue, schemaOf, variantNodes } from './schema-of.js';
 import type { WireBindCtx } from './wire-bind-ctx.js';
 import { writeFailure } from './write-failure.js';
 
@@ -30,6 +31,8 @@ interface Registers {
 type Send = () => Promise<CallOutcome<unknown, ModbusExceptionKind>>;
 
 interface Leaves {
+  /** The old ways of derived modes, switched off before the values. */
+  readonly offs: Leaf[];
   readonly values: Leaf[];
   /** Mode tags: written after the values. */
   readonly tags: Leaf[];
@@ -39,13 +42,20 @@ interface Leaves {
 
 type Union = Extract<ResolvedNode, { type: 'union' }>;
 
-/** The code in a mode register; `undefined` when it is not known. */
-type ModeOf = (tag: ResolvedValueNode) => number | boolean | undefined;
+/** What the unit holds before the `SET`. */
+interface Before {
+  /** The value that names a mode; `undefined` when the mode is not known. */
+  modeOf(source: ResolvedValueNode): number | boolean | undefined;
+  readonly cache: ScanCache;
+}
+
+type Derived = Extract<ResolvedNode, { type: 'derived' }>;
 
 /**
  * Writes one `SET` (12 §7). `value` is the wire value, after the field's codec.
  * Every write ends by `deadline`. The cache is patched only when every write succeeded.
  * A register that the old mode may drive the output with is set to 0 before the mode changes.
+ * A derived mode switches the old way off before it sets the new one.
  * `inDoubt` names the blocks whose mode cannot be trusted, although the cache has it.
  *
  * @throws RejectedPayload before anything is sent, or when the unit refuses the first write
@@ -60,11 +70,14 @@ export async function writeValue(
   deadline: Deadline,
   inDoubt: (blockId: string) => boolean,
 ): Promise<void> {
-  const leaves: Leaves = { values: [], tags: [], shared: new Set() };
-  collect(schema, node, value, leaves, ({ read }) =>
-    read.blockId !== undefined && inDoubt(read.blockId) ? undefined : ctx.cache.get(read),
-  );
+  const leaves: Leaves = { offs: [], values: [], tags: [], shared: new Set() };
+  collect(schema, node, value, leaves, {
+    modeOf: ({ read }) =>
+      read.blockId !== undefined && inDoubt(read.blockId) ? undefined : ctx.cache.get(read),
+    cache: ctx.cache,
+  });
   const phases = [
+    leaves.offs,
     leaves.values.map((leaf) => (leaves.shared.has(leaf) ? zeroed(leaf) : leaf)),
     leaves.tags,
     leaves.values.filter((leaf) => leaves.shared.has(leaf)),
@@ -85,14 +98,14 @@ function collect(
   node: ResolvedNode,
   value: Value,
   into: Leaves,
-  modeOf: ModeOf,
+  before: Before,
 ): void {
   switch (node.type) {
     case 'value':
       addLeaf(node, value, into.values);
       return;
     case 'struct':
-      collectMembers(schemaOf(schema, 'struct').fields, node.members, mapping(value), into, modeOf);
+      collectMembers(schemaOf(schema, 'struct').fields, node.members, mapping(value), into, before);
       return;
     case 'union': {
       const { tag, variants } = schemaOf(schema, 'union');
@@ -104,14 +117,28 @@ function collect(
       }
       const { fields } = schemaOf(variants[option.variant], 'struct');
       const from = into.values.length;
-      collectMembers(fields, variantNodes(node, option.variant), members, into, modeOf);
-      throughZero(node, option.variant, modeOf(node.tag), into, from);
+      collectMembers(fields, variantNodes(node, option.variant), members, into, before);
+      throughZero(node, option.variant, before.modeOf(node.tag), into, from);
       addLeaf(node.tag, option.code, into.tags);
       return;
     }
-    case 'fixed':
-    case 'derived':
-      throw new Error('NotImplemented: `fixed` and `derived` nodes');
+    case 'fixed': {
+      const { tag, variants } = schemaOf(schema, 'union');
+      const members = mapping(value);
+      requireVariant(members[tag], [node.variant]);
+      const { fields } = schemaOf(variants[node.variant], 'struct');
+      collectMembers(fields, node.members, members, into, before);
+      return;
+    }
+    case 'derived': {
+      const { tag, variants } = schemaOf(schema, 'union');
+      const members = mapping(value);
+      const variant = requireVariant(members[tag], [node.zero, node.nonZero]);
+      const { fields } = schemaOf(variants[variant], 'struct');
+      collectMembers(fields, variantNodes(node, variant), members, into, before);
+      switchOff(node, variant, into, before);
+      return;
+    }
     case 'method':
       throw new Error('a method has no value');
   }
@@ -122,13 +149,36 @@ function collectMembers(
   nodes: Readonly<Record<string, ResolvedNode>>,
   values: Readonly<Record<string, Value>>,
   into: Leaves,
-  modeOf: ModeOf,
+  before: Before,
 ): void {
   for (const [name, field] of Object.entries(fields)) {
     const node = nodes[name];
     const value = values[name];
-    if (node !== undefined && value !== undefined) collect(field, node, value, into, modeOf);
+    if (node !== undefined && value !== undefined) collect(field, node, value, into, before);
   }
+}
+
+/** `name`, when it is one of the variants this node has. */
+function requireVariant(name: Value | undefined, variants: readonly string[]): string {
+  const variant = variants.find((each) => each === name);
+  if (variant === undefined) {
+    throw new RejectedPayload(`this channel has no option ${JSON.stringify(name)}`);
+  }
+  return variant;
+}
+
+/**
+ * Switches off the other way of a derived mode, unless the mode is known to be `variant` already,
+ * with the other register off.
+ */
+function switchOff(node: Derived, variant: string, into: Leaves, before: Before): void {
+  const other = derivedValue(node, variant === node.zero ? node.nonZero : node.zero);
+  const number = before.modeOf(derivedValue(node, node.nonZero));
+  const current = number === undefined ? undefined : number === 0 ? node.zero : node.nonZero;
+  // Another master can leave both on: then the number alone does not tell what drives the output.
+  const held = before.cache.get(other.read);
+  if (current === variant && (held === false || held === 0)) return;
+  addLeaf(other, other.write?.encoding === 'bool' ? false : 0, into.offs);
 }
 
 /**
@@ -168,8 +218,11 @@ function writesOf(node: ResolvedNode): readonly ResolvedAddress[] {
         Object.values(members).flatMap(writesOf),
       );
     case 'fixed':
+      return Object.values(node.members).flatMap(writesOf);
     case 'derived':
-      throw new Error('NotImplemented: `fixed` and `derived` nodes');
+      return Object.values(node.variants).flatMap((members) =>
+        Object.values(members).flatMap(writesOf),
+      );
     case 'method':
       return [];
   }
