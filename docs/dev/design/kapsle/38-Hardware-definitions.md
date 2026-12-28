@@ -171,7 +171,7 @@ debounce: channel(Values.uint16({ unit: 'ms' }))                                
 **Union.** The key is the union's tag. Each option names its `variant`. Members written beside the tag serve every variant; a key with the variant's name overrides them.
 
 ```yaml
-# union('mode', { bool: struct({ value: bool }), pwm: struct({ value: uint16 }) })
+# acme.output: union('mode', { bool: struct({ value: bool }), pwm: struct({ value: uint16 }) })
 mode:
   holdingReg: { addr: 2, encoding: uint16 }
   options:
@@ -194,6 +194,23 @@ An option is `code`, `variant`, and optionally `unit`, `range: [min, max]`, `cha
 ```
 
 The feature has only the members of this variant, beside the tag or under its name. A key of another variant is rejected.
+
+**A union whose tag follows a value.** The hardware has two variants and no tag register: a number that is not 0 means the second one. `zero` and `nonZero` name them, in place of the addresses and `options`:
+
+```yaml
+- kind: unipi.do                      # section 1 of a Patron
+  count: 4
+  mode:  { zero: bool, nonZero: pwm }                                                  # the duty is 0 → bool, else pwm
+  value: { coil: { addr: 0 }, holdingReg: { addr: 1, encoding: bool, bitOffset: 0 } }  # bool
+  pwm:
+    value: { holdingReg: { addr: 16, encoding: uint16 } }                              # pwm: the duty
+```
+
+- The two variants differ. Each has exactly one member, a bool or a number, at an address of its own.
+- The member of `nonZero` decides the variant. It is an integer without `scale`, so 0 is 0 in the register too.
+- A key of a third variant is rejected.
+
+12 §7 says in which order such a channel is written. For every feature:
 
 - A field declared `optional()` may be left out. Every other field, and every member of a field that is there, is required.
 - A key the `DeviceType` does not have is rejected. So are two meanings of one key: a member of `@`, a field, a variant and a feature key (§3.3) never share a name.
@@ -267,6 +284,8 @@ type ResolvedNode =
       readonly variants: Readonly<Record<string, Readonly<Record<string, ResolvedNode>>>> }
   | { readonly type: 'fixed';  readonly variant: string;     // a union without a tag register (§4)
       readonly members: Readonly<Record<string, ResolvedNode>> }
+  | { readonly type: 'derived'; readonly zero: string; readonly nonZero: string;   // a union whose tag follows a value (§4)
+      readonly variants: Readonly<Record<string, Readonly<Record<string, ResolvedValueNode>>>> }   // these two, one member each
   | { readonly type: 'method'; readonly write: ResolvedAddress };
 
 interface ResolvedAddress {
@@ -301,9 +320,9 @@ Every issue of a file is reported at once. `path` points into the file; `code` i
 | `hw.group` | a group the file does not declare | `loadDefinition` |
 | `hw.label` | `labels` of another length than `count`; `label` together with `labels` | `loadDefinition` |
 | `hw.block` | an overlap, a count over the limit, an end past address 65535, a repeated id | `loadDefinition` |
-| `hw.field` | §4: a missing or unknown key, a name clash, an unknown `variant` or `fixed` | `resolveDefinition` |
+| `hw.field` | §4: a missing or unknown key, a name clash, an unknown `variant`, `fixed`, `zero` or `nonZero`, two variants that do not fit `zero` and `nonZero` | `resolveDefinition` |
 | `hw.not-writable` | `inputReg` or `discreteInput` on a writable field | `resolveDefinition` |
-| `hw.encoding` | §3.5: a type mismatch, `scale` on `bool` | `resolveDefinition` |
+| `hw.encoding` | §3.5: a type mismatch, `scale` on `bool`; §4: `scale` on the member of `nonZero` | `resolveDefinition` |
 | `hw.not-read` | a value with no read address in a block, or split over two blocks | `resolveDefinition` |
 
 Only a file that does not exist is `hw.not-found`. Any other read error (`EACCES`, …) is not an issue of the file: `loadDefinition` rejects.
@@ -319,6 +338,7 @@ Tier 1 (`basics/03-Testing.md`) only, with `FakePluginRegistry` and a fake `read
 - `decode` and `encode`: every encoding with its limits, the word order, `scale` with rounding, a value out of range, a register bit that keeps the others.
 - Fields: struct, union with shared and overridden members, `@` primitive, `optional()` left out, options filtered by `channels`.
 - `fixed` (§4): resolves with only its own members; an unknown variant and a key of another variant are `hw.field`; an address or `options` beside it is `unknown-field`.
+- `zero` and `nonZero` (§4): resolve with the one member of each, for every channel; an unknown variant, the same variant twice, a variant with two members, one address for both, a `nonZero` member that is not an integer and a key of a third variant are `hw.field`; `scale` on the `nonZero` member is `hw.encoding`; an address or `options` beside them is `unknown-field`.
 - Read and write addresses: the register is read and the coil written when both exist.
 - Load checks: one fixture per `rule` of §6, asserting `path`; two faults in one file give two issues.
 - The end of a block (§3.2): one whose last address is 65535 loads, one that ends a register or a bit later is `hw.block`.

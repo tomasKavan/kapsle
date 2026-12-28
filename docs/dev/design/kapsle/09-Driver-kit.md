@@ -199,7 +199,7 @@ A `Device` is mandatory, not an opt-in convenience: there is no separate way to 
 
 ### 3.5. One endpoint, several mutually exclusive shapes — `union`
 
-Some devices genuinely change datatype depending on runtime state — an analog output wired for voltage or current but never both, a digital output that's either a plain bit or a PWM triple. The tail stays fixed either way — `ao1`, `do1` — because the physical channel is one thing regardless of mode; what varies is which arm of a `Values.union` is populated. Introspection (§4) is unaffected by a mode change: it always describes the *whole* union, every variant it could ever take, because that is a static property of the `DeviceType`'s own field — never a per-instance, per-moment thing that would need re-announcing every time the mode flips. What a mode change actually changes is the *value* — plain `GET`/`subscribe` data, exactly the mechanism 05 §7.1 already has for anything else that changes.
+Some devices genuinely change datatype depending on runtime state — an analog output wired for voltage or current but never both, a digital output that's either a plain bit or a PWM duty. The tail stays fixed either way — `ao1`, `do1` — because the physical channel is one thing regardless of mode; what varies is which arm of a `Values.union` is populated. Introspection (§4) is unaffected by a mode change: it always describes the *whole* union, every variant it could ever take, because that is a static property of the `DeviceType`'s own field — never a per-instance, per-moment thing that would need re-announcing every time the mode flips. What a mode change actually changes is the *value* — plain `GET`/`subscribe` data, exactly the mechanism 05 §7.1 already has for anything else that changes.
 
 ```ts
 // AO — one channel, three mutually exclusive value shapes
@@ -210,15 +210,10 @@ const AOValue = Values.union('mode', {
 });
 const AO = channel(AOValue, { subscribe: true });
 
-// DO — bool, or a PWM triple written as one unit (duty/prescaler/cycle are computed together — never three separate writes)
-const PwmValue = Values.struct({
-  duty:      Values.uint16({ min: 0, max: 65_535 }),
-  prescaler: Values.uint16({ min: 0, max: 65_535 }),
-  cycle:     Values.uint16({ min: 0, max: 65_535 }),
-});
+// DO — bool, or a PWM duty; prescaler and cycle are shared by the section, so they are a kind of their own (12 §3)
 const DOValue = Values.union('mode', {
   bool: Values.struct({ value: Values.bool() }),
-  pwm:  Values.struct({ value: PwmValue }),
+  pwm:  Values.struct({ value: Values.uint16() }),
 });
 const DO = channel(DOValue, { subscribe: true });
 ```
