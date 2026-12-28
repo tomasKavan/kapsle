@@ -424,3 +424,162 @@ describe('shape of an address, a scale and an option', () => {
     expectShape(issues, 'unknown-field', 'extra');
   });
 });
+
+/** One of the issues is `hw.field` at or under `prefix`. */
+function expectFieldAt(issues: readonly Issue[], prefix: Path): void {
+  const found = issues.map((issue) => ({
+    code: issue.code,
+    rule: 'rule' in issue ? issue.rule : undefined,
+    under: issue.path.slice(0, prefix.length),
+  }));
+  expect(found).toContainEqual({ code: 'rule', rule: 'hw.field', under: prefix });
+}
+
+describe('`fixed`', () => {
+  const union: Fields = {
+    '@': reading(
+      Values.union('mode', {
+        one: Values.struct({ a: Values.uint16() }),
+        two: Values.struct({ a: Values.uint16(), b: Values.uint16() }),
+      }),
+    ),
+  };
+  const mode = { fixed: 'one' };
+
+  it('[38 §7] an unknown `fixed` variant is `hw.field`', () => {
+    const issues = issuesOf(union, { mode: { fixed: 'three' }, a: hold(1) });
+
+    expectFieldAt(issues, ['features', 0, 'mode']);
+  });
+
+  it.each<[string, Feature, Path]>([
+    ['a member beside the tag', { b: hold(2) }, ['b']],
+    ['its name', { two: { b: hold(2) } }, ['two']],
+    ['a member under the fixed variant’s name', { one: { b: hold(2) } }, ['one', 'b']],
+  ])('[38 §7] a key of another variant, %s, is `hw.field`', (_what, extra, keys) => {
+    const issues = issuesOf(union, { mode, a: hold(1), ...extra });
+
+    expectRule(issues, 'hw.field', ['features', 0, ...keys]);
+  });
+
+  it.each<[string, Value]>([
+    ['holdingReg', { addr: 0, encoding: 'uint16' }],
+    ['coil', { addr: 0 }],
+    ['options', [{ code: 0, variant: 'one' }]],
+  ])('[38 §7] `%s` beside `fixed` is `unknown-field`', (key, value) => {
+    const issues = issuesOf(union, { mode: { ...mode, [key]: value }, a: hold(1) });
+
+    expectShape(issues, 'unknown-field', key);
+  });
+});
+
+describe('`zero` and `nonZero`', () => {
+  const union: Fields = {
+    '@': reading(
+      Values.union('mode', {
+        bool: Values.struct({ value: Values.bool() }),
+        pwm: Values.struct({ value: Values.uint16() }),
+        duty: Values.struct({ value: Values.uint16() }),
+        two: Values.struct({ value: Values.uint16(), other: Values.uint16() }),
+        text: Values.struct({ value: Values.string() }),
+        nested: Values.struct({ value: Values.struct({ x: Values.uint16() }) }),
+        float: Values.struct({ value: Values.float32() }),
+      }),
+    ),
+  };
+  const written: Feature = {
+    bool: { value: bit(1) },
+    pwm: { value: hold(16) },
+    duty: { value: hold(17) },
+    two: { value: hold(18), other: hold(19) },
+    text: { value: hold(20) },
+    nested: { value: { x: hold(21) } },
+    float: { value: hold(22, 'float32') },
+  };
+  /** The feature with the keys of the two named variants. */
+  const derived = (zero: string, nonZero: string): Feature => ({
+    mode: { zero, nonZero },
+    ...Object.fromEntries(
+      Object.entries(written).filter(([name]) => name === zero || name === nonZero),
+    ),
+  });
+
+  it.each<[string, string, string]>([
+    ['zero', 'none', 'pwm'],
+    ['nonZero', 'bool', 'none'],
+  ])('[38 §7] an unknown `%s` variant is `hw.field`', (_key, zero, nonZero) => {
+    const issues = issuesOf(union, derived(zero, nonZero));
+
+    expectFieldAt(issues, ['features', 0, 'mode']);
+  });
+
+  it('[38 §7] the same variant twice is `hw.field`', () => {
+    const issues = issuesOf(union, derived('pwm', 'pwm'));
+
+    expectRule(issues, 'hw.field', ['features', 0]);
+  });
+
+  it.each<[string, string, string]>([
+    ['zero', 'two', 'pwm'],
+    ['nonZero', 'bool', 'two'],
+  ])('[38 §7] a `%s` variant with two members is `hw.field`', (_key, zero, nonZero) => {
+    const issues = issuesOf(union, derived(zero, nonZero));
+
+    expectFieldAt(issues, ['features', 0]);
+  });
+
+  it.each<[string, string]>([
+    ['string', 'text'],
+    ['struct', 'nested'],
+  ])('[38 §4] a member that is a %s is `hw.field`', (_what, zero) => {
+    const issues = issuesOf(union, derived(zero, 'pwm'));
+
+    expectFieldAt(issues, ['features', 0]);
+  });
+
+  it.each<[string, Feature]>([
+    ['one `value` beside the tag', { value: hold(5) }],
+    ['the same address under both names', { pwm: { value: hold(5) }, duty: { value: hold(5) } }],
+  ])('[38 §7] one address for both variants, %s, is `hw.field`', (_what, keys) => {
+    const issues = issuesOf(union, { mode: { zero: 'pwm', nonZero: 'duty' }, ...keys });
+
+    expectRule(issues, 'hw.field', ['features', 0]);
+  });
+
+  it.each(['bool', 'float'])('[38 §7] a `nonZero` member of `%s` is `hw.field`', (nonZero) => {
+    const issues = issuesOf(union, derived('pwm', nonZero));
+
+    expectFieldAt(issues, ['features', 0]);
+  });
+
+  it.each<[string, Feature, string]>([
+    ['a member beside the tag', { other: hold(30) }, 'other'],
+    ['its name', { duty: { value: hold(30) } }, 'duty'],
+  ])('[38 §7] a key of a third variant, %s, is `hw.field`', (_what, extra, key) => {
+    const issues = issuesOf(union, { ...derived('bool', 'pwm'), ...extra });
+
+    expectRule(issues, 'hw.field', ['features', 0, key]);
+  });
+
+  it('[38 §7] `scale` on the `nonZero` member is `hw.encoding`', () => {
+    const issues = issuesOf(union, {
+      ...derived('bool', 'pwm'),
+      pwm: { value: { ...hold(16), scale: 0.1 } },
+    });
+
+    expectRule(issues, 'hw.encoding', ['features', 0, 'pwm', 'value']);
+  });
+
+  it.each<[string, Value]>([
+    ['holdingReg', { addr: 0, encoding: 'uint16' }],
+    ['coil', { addr: 0 }],
+    ['options', [{ code: 0, variant: 'bool' }]],
+  ])('[38 §7] `%s` beside `zero` and `nonZero` is `unknown-field`', (key, value) => {
+    const issues = issuesOf(union, {
+      ...derived('bool', 'pwm'),
+      mode: { zero: 'bool', nonZero: 'pwm', [key]: value },
+    });
+
+    expectShape(issues, 'unknown-field', key);
+  });
+});
