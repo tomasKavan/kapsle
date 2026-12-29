@@ -9,6 +9,7 @@ on:
       - tests/e2e/packages/**
       - packages/main/**
       - packages/unipi/**
+      - packages/driver-onboard/src/** # ships in @kapsle/unipi
       - packages/*/package.json
       - package-lock.json
   push:
