@@ -24,9 +24,9 @@ export interface FakeContext extends InstanceContext {
  *
  * @param opts `start` sets the calendar; without `plugins` the registry is empty; `id` is the
  *   module's driver id, `'self'` by default; `type` is `'fake'` by default; each
- *   `ctx.daemonLogFile()` asks `daemonLogFile`, and answers `undefined` without it; `stateDir` is
- *   `'/nonexistent'` by default, so a test that writes there gives a temp directory; without
- *   `mainControl` the context has no such member
+ *   `ctx.daemonLogFile()` asks `daemonLogFile`, and answers `undefined` without it; `stateDir` and
+ *   `configDir` are `'/nonexistent'` by default, so a test that uses files there gives a temp
+ *   directory; without `mainControl` the context has no such member
  */
 export function fakeContext(opts?: {
   start?: Date | string;
@@ -34,6 +34,7 @@ export function fakeContext(opts?: {
   id?: DriverId;
   type?: string;
   stateDir?: string;
+  configDir?: string;
   daemonLogFile?: () => string | undefined;
   mainControl?: MainControl;
 }): FakeContext {
@@ -51,6 +52,7 @@ export function fakeContext(opts?: {
     plugins: opts?.plugins ?? new FakePluginRegistry(),
     fatal,
     stateDir: opts?.stateDir ?? '/nonexistent',
+    configDir: opts?.configDir ?? '/nonexistent',
     daemonLogFile: () => opts?.daemonLogFile?.(),
     reportFatal: (detail) => {
       fatal.push(detail);

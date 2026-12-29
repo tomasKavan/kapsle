@@ -53,6 +53,7 @@ export function fakeContext(opts?: {
     id?: DriverId;
     type?: string;
     stateDir?: string;
+    configDir?: string;
     daemonLogFile?: () => string | undefined;
     mainControl?: MainControl;
 }): FakeContext;

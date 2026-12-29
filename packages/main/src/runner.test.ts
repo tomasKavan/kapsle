@@ -32,6 +32,7 @@ import { FakeWorkerHandle } from './testing/fake-worker-handle.js';
 const MODULES = fileURLToPath(new URL('../tests/fixtures/modules/', import.meta.url));
 const RUNTIME_DIR = '/run/kapsle';
 const STATE_DIR = '/srv/kapsle-state';
+const CONFIG_DIR = '/etc/kapsle-config';
 const EXT1 = driverId('ext1');
 const SOCKET = linkSocketPath(RUNTIME_DIR, EXT1);
 
@@ -63,7 +64,7 @@ interface MockEvent {
   readonly driver?: string;
   readonly up?: boolean;
   readonly private?: boolean;
-  /** The links in a `links` event, the directory in a `stateDir` one. */
+  /** The links in a `links` event, the directory in a `stateDir` or `configDir` one. */
   readonly atCreate?: Value;
   readonly now?: Value;
   readonly value?: Value;
@@ -94,6 +95,7 @@ beforeEach(async () => {
     {
       runtimeDir: RUNTIME_DIR,
       stateDir: STATE_DIR,
+      configDir: CONFIG_DIR,
       clock,
       sinks: {
         log,
@@ -1466,6 +1468,50 @@ describe('Runner: the state directory', () => {
   );
 
   it('[05 §13] a fresh instance of commitReload reads ctx.stateDir too', async () => {
+    const { runner, decoded, events } = await running({}, KNOBS);
+    const next = decoded({ ...KNOBS, name: 'b' });
+
+    await runner.prepareReload(next, []);
+    await runner.commitReload(next, []);
+
+    await vi.waitFor(() => {
+      expect(read(events())).toEqual([BOTH, BOTH]);
+    });
+    expect(new Set(events().map(({ instance }) => instance)).size).toBe(2);
+  });
+});
+
+describe('Runner: the config directory', () => {
+  const KNOBS = { watchConfigDir: true };
+  const BOTH = { atCreate: CONFIG_DIR, now: CONFIG_DIR };
+
+  /** What each instance read of `ctx.configDir`, in order. */
+  const read = (events: readonly MockEvent[]) =>
+    events
+      .filter(({ event }) => event === 'configDir')
+      .map(({ atCreate, now }) => ({ atCreate, now }));
+
+  it('[02 §8] the spawn message holds configDir', () => {
+    const { handle } = spawn();
+
+    expect(handle.sent[0]).toMatchObject({ configDir: CONFIG_DIR });
+  });
+
+  it.each([
+    ['driver', 'ext1'],
+    ['api', 'ws'],
+  ] as const)(
+    '[05 §13] ctx.configDir of the %s is the directory of the factory, from createInstance on',
+    async (kind, id) => {
+      const { events } = await running({ kind, id }, KNOBS);
+
+      await vi.waitFor(() => {
+        expect(read(events())).toEqual([BOTH]);
+      });
+    },
+  );
+
+  it('[05 §13] a fresh instance of commitReload reads ctx.configDir too', async () => {
     const { runner, decoded, events } = await running({}, KNOBS);
     const next = decoded({ ...KNOBS, name: 'b' });
 

@@ -164,6 +164,7 @@ function host(spawned: SpawnMessage, port: BootstrapPort, deps: BootstrapDeps): 
       plugins,
       ...(control === undefined ? {} : { mainControl: control.control }),
       stateDir: spawned.stateDir,
+      configDir: spawned.configDir,
       daemonLogFile: () => daemonLogFile,
       reportFatal: (detail: string) => {
         port.postMessage({ op: 'fatal', detail });

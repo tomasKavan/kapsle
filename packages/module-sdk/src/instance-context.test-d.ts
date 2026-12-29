@@ -16,6 +16,12 @@ describe('InstanceContext: types', () => {
     }>();
   });
 
+  it('[05 §10] configDir is a readonly string', () => {
+    expectTypeOf<Pick<InstanceContext, 'configDir'>>().toEqualTypeOf<{
+      readonly configDir: string;
+    }>();
+  });
+
   it('[05 §10] mainControl is an optional readonly MainControl', () => {
     expectTypeOf<Pick<InstanceContext, 'mainControl'>>().toEqualTypeOf<{
       readonly mainControl?: MainControl;

@@ -44,6 +44,8 @@ export interface RunnerFactoryOptions {
   readonly runtimeDir: string;
   /** `ctx.stateDir` of every instance (05 §10). */
   readonly stateDir: string;
+  /** `ctx.configDir` of every instance (05 §10). */
+  readonly configDir: string;
   /** Times the limits of 02 §8 and 05 §12. */
   readonly clock: Clock;
   /** `log` is `main`'s own; `write` takes the lines of the instances. */
@@ -66,7 +68,7 @@ export function createRunnerFactory(
   options: RunnerFactoryOptions,
   deps: RunnerDeps = {},
 ): RunnerFactory {
-  const { runtimeDir, stateDir, clock, sinks } = options;
+  const { runtimeDir, stateDir, configDir, clock, sinks } = options;
   const host = deps.host ?? createWorkerHandle;
   const net = deps.net ?? linkUnixNet;
   return {
@@ -98,6 +100,7 @@ export function createRunnerFactory(
           manifest: plainManifest(manifest),
           runtimeDir,
           stateDir,
+          configDir,
         },
       }),
   };

@@ -30,6 +30,7 @@ export interface SpawnMessage {
   };
   readonly runtimeDir: string;
   readonly stateDir: string;
+  readonly configDir: string;
 }
 
 /**
@@ -141,6 +142,7 @@ export const spawnMessage: z.ZodType<SpawnMessage> = z.object({
   }),
   runtimeDir: z.string(),
   stateDir: z.string(),
+  configDir: z.string(),
 });
 
 export const hostMessage: z.ZodType<HostMessage> = z.union([

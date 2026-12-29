@@ -24,6 +24,11 @@ export interface InstanceContext {
   /** The daemon's state directory, the same for every instance and fixed while the daemon runs. */
   readonly stateDir: string;
   /**
+   * The daemon's config directory, fixed like `stateDir`. An instance only reads there, e.g.
+   * custom definitions (38 §2).
+   */
+  readonly configDir: string;
+  /**
    * `main.logging.file` as it is now, `undefined` when not set. It can change with no `reload`, so
    * ask each time and never keep the answer (05 §10).
    */
