@@ -1,4 +1,5 @@
-import { millis, type Millis } from '@kapsle/module-sdk';
+import { millis } from '@kapsle/module-sdk';
+import type { Millis } from '@kapsle/module-sdk';
 
 import type { ModbusTransportConfig } from './modbus-transport-config.js';
 
