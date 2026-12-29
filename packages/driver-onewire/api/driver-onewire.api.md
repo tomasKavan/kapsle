@@ -4,6 +4,81 @@
 
 ```ts
 
+import type { ModuleDescriptor } from '@kapsle/module-sdk';
+import type { Plugin } from '@kapsle/module-sdk';
+
+// @public
+export function createOnewirePlugin(deps?: OnewireDeps): Plugin<ModuleDescriptor<OnewireConfig>>;
+
+// @public
+export interface OnewireCandidate {
+    // (undocumented)
+    readonly adopted: boolean;
+    readonly definition?: {
+        readonly id: string;
+        readonly name: string;
+        readonly features: readonly {
+            readonly attribute: string;
+            readonly kind: string;
+            readonly enabled: boolean;
+        }[];
+    } | undefined;
+    // (undocumented)
+    readonly familyCode: string;
+    readonly present: boolean;
+    readonly romId: string;
+}
+
+// @public
+export type OnewireConfig = {
+    readonly source: 'autogen';
+    readonly discovery?: OnewireInterval | undefined;
+    readonly scan?: OnewireInterval | undefined;
+} | {
+    readonly source: 'manual';
+    readonly transport: OnewireTransportConfig;
+    readonly discovery?: OnewireInterval | undefined;
+    readonly scan?: OnewireInterval | undefined;
+};
+
+// @public
+export interface OnewireDeps {
+    // (undocumented)
+    readonly owserver?: (t: {
+        readonly host: string;
+        readonly port: number;
+    }) => OwserverClient;
+}
+
+// @public
+export interface OnewireInterval {
+    // (undocumented)
+    readonly intervalMs: number;
+}
+
+// @public
+export const onewirePlugin: Plugin<ModuleDescriptor<OnewireConfig>>;
+
+// @public
+export interface OnewireTransportConfig {
+    // (undocumented)
+    readonly host: string;
+    // (undocumented)
+    readonly kind: string;
+    // (undocumented)
+    readonly port: number;
+    // (undocumented)
+    readonly timeoutMs?: number | undefined;
+}
+
+// @public
+export interface OwserverClient {
+    // (undocumented)
+    close(): void;
+    dir(): Promise<readonly string[]>;
+    read(romId: string, attribute: string): Promise<number | string>;
+}
+
 // @public
 export const packageName: string;
 
