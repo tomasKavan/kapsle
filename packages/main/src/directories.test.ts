@@ -1,8 +1,12 @@
 import { join, resolve } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { chooseDirectories, type Directories, type DirectoriesInput } from './directories.js';
 import { FakeDirectoriesFs } from './testing/fake-directories-fs.js';
+
+// The path of the conffile is fixed, so the cases on the real file system stub Node's `stat`.
+const stat = vi.hoisted(() => vi.fn<(path: string) => Promise<object>>());
+vi.mock('node:fs/promises', () => ({ stat, default: { stat } }));
 
 const CONFFILE = '/etc/kapsle/config.yaml';
 const PACKAGE_ROOT = '/opt/app/node_modules/kapsle';
@@ -158,5 +162,42 @@ describe('the variables', () => {
       systemRoot: '/usr/lib/kapsle/plugins/node_modules',
     });
     expect(await choose(false, { env })).not.toHaveProperty('systemRoot');
+  });
+});
+
+// No `fs`: the real file system, with what the system answers to `stat` set by the case.
+describe('which mode, on the real file system', () => {
+  const failure = (code: string) => Object.assign(new Error(code), { code });
+
+  it('[basics/01 §3.2] service mode when config.yaml is there', async () => {
+    stat.mockReset().mockResolvedValue({});
+
+    await expect(chooseDirectories(input())).resolves.toMatchObject({ mode: 'service' });
+
+    expect(stat).toHaveBeenCalledWith(CONFFILE);
+  });
+
+  it.each(['ENOENT', 'ENOTDIR'])(
+    '[basics/01 §3.2] user mode when config.yaml is not there (%s)',
+    async (code) => {
+      stat.mockReset().mockRejectedValue(failure(code));
+
+      await expect(chooseDirectories(input())).resolves.toMatchObject({ mode: 'user' });
+    },
+  );
+
+  it.each(['EACCES', 'EPERM'])(
+    '[basics/01 §3.2] service mode when the user may not look (%s)',
+    async (code) => {
+      stat.mockReset().mockRejectedValue(failure(code));
+
+      await expect(chooseDirectories(input())).resolves.toMatchObject({ mode: 'service' });
+    },
+  );
+
+  it('[basics/01 §3.2] any other error chooses no mode', async () => {
+    stat.mockReset().mockRejectedValue(failure('EIO'));
+
+    await expect(chooseDirectories(input())).rejects.toMatchObject({ code: 'EIO' });
   });
 });

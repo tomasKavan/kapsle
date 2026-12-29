@@ -51,6 +51,8 @@ function setup({ mode = 'user', uid = 1000, owner = KAPSLE, input, refusal }: Se
     reloads: number;
     stops: number;
     reloadResult: DaemonReload;
+    /** Makes `reload` reject. */
+    reloadError?: Error;
     /** Keeps `stop` pending until it settles. */
     holdStop?: Promise<void>;
   } = { reloads: 0, stops: 0, reloadResult: { ok: true, issues: [] } };
@@ -62,6 +64,7 @@ function setup({ mode = 'user', uid = 1000, owner = KAPSLE, input, refusal }: Se
       daemon: {
         reload: () => {
           daemon.reloads += 1;
+          if (daemon.reloadError !== undefined) return Promise.reject(daemon.reloadError);
           return Promise.resolve(daemon.reloadResult);
         },
         stop: () => {
@@ -295,6 +298,24 @@ describe('signals', () => {
     expect(state.exit).toBeUndefined();
     world.signals.emit('SIGTERM');
     await code;
+  });
+
+  it('[basics/01 §3.5] a reload that fails is logged and the daemon stays up', async () => {
+    const world = setup();
+    world.daemon.reloadError = new Error('the dynamic file is gone');
+    const { code, state } = await world.running();
+
+    world.signals.emit('SIGHUP');
+    await settle();
+
+    expect(world.output()).toContain('the dynamic file is gone');
+    expect(world.daemon.stops).toBe(0);
+    expect(state.exit).toBeUndefined();
+    world.signals.emit('SIGHUP');
+    await settle();
+    expect(world.daemon.reloads).toBe(2);
+    world.signals.emit('SIGTERM');
+    await expect(code).resolves.toBe(0);
   });
 
   it.each(['SIGTERM', 'SIGINT'] as const)(
