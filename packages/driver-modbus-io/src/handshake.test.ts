@@ -109,6 +109,74 @@ describe('the handshake of each unit of a `modbus-io` line', () => {
     expect(rig.tx.unit(1).holdingRegisters.get(100)).toBe(1);
   });
 
+  it('[15 §9] a handshake that rejects is retried every 5 s and is not fatal', async () => {
+    const rig = await start(definition('box', { handshake: 'acme.broken' }), definition('other'));
+    let fails = true;
+    let attempts = 0;
+    rig.ctx.plugins.add('modbus-handshake', 'acme.broken', {
+      name: 'acme.broken',
+      run: () => {
+        attempts += 1;
+        return fails ? Promise.reject(new Error('no answer')) : Promise.resolve({ ok: true });
+      },
+    });
+
+    await rig.run(two);
+    await rig.advance(5000);
+    await rig.advance(5000);
+
+    expect(attempts).toBe(3);
+    expect(await rig.get('1.acme.flag.01')).toEqual(UNREACHABLE);
+    expect(await rig.get('2.acme.flag.01')).toBe(true);
+
+    fails = false;
+    await rig.advance(5000);
+    await rig.advance(1000);
+
+    expect(attempts).toBe(4);
+    expect(await rig.get('1.acme.flag.01')).toBe(true);
+  });
+
+  it('[12 §10] a handshake that fails without a `detail` is retried', async () => {
+    const rig = await start(definition('box', { handshake: 'acme.terse' }));
+    let attempts = 0;
+    rig.ctx.plugins.add('modbus-handshake', 'acme.terse', {
+      name: 'acme.terse',
+      run: () => {
+        attempts += 1;
+        return Promise.resolve({ ok: false, reason: 'timeout' });
+      },
+    });
+
+    await rig.run(line([[1, 'box']]));
+    await rig.advance(5000);
+
+    expect(attempts).toBe(2);
+    expect(await rig.get('1.acme.flag.01')).toEqual(UNREACHABLE);
+  });
+
+  it('[15 §10] a handshake that answers after `stop()` starts no scan', async () => {
+    const rig = await start(definition('box', { handshake: 'acme.slow' }));
+    let answer: (() => void) | undefined;
+    rig.ctx.plugins.add('modbus-handshake', 'acme.slow', {
+      name: 'acme.slow',
+      run: () =>
+        new Promise((resolve) => {
+          answer = () => {
+            resolve({ ok: true });
+          };
+        }),
+    });
+    await rig.run(line([[1, 'box']]));
+    expect(answer).toBeDefined();
+
+    await rig.stop();
+    answer?.();
+    await rig.advance(20_000);
+
+    expect(rig.tx.calls).toEqual([]);
+  });
+
   it('[15 §5] the driver writes nothing to a unit on its own, so the watchdog stays off', async () => {
     const rig = await start(
       definition('box', {

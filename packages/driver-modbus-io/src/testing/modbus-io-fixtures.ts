@@ -36,6 +36,26 @@ const temp = device('sensor.temp', {
 /** Stands in for the type of `@kapsle/unipi`: only its kind matters to the driver (15 §5). */
 const watchdog = device('unipi.sectionWatchdog', { enabled: channel(Values.bool()) });
 
+interface TypeInfoModule {
+  readonly typeInfoDevice: (kit: unknown) => object;
+}
+const isTypeInfoModule = (value: unknown): value is TypeInfoModule =>
+  typeof value === 'object' && value !== null && 'typeInfoDevice' in value;
+
+/**
+ * The registered `modbus-kit.typeInfo` type (12 §11.4). `modbus-kit` contributes it in its manifest
+ * and does not export it, so its source is loaded: `driver-kit` takes only that one object.
+ */
+async function typeInfoType(): Promise<object> {
+  const source = new URL(
+    '../../../modbus-kit/src/hw-modbus-kit/type-info-device.ts',
+    import.meta.url,
+  );
+  const loaded: unknown = await import(source.href);
+  if (!isTypeInfoModule(loaded)) throw new Error('no typeInfoDevice');
+  return loaded.typeInfoDevice(createKit('device'));
+}
+
 export const idOf = (name: string): string => `custom/modbus/acme/${name}`;
 
 /** A bool in bit `bitOffset` of a holding register. */
@@ -163,6 +183,7 @@ export async function boot(): Promise<Rig> {
     },
   };
   for (const type of [flag, temp, watchdog]) ctx.plugins.add('device', type.kind, type);
+  ctx.plugins.add('device', 'modbus-kit.typeInfo', await typeInfoType());
   ctx.plugins.add('modbus-handshake', handshake.name, handshake);
 
   const tx = new FakeModbusTransport({

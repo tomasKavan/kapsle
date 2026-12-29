@@ -69,6 +69,14 @@ describe('`configure()` of the `modbus-io` driver', () => {
     untouched(rig);
   });
 
+  it('[02 §6] `stop()` after a rejected `configure()` resolves', async () => {
+    const rig = await start(definition('box'));
+    await expect(rig.configure(both)).rejects.toThrow();
+
+    await expect(rig.stop()).resolves.toBeUndefined();
+    expect(rig.tx.calls).toEqual([]);
+  });
+
   it('[15 §5] an unresolved rate name is fatal at `configure()`, naming it', async () => {
     const rig = await start(
       definition('box', { blocks: [block('io', 'holdingReg', 100, 1, 'turbo')] }),

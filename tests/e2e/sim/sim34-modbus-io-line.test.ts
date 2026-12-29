@@ -4,7 +4,7 @@ import * as unipi from '@kapsle/unipi';
 import { expect, onTestFinished } from 'vitest';
 
 import { e2e, makeConfig } from '../harness/define.js';
-import { contribute, startModbusIo } from '../harness/modbus-io.js';
+import { contribute, fromSource, startModbusIo } from '../harness/modbus-io.js';
 
 const config = makeConfig({
   id: 'modbus-io-line',
@@ -23,15 +23,7 @@ async function plugins() {
   const ctx = fakeContext();
   await contribute(ctx, UNIPI, () => Promise.resolve(unipi));
   // `driver-kit` does not export these factories, so its source is loaded.
-  await contribute(
-    ctx,
-    DRIVER_KIT,
-    (path) => {
-      const source = path.replace(/^\.\/dist\/(.*)\.js$/, 'src/$1.ts');
-      return import(new URL(source, DRIVER_KIT).href);
-    },
-    (id) => id.startsWith('sensor.'),
-  );
+  await contribute(ctx, DRIVER_KIT, fromSource(DRIVER_KIT), (id) => id.startsWith('sensor.'));
   return ctx;
 }
 

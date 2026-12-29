@@ -81,6 +81,13 @@ export async function contribute(
   }
 }
 
+const MODBUS_KIT = new URL('../../../packages/modbus-kit/', import.meta.url);
+
+/** Loads the module of a `./dist/` path of a manifest from the source of the package at `root`. */
+export function fromSource(root: URL): (path: string) => Promise<unknown> {
+  return (path) => import(new URL(path.replace(/^\.\/dist\/(.*)\.js$/, 'src/$1.ts'), root).href);
+}
+
 /** The API side of a started driver. */
 export interface StartedModbusIo {
   readonly request: (verb: Method, at: string, payload?: Value) => Promise<Response>;
@@ -93,6 +100,9 @@ export async function startModbusIo(
   base: FakeContext,
   config: ModbusIoConfig,
 ): Promise<StartedModbusIo> {
+  // The device type of `<unit>.typeInfo` (12 §11.4).
+  const isTypeInfo = (id: string) => id === 'modbus-kit.typeInfo';
+  await contribute(base, MODBUS_KIT, fromSource(MODBUS_KIT), isTypeInfo);
   const clock = new RunningClock();
   // So that a deadline of a request means the same to the engine.
   await base.clock.advance(clock.now());

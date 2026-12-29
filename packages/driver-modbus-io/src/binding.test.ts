@@ -30,8 +30,14 @@ async function introspection(rig: Rig) {
   return body;
 }
 
-const tails = async (rig: Rig): Promise<readonly string[]> =>
-  Object.keys((await introspection(rig)).devices ?? {}).filter((at) => /^\d/.test(at));
+/** The tails of the units in `devices`, a list of `DeviceRef` (09 §4). */
+async function tails(rig: Rig): Promise<readonly string[]> {
+  const { devices } = await introspection(rig);
+  if (!Array.isArray(devices)) throw new Error(`devices: ${JSON.stringify(devices)}`);
+  return devices
+    .map((ref) => String(Reflect.get(Object(ref), 'tail')))
+    .filter((at) => /^\d/.test(at));
+}
 
 /** A block and a flag for each rate name, at holding 100, 101, …. */
 function rated(rates: readonly string[]): DefinitionFile {
