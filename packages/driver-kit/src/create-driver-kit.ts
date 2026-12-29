@@ -33,6 +33,7 @@ import { dispatch } from './dispatch.js';
 import type { DriverKit } from './driver-kit.js';
 import { FieldSlot, type AnyHandlers, type Operation } from './field-slot.js';
 import { Groups } from './groups.js';
+import type { HealthState } from './health-state.js';
 import { Introspection } from './introspect.js';
 import type { RefFailure } from './ref-failure.js';
 import type { RefType } from './ref-type.js';
@@ -120,6 +121,10 @@ class TableDriverKit implements DriverKit {
     for (const tail of changed) {
       for (const field of this.#table.fieldsOf(tail)?.values() ?? []) this.#announce(field);
     }
+  }
+
+  setHealth(state: HealthState, detail?: string): void {
+    throw new Error(`NotImplemented: setHealth(${state}, ${detail ?? ''})`);
   }
 
   resolveDeviceKind<T extends DeviceType<DeviceFields> = DeviceType<DeviceFields>>(
