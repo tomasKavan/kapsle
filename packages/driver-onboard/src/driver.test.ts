@@ -70,6 +70,28 @@ describe('the `onboard` driver', () => {
     },
   );
 
+  it('[12 §10] a handshake name that is no plugin rejects `configure()` before `open()`', async () => {
+    const rig = await start(definition('box'), definition('typo', { handshake: 'acme.typo' }));
+
+    // The sound definition alone is accepted.
+    await rig.configure(manual(['box']));
+    const opened = rig.opened();
+
+    await expect(rig.configure(manual(['box', 'typo']))).rejects.toThrow('acme.typo');
+    expect(rig.opened()).toBe(opened);
+    expect(rig.tx.calls).toEqual([]);
+  });
+
+  it('[12 §10] `handshake: none` is accepted and the unit answers', async () => {
+    const rig = await start(definition('box', { handshake: 'none' }));
+
+    await rig.run(manual(['box']));
+    await rig.advance(1000);
+
+    expect(await rig.get('1.acme.flag.01')).toBe(true);
+    expect(rig.attempts).toEqual([]);
+  });
+
   it('[14 §2] `source: manual`: the transport gets the configured host, port and limits', async () => {
     const rig = await start(definition('box'));
     const transport = {
