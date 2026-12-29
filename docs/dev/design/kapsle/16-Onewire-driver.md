@@ -67,7 +67,7 @@ transport:
   port: 4304
 ```
 
-The same `autogen` (14 §4) writes it in the same run: two files, each fingerprinted separately, because the facts behind them are unrelated: onboard's fingerprint hashes product id and `CARDS`; this one hashes whether `owserver` is installed and whether the controller supports bus power control. One shared fingerprint would go stale for the wrong reason.
+The same `autogen` (14 §4) writes it in the same run: two files, each fingerprinted separately, because the facts behind them are unrelated: onboard's fingerprint hashes product id and `CARDS`; this one hashes whether `owserver` is installed and whether the controller supports bus power control. One shared fingerprint would change for the wrong reason.
 
 **This driver only reads the file**, from `ctx.configDir` (05 §10). It never runs `autogen` and does not check `fingerprint`:
 
