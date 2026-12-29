@@ -109,7 +109,10 @@ describe('the handshake of each unit of a `modbus-io` line', () => {
     expect(rig.tx.unit(1).holdingRegisters.get(100)).toBe(1);
   });
 
-  it('[15 §9] a handshake that rejects is retried every 5 s and is not fatal', async () => {
+  it.each<[string, unknown]>([
+    ['an `Error`', new Error('no answer')],
+    ['a non-`Error`', 'no answer'],
+  ])('[15 §9] a handshake that rejects with %s is retried and is not fatal', async (_, thrown) => {
     const rig = await start(definition('box', { handshake: 'acme.broken' }), definition('other'));
     let fails = true;
     let attempts = 0;
@@ -117,7 +120,9 @@ describe('the handshake of each unit of a `modbus-io` line', () => {
       name: 'acme.broken',
       run: () => {
         attempts += 1;
-        return fails ? Promise.reject(new Error('no answer')) : Promise.resolve({ ok: true });
+        // Rejects the attempt with `thrown` as it is: a plugin may throw anything.
+        if (fails) AbortSignal.abort(thrown).throwIfAborted();
+        return Promise.resolve({ ok: true });
       },
     });
 

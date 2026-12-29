@@ -69,6 +69,40 @@ describe('`configure()` of the `modbus-io` driver', () => {
     untouched(rig);
   });
 
+  // A package that fails to load may throw anything, and its value need not say what it was. The
+  // registry resolves to what was added, so a thenable makes `resolve` reject with the string.
+  const failsToLoad = {
+    then: (_: unknown, reject: (reason: string) => void): void => {
+      reject('not today');
+    },
+  };
+
+  const failingPlugins: [string, string, Record<string, unknown>][] = [
+    ['modbus-binder', 'acme.flag', {}],
+    ['modbus-handshake', 'acme.foreign', { handshake: 'acme.foreign' }],
+  ];
+
+  it.each(failingPlugins)(
+    '[15 §9] a %s that fails with a non-`Error` rejects before any transport call, naming the definition',
+    async (pluginKind, name, changes) => {
+      const rig = await start(definition('box', changes));
+      rig.ctx.plugins.add(pluginKind, name, failsToLoad);
+
+      await expect(rig.configure(line([[1, 'box']]))).rejects.toThrow(idOf('box'));
+      untouched(rig);
+    },
+  );
+
+  it.each(failingPlugins)(
+    '[15 §11] the rejection of a %s that does not load names it, whatever it threw',
+    async (pluginKind, name, changes) => {
+      const rig = await start(definition('box', changes));
+      rig.ctx.plugins.add(pluginKind, name, failsToLoad);
+
+      await expect(rig.configure(line([[1, 'box']]))).rejects.toThrow(name);
+    },
+  );
+
   it('[02 §6] `stop()` after a rejected `configure()` resolves', async () => {
     const rig = await start(definition('box'));
     await expect(rig.configure(both)).rejects.toThrow();

@@ -25,7 +25,7 @@ import {
 import { fakeContext, type FakeContext } from '@kapsle/module-sdk/testing';
 
 import type { ModbusIoConfig } from '../modbus-io-config.js';
-import { createModbusIoPlugin } from '../modbus-io-plugin.js';
+import { createModbusIoPlugin, modbusIoPlugin } from '../modbus-io-plugin.js';
 
 const { device, channel, polled, Values } = createKit('device');
 
@@ -139,11 +139,8 @@ export interface Rig {
   dispose(): Promise<void>;
 }
 
-/** The descriptor over this transport factory, as `main` loads it. */
-export async function descriptor(
-  factory: typeof createModbusTransport = createModbusTransport,
-): Promise<ModuleDescriptor<ModbusIoConfig>> {
-  const kit = createKit('driver', {
+function hostKit(factory: typeof createModbusTransport) {
+  return createKit('driver', {
     hostKits: {
       driver: {
         driverKit,
@@ -153,7 +150,18 @@ export async function descriptor(
       api: { ws: {} },
     },
   });
-  return createModbusIoPlugin({ createModbusTransport: factory })(kit);
+}
+
+/** The descriptor over this transport factory, as `main` loads it. */
+export async function descriptor(
+  factory: typeof createModbusTransport = createModbusTransport,
+): Promise<ModuleDescriptor<ModbusIoConfig>> {
+  return createModbusIoPlugin({ createModbusTransport: factory })(hostKit(factory));
+}
+
+/** The descriptor of the manifest entry: nothing is replaced. */
+export async function manifestDescriptor(): Promise<ModuleDescriptor<ModbusIoConfig>> {
+  return modbusIoPlugin(hostKit(createModbusTransport));
 }
 
 /** The fields of each `info` entry that has the bus figures (15 §5). */
