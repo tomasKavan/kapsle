@@ -157,9 +157,31 @@ in the configure case. When autogen has written new files it runs `systemctl try
 
 Script greatly inspired by [autogen script](https://github.com/UnipiTechnology/evok-unipi-data/blob/main/evok-autogen.py) in `evok-unipi-data` package.
 
+The package also sets up `owserver` for the 1-Wire chip of the controller, with files of its own; `/etc/owfs.conf` is neither changed nor used:
+
+```ini
+# /etc/kapsle/owserver.conf — conffile; the admin adds another adapter here
+server: port = localhost:4304
+server: w1
+
+# /usr/lib/systemd/system/owserver.service.d/kapsle.conf
+[Service]
+ExecStart=
+ExecStart=/usr/bin/owserver -c /etc/kapsle/owserver.conf --foreground
+
+# /usr/lib/systemd/system/owserver.socket.d/kapsle.conf
+[Socket]
+ListenStream=
+ListenStream=127.0.0.1:4304
+```
+
+- **`w1`, not `device = /dev/i2c-N`:** the overlays of Unipi OS give the chip to the kernel driver `ds2482`, and `w1` reads through it. A direct line conflicts with that driver, and its bus number differs by family. So one file fits every controller and `autogen` has no part in it.
+- **The socket has its own drop-in:** when systemd passes the socket, `owserver` ignores `port`, and the original one listens on all interfaces.
+- `postinst`, and `postrm` on removal, run `systemctl daemon-reload`, then restart `owserver.socket` and `owserver.service` where they were running. The service stops first: systemd does not start a socket while its service runs.
+
 Notes:
 - `Depends: kapsle (>= <the same release>)`
-- `Recommends: unipi-os-configurator`
+- `Recommends: unipi-os-configurator, owserver`
 
 The same `@kapsle/unipi` installs on any system as a user package (04 §9). `autogen` is for Unipi OS only.
 

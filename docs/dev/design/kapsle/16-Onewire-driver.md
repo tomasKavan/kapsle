@@ -75,6 +75,7 @@ The same `autogen` (14 §4) writes it in the same run, always with this `transpo
 
 - After installing `owserver` later, the administrator runs `autogen` again (14 §4): no hardware changed, so `run.d` does not.
 - An `owserver` on another port or host needs `source: manual`.
+- `kapsle-unipi` sets up `owserver` itself (basics/01 §3.3.2).
 
 **This driver only reads the file**, from `ctx.configDir` (05 §10). It never runs `autogen`:
 
@@ -279,7 +280,7 @@ Because `owserver` already decoded the value, there is no per-chip driver code a
 
 ## 9. Packaging
 
-Covered by basics/01 §3.3: the chip definitions ship in `kapsle`; `autogen`, in `kapsle-unipi`, writes the second `autogen-*.yaml` file with the same `run.d`/`postinst` mechanics as 14 §9 already narrates for onboard. Nothing about 1-Wire changes the packaging story — only the catalog subtree and that file are new (§3, §4).
+Covered by basics/01 §3.3: the chip definitions ship in `kapsle`; `autogen`, in `kapsle-unipi`, writes the second `autogen-*.yaml` file with the same `run.d`/`postinst` mechanics as 14 §9 already narrates for onboard. `kapsle-unipi` also ships the configuration of `owserver` (basics/01 §3.3.2).
 
 ## 10. Testing
 

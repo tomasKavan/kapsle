@@ -112,7 +112,7 @@ e2e(config, (test) => {
 | `rig05-xs51` | relays and loops of the xS51 |
 | `rig06-extension-lost` | xS51 power off → in `$unreachable`, xG18 goes on; power on → back without a restart |
 | `rig07-xg18` | both temperatures plausible and fresh |
-| `rig08-onewire` | discover and adopt; sensor B lost → A goes on; B returns |
+| `rig08-onewire` | `owserver` runs with `/etc/kapsle/owserver.conf` and listens on localhost only; discover and adopt; sensor B lost → A goes on; B returns |
 | `rig09-dali` | commissioning from zero finds exactly three gears; each takes a level and reads it back; the two whites dim as one group; bus supply off → `$health` says so, on → back |
 | `rig10-power-cut` | power off during a KV write → the DUT starts again, the store is readable |
 

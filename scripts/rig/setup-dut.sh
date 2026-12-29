@@ -9,8 +9,7 @@
 # Afterwards only the host can log in, as root, with its key. Safe to run again.
 set -euo pipefail
 
-OW_DEVICE=${OW_DEVICE:-/dev/i2c-2}     # the 1-Wire chip of a Patron
-DNS=(9.9.9.9 1.1.1.1)                  # public: the DUT cannot reach a DNS server in the LAN
+DNS=(9.9.9.9 1.1.1.1)     # public: the DUT cannot reach a DNS server in the LAN
 
 say() { printf '\n== %s\n' "$*"; }
 die() { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
@@ -41,12 +40,13 @@ apt-get install -y nodejs
 systemctl disable --now apt-daily.timer apt-daily-upgrade.timer 2>/dev/null || true
 
 say '1-Wire'
-[ -e "$OW_DEVICE" ] || die "$OW_DEVICE does not exist; set OW_DEVICE (see: ls /dev/i2c-*)"
+# For the wiring test, before kapsle-unipi brings its own configuration (basics/01 §3.3.2).
+compgen -G '/sys/bus/w1/devices/w1_bus_master*' >/dev/null || die 'the kernel has no 1-Wire master (driver ds2482)'
 [ -e /etc/owfs.conf.before-rig ] || cp /etc/owfs.conf /etc/owfs.conf.before-rig
-cat > /etc/owfs.conf <<EOF
+cat > /etc/owfs.conf <<'EOF'
 ! server: server = localhost:4304
 server: port = localhost:4304
-server: device = $OW_DEVICE
+server: w1
 EOF
 systemctl enable owserver.service
 systemctl restart owserver.service
