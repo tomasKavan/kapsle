@@ -12,7 +12,11 @@ import { modbusLinks } from './modbus-links.js';
 import { modbusResources } from './modbus-resources.js';
 import { ModbusTransportConfigCodec } from './modbus-transport-config-codec.js';
 
-const modbus: ModbusLib = { createModbusTransport, createHwModbusKit };
+const loadDefinition: ModbusLib['loadDefinition'] = () => {
+  throw new Error('NotImplemented: loadDefinition');
+};
+
+const modbus: ModbusLib = { createModbusTransport, createHwModbusKit, loadDefinition };
 
 /** The `modbus-kit` driver (11 §6). */
 export const modbusPlugin: Plugin<ModuleDescriptor<ModbusDriverConfig>> = ({ Values }) => ({

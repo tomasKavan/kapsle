@@ -16,6 +16,7 @@ import type { DriverKit } from '@kapsle/driver-kit';
 import type { InstanceContext } from '@kapsle/module-sdk';
 import type { KindDefinition } from '@kapsle/module-sdk';
 import type { LineTransport } from '@kapsle/line-kit';
+import type { loadDefinition } from '@kapsle/hw-definitions';
 import type { Loaded } from '@kapsle/hw-definitions';
 import type { LocalizedText } from '@kapsle/module-sdk';
 import { Logger } from '@kapsle/module-sdk';
@@ -138,6 +139,7 @@ export interface ModbusLib {
     readonly createHwModbusKit: typeof createHwModbusKit;
     // (undocumented)
     readonly createModbusTransport: typeof createModbusTransport;
+    readonly loadDefinition: typeof loadDefinition;
 }
 
 // @public
