@@ -34,6 +34,7 @@ import type { DriverKit } from './driver-kit.js';
 import { FieldSlot, type AnyHandlers, type Operation } from './field-slot.js';
 import { Groups } from './groups.js';
 import type { HealthState } from './health-state.js';
+import { Health } from './health.js';
 import { Introspection } from './introspect.js';
 import type { RefFailure } from './ref-failure.js';
 import type { RefType } from './ref-type.js';
@@ -54,6 +55,7 @@ class TableDriverKit implements DriverKit {
   readonly #ctx: InstanceContext;
   readonly #table = new DeviceTable();
   readonly #groups = new Groups();
+  readonly #health = new Health();
   readonly #refs = new RefTypes();
   /** Emits per handle, so that a slower read never follows a newer value. */
   readonly #emits = new WeakMap<BoundEndpoint<unknown>, number>();
@@ -124,7 +126,8 @@ class TableDriverKit implements DriverKit {
   }
 
   setHealth(state: HealthState, detail?: string): void {
-    throw new Error(`NotImplemented: setHealth(${state}, ${detail ?? ''})`);
+    const value = this.#health.set(state, detail, this.#ctx.calendar.now());
+    if (value !== undefined) this.#ctx.messaging.emit(reservedTails.health, value);
   }
 
   resolveDeviceKind<T extends DeviceType<DeviceFields> = DeviceType<DeviceFields>>(
@@ -168,7 +171,7 @@ class TableDriverKit implements DriverKit {
 
   attach(): void {
     this.#ctx.messaging.onRequest((req) =>
-      dispatch(this.#ctx, this.#table, this.#refs, this.#introspection, req),
+      dispatch(this.#ctx, this.#table, this.#refs, this.#introspection, this.#health, req),
     );
     this.#ctx.messaging.onSubscribe((pattern) => this.#table.expand(pattern));
     this.#attached = true;

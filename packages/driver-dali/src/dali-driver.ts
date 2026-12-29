@@ -1,16 +1,15 @@
 import { driverKit, type DriverKit } from '@kapsle/driver-kit';
 import type { createLineTransport, LineTransport } from '@kapsle/line-kit';
 import type { createModbusTransport, ModbusTransport } from '@kapsle/modbus-kit';
-import { kvClient, reservedTails } from '@kapsle/module-sdk';
+import { kvClient } from '@kapsle/module-sdk';
 import type { InstanceContext, ModuleInstance } from '@kapsle/module-sdk';
 
 import { bindCommissioning } from './commissioning-binding.js';
 import { DaliBus } from './dali-bus.js';
 import type { DaliConfig } from './dali-config.js';
 import type { DaliControllerFactory } from './dali-controller-factory.js';
-import { DriverHealth } from './driver-health.js';
+import { driverState } from './driver-health.js';
 import { GearRecords, type SavedGear, type SavedGroup } from './gear-records.js';
-import { withMember } from './with-member.js';
 
 interface Transports {
   readonly createLineTransport: typeof createLineTransport;
@@ -27,21 +26,13 @@ export class DaliDriver implements ModuleInstance<DaliConfig> {
   #saved: readonly SavedGear[] = [];
   #savedGroups: readonly SavedGroup[] = [];
   #transport: LineTransport | ModbusTransport | undefined;
-  #health: DriverHealth | undefined;
+  /** A bus change is not reported before every controller is open. */
+  #opened = false;
 
   constructor(ctx: InstanceContext, transports: Transports) {
     this.#ctx = ctx;
     this.#transports = transports;
-    // driver-kit has no `$health`: its request handler is put behind ours (05 §3).
-    const messaging = withMember(ctx.messaging, 'onRequest', (handler) => {
-      ctx.messaging.onRequest((req) => {
-        const at: string = req.address;
-        return req.method === 'GET' && at === reservedTails.health && this.#health !== undefined
-          ? Promise.resolve(this.#health.answer(req))
-          : handler(req);
-      });
-    });
-    this.#kit = driverKit.create(withMember(ctx, 'messaging', messaging));
+    this.#kit = driverKit.create(ctx);
     this.#records = new GearRecords(kvClient(ctx.messaging), ctx.log);
   }
 
@@ -65,7 +56,9 @@ export class DaliDriver implements ModuleInstance<DaliConfig> {
         : this.#transports.createModbusTransport(config.transport.modbus, this.#ctx);
     const controllers = factory.create(transport, codec.decode(config.ctrl.config), { clock, log });
     if (controllers.size === 0) throw new Error(`${use} has no DALI bus`);
-    const healthChanged = () => this.#health?.update();
+    const healthChanged = () => {
+      if (this.#opened) this.#reportHealth();
+    };
     for (const [index, controller] of controllers) {
       const deps = { clock, log, healthChanged, records: this.#records };
       this.#buses.set(index, new DaliBus(index, controller, deps));
@@ -75,9 +68,8 @@ export class DaliDriver implements ModuleInstance<DaliConfig> {
     this.#transport = transport;
     await transport.open();
     await Promise.all(this.#all().map((bus) => bus.controller.open()));
-    this.#health = new DriverHealth(this.#ctx, () =>
-      this.#all().map((bus) => bus.controller.health()),
-    );
+    this.#opened = true;
+    this.#reportHealth();
     this.#saved = await this.#records.list();
     this.#savedGroups = await this.#records.listGroups();
   }
@@ -107,6 +99,10 @@ export class DaliDriver implements ModuleInstance<DaliConfig> {
     for (const bus of this.#all()) bus.halt();
     await Promise.all(this.#all().map((bus) => bus.controller.close()));
     await this.#transport?.close();
+  }
+
+  #reportHealth(): void {
+    this.#kit.setHealth(driverState(this.#all().map((bus) => bus.controller.health())));
   }
 
   #all(): readonly DaliBus[] {
