@@ -164,10 +164,7 @@ function host(spawned: SpawnMessage, port: BootstrapPort, deps: BootstrapDeps): 
       plugins,
       ...(control === undefined ? {} : { mainControl: control.control }),
       stateDir: spawned.stateDir,
-      // TODO(#561): answer `spawned.configDir`
-      get configDir(): string {
-        throw new Error('NotImplemented');
-      },
+      configDir: spawned.configDir,
       daemonLogFile: () => daemonLogFile,
       reportFatal: (detail: string) => {
         port.postMessage({ op: 'fatal', detail });
