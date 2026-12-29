@@ -51,6 +51,8 @@ export interface DaemonOptions extends AssemblePluginsInput {
   /** Holds `config.yaml`. */
   readonly configDir: string;
   readonly runtime: RuntimeDirOptions;
+  /** What a missing `config.yaml` reads as (basics/01 §3.2). Left out: it is an issue. */
+  readonly staticDefault?: Value;
 }
 
 /** What `startDaemon` needs from outside; the defaults are the real ones (basics/03 §1.1.6). */

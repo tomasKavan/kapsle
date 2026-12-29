@@ -13,6 +13,15 @@ import type { ModuleDescriptor } from '@kapsle/module-sdk';
 import type { Value } from '@kapsle/module-sdk';
 
 // @public
+export class FakeDirectoriesFs implements DirectoriesFs {
+    deny(path: string): void;
+    // (undocumented)
+    look(path: string): Promise<'present' | 'missing' | 'denied'>;
+    get looked(): readonly string[];
+    put(path: string): void;
+}
+
+// @public
 export class FakeLinkNet implements LinkNet {
     constructor(options?: {
         readonly joined?: boolean;
@@ -114,6 +123,23 @@ export class FakeRuntimeDirFs implements RuntimeDirFs {
 }
 
 // @public
+export class FakeRunUser implements RunUserFs, RunUserProcess {
+    constructor(uid?: number);
+    get calls(): readonly RunUserCall[];
+    // (undocumented)
+    directoryOwner(path: string): Promise<DirectoryOwner | undefined>;
+    // (undocumented)
+    initgroups(uid: number, gid: number): void;
+    put(path: string, owner: DirectoryOwner): void;
+    // (undocumented)
+    setgid(gid: number): void;
+    // (undocumented)
+    setuid(uid: number): void;
+    // (undocumented)
+    get uid(): number;
+}
+
+// @public
 export interface FakeSpawn {
     // (undocumented)
     readonly id: string;
@@ -180,6 +206,22 @@ export type RuntimeDirFsCall = {
 } | {
     readonly kind: 'stat';
     readonly path: string;
+};
+
+// @public
+export type RunUserCall = {
+    readonly kind: 'directoryOwner';
+    readonly path: string;
+} | {
+    readonly kind: 'initgroups';
+    readonly uid: number;
+    readonly gid: number;
+} | {
+    readonly kind: 'setgid';
+    readonly gid: number;
+} | {
+    readonly kind: 'setuid';
+    readonly uid: number;
 };
 
 // (No @packageDocumentation comment for this package)
