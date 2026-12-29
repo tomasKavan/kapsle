@@ -17,7 +17,8 @@ afterEach(cleanUp);
 const THERMOMETER = '28.67C6697351FF';
 const ID = '2867C6697351FF';
 
-const since: unknown = expect.any(Date);
+// On the wire a timestamp is epoch seconds (06 §2).
+const since: unknown = expect.any(Number);
 const detail: unknown = expect.stringContaining('10.0.0.5:4305');
 const degraded = { state: 'degraded', since, detail };
 

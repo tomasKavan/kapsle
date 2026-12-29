@@ -15,6 +15,7 @@ import {
 } from '@kapsle/module-sdk';
 import { fakeContext, FakePluginRegistry, type FakeContext } from '@kapsle/module-sdk/testing';
 
+import { discoverDevice } from '../discover-device.js';
 import type { OnewireConfig } from '../onewire-config.js';
 import { createOnewirePlugin } from '../onewire-plugin.js';
 import { FakeOwserver } from './fake-owserver.js';
@@ -141,6 +142,8 @@ export interface Built {
 export async function create(world: World = {}): Promise<Built> {
   const configDir = await tempDir();
   const plugins = new FakePluginRegistry();
+  // Every `DeviceType` the driver binds is a `device` plugin (09 §3.6).
+  plugins.add('device', 'onewire.discover', await discoverDevice(createKit('device')));
   for (const chip of world.chips ?? [DS18B20, DS2438]) {
     const root = await tempDir();
     await put(join(root, 'chip.yaml'), chipFile(chip));

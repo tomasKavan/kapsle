@@ -99,10 +99,29 @@ describe('configuration', () => {
 
     expect(manifest).toHaveProperty(
       ['kapsle', 'contributes'],
-      [expect.objectContaining({ kind: 'driver', id: 'onewire', export: 'onewirePlugin' })],
+      expect.arrayContaining([
+        expect.objectContaining({ kind: 'driver', id: 'onewire', export: 'onewirePlugin' }),
+      ]),
     );
     const descriptor = await describePlugin(new FakePluginRegistry(), onewirePlugin);
     expect(descriptor).toHaveProperty('createInstance');
+  });
+
+  it('[16 §5] the package contributes the `device` of `discover`', () => {
+    const manifest: unknown = JSON.parse(
+      readFileSync(new URL('../package.json', import.meta.url), 'utf8'),
+    );
+
+    expect(manifest).toHaveProperty(
+      ['kapsle', 'contributes'],
+      expect.arrayContaining([
+        expect.objectContaining({
+          kind: 'device',
+          id: 'onewire.discover',
+          export: 'discoverDevice',
+        }),
+      ]),
+    );
   });
 
   it('[16 §2] manual: `host` and `port` reach the `owserver` factory', async () => {
