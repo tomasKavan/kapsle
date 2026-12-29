@@ -11,6 +11,7 @@ import {
   type RepeatingTask,
 } from '@kapsle/module-sdk';
 
+import type { OnewireRemoveArgs, OnewireStoreArgs } from './adopted-onewire-device.js';
 import type { DiscoverDevice } from './discover-device.js';
 import { loadChipCatalog, type ChipCatalog } from './load-chip-catalog.js';
 import { netOwserverClient } from './net-owserver-client.js';
@@ -20,6 +21,8 @@ import type { OnewireDeps } from './onewire-deps.js';
 import { OnewireHealth } from './onewire-health.js';
 import type { OwserverClient } from './owserver-client.js';
 import { readAutogen } from './read-autogen.js';
+import type { RemoveDevice } from './remove-device.js';
+import type { StoreDevice } from './store-device.js';
 import { withMember } from './with-member.js';
 
 /** 16 §5. */
@@ -80,6 +83,17 @@ export class OnewireDriver implements ModuleInstance<OnewireConfig> {
     const method = this.#kit.bindDevice(tail('discover'), type, { '@': {} }).fields['@'];
     if (method === undefined) throw new Error('discover is not bound');
     this.#kit.onCall(method, () => this.#discover());
+
+    const storeType = await this.#kit.resolveDeviceKind<StoreDevice>('onewire.store');
+    const store = this.#kit.bindDevice(tail('store'), storeType, { '@': {} }).fields['@'];
+    if (store === undefined) throw new Error('store is not bound');
+    this.#kit.onCall(store, (args: OnewireStoreArgs) => this.#store(args));
+
+    const removeType = await this.#kit.resolveDeviceKind<RemoveDevice>('onewire.remove');
+    const remove = this.#kit.bindDevice(tail('remove'), removeType, { '@': {} }).fields['@'];
+    if (remove === undefined) throw new Error('remove is not bound');
+    this.#kit.onCall(remove, (args: OnewireRemoveArgs) => this.#remove(args));
+
     this.#kit.registerRefType('onewire.candidate', {
       list: (filter) =>
         Promise.resolve(
@@ -152,6 +166,14 @@ export class OnewireDriver implements ModuleInstance<OnewireConfig> {
     const scan = await this.#scan();
     if (!scan.ok) return { ok: false, kind: 'unreachable', detail: scan.detail };
     return { ok: true, result: this.#candidates() };
+  }
+
+  #store({ romId }: OnewireStoreArgs): Promise<CallOutcome<void>> {
+    return Promise.reject(new Error(`NotImplemented: store ${romId}`));
+  }
+
+  #remove({ romId }: OnewireRemoveArgs): Promise<CallOutcome<void>> {
+    return Promise.reject(new Error(`NotImplemented: remove ${romId}`));
   }
 
   #candidates(): readonly OnewireCandidate[] {

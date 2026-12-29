@@ -8,6 +8,16 @@ import type { ModuleDescriptor } from '@kapsle/module-sdk';
 import type { Plugin } from '@kapsle/module-sdk';
 
 // @public
+export interface AdoptedOnewireDevice {
+    readonly endpoints?: Readonly<Record<string, {
+        readonly enabled?: boolean | undefined;
+        readonly scanFactor?: number | undefined;
+    }>> | undefined;
+    // (undocumented)
+    readonly label?: string | undefined;
+}
+
+// @public
 export function createOnewirePlugin(deps?: OnewireDeps): Plugin<ModuleDescriptor<OnewireConfig>>;
 
 // @public
@@ -58,6 +68,18 @@ export interface OnewireInterval {
 
 // @public
 export const onewirePlugin: Plugin<ModuleDescriptor<OnewireConfig>>;
+
+// @public
+export interface OnewireRemoveArgs {
+    // (undocumented)
+    readonly romId: string;
+}
+
+// @public
+export interface OnewireStoreArgs extends AdoptedOnewireDevice {
+    // (undocumented)
+    readonly romId: string;
+}
 
 // @public
 export interface OnewireTransportConfig {
