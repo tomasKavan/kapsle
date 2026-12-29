@@ -20,7 +20,7 @@ import type { Loaded } from '@kapsle/hw-definitions';
 import type { LocalizedText } from '@kapsle/module-sdk';
 import { Logger } from '@kapsle/module-sdk';
 import { MethodType } from '@kapsle/module-sdk';
-import type { Millis } from '@kapsle/module-sdk';
+import { Millis } from '@kapsle/module-sdk';
 import type { ModuleDescriptor } from '@kapsle/module-sdk';
 import type { Plugin } from '@kapsle/module-sdk';
 import type { PluginMeta } from '@kapsle/module-sdk';
