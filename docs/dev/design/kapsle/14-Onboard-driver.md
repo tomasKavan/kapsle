@@ -92,7 +92,7 @@ devices:
 **This driver only reads the file**, from `ctx.configDir` (05 §10), as the 1-Wire driver does (16 §3). It never runs `autogen` and does not check `fingerprint`:
 
 - The daemon and its child processes cannot write `/etc/kapsle/` (basics/01 §3.5).
-- After a hardware change `autogen` writes a new file and restarts the daemon (basics/01 §3.3.2). With an old file the handshake (§5) still refuses a unit whose board does not match its definition; an added board stays unseen until `autogen` runs.
+- After a hardware change `autogen` writes a new file and restarts the daemon (basics/01 §3.3.2). With an old file the handshake (§5) refuses only a unit whose firmware, hardware id or channel counts do not fit its definition. A different board with the same counts passes when the definition has no hardware id, and an added board stays unseen. So `autogen` must run after every hardware change.
 - A file that is missing or does not have the form above rejects `configure()`, before any transport opens. The error names its path and `autogen` of `kapsle-unipi`, which writes it.
 
 ## 4. `autogen`
