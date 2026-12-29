@@ -1,12 +1,6 @@
-# 09.02 — Find the devices on a 1-Wire bus
+# 09.02 — Read 1-Wire sensors
 
-> Not implemented yet, except finding the devices on the bus.
-
-**Will cover:** reading sensor values, adopting and naming sensors.
-
-**Source:** [16](../../dev/design/kapsle/16-Onewire-driver.md)
-
-## Using it
+## Set up
 
 The `onewire` driver reaches the bus through `owserver` (Debian package `owserver`), which must run already.
 
@@ -24,7 +18,11 @@ apis:
 
 The [WebSocket API](../04-Configuration/04-01-WS-API.md) has no login yet: **anyone who reaches it can use your drivers.**
 
-Save as `find.mjs` and run `node find.mjs`:
+On a Unipi controller use `source: autogen` instead of `manual` and `transport`. The address of `owserver` then comes from `/etc/kapsle/autogen-onewire.yaml`, which `kapsle-unipi` writes. Without this file `OW1` does not start, and the log names it.
+
+## Find and adopt sensors
+
+A sensor has no value until you **adopt** it. Save as `adopt.mjs` and run `node adopt.mjs`:
 
 ```js
 import { createClient } from '@kapsle/client';
@@ -33,11 +31,18 @@ const client = createClient({ url: 'ws://localhost:8401/ws' });
 client.onState(async (state) => {
   if (state !== 'open') return;
   console.log(JSON.stringify(await client.call('OW1:discover'), null, 2));
+
+  // Use the ids from your own list.
+  await client.call('OW1:store', { romId: '2867C6697351FF', label: 'Boiler room' });
+  await client.call('OW1:store', {
+    romId: '2649A3F1000000',
+    endpoints: { 'HIH4000/humidity': { enabled: true }, VDD: { scanFactor: 10 } },
+  });
   client.close();
 });
 ```
 
-`discover` scans the bus and answers a list. Here a DS18B20 and a chip that kapsle does not know:
+`discover` scans the bus and answers a list. Here are two entries of it, a DS18B20 and a chip that kapsle does not know:
 
 ```json
 [
@@ -54,23 +59,53 @@ client.onState(async (state) => {
 ```
 
 - `romId` is the id `owserver` shows (`28.67C6697351FF`) without the dot.
-- A device without `definition` is unknown: add its chip, see below.
-- kapsle knows the DS18B20 (family `28`) and the DS2438 (family `26`).
+- kapsle knows the DS18B20 (family `28`) and the DS2438 (family `26`). A device without `definition` cannot be adopted: [add its chip](#add-or-change-a-chip).
 
-## On a Unipi controller
+`store` keeps the sensor, also after a restart:
 
-```yaml
-drivers:
-  OW1:
-    type: onewire
-    source: autogen
+- `label` is its name.
+- `endpoints` is per `attribute`: `enabled: true` or `false` adds or removes a value. The DS2438 humidity values are off until you enable one.
+- `scanFactor: 10` reads a value only on every 10th scan, the first time too.
+- Call `store` again to change something. What you leave out stays as it was.
+
+To forget a sensor: `await client.call('OW1:remove', { romId: '2867C6697351FF' })`.
+
+## Read the values
+
+The address is `OW1:<romId>` for a chip with one value, else `OW1:<romId>.<attribute>`. kapsle reads the bus every 60 s, so **wait a minute after `store`**; until then `get` fails with `unreachable`. Save as `read.mjs` and run `node read.mjs`:
+
+```js
+import { createClient } from '@kapsle/client';
+
+const client = createClient({ url: 'ws://localhost:8401/ws' });
+client.onState(async (state) => {
+  if (state !== 'open') return;
+  console.log(await client.get('OW1:2867C6697351FF'));
+  console.log(await client.get('OW1:2649A3F1000000.HIH4000/humidity'));
+  client.close();
+});
 ```
 
-The address of `owserver` then comes from `/etc/kapsle/autogen-onewire.yaml`, which `kapsle-unipi` writes. Without this file `OW1` does not start, and the log names it.
+```text
+{ value: 21.5, polled: { readAt: 1798538846, stale: false } }
+{ value: 41.5, polled: { readAt: 1798538846, stale: false } }
+```
+
+To get each change, use [`client.subscribe`](../04-Configuration/04-01-WS-API.md) with the same address.
+
+## When something does not answer
+
+| What you see | Meaning |
+|---|---|
+| `stale: true` | the last read failed; this is the old value |
+| `get` fails with `unreachable`, the address is in `OW1:$unreachable` | the sensor did not answer two scans in a row |
+| `discover` fails with `unreachable`, `OW1:$health` is `degraded` | `owserver` does not answer; `detail` says why |
+
+kapsle keeps trying, and the values come back on their own.
 
 ## Add or change a chip
 
-Put a file in `/etc/kapsle/hw_definitions/custom/onewire/<vendor>/<device>.yaml`. It replaces the shipped chip with the same family code. Example: your DS2438 boards have an HIH4000 humidity sensor, so save this as `custom/onewire/acme/ds2438-hih4000.yaml`:
+Put a file in `/etc/kapsle/hw_definitions/custom/onewire/<vendor>/<device>.yaml`. It replaces the shipped chip with the same family code. Example: all your DS2438 boards have only temperature and an HIH4000 sensor, so save this as `custom/onewire/acme/ds2438-hih4000.yaml`:
 
 ```yaml
 schema: 1
@@ -94,15 +129,7 @@ Restart kapsle after you change a chip file. A faulty file, or two custom files 
 
 | Key | Default | What it does |
 |---|---|---|
-| `discovery.intervalMs` | 60000 | how often the bus is scanned by itself |
+| `scan.intervalMs` | 60000 | how often the values are read; longer if the reads do not fit, with a warning in the log |
+| `discovery.intervalMs` | 60000 | how often the bus is searched for devices |
 | `transport.port` | 4304 | port of `owserver` |
 | `transport.timeoutMs` | 5000 | time for one request to `owserver` |
-
-## When owserver does not answer
-
-kapsle starts anyway and keeps trying. `discover` fails with `unreachable`, and `GET OW1:$health` says why:
-
-```json
-{ "state": "degraded", "since": 1798535504,
-  "detail": "owserver at 127.0.0.1:4304 does not answer: connect ECONNREFUSED 127.0.0.1:4304" }
-```
