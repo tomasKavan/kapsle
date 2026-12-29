@@ -15,5 +15,7 @@ export const reservedNamespaces: ReadonlySet<string> = new Set([
   'rainwater',
   'airgenio',
   // one per vendor of a shipped hardware definition
+  'dallas',
   'dyp',
+  'maxim',
 ]);

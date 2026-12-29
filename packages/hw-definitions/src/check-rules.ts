@@ -3,8 +3,8 @@ import { z } from 'zod';
 
 import { checkBlocks } from './check-blocks.js';
 import { checkFeatures } from './check-features.js';
+import { checkId } from './check-id.js';
 import type { DefinitionId } from './definition-id.js';
-import { ruleIssue } from './rule-issue.js';
 
 const text = z.string().optional().catch(undefined);
 const list = z.array(z.unknown()).catch([]);
@@ -19,12 +19,9 @@ const lenientDocument = z
  */
 export function checkRules(asked: DefinitionId, document: unknown): readonly Issue[] {
   const { id, transport, blocks, groups, features } = lenientDocument.parse(document);
-  const issues: Issue[] = [];
-  if (id !== undefined && id !== asked.id) {
-    issues.push(ruleIssue(['id'], 'hw.id', `The id must be "${asked.id}"`));
-  }
-  if (transport !== undefined && transport !== asked.transport) {
-    issues.push(ruleIssue(['transport'], 'hw.id', `The transport must be "${asked.transport}"`));
-  }
-  return [...issues, ...checkBlocks(blocks), ...checkFeatures(features, groups)];
+  return [
+    ...checkId(asked, id, transport),
+    ...checkBlocks(blocks),
+    ...checkFeatures(features, groups),
+  ];
 }
