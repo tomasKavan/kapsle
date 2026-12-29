@@ -30,6 +30,32 @@ export interface Census {
 }
 
 // @public
+export interface ChipDefinition {
+    // (undocumented)
+    readonly device: string;
+    // (undocumented)
+    readonly features: readonly ChipFeature[];
+    // (undocumented)
+    readonly id: string;
+    readonly identifies: {
+        readonly familyCode: string;
+    };
+    // (undocumented)
+    readonly name: string;
+    // (undocumented)
+    readonly transport: 'onewire';
+    // (undocumented)
+    readonly vendor: string;
+}
+
+// @public
+export interface ChipFeature {
+    readonly attribute: string;
+    readonly disabled: boolean;
+    readonly kind: string;
+}
+
+// @public
 export function decode(address: ResolvedAddress, words: readonly number[]): number | boolean;
 
 // @public
@@ -68,6 +94,9 @@ export interface Identifies {
     // (undocumented)
     readonly models?: readonly string[];
 }
+
+// @public
+export function loadChipDefinition(id: string, deps: LoaderDeps): Promise<Loaded<ChipDefinition>>;
 
 // @public
 export function loadDefinition(id: string, deps: LoaderDeps): Promise<Loaded<UnresolvedDefinition>>;
