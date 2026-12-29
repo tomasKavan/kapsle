@@ -297,6 +297,7 @@ interface InstanceContext {
   readonly messaging: MessagingHandle;  // §4
   readonly plugins: PluginRegistry;     // 04 §6.2 — this placement's own; built once from the plugin manifest, at spawn
   readonly stateDir: string;            // the daemon's state directory (basics/01 §3.2); the same for every instance, fixed while the daemon runs
+  readonly configDir: string;           // the daemon's config directory (basics/01 §3.2), fixed like `stateDir`; an instance only reads there, e.g. custom definitions (38 §2)
   daemonLogFile(): string | undefined;  // `main.logging.file` as it is now (07 §3.3); undefined when not set
   readonly mainControl?: MainControl;   // the control channel to `main` (03 §2.2): the `main` driver only, absent for every other instance
   reportFatal(detail: string): void;    // fire-and-forget — never awaited, never throws — §12
@@ -481,7 +482,7 @@ Tier 1 (unit; `basics/03-Testing.md`), split by where the code actually lives.
 - Call progress (§7.2): `getProgress()` reads back the default `{progress: 0}` before a fixture handler ever calls `reportProgress`; a `reportProgress` call updates both a subsequent `getProgress()` poll and fires an `Event` to an existing `subscribe`r on `$getCallProgress.<id>`, through the same coalescing buffer as §7.1; `getProgress()` (poll or subscribe) answers `unknown-address` once the matching `Response` has been sent; no subscription to `$getCallProgress.<id>` survives past that point — assert it's actually gone from the provider's bookkeeping, not just silent.
 - The two-phase startup barrier (§10): no instance's `start()` fires before every instance's `configure()` has resolved.
 - Reload's link diff (§10): closes exactly what changed and nothing else.
-- `stateDir` (§10): an instance reads the directory the daemon was started with, also a fresh one that `commitReload` starts.
+- `stateDir` and `configDir` (§10): an instance reads the directories the daemon was started with, also a fresh one that `commitReload` starts.
 - `daemonLogFile()` (§10): `undefined` without `main.logging.file`; after a reload that changes only that key, a running instance reads the new path and its `reload` is not called.
 - `mainControl` (§10): set for the `main` driver; absent for every other driver and api.
 - `reportFatal` (above): a fixture instance calling it gets a bounded attempt at `instance.stop()` first (assert the mock's `stop` was actually invoked, within the deadline), then ends its runner in `failed` — same outcome as a crash, one extra step first.
@@ -507,9 +508,9 @@ interface FakeContext extends InstanceContext {
   readonly plugins: FakePluginRegistry            // 04 §11
   readonly fatal: readonly string[]               // every `reportFatal(detail)`
 }
-function fakeContext(opts?: { start?: Date | string; plugins?: FakePluginRegistry; id?: DriverId; type?: string; stateDir?: string; daemonLogFile?: () => string | undefined; mainControl?: MainControl }): FakeContext
+function fakeContext(opts?: { start?: Date | string; plugins?: FakePluginRegistry; id?: DriverId; type?: string; stateDir?: string; configDir?: string; daemonLogFile?: () => string | undefined; mainControl?: MainControl }): FakeContext
 // no `plugins` ⇒ empty; `id` is 'self' and `type` is 'fake' unless given; no `daemonLogFile` ⇒ it returns undefined; no `mainControl` ⇒ absent
-// `stateDir` is '/nonexistent' unless given: a test that writes there gives a temp directory
+// `stateDir` and `configDir` are '/nonexistent' unless given: a test that uses files there gives a temp directory
 
 type PeerHandler = (req: Request) => Promise<Response>;
 type Listen = (listener: (tail: Tail, value: Value) => void) => () => void;   // returns: stop listening
