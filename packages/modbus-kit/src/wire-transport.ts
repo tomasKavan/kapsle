@@ -18,6 +18,9 @@ import type { ModbusHealth } from './modbus-health.js';
 import type { ModbusRequestBase } from './modbus-request-base.js';
 import type { ModbusTransportConfig } from './modbus-transport-config.js';
 import type { ModbusTransport } from './modbus-transport.js';
+import { readBytes } from './read-bytes.js';
+import { t35Ms } from './t35-ms.js';
+import { wireMs } from './wire-ms.js';
 
 /** The kinds that own their wire. */
 export type WireConfig = Extract<ModbusTransportConfig, { kind: 'modbus-tcp' | 'modbus-rtu' }>;
@@ -34,32 +37,17 @@ type Exchange = <T>(send: (done: Done<T>) => void) => Promise<Outcome<T>>;
 const RTU_TIMEOUT_FACTOR = 5;
 const RTU_TIMEOUT_MARGIN_MS = 50;
 const TCP_TIMEOUT_MS = 500;
-// Modbus over serial line §2.5.1.1: t3.5 is 3.5 characters of 11 bits, fixed above 19200 baud.
-const T35_BITS = 38.5;
-const T35_FIXED_ABOVE_BAUD = 19_200;
-const T35_FIXED_MS = 1.75;
-
 const TIMEOUT = { ok: false, kind: 'timeout', detail: 'no reply in time' } as const;
 
 function unreachable(detail: string) {
   return { ok: false, kind: 'unreachable', detail } as const;
 }
 
-/** Silence between two RTU frames. */
-function pauseMs(config: WireConfig): number {
-  if (config.kind === 'modbus-tcp') return 0;
-  if (config.baudRate > T35_FIXED_ABOVE_BAUD) return T35_FIXED_MS;
-  return (T35_BITS * 1000) / config.baudRate;
-}
-
 /** `bytes`: of the request and its normal reply, as RTU frames. */
 function timeoutMs(config: WireConfig, bytes: number): number {
   if (config.timeoutMs !== undefined) return config.timeoutMs;
   if (config.kind === 'modbus-tcp') return TCP_TIMEOUT_MS;
-  const { baudRate, dataBits = 8, parity = 'none', stopBits = 1 } = config;
-  const bits = 1 + dataBits + (parity === 'none' ? 0 : 1) + stopBits;
-  const nominal = (bytes * bits * 1000) / baudRate;
-  return RTU_TIMEOUT_FACTOR * nominal + RTU_TIMEOUT_MARGIN_MS;
+  return RTU_TIMEOUT_FACTOR * wireMs(config, bytes) + RTU_TIMEOUT_MARGIN_MS;
 }
 
 /** The engine of `modbus-tcp` and `modbus-rtu` (11 §2–§5). */
@@ -106,7 +94,7 @@ export class WireTransport implements ModbusTransport {
   ): Promise<Outcome<boolean[]>> {
     const { unitId, address, count, deadline } = req;
     const call = { method: 'readCoils', unitId, address, count } as const;
-    return this.#request(call, deadline, 13 + Math.ceil(count / 8), async (exchange) =>
+    return this.#request(call, deadline, readBytes('coil', count), async (exchange) =>
       bits(
         await exchange<{ data: boolean[] }>((done) => {
           this.#client.writeFC1(unitId, address, count, done);
@@ -121,7 +109,7 @@ export class WireTransport implements ModbusTransport {
   ): Promise<Outcome<boolean[]>> {
     const { unitId, address, count, deadline } = req;
     const call = { method: 'readDiscreteInputs', unitId, address, count } as const;
-    return this.#request(call, deadline, 13 + Math.ceil(count / 8), async (exchange) =>
+    return this.#request(call, deadline, readBytes('discreteInput', count), async (exchange) =>
       bits(
         await exchange<{ data: boolean[] }>((done) => {
           this.#client.writeFC2(unitId, address, count, done);
@@ -136,7 +124,7 @@ export class WireTransport implements ModbusTransport {
   ): Promise<Outcome<number[]>> {
     const { unitId, address, count, deadline } = req;
     const call = { method: 'readHoldingRegisters', unitId, address, count } as const;
-    return this.#request(call, deadline, 13 + 2 * count, (exchange) =>
+    return this.#request(call, deadline, readBytes('holdingReg', count), (exchange) =>
       this.#readHolding(exchange, unitId, address, count),
     );
   }
@@ -146,7 +134,7 @@ export class WireTransport implements ModbusTransport {
   ): Promise<Outcome<number[]>> {
     const { unitId, address, count, deadline } = req;
     const call = { method: 'readInputRegisters', unitId, address, count } as const;
-    return this.#request(call, deadline, 13 + 2 * count, async (exchange) =>
+    return this.#request(call, deadline, readBytes('inputReg', count), async (exchange) =>
       map(
         await exchange<{ data: number[] }>((done) => {
           this.#client.writeFC4(unitId, address, count, done);
@@ -219,8 +207,9 @@ export class WireTransport implements ModbusTransport {
   ): Promise<Outcome<number>> {
     const { unitId, address, mask, value, deadline } = req;
     const call = { method: 'updateRegister', unitId, address, mask, value } as const;
-    // FC 3 of one register (15 bytes), then FC 6 (16 bytes).
-    return this.#request(call, deadline, 31, async (exchange) => {
+    // FC 3 of one register, then FC 6 (16 bytes).
+    const bytes = readBytes('holdingReg', 1) + 16;
+    return this.#request(call, deadline, bytes, async (exchange) => {
       const read = await this.#readHolding(exchange, unitId, address, 1);
       if (!read.ok) return read;
       // The gate lets only a reply with the one register through.
@@ -320,8 +309,9 @@ export class WireTransport implements ModbusTransport {
 
   /** Waits for the t3.5 silence after the last frame. */
   async #pause(expired: AbortSignal): Promise<void> {
-    if (this.#quietSince === undefined) return;
-    const wait = this.#quietSince + pauseMs(this.#config) - this.#clock.now();
+    // TCP frames need no silence between them.
+    if (this.#config.kind === 'modbus-tcp' || this.#quietSince === undefined) return;
+    const wait = this.#quietSince + t35Ms(this.#config) - this.#clock.now();
     if (wait <= 0) return;
     await this.#clock.sleep(millis(wait), expired).catch((reason: unknown) => {
       if (!expired.aborted) throw reason;

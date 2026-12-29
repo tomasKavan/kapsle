@@ -8,6 +8,8 @@ import { createModbusTransport } from './create-modbus-transport.js';
 import type { ModbusExceptionKind } from './modbus-exception-kind.js';
 import type { ModbusTransportConfig } from './modbus-transport-config.js';
 import type { ModbusTransport } from './modbus-transport.js';
+import { nominalReadMs } from './nominal-read-ms.js';
+import { t35Ms } from './t35-ms.js';
 
 type Kind = 'rtu' | 'tcp';
 const KINDS: readonly Kind[] = ['rtu', 'tcp'];
@@ -340,6 +342,23 @@ describe('[11 §9] t3.5 pacing', () => {
     expect(next.at - repliedAt).toBeGreaterThanOrEqual(gap - 1e-6);
     expect(next.at - repliedAt).toBeLessThan(gap + 1);
   });
+
+  it.each([1200, 19200, 38400])(
+    '[11 §2] at %i baud the pause is the exported t3.5',
+    async (baudRate) => {
+      const gap = t35Ms({ kind: 'modbus-rtu', path: '/dev/fake', baudRate });
+      const rig = await setup('rtu', { baudRate });
+      await rig.exchange(() => rig.read());
+      const repliedAt = rig.clock.now();
+      const watched = rig.watch(rig.read());
+      const next = await rig.sent(1);
+      await rig.answer(next, registers(0));
+      await rig.result(watched);
+
+      expect(next.at - repliedAt).toBeGreaterThanOrEqual(gap - 1e-6);
+      expect(next.at - repliedAt).toBeLessThan(gap + 0.25 + 1e-6);
+    },
+  );
 });
 
 /** The request goes on the wire, gets no reply, and ends `expected` ms later. */
@@ -427,6 +446,22 @@ describe('[11 §9] default timeout', () => {
         () => rig.t.readHoldingRegisters({ ...at, count: 10 }),
         rtuTimeout(8 + 25, bits, 1200),
       );
+    },
+  );
+
+  it.each([
+    ['holdingReg', 10, (t: ModbusTransport) => t.readHoldingRegisters({ ...at, count: 10 })],
+    ['inputReg', 125, (t: ModbusTransport) => t.readInputRegisters({ ...at, count: 125 })],
+    ['coil', 2000, (t: ModbusTransport) => t.readCoils({ ...at, count: 2000 })],
+    ['discreteInput', 9, (t: ModbusTransport) => t.readDiscreteInputs({ ...at, count: 9 })],
+  ] as const)(
+    '[11 §4] rtu: the timeout of a %s read of %i is 5 × the exported nominal time + 50 ms',
+    async (type, count, request) => {
+      const config = { kind: 'modbus-rtu', path: '/dev/fake', baudRate: 1200 } as const;
+      const expected = 5 * nominalReadMs(config, { type, count }) + 50;
+      const rig = await setup('rtu', { baudRate: 1200 });
+
+      await expectTimeoutAfter(rig, () => request(rig.t), expected);
     },
   );
 

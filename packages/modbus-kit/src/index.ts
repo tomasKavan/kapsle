@@ -13,6 +13,8 @@ export type { ModbusHealth } from './modbus-health.js';
 export { modbusLinks } from './modbus-links.js';
 export type { ModbusRequestBase } from './modbus-request-base.js';
 export { modbusResources } from './modbus-resources.js';
+export { nominalReadMs } from './nominal-read-ms.js';
+export { t35Ms } from './t35-ms.js';
 export type { ModbusTransportConfig } from './modbus-transport-config.js';
 export { ModbusTransportConfigCodec } from './modbus-transport-config-codec.js';
 export type { ModbusTransport } from './modbus-transport.js';

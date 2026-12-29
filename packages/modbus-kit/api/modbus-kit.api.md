@@ -27,6 +27,7 @@ import type { PluginMeta } from '@kapsle/module-sdk';
 import { PluginRegistry } from '@kapsle/module-sdk';
 import { ReadingType } from '@kapsle/module-sdk';
 import type { ResolvedAddress } from '@kapsle/hw-definitions';
+import type { ResolvedBlock } from '@kapsle/hw-definitions';
 import type { ResolvedDefinition } from '@kapsle/hw-definitions';
 import type { ResolvedFeature } from '@kapsle/hw-definitions';
 import type { UnresolvedDefinition } from '@kapsle/hw-definitions';
@@ -312,6 +313,11 @@ export interface ModbusWriteSingleRegisterArgs {
 }
 
 // @public
+export function nominalReadMs(config: Extract<ModbusTransportConfig, {
+    kind: 'modbus-rtu';
+}>, block: Pick<ResolvedBlock, 'type' | 'count'>): Millis;
+
+// @public
 export const packageName: string;
 
 // @public
@@ -338,6 +344,11 @@ export interface ScanCache {
         readonly stale: boolean;
     };
 }
+
+// @public
+export function t35Ms(config: Extract<ModbusTransportConfig, {
+    kind: 'modbus-rtu';
+}>): Millis;
 
 // @public
 export type TypeInfoDevice = DeviceType<{
