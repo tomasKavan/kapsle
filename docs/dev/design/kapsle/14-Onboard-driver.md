@@ -41,7 +41,7 @@ type OnboardConfig = Infer<typeof OnboardConfig>;
 drivers:
   PLC:
     type: onboard
-    source: autogen               # this driver reads /etc/kapsle/autogen-onboard.yaml at configure() — §3
+    source: autogen               # this driver reads <config dir>/autogen-onboard.yaml at configure() — §3
 
   PLC2:
     type: onboard
@@ -55,7 +55,7 @@ drivers:
 
 Rules, checked at config-parse time, needing no handshake — the same class as research/13 §Validation. The union states the first two by itself:
 
-- **`source: autogen` has no `transport:` and no `devices:`.** Both come from `/etc/kapsle/autogen-onboard.yaml` instead (§3); either one next to `source: autogen` is an `unknown-field` issue (06 §5), not a precedence rule.
+- **`source: autogen` has no `transport:` and no `devices:`.** Both come from `autogen-onboard.yaml` instead (§3); either one next to `source: autogen` is an `unknown-field` issue (06 §5), not a precedence rule.
 - **`source: manual` requires `transport:` and `devices:`.** `devices: []` is legal — a controller with no onboard sections (the Gate) is a normal, not incomplete, configuration; §7 says what that means to a client.
 - **`transport.host` is never assumed to be local.** Manual mode is exactly how an operator points this driver at a `unipitcp` reachable over the network rather than the box's own loopback — deliberate, not an oversight. `source: autogen` always resolves to a local endpoint (§4), because it's describing this box's own hardware; reaching a remote one is what manual mode is for.
 - **`rates` is independent of `source`.** It's operator policy (12 §3's "performance contract"), never a hardware fact, so it stays a plain optional key regardless of which mode supplies the transport and devices. Unspecified names fall back to this driver's own built-in defaults (§8); a name a bound definition's `blocks[].rate` needs, that has neither an override here nor a built-in default, is fatal at `configure()`, naming the missing rate.
@@ -66,8 +66,8 @@ Rules, checked at config-parse time, needing no handshake — the same class as 
 # /etc/kapsle/autogen-onboard.yaml — written only by autogen (§4), never by hand, never by main or this driver
 schema: 1
 generatedAt: 2026-09-24T10:03:00Z
-generatedBy: run.d                  # run.d | postinst | daemon-fallback — diagnostic only
-fingerprint: "sha256:3a1c..."       # hash of the raw facts (product id + CARDS string) that produced this file — what this driver compares at configure() to decide whether regeneration is needed, without re-deriving anything itself
+generatedBy: run.d                  # run.d | manual — diagnostic only
+fingerprint: "sha256:3a1c..."       # hash of the raw facts (product id + CARDS string) that produced this file — diagnostic only, nothing compares it
 transport:
   kind: modbus-tcp
   host: 127.0.0.1
@@ -81,19 +81,29 @@ devices:
     boardCode: "0A"
 ```
 
-One generator, three callers (research/13 §7) — never three implementations:
+`autogen` (§4) always runs as root, outside the daemon:
 
-| caller | when |
+| started by | when |
 |---|---|
-| `run.d` plugin script | `os-configurator` detects a hardware change, early boot |
-| `postinst` | install and upgrade, via `dpkg-trigger os-configurator-force` — never `os-configurator -f` directly, which may reboot the machine (ADR-0006) |
-| this driver, at `configure()` | file missing, or `fingerprint` stale against currently-readable facts |
+| `run.d` script | `os-configurator` detects a hardware change, early boot |
+| `run.d` script, through `postinst` | install and upgrade, also with unchanged hardware: `dpkg-trigger os-configurator-force` — never `os-configurator -f` directly, which may reboot the machine (ADR-0006) |
+| the administrator | the system has no hook directory (§4) |
 
-All three invoke the same `autogen` (§4) as a child process; the third case exists only because `run-parts` fires solely on a detected hardware *change*, so a fresh install with unchanged hardware would otherwise generate nothing, and `postinst` alone cannot always reach the hook directory (§4).
+**This driver only reads the file**, from `ctx.configDir` (05 §10), as the 1-Wire driver does (16 §3). It never runs `autogen` and does not check `fingerprint`:
+
+- The daemon and its child processes cannot write `/etc/kapsle/` (basics/01 §3.5).
+- After a hardware change `autogen` writes a new file and restarts the daemon (basics/01 §3.3.2). With an old file the handshake (§5) still refuses a unit whose board does not match its definition; an added board stays unseen until `autogen` runs.
+- A file that is missing or does not have the form above rejects `configure()`, before any transport opens. The error names its path and `autogen` of `kapsle-unipi`, which writes it.
 
 ## 4. `autogen`
 
-A TypeScript program in `packages/unipi`, shipped by the `kapsle-unipi` package alongside the YAML catalog it reads from (basics/01 §3.3.2) — one package, so the program and the catalog it maps into can never drift out of sync with each other. Its `run.d` script, which runs it with Node, is installed to `/opt/unipi/os-configurator/run.d/61-kapsle-autogen.sh` or the Debian-12-observed `/usr/lib/unipi/run.d`, whichever exists; `postinst` skips silently if neither does — the standalone path (§3's third caller) still works.
+A TypeScript program in `packages/unipi`, shipped by the `kapsle-unipi` package alongside the YAML catalog it reads from (basics/01 §3.3.2) — one package, so the program and the catalog it maps into can never drift out of sync with each other. Its `run.d` script, which runs it with Node, is installed to `/opt/unipi/os-configurator/run.d/61-kapsle-autogen.sh` or the Debian-12-observed `/usr/lib/unipi/run.d`, whichever exists. The script passes `--generated-by run.d`; without the argument `generatedBy` is `manual`.
+
+If neither directory exists, `postinst` installs no script. The administrator then runs `autogen` after the installation and after every hardware change:
+
+```sh
+sudo node /usr/lib/kapsle/plugins/node_modules/@kapsle/unipi/dist/autogen.js
+```
 
 What it does, each run:
 
@@ -101,7 +111,7 @@ What it does, each run:
 2. **Resolves the family code and board-code table.** The product-id → board-code table (~40 entries) and the family-code map (`1: UNIPI1, 2: Gate, 3: Neuron, 6: CM40, 7: Patron, 15: Iris`) are owned outright here, replacing what evok's `60-evok-autogen.sh` hardcodes. They start from evok's tables (research/21).
 3. **Emits one `devices:` entry per detected section or card**, each `boardCode` matched against a shipped definition's own `identifies.boardCodes` (38 §3.1).
 4. **Resolves the transport endpoint** the same way evok's script does: `127.0.0.1:502` default, or `127.0.0.1:50200` unit 0 for Unipi 1.1.
-5. **Writes the file atomically** — temp file plus rename, never a partial write visible to a reader.
+5. **Writes the file atomically** — temp file plus rename, never a partial write visible to a reader. Owner `root:kapsle`, mode `0640` (basics/01 §3.5), so the daemon can read it.
 
 Traps deliberately not inherited from `60-evok-autogen.sh`: no string-slicing `UNIPI_PRODUCT_ID` for the family code, no bare `except` that prints "Device not recognized!" and exits 0, no silently dropping an unrecognized card. Any of those situations here is a loud failure instead — non-zero exit, no file written — because a failed `run.d` invocation just leaves the previous `autogen-onboard.yaml` in place, which is safe, whereas a silently-wrong one is exactly the wrong-relay failure class research/13 §2.1 exists to catch, just moved one step earlier.
 
@@ -150,8 +160,8 @@ One thing genuinely unverified and left that way rather than guessed at: whether
 Tier 1 (`design/basics/03-Testing.md`), against a `FakeModbusTransport` — no simulator, no hardware:
 
 - Config parse: `source: autogen` with `transport` or `devices` is rejected (`unknown-field`); `source: manual` missing either is rejected (`required`); `devices: []` under `source: manual` is accepted.
-- `autogen-onboard.yaml` parse: a well-formed fixture loads; a stale `fingerprint` against fixture "current facts" triggers the daemon-fallback invocation of `autogen` (§3); a missing file does the same.
-- `autogen` itself (in `@kapsle/unipi`): fixture hardware facts give the expected files; an unknown product id or card exits non-zero and writes nothing.
+- Autogen file (§3), in a temp `configDir` (05 §13): its `transport` and `devices` are used; a missing file and one without `transport` reject `configure()`, naming the path, before any `ModbusTransport.open()` call.
+- `autogen` itself (in `@kapsle/unipi`): fixture hardware facts give the expected files; `generatedBy` is `run.d` with the argument of §4 and `manual` without it; an unknown product id or card exits non-zero and writes nothing.
 - Definition-resolution fatal: a `devices:` entry naming an id with no matching file anywhere (shipped or custom) rejects `configure()`, naming the id — asserted before any `ModbusTransport.open()` call.
 - Reachability, not fatal: a fixture unit whose handshake fails (census mismatch) is still listed in introspection; a `GET` against it answers `unreachable`; a later change in the `FakeModbusTransport` that lets the handshake succeed brings it to a normal bound state without a restart.
 - Rate resolution: a fixture definition naming a `rate` this driver has no built-in default for and no config override for is fatal at `configure()`, naming the rate.
