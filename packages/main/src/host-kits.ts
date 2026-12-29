@@ -1,12 +1,9 @@
 import { driverKit } from '@kapsle/driver-kit';
+import { loadDefinition } from '@kapsle/hw-definitions';
 import { createLineTransport } from '@kapsle/line-kit';
-import { createHwModbusKit, createModbusTransport, type ModbusLib } from '@kapsle/modbus-kit';
+import { createHwModbusKit, createModbusTransport } from '@kapsle/modbus-kit';
 import type { HostKits } from '@kapsle/module-sdk';
 import { ws } from '@kapsle/ws-kit';
-
-const loadDefinition: ModbusLib['loadDefinition'] = () => {
-  throw new Error('NotImplemented: loadDefinition');
-};
 
 /**
  * The library namespaces `main` gives to every registry it builds (04 §5.1a):

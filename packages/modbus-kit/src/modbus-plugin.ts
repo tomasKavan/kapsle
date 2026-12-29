@@ -1,6 +1,7 @@
 import { isDeepStrictEqual } from 'node:util';
 
 import { driverKit } from '@kapsle/driver-kit';
+import { loadDefinition } from '@kapsle/hw-definitions';
 import type { ModuleDescriptor, Plugin } from '@kapsle/module-sdk';
 
 import { createModbusTransport } from './create-modbus-transport.js';
@@ -11,10 +12,6 @@ import type { ModbusLib } from './modbus-lib.js';
 import { modbusLinks } from './modbus-links.js';
 import { modbusResources } from './modbus-resources.js';
 import { ModbusTransportConfigCodec } from './modbus-transport-config-codec.js';
-
-const loadDefinition: ModbusLib['loadDefinition'] = () => {
-  throw new Error('NotImplemented: loadDefinition');
-};
 
 const modbus: ModbusLib = { createModbusTransport, createHwModbusKit, loadDefinition };
 
