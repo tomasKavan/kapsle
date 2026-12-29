@@ -24,13 +24,13 @@ async function start(...definitions: readonly DefinitionFile[]): Promise<Rig> {
 
 const UNREACHABLE = { error: 'unreachable' };
 
-/** `$introspect` of the driver. */
+/** `$introspect` of the driver. `groups` is absent when the driver defines none (09 §4). */
 async function introspection(rig: Rig) {
   const body = await rig.get('$introspect');
-  if (typeof body !== 'object' || body === null || !('devices' in body) || !('groups' in body)) {
+  if (typeof body !== 'object' || body === null || !('devices' in body)) {
     throw new Error(`$introspect: ${JSON.stringify(body)}`);
   }
-  return body;
+  return { devices: body.devices, groups: 'groups' in body ? body.groups : undefined };
 }
 
 /** The time between the reads of the block at `address`. */
@@ -38,7 +38,8 @@ function periods(rig: Rig, address: number): readonly number[] {
   const at = rig.tx.calls
     .filter((call) => call.method === 'readHoldingRegisters' && call.address === address)
     .map((call) => call.at);
-  return at.slice(1, 3).map((time, i) => time - (at[i] ?? 0));
+  // Rounded: differences of the fake clock's times carry floating-point noise.
+  return at.slice(1, 3).map((time, i) => Math.round(time - (at[i] ?? 0)));
 }
 
 const attemptsOf = (rig: Rig, unit: number): readonly number[] =>
@@ -96,7 +97,7 @@ describe('the `onboard` driver', () => {
     await rig.run(manual([]));
     await rig.advance(10_000);
 
-    expect(Object.keys((await introspection(rig)).devices ?? {})).toEqual([]);
+    expect((await introspection(rig)).devices).toEqual([]);
     expect(rig.tx.calls).toEqual([]);
   });
 
@@ -107,7 +108,9 @@ describe('the `onboard` driver', () => {
     await rig.run(manual(['box']));
     await rig.advance(1000);
 
-    expect((await introspection(rig)).devices).toHaveProperty(['1.acme.flag.01']);
+    expect((await introspection(rig)).devices).toContainEqual(
+      expect.objectContaining({ tail: '1.acme.flag.01' }),
+    );
     expect(await rig.get('1.acme.flag.01')).toEqual(UNREACHABLE);
   });
 

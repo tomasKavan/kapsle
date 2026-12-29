@@ -135,6 +135,7 @@ async function daemon(dir: string, home: string, runtime: string, autogen: unkno
   for (const name of [
     'module-sdk',
     'driver-kit',
+    'driver-main',
     'hw-definitions',
     'modbus-kit',
     'ws-kit',
