@@ -1,3 +1,3 @@
 #!/bin/sh
-echo 'NotImplemented: autogen run.d script' >&2
-exit 1
+# Run by os-configurator after a hardware change (14 §4).
+exec node /usr/lib/kapsle/plugins/node_modules/@kapsle/unipi/dist/autogen.js --generated-by run.d
