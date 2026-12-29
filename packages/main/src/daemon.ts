@@ -336,6 +336,7 @@ async function boot(
   const factory = (deps.createRunnerFactory ?? createRunnerFactory)({
     runtimeDir: runtime.path,
     stateDir,
+    configDir: options.configDir,
     clock: new SystemClock(),
     sinks,
     mainControl: createMainControl(state, {

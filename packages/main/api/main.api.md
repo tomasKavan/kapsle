@@ -604,6 +604,7 @@ export interface RunnerFactory {
 // @public
 export interface RunnerFactoryOptions {
     readonly clock: Clock;
+    readonly configDir: string;
     readonly mainControl?: MainControl;
     readonly runtimeDir: string;
     readonly sinks: Pick<LogSinks, 'log' | 'write'>;
