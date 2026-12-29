@@ -39,3 +39,9 @@ export const unipiIaqTh: HwDefinitionPlugin = shipped('iaq-th', 'Unipi IAQ senso
 
 /** `modbus/unipi/iaq-thc`: the Unipi IAQ sensor with CO2. */
 export const unipiIaqThc: HwDefinitionPlugin = shipped('iaq-thc', 'Unipi IAQ sensor with CO2');
+
+/** `modbus/unipi/xs11`: the Extension xS11. */
+export const unipiXs11: HwDefinitionPlugin = shipped('xs11', 'Extension xS11');
+
+/** `modbus/unipi/xs51`: the Extension xS51. */
+export const unipiXs51: HwDefinitionPlugin = shipped('xs51', 'Extension xS51');

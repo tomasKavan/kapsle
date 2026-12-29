@@ -1,0 +1,64 @@
+# The Unipi Extension xS11.
+# Addresses: the vendor map of Extension_xS11.
+schema: 1
+id: modbus/unipi/xs11
+transport: modbus
+vendor: unipi
+device: xs11
+name: Unipi Extension xS11
+handshake: unipi.handshake
+identifies: { models: [xS11], minFirmware: 0x0600 }
+census: { di: 12, ro: 13 }
+
+blocks:
+  - { id: io, type: holdingReg, start: 0, count: 3, rate: fast } # DI, RO, watchdog status
+  - { id: counters, type: holdingReg, start: 3, count: 24, rate: slow }
+  - { id: leds, type: holdingReg, start: 31, count: 1, rate: fast }
+  - { id: config, type: holdingReg, start: 1000, count: 25, rate: slow }
+
+groups:
+  - { id: di, label: { en: Digital inputs, cs: Digitální vstupy } }
+  - { id: ro, label: { en: Relay outputs, cs: Reléové výstupy } }
+  - { id: led, label: { en: User LEDs, cs: Uživatelské LED } }
+
+features:
+  - kind: unipi.di
+    count: 12
+    group: di
+    label: 'DI{unit}.{n}'
+    value: { holdingReg: { addr: 0, encoding: bool, bitOffset: 0 } }
+    counter: { holdingReg: { addr: 3, encoding: uint32 } }
+    debounce: { holdingReg: { addr: 1010, encoding: uint16 }, scale: 0.1 } # 100 µs steps → ms
+    directSwitch:
+      enable: { holdingReg: { addr: 1022, encoding: bool, bitOffset: 0 }, coil: { addr: 1007 } }
+      polarity: { holdingReg: { addr: 1023, encoding: bool, bitOffset: 0 }, coil: { addr: 1019 } }
+      toggle: { holdingReg: { addr: 1024, encoding: bool, bitOffset: 0 }, coil: { addr: 1031 } }
+
+  - kind: unipi.ro
+    count: 13
+    group: ro
+    label: 'RO{unit}.{n}'
+    value: { holdingReg: { addr: 1, encoding: bool, bitOffset: 0 }, coil: { addr: 0 } }
+
+  - kind: unipi.led
+    count: 3
+    group: led
+    label: 'LED{unit}.{n}'
+    value: { holdingReg: { addr: 31, encoding: bool, bitOffset: 0 }, coil: { addr: 25 } }
+
+  - kind: unipi.sectionWatchdog
+    count: 1
+    enabled: { holdingReg: { addr: 2, encoding: bool, bitOffset: 0 } }
+    rebootDetected:
+      value: { holdingReg: { addr: 2, encoding: bool, bitOffset: 1 } }
+    timeoutMs: { holdingReg: { addr: 1008, encoding: uint16 } }
+    saveConfig: { coil: { addr: 1003 } }
+    reset: { coil: { addr: 1002 } }
+
+  - kind: unipi.info
+    count: 1
+    firmwareVersion: { value: { holdingReg: { addr: 1000, encoding: uint16 } } }
+    firmwareId: { value: { holdingReg: { addr: 1003, encoding: uint16 } } }
+    hardwareId: { value: { holdingReg: { addr: 1004, encoding: uint16 } } }
+    serial: { value: { holdingReg: { addr: 1005, encoding: uint32 } } }
+    vref: { value: { holdingReg: { addr: 1009, encoding: uint16 } } }
