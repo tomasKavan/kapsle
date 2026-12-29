@@ -14,6 +14,7 @@ export { DomainRefusal } from './domain-refusal.js';
 export type { DriverKit } from './driver-kit.js';
 export { driverKit, type DriverKitLib } from './driver-kit-lib.js';
 export { getReturnFields } from './get-return-fields.js';
+export type { HealthState } from './health-state.js';
 export type { RefChoice } from './ref-choice.js';
 export type { RefFailure } from './ref-failure.js';
 export type { RefType } from './ref-type.js';

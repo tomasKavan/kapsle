@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { FakeOwserver } from './testing/fake-owserver.js';
 import {
+  body,
   boot,
   cleanUp,
   discover,
@@ -67,6 +68,20 @@ describe('`owserver` down', () => {
 
     expect(await refs(built)).toEqual([ID]);
     expect(health(built).at(-1)).toMatchObject({ state: 'ok' });
+  });
+
+  it('[09 §3.16] GET `$health` answers `ok` once started, before anything failed', async () => {
+    const built = await boot();
+
+    expect(body(await send(built, 'GET', '$health'))).toEqual({ state: 'ok', since });
+  });
+
+  it('[09 §3.16] GET `$health` answers `degraded` with its detail while `owserver` is down', async () => {
+    const bus = new FakeOwserver();
+    bus.down();
+    const built = await boot({ bus });
+
+    expect(body(await send(built, 'GET', '$health'))).toEqual(degraded);
   });
 
   it('[16 §10.1] `stop` closes the client; no discovery follows', async () => {

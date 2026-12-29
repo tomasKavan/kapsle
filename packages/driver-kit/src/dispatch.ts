@@ -15,6 +15,7 @@ import {
 import type { DeviceTable, Field } from './device-table.js';
 import { DomainRefusal } from './domain-refusal.js';
 import { getReturnFields } from './get-return-fields.js';
+import type { Health } from './health.js';
 import type { Introspection } from './introspect.js';
 import { isMembers, type RefTypes } from './ref-types.js';
 import { RejectedPayload } from './rejected-payload.js';
@@ -48,11 +49,12 @@ export async function dispatch(
   table: DeviceTable,
   refs: RefTypes,
   introspection: Introspection,
+  health: Health,
   req: Request,
 ): Promise<Response> {
   let outcome: Outcome;
   try {
-    outcome = await route(ctx, table, refs, introspection, req);
+    outcome = await route(ctx, table, refs, introspection, health, req);
   } catch (error) {
     outcome = thrown(ctx, req, error);
   }
@@ -74,6 +76,7 @@ async function route(
   table: DeviceTable,
   refs: RefTypes,
   introspection: Introspection,
+  health: Health,
   req: Request,
 ): Promise<Outcome> {
   // A handler's `address` is the bare tail (05 §4).
@@ -96,6 +99,7 @@ async function route(
       if (returnFields !== undefined) return getFields(ctx, table, at, returnFields, req);
       if (at === reservedTails.introspect) return done(introspection.answer(req));
       if (at === reservedTails.unreachable) return done(table.unreachable());
+      if (at === reservedTails.health) return getHealth(health);
       if (field === undefined) return unknown(at);
       return get(ctx, table, field, req);
     }
@@ -113,6 +117,12 @@ async function route(
 }
 
 const unknown = (at: Tail): Outcome => failed('unknown-address', `nothing is bound at ${at}`);
+
+/** `unknown-address` until the driver has said how it is (09 §3.16). */
+function getHealth(health: Health): Outcome {
+  const value = health.answer();
+  return value === undefined ? unknown(reservedTails.health) : done(value);
+}
 
 const unsupported = (field: Field, req: Request): Outcome =>
   failed('unsupported-method', `${req.method} on a ${field.type.shape}`);

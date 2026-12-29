@@ -4,7 +4,6 @@ import {
   groupId,
   kvClient,
   millis,
-  reservedTails,
   scheduleRepeating,
   tail,
   type CallOutcome,
@@ -35,7 +34,6 @@ import { readAutogen } from './read-autogen.js';
 import type { RemoveDevice } from './remove-device.js';
 import { ScanLoop } from './scan-loop.js';
 import type { StoreDevice } from './store-device.js';
-import { withMember } from './with-member.js';
 
 /** 16 §5. */
 const DISCOVERY_INTERVAL_MS = 60_000;
@@ -73,17 +71,8 @@ export class OnewireDriver implements ModuleInstance<OnewireConfig> {
   constructor(ctx: InstanceContext, deps: OnewireDeps) {
     this.#ctx = ctx;
     this.#deps = deps;
-    this.#health = new OnewireHealth(ctx);
-    // driver-kit has no `$health`: its request handler is put behind ours (05 §3).
-    const messaging = withMember(ctx.messaging, 'onRequest', (handler) => {
-      ctx.messaging.onRequest((req) => {
-        const at: string = req.address;
-        return req.method === 'GET' && at === reservedTails.health
-          ? Promise.resolve(this.#health.answer(req))
-          : handler(req);
-      });
-    });
-    this.#kit = driverKit.create(withMember(ctx, 'messaging', messaging));
+    this.#kit = driverKit.create(ctx);
+    this.#health = new OnewireHealth(this.#kit, ctx.log);
     const records = new AdoptedRecords(kvClient(ctx.messaging), ctx.log);
     this.#adopted = new AdoptedDevices(this.#kit, records, ctx.log);
   }
@@ -149,6 +138,7 @@ export class OnewireDriver implements ModuleInstance<OnewireConfig> {
             })),
         ),
     });
+    this.#health.start();
     this.#kit.attach();
 
     if (this.#client === undefined) throw new Error('started before configure');

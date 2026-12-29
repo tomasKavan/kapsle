@@ -84,6 +84,7 @@ export interface DriverKit {
     remoteDevice<F extends DeviceFields>(address: Address, type: DeviceType<F>): RemoteDevice<F>;
     removeGroup(id: GroupId): void;
     resolveDeviceKind<T extends DeviceType<DeviceFields> = DeviceType<DeviceFields>>(kind: string): Promise<T>;
+    setHealth(state: HealthState, detail?: string): void;
     setReachable(tails: readonly Tail[], reachable: boolean): void;
     unbindDevice(tail: Tail): void;
 }
@@ -152,6 +153,9 @@ export type FieldHandlers<F> = F extends OptionalEndpointType<infer T> ? FieldHa
 
 // @public
 export function getReturnFields(req: Request_2): ReturnFields | undefined;
+
+// @public
+export type HealthState = 'ok' | 'degraded' | 'offline';
 
 // @public
 export const packageName: string;
