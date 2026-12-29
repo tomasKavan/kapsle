@@ -33,8 +33,8 @@ export class ScanLoop {
   /** Ends the wait for the current read. */
   #waiting: AbortController | undefined;
   #cycles = 0;
-  /** The effective interval last warned of, in whole seconds. */
-  #warned: number | undefined;
+  /** The `#scanSet` last warned of. */
+  #warned: string | undefined;
   #stopped = false;
 
   constructor(ctx: InstanceContext, options: ScanLoopOptions) {
@@ -60,27 +60,44 @@ export class ScanLoop {
     let took: number;
     do {
       const begun = clock.now();
-      await this.#scan();
+      const scanSet = await this.#scan();
       took = clock.now() - begun;
-      this.#warnOfOverrun(took);
+      this.#warnOfOverrun(took, scanSet);
     } while (!this.#stopped && took >= this.#options.intervalMs);
   }
 
-  async #scan(): Promise<void> {
+  /** One cycle; answers the `#scanSet` it began with, whatever is stored meanwhile. */
+  async #scan(): Promise<string> {
     this.#cycles += 1;
+    const scanSet = this.#scanSet();
     for (const [device, due] of this.#due()) await this.#scanDevice(device, due);
+    return scanSet;
   }
 
   /** The endpoints of this cycle; `scanFactor` divides it (16 §7). */
   #due(): readonly (readonly [ScannedDevice, Due])[] {
-    const { adopted } = this.#options;
-    return adopted.scanned().map((device) => {
-      const factors = adopted.record(device.romId)?.endpoints;
+    return this.#options.adopted.scanned().map((device) => {
       const due = [...device.endpoints].filter(
-        ([attribute]) => this.#cycles % (factors?.[attribute]?.scanFactor ?? 1) === 0,
+        ([attribute]) => this.#cycles % this.#scanFactor(device.romId, attribute) === 0,
       );
       return [device, due] as const;
     });
+  }
+
+  /** The bound endpoints of all devices with their `scanFactor`, due or not, as one key. */
+  #scanSet(): string {
+    const endpoints = this.#options.adopted
+      .scanned()
+      .flatMap(({ romId, endpoints }) =>
+        [...endpoints.keys()].map(
+          (attribute) => `${romId}/${attribute}/${String(this.#scanFactor(romId, attribute))}`,
+        ),
+      );
+    return endpoints.sort().join();
+  }
+
+  #scanFactor(romId: string, attribute: string): number {
+    return this.#options.adopted.record(romId)?.endpoints?.[attribute]?.scanFactor ?? 1;
   }
 
   async #scanDevice(device: ScannedDevice, due: Due): Promise<void> {
@@ -135,15 +152,17 @@ export class ScanLoop {
     return undefined;
   }
 
-  /** Once per effective interval, not once per cycle (16 §7). */
-  #warnOfOverrun(took: number): void {
+  /**
+   * At most once per `scanSet`, not once per cycle (16 §7): cycle durations vary with `scanFactor`
+   * and read times, so they do not tell a new overrun from a known one.
+   */
+  #warnOfOverrun(took: number, scanSet: string): void {
     const { intervalMs } = this.#options;
-    const seconds = Math.ceil(took / 1000);
-    if (took <= intervalMs || seconds === this.#warned) return;
-    this.#warned = seconds;
+    if (took <= intervalMs || scanSet === this.#warned) return;
+    this.#warned = scanSet;
     this.#ctx.log.warn('the reads do not fit the scan interval', {
       requestedMs: intervalMs,
-      effectiveMs: seconds * 1000,
+      effectiveMs: Math.ceil(took / 1000) * 1000,
     });
   }
 }

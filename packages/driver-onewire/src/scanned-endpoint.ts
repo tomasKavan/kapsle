@@ -22,6 +22,11 @@ export class ScannedEndpoint {
     return this.#reading;
   }
 
+  /** Whether the latest read succeeded; `false` before the first one. */
+  get fresh(): boolean {
+    return this.#reading?.polled.stale === false;
+  }
+
   /** Emits only a change; a new `readAt` alone is none. */
   update(value: number, readAt: Date): void {
     const before = this.#reading;

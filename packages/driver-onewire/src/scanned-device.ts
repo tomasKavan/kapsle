@@ -3,7 +3,7 @@ import type { Logger, Tail } from '@kapsle/module-sdk';
 
 import type { Reading, ScannedEndpoint } from './scanned-endpoint.js';
 
-/** Failed scans in a row after which a device is unreachable, as of a unit in 11 §4. */
+/** Failed scans in a row it takes to call a device unreachable, as of a unit in 11 §4. */
 const MAX_FAILURES = 2;
 
 /** What the scan loop knows of one adopted device (16 §8). */
@@ -14,15 +14,13 @@ export class ScannedDevice {
   readonly #kit: DriverKit;
   readonly #log: Logger;
   #failures = 0;
+  /** Set by `failed()`, cleared by a good read only; binding or unbinding does not change it. */
+  #unreachable = false;
 
   constructor(romId: string, kit: DriverKit, log: Logger) {
     this.romId = romId;
     this.#kit = kit;
     this.#log = log;
-  }
-
-  get #unreachable(): boolean {
-    return this.#failures >= MAX_FAILURES;
   }
 
   add(attribute: string, endpoint: ScannedEndpoint): void {
@@ -39,18 +37,23 @@ export class ScannedDevice {
   answered(endpoint: ScannedEndpoint, value: number, readAt: Date): void {
     if (this.#unreachable) this.#log.info('a device answers again', { romId: this.romId });
     this.#failures = 0;
+    this.#unreachable = false;
     // Before the event, which then supersedes what driver-kit reads on "reachable again".
     this.#kit.setReachable(this.#tails(), true);
     endpoint.update(value, readAt);
   }
 
-  /** A scan in which no read of the device succeeded. */
+  /**
+   * A scan in which no read of the device succeeded. It may have read only some endpoints
+   * (`scanFactor`), so the device stays reachable while the latest read of any other one succeeded.
+   */
   failed(): void {
     this.#failures += 1;
-    if (!this.#unreachable) return;
-    if (this.#failures === MAX_FAILURES) {
+    if (!this.#unreachable) {
+      if (this.#failures < MAX_FAILURES) return;
+      if ([...this.endpoints.values()].some((endpoint) => endpoint.fresh)) return;
+      this.#unreachable = true;
       this.#log.warn('a device does not answer', { romId: this.romId });
-      for (const endpoint of this.endpoints.values()) endpoint.markStale();
     }
     this.#kit.setReachable(this.#tails(), false);
   }
