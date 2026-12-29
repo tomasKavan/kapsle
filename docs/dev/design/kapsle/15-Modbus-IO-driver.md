@@ -87,7 +87,7 @@ bus load   = 19.2/200 + 19.2/5000    = 10 %
 
 It logs a warning, and never refuses to start, when:
 
-- **the cycle time is over 625 ms** and a unit of the line binds `unipi.sectionWatchdog` (12 §11.2). That is 25 % (research/08 §6) of 2500 ms, the factory default of the master watchdog timeout (research/06 §2.8). A line saturated by scans can starve the refresh of a healthy unit's watchdog until it fires (issue #123 of EVOK).
+- **the cycle time is over 625 ms** and a unit of the line binds `unipi.sectionWatchdog` (12 §11.2). That is 25 % (research/08 §6) of 2500 ms, the factory default of the master watchdog timeout (research/02 §4.8). A line saturated by scans can starve the refresh of a healthy unit's watchdog until it fires (issue #123 of EVOK).
 - **the bus load is over 50 %.**
 
 Rules:
