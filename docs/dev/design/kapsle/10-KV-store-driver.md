@@ -156,10 +156,10 @@ class FakeKv {                                      // a peer for FakeMessaging 
   fail(method: KvMethod, error: ResponseError, times = 1): void   // the next `times` calls of `method` answer `error`
 }
 
-const kv = new FakeKv({ 'adopted.28-0001': { enabled: ['temperature'] } })
+const kv = new FakeKv({ 'adopted.2867C6697351FF': { label: 'Boiler room' } })
 ctx.messaging.peer('kv', kv)
-await driver.remove('28-0001')
-expect(kv.data.has('adopted.28-0001')).toBe(false)
+await driver.remove('2867C6697351FF')
+expect(kv.data.has('adopted.2867C6697351FF')).toBe(false)
 ```
 
 Behavioural, one namespace: the caller's. The origin namespacing of §4 is not modelled. It answers as §3 says: `get` of a missing key is `domain-error`/`key-not-found`, `has` never errors, `delete` of a missing key resolves, `set` echoes, `batch` applies in order and all or nothing, a non-string key is `bad-payload`.

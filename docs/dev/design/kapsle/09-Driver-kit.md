@@ -605,10 +605,10 @@ await kit.checkRefs(schema, { sources: { button: ['ext1:DI.01', 'ext1:DI.99'] } 
 - A stored id whose object later disappears is the consumer's business (20 §8's `device-removed`), never the schema's.
 
 ```
-UI   → CALL ow1:$refs { type: 'onewire.candidate' }   → [ { id: '28-0316a2794bff', label: 'DS18B20 · new' } ]
-UI   → CALL ow1:store { romId: '28-0316a2794bff' }
+UI   → CALL ow1:$refs { type: 'onewire.candidate' }   → [ { id: '2867C6697351FF', label: 'DS18B20 · new' } ]
+UI   → CALL ow1:store { romId: '2867C6697351FF' }
 ow1  → codec ✓ → checkRefs → has ✓ → adopt
-UI   → CALL ow1:store { romId: '28-ffff' }             → bad-payload "romId: unknown onewire.candidate '28-ffff'"
+UI   → CALL ow1:store { romId: '28FFFF' }              → bad-payload "romId: unknown onewire.candidate '28FFFF'"
 ```
 
 A filter that depends on another field of the same form — a DALI gear on the bus picked above it — is not designed: nothing needs it yet.

@@ -17,7 +17,7 @@ This file covers the header of every definition and the Modbus body. The 1-Wire 
 
 - An id is looked up in one place only. `custom/…` is never a plugin, any other id is never a file.
 - `<transport>` is `modbus` or `onewire`. `<vendor>` and `<device>` match `[a-z0-9][a-z0-9._-]*`, so an id cannot leave its directory.
-- There is no merge and no override. To change a shipped definition, copy it under a `custom/` id.
+- There is no merge and no override. To change a shipped definition, copy it under a `custom/` id. A config names no id for a 1-Wire chip: 16 §4 says which definition its family code gets.
 - `hw-definitions` owns the `hw-definition` kind. Its guard checks that `file` is a path inside the package (04 §5.1).
 
 ## 3. The file
@@ -66,13 +66,14 @@ features:
 | `transport` | yes | the transport segment of the id |
 | `vendor`, `device`, `name` | yes | what `typeInfo` answers (12 §11.4) |
 | `handshake` | Modbus only, yes | a `modbus-handshake` plugin or `none` (12 §10) |
-| `identifies` | no | `models`, `boardCodes` (two hex digits), `hardwareId`, `minFirmware`; 1-Wire: `familyCode` |
-| `census` | no | channel counts `di`, `do`, `ro`, `ai`, `ao`, read by the handshake |
+| `identifies` | Modbus: no; 1-Wire: yes | Modbus: `models`, `boardCodes` (two hex digits), `hardwareId`, `minFirmware`; 1-Wire: `familyCode` (two hex digits) |
+| `census` | Modbus only, no | channel counts `di`, `do`, `ro`, `ai`, `ao`, read by the handshake |
 | `provenance` | no | where the file came from; never read |
-| `blocks`, `features` | yes | §3.2, §3.3 |
-| `groups` | no | 12 §4 |
+| `blocks` | Modbus only, yes | §3.2 |
+| `features` | yes | §3.3; 1-Wire: 16 §4 |
+| `groups` | Modbus only, no | 12 §4 |
 
-- An unknown key is rejected, at every level except inside `provenance`.
+- An unknown key is rejected, at every level except inside `provenance`. A Modbus only key is unknown in a 1-Wire file.
 - One file is one definition. `minFirmware` is the lowest firmware it is valid for; the handshake refuses an older board.
 
 ### 3.2. Blocks
@@ -241,6 +242,9 @@ type Loaded<T> = { readonly ok: true; readonly value: T } | { readonly ok: false
 /** Read one file and check everything that needs no DeviceType. */
 function loadDefinition(id: string, deps: LoaderDeps): Promise<Loaded<UnresolvedDefinition>>;
 
+/** Read and check one 1-Wire chip file (16 §4). Nothing is left to resolve. */
+function loadChipDefinition(id: string, deps: LoaderDeps): Promise<Loaded<ChipDefinition>>;
+
 /** Check the features against their DeviceTypes and compute every address. `types` is keyed by kind. */
 function resolveDefinition(def: UnresolvedDefinition, types: ReadonlyMap<string, DeviceType>): Loaded<ResolvedDefinition>;
 
@@ -299,7 +303,19 @@ interface ResolvedAddress {
 }
 ```
 
+```ts
+interface ChipDefinition {
+  readonly id: string; readonly transport: 'onewire';
+  readonly vendor: string; readonly device: string; readonly name: string;
+  readonly identifies: { readonly familyCode: string };      // upper case, however it is written
+  readonly features: readonly ChipFeature[];
+}
+interface ChipFeature { readonly kind: string; readonly attribute: string; readonly disabled: boolean }   // false when not written
+```
+
 Every call returns new, frozen objects. Nothing is cached in the package.
+
+Each `load…` function takes files of its own transport only; for the other one it reports `type` at `transport`. A driver passes `ctx.configDir` (05 §10) as `configDir`.
 
 A driver does not call `resolveDefinition` itself: `HwModbusKit.resolveDefinition` (12 §13) finds the `DeviceType`s and calls it.
 
@@ -324,10 +340,13 @@ Every issue of a file is reported at once. `path` points into the file; `code` i
 | `hw.not-writable` | `inputReg` or `discreteInput` on a writable field | `resolveDefinition` |
 | `hw.encoding` | §3.5: a type mismatch, `scale` on `bool`; §4: `scale` on the member of `nonZero` | `resolveDefinition` |
 | `hw.not-read` | a value with no read address in a block, or split over two blocks | `resolveDefinition` |
+| `hw.attribute` | an `attribute` that two features of a chip have | `loadChipDefinition` |
 
-Only a file that does not exist is `hw.not-found`. Any other read error (`EACCES`, …) is not an issue of the file: `loadDefinition` rejects.
+`loadChipDefinition` also checks `hw.not-found`, `hw.yaml`, `hw.id` and the dot of `hw.kind`.
 
-A driver treats any issue as fatal at `configure()` (14 §6, 15 §9).
+Only a file that does not exist is `hw.not-found`. Any other read error (`EACCES`, …) is not an issue of the file: the `load…` function rejects.
+
+A driver treats any issue as fatal at `configure()` (14 §6, 15 §9, 16 §4).
 
 ## 7. Testing
 
@@ -344,6 +363,7 @@ Tier 1 (`basics/03-Testing.md`) only, with `FakePluginRegistry` and a fake `read
 - The end of a block (§3.2): one whose last address is 65535 loads, one that ends a register or a bit later is `hw.block`.
 - A read error other than a missing file rejects.
 - Two loads of one file give two equal, frozen objects.
+- `loadChipDefinition` (§5): the two files of 16 §4 load, from a plugin and from a `custom/` id; `familyCode: "1d"` gives `1D`; one fixture per rule it checks; a missing `familyCode` is `required`, one that is not two hex digits is `type`; `handshake`, `blocks` and a feature's `count` are `unknown-field`; each function reports a file of the other transport.
 
 ## 8. Open
 
