@@ -94,12 +94,20 @@ const INSTRUMENTS = ['simulator', 'rig'];
 const TESTING_PATH = '(^|/)(packages|node_modules/@kapsle)/[^/]+/(src|dist)/testing([/.]|$)';
 
 /**
- * Edges that are neither allowed nor forbidden yet, and are therefore left unruled
- * rather than decided by omission.
+ * Plugin packages take the host for types only (04 §3), so their manifest lists the
+ * edges above in `devDependencies`, never in `dependencies`.
  */
-const UNDECIDED_DEPS = {
-  unipi: ['driver-onboard'], // bundled into @kapsle/unipi by publishing, maybe also by import
-};
+const PLUGIN_PACKAGES = [
+  'driver-onboard',
+  'unipi',
+  'home',
+  'driver-almanac',
+  'driver-ism8i',
+  'driver-mimb19n',
+  'driver-central-heating',
+  'driver-rainwater',
+  'driver-airgenio',
+];
 
 /**
  * A driver's own code never imports `home`; only its `home/` subpath does, for the
@@ -158,11 +166,24 @@ function assertManifestsMatchTable() {
   }
 
   for (const pkg of PACKAGES.filter((name) => ON_DISK.has(name))) {
-    const declared = Object.keys(require(`./packages/${pkg}/package.json`).dependencies ?? {})
-      .filter((name) => name.startsWith('@kapsle/'))
-      .map((name) => name.slice('@kapsle/'.length));
+    const manifest = require(`./packages/${pkg}/package.json`);
+    const ours = (block) =>
+      Object.keys(manifest[block] ?? {})
+        .filter((name) => name.startsWith('@kapsle/'))
+        .map((name) => name.slice('@kapsle/'.length));
+    const isPlugin = PLUGIN_PACKAGES.includes(pkg);
+    const block = isPlugin ? 'devDependencies' : 'dependencies';
+    const declared = ours(block);
 
-    const permitted = new Set([...WORKSPACE_DEPS[pkg], ...(UNDECIDED_DEPS[pkg] ?? [])]);
+    if (isPlugin) {
+      for (const dep of ours('dependencies')) {
+        problems.push(
+          `packages/${pkg}/package.json declares @kapsle/${dep} in dependencies; a plugin package takes it for types only, so devDependencies`,
+        );
+      }
+    }
+
+    const permitted = new Set(WORKSPACE_DEPS[pkg]);
     const testOnly = TEST_DEPS[pkg] ?? [];
 
     for (const dep of declared) {
@@ -179,16 +200,13 @@ function assertManifestsMatchTable() {
     for (const dep of WORKSPACE_DEPS[pkg].filter((name) => ON_DISK.has(name))) {
       if (!declared.includes(dep)) {
         problems.push(
-          `packages/${pkg}/package.json does not declare @kapsle/${dep}, which the DAG allows`,
+          `packages/${pkg}/package.json does not declare @kapsle/${dep} in ${block}, which the DAG allows`,
         );
       }
     }
 
-    const declaredDev = Object.keys(
-      require(`./packages/${pkg}/package.json`).devDependencies ?? {},
-    );
     for (const dep of testOnly.filter((name) => ON_DISK.has(name))) {
-      if (!declaredDev.includes(`@kapsle/${dep}`)) {
+      if (!ours('devDependencies').includes(dep)) {
         problems.push(
           `packages/${pkg}/package.json does not declare @kapsle/${dep} in devDependencies, which the DAG allows for tests`,
         );
@@ -207,12 +225,7 @@ function assertManifestsMatchTable() {
 assertManifestsMatchTable();
 
 const layeringRules = PACKAGES.map((pkg) => {
-  const allowed = new Set([
-    pkg,
-    ...WORKSPACE_DEPS[pkg],
-    ...(UNDECIDED_DEPS[pkg] ?? []),
-    ...(TEST_DEPS[pkg] ?? []),
-  ]);
+  const allowed = new Set([pkg, ...WORKSPACE_DEPS[pkg], ...(TEST_DEPS[pkg] ?? [])]);
   const forbidden = PACKAGES.filter((other) => !allowed.has(other));
   const permitted =
     WORKSPACE_DEPS[pkg].length > 0 ? WORKSPACE_DEPS[pkg].join(', ') : 'nothing of ours';
