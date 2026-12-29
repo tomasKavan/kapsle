@@ -2,22 +2,32 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 
-import { driverKit } from '@kapsle/driver-kit';
+import { driverKit, type SensorScalar, type SensorTemp } from '@kapsle/driver-kit';
 import {
   address,
   createKit,
   driverId,
+  isDriverKitIntrospection,
   millis,
   tail,
+  type DevicePlugin,
+  type DriverKitIntrospection,
   type ModuleDescriptor,
   type ModuleInstance,
   type Response,
 } from '@kapsle/module-sdk';
-import { fakeContext, FakePluginRegistry, type FakeContext } from '@kapsle/module-sdk/testing';
+import {
+  fakeContext,
+  FakeKv,
+  FakePluginRegistry,
+  type FakeContext,
+} from '@kapsle/module-sdk/testing';
 
 import { discoverDevice } from '../discover-device.js';
 import type { OnewireConfig } from '../onewire-config.js';
 import { createOnewirePlugin } from '../onewire-plugin.js';
+import { removeDevice } from '../remove-device.js';
+import { storeDevice } from '../store-device.js';
 import { FakeOwserver } from './fake-owserver.js';
 
 /** The body of a response; `driver-onewire` may not import `client`, which names the type. */
@@ -55,6 +65,25 @@ export const DS2438: Chip = {
     { kind: 'sensor.humidity', attribute: 'HIH4000/humidity', disabled: true },
   ],
 };
+
+// `driver-kit` exports its sensor types through the manifest only; these have their shape (09 §3.14).
+const sensorTemp: DevicePlugin<SensorTemp['fields']> = ({
+  device,
+  channel,
+  optional,
+  polled,
+  Values,
+}) =>
+  device('sensor.temp', {
+    '@': polled({ value: Values.float32() }, { subscribe: true }),
+    valid: optional(polled({ value: Values.bool() }, { subscribe: true })),
+    intervalS: optional(channel(Values.uint16())),
+  });
+
+const sensor =
+  (kind: string): DevicePlugin<SensorScalar['fields']> =>
+  ({ device, polled, Values }) =>
+    device(kind, { '@': polled({ value: Values.float32() }, { subscribe: true }) });
 
 /** The chip file of 16 §4; JSON is YAML. */
 export function chipFile({ id, familyCode, name, features }: Chip): string {
@@ -126,11 +155,14 @@ export interface World {
   /** The text of `autogen-onewire.yaml`; absent: no file. */
   readonly autogen?: string;
   readonly bus?: FakeOwserver;
+  /** The kv-store of the instance; give the same one again for a restart. */
+  readonly kv?: FakeKv;
 }
 
 export interface Built {
   readonly ctx: FakeContext;
   readonly bus: FakeOwserver;
+  readonly kv: FakeKv;
   readonly plugins: FakePluginRegistry;
   readonly configDir: string;
   /** Each call of the `owserver` factory. */
@@ -143,7 +175,14 @@ export async function create(world: World = {}): Promise<Built> {
   const configDir = await tempDir();
   const plugins = new FakePluginRegistry();
   // Every `DeviceType` the driver binds is a `device` plugin (09 §3.6).
-  plugins.add('device', 'onewire.discover', await discoverDevice(createKit('device')));
+  const kit = createKit('device');
+  plugins.add('device', 'onewire.discover', await discoverDevice(kit));
+  plugins.add('device', 'onewire.store', await storeDevice(kit));
+  plugins.add('device', 'onewire.remove', await removeDevice(kit));
+  plugins.add('device', 'sensor.temp', await sensorTemp(kit));
+  for (const kind of ['sensor.voltage', 'sensor.humidity']) {
+    plugins.add('device', kind, await sensor(kind)(kit));
+  }
   for (const chip of world.chips ?? [DS18B20, DS2438]) {
     const root = await tempDir();
     await put(join(root, 'chip.yaml'), chipFile(chip));
@@ -172,8 +211,10 @@ export async function create(world: World = {}): Promise<Built> {
     }),
   );
   const ctx = fakeContext({ plugins, configDir });
+  const kv = world.kv ?? new FakeKv();
+  ctx.messaging.peer(driverId('kv'), kv);
   const instance = descriptor.createInstance(ctx);
-  return { ctx, bus, plugins, configDir, endpoints, instance };
+  return { ctx, bus, kv, plugins, configDir, endpoints, instance };
 }
 
 /** The driver, configured and started. */
@@ -240,6 +281,44 @@ export async function refs(built: Built, filter?: Record<string, boolean>): Prom
   const payload = { type: 'onewire.candidate', ...(filter === undefined ? {} : { filter }) };
   const choices = list(body(await send(built, 'CALL', '$refs', payload)));
   return choices.map((choice) => field(choice, 'id')).sort();
+}
+
+/** `CALL store`. */
+export function store(built: Built, payload: Value): Promise<Response> {
+  return send(built, 'CALL', 'store', payload);
+}
+
+/** `CALL remove`. */
+export function remove(built: Built, romId: string): Promise<Response> {
+  return send(built, 'CALL', 'remove', { romId });
+}
+
+/** `discover`, then a `store` that has to succeed for each of `payloads`. */
+export async function adopt(built: Built, ...payloads: Value[]): Promise<void> {
+  await discover(built);
+  for (const payload of payloads) body(await store(built, payload));
+}
+
+export async function introspect(built: Built): Promise<DriverKitIntrospection> {
+  const answer = body(await send(built, 'GET', '$introspect'));
+  if (!isDriverKitIntrospection(answer)) throw new Error('not an introspection');
+  return answer;
+}
+
+/** The bound sensor devices as `<tail> <kind>`, sorted; the driver's own methods left out. */
+export async function sensors(built: Built): Promise<string[]> {
+  const { devices } = await introspect(built);
+  return devices
+    .filter(({ kind }) => kind.startsWith('sensor.'))
+    .map((device) => `${device.tail} ${device.kind}`)
+    .sort();
+}
+
+/** `GET $unreachable`, sorted. */
+export async function unreachable(built: Built): Promise<string[]> {
+  return list(body(await send(built, 'GET', '$unreachable')))
+    .map((at) => (typeof at === 'string' ? at : ''))
+    .sort();
 }
 
 /** What the driver emitted on `$health` (05 §3). */

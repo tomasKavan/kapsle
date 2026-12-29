@@ -51,6 +51,18 @@
         "id": "onewire.discover",
         "path": "./dist/discover-device.js",
         "export": "discoverDevice"
+      },
+      {
+        "kind": "device",
+        "id": "onewire.store",
+        "path": "./dist/store-device.js",
+        "export": "storeDevice"
+      },
+      {
+        "kind": "device",
+        "id": "onewire.remove",
+        "path": "./dist/remove-device.js",
+        "export": "removeDevice"
       }
     ]
   }
