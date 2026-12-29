@@ -98,7 +98,7 @@ To get each change, use [`client.subscribe`](../04-Configuration/04-01-WS-API.md
 | What you see | Meaning |
 |---|---|
 | `stale: true` | the last read failed; this is the old value |
-| `get` fails with `unreachable`, the address is in `OW1:$unreachable` | the sensor did not answer two scans in a row |
+| `get` fails with `unreachable`, the address is in `OW1:$unreachable` | the sensor stopped answering: two or more scans in a row failed and no value of it can be read. With `scanFactor` this can take longer |
 | `discover` fails with `unreachable`, `OW1:$health` is `degraded` | `owserver` does not answer; `detail` says why |
 
 kapsle keeps trying, and the values come back on their own.
