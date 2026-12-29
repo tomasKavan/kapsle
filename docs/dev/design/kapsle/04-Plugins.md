@@ -190,7 +190,7 @@ type ApiPlugin<C>    = Plugin<ModuleDescriptor<C>, ApiPluginKit>;      // ws
 
 - **The kit** is `CoreKit` plus the **owner kit** of the plugin's own kind (`KindDefinition.kit`, §5.1), and nothing from another kind. §5.2 names each. An owner kit holds what only that kind's plugins need:
   - `device`: the endpoint builders `device`, `reading`, `channel`, `method`, `optional`, `polled` (09 §3.3, §3.4).
-  - `driver`: one namespace per library a driver builds on — `driverKit` (09), `modbus` (11, 12), `line` (13).
+  - `driver`: one namespace per library a driver builds on — `driverKit` (09), `modbus` (11, 12; its members are in 12 §13), `line` (13).
   - `api` and `ws-extension`: the `ws` namespace of ws-kit (33).
   - the home kinds: `home` (19 §3).
 - **A namespace is a library's API**, documented where the library is. Its types come as every other type does, by `import type`.

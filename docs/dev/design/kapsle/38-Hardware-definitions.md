@@ -317,6 +317,14 @@ Every call returns new, frozen objects. Nothing is cached in the package.
 
 Each `load…` function takes files of its own transport only; for the other one it reports `type` at `transport`. A driver passes `ctx.configDir` (05 §10) as `configDir`.
 
+A built-in driver imports the `load…` function. A driver in a plugin package takes only types from this package (04 §5.1a) and gets `loadDefinition` from the `modbus` namespace of its kit (12 §13):
+
+```ts
+// readFile of node:fs/promises
+const { plugins, configDir } = ctx;
+const loaded = await modbus.loadDefinition('modbus/unipi/xs11', { plugins, configDir, readFile: (path) => readFile(path, 'utf8') });
+```
+
 A driver does not call `resolveDefinition` itself: `HwModbusKit.resolveDefinition` (12 §13) finds the `DeviceType`s and calls it.
 
 ## 6. Load checks

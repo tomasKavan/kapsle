@@ -599,7 +599,7 @@ A device that isn't Unipi's, whose definition we ship in `hw-definitions` under 
 
 This file's home is `packages/modbus-kit` — the same package as `ModbusTransport` and `MODBUS_RAW` (11) — not a package of its own. That's a deliberate widening of what was, until this file, a strictly wire-protocol-only boundary: `modbus-kit` now depends on `driver-kit` and `hw-definitions`, where it previously depended on neither, and its own `README.md` is amended accordingly. The split stays visible in the source tree (`packages/modbus-kit/src/hw-modbus-kit/`) even though the DAG can no longer enforce it as a package edge — `packages/modbus-kit`'s own internal organization is what carries the boundary now, not `.dependency-cruiser.cjs`.
 
-`driver-onboard` (14) and `driver-modbus-io` (15) own transport lifecycle (`open`/`close`) and unit/line topology; for each unit they call `resolveDefinition()` and `bindDefinition()` at `configure()`, then `handshake()` until it succeeds, then `markReady()`. They never call `bindDevice` or touch a register address directly. Their DAG entry is `['module-sdk', 'driver-kit', 'modbus-kit', 'hw-definitions']`: `driver-kit` for the `DriverKit` they hand to the binder (§13), `hw-definitions` for id/config resolution (naming which definition a `unit:` config key points at), even though every actual binding call goes through `modbus-kit`.
+`driver-onboard` (14) and `driver-modbus-io` (15) own transport lifecycle (`open`/`close`) and unit/line topology; for each unit they call `resolveDefinition()` and `bindDefinition()` at `configure()`, then `handshake()` until it succeeds, then `markReady()`. They never call `bindDevice` or touch a register address directly. Their DAG entry is `['module-sdk', 'driver-kit', 'modbus-kit', 'hw-definitions']`: `driver-kit` for the `DriverKit` they hand to the binder (§13), `hw-definitions` for loading the definition a `unit:` config key points at, even though every actual binding call goes through `modbus-kit`. `driver-onboard` is in a plugin package: it takes only types from these packages and loads through its kit (§13).
 
 ## 13. The complete interface
 
@@ -636,9 +636,16 @@ function createHwModbusKit(
   tx: ModbusTransport,                       // one per owning driver instance — embedded, 11 §7
   deps: { clock: Clock; calendar: CalendarClock; log: Logger; plugins: PluginRegistry },   // `plugins` is `ctx.plugins` (05 §10) — what resolveBinder/resolveHandshake reach through
 ): HwModbusKit;
+
+/** The `modbus` namespace of the driver kit (04 §5.1a). */
+interface ModbusLib {
+  readonly createModbusTransport: typeof createModbusTransport;   // 11 §4
+  readonly createHwModbusKit: typeof createHwModbusKit;
+  readonly loadDefinition: typeof loadDefinition;                 // the function of `hw-definitions`, unchanged — 38 §5
+}
 ```
 
-`kit` is the owning driver's `DriverKit` (09): 14 and 15 are driver-kit drivers like any other, and use `hw-modbus-kit` for the Modbus side. A driver plugin gets `createHwModbusKit` from the `modbus` namespace of the driver kit (04 §5.1a); a built-in imports it. The driver creates `createHwModbusKit(kit, tx, deps)` once, binds every unit, then calls `kit.attach()` once (09 §3.10).
+`kit` is the owning driver's `DriverKit` (09): 14 and 15 are driver-kit drivers like any other, and use `hw-modbus-kit` for the Modbus side. A driver plugin gets `createHwModbusKit` and `loadDefinition` from the `modbus` namespace of the driver kit; a built-in imports them. The driver creates `createHwModbusKit(kit, tx, deps)` once, binds every unit, then calls `kit.attach()` once (09 §3.10).
 
 ## 14. Testing
 
@@ -663,6 +670,7 @@ Tier 1, against a fixture `ResolvedDefinition` and a `FakeModbusTransport` (11 �
 - A set type that has no value for a variant (§11.1): the `SET` writes the mode only, and `GET` answers the variant with its measured value.
 - A `channel` on the mode register of a `reading` (§11.1): a `SET` writes this register only, both fields answer the new mode, and the reading emits it once, before the next scan. A mode the channel excludes answers `bad-payload` and sends nothing. While the register holds a code without an option, a `SET` still works and makes the device reachable again.
 - Handshake dispatch: `handshake: none` never issues a wire call, asserted against the fixture transport's own call log, and skips the firmware check along with identity; a `handshake` name that is no plugin is fatal before any wire traffic; a fixture `modbus-handshake` plugin resolves and runs.
+- The `modbus` namespace (§13), tested in `main`: the factory of a driver plugin gets every member of `ModbusLib`, and `loadDefinition` is the function `hw-definitions` exports.
 - Binder resolution: a fixture `modbus-binder` plugin resolves and binds; a kind with no binder plugin takes the generic walk.
 - Binder and walk in one device (§8): a fixture kind with a `channel`, a subscribed `reading` and a `method`, whose binder returns the `method` only, binds; `GET`, `SET` and the event of the value fields work as without a binder, a refused `SET` answers as §7 says, and the `CALL` reaches the binder. A value field the binder returns never reaches the walk. A required `method` it does not return is fatal at `bindDevice()`.
 - A failed `CALL` (§8): a fixture binder's method that writes one coil through `outcomeOf` gives the answer of each row of the table of §7 but the first, with the exception in `detail`. Before `markReady()` the `CALL` answers `unreachable` and sends nothing (§13).

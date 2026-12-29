@@ -161,7 +161,7 @@ Zero onboard sections (the Gate) is legal — `devices: []`.
 
 ## 8. Binding and rates
 
-Delegated entirely to [`hw-modbus-kit`](12-Hw-modbus-kit.md): this driver opens one `ModbusTransport` per instance, calls `resolveDefinition(def)` and `bindDefinition(unit, resolved, rates, unitLabel)` once per unit (§2), runs the handshake loop (§5, §6) and calls `markReady()` on success, and holds whatever `BoundDefinition` comes back until `stop()`. A section is a level-1 group (12 §4) labelled `Section <unit> · <definition name>` — "Section 2 · Patron M527 board".
+Delegated entirely to [`hw-modbus-kit`](12-Hw-modbus-kit.md): this driver opens one `ModbusTransport` per instance, loads each definition with `loadDefinition` of its kit's `modbus` namespace (12 §13), calls `resolveDefinition(def)` and `bindDefinition(unit, resolved, rates, unitLabel)` once per unit (§2), runs the handshake loop (§5, §6) and calls `markReady()` on success, and holds whatever `BoundDefinition` comes back until `stop()`. A section is a level-1 group (12 §4) labelled `Section <unit> · <definition name>` — "Section 2 · Patron M527 board".
 
 The unit is the section, so it is the first tail segment — `PLC:1.unipi.di.01`, `PLC:2.unipi.ro.01` (12 §4). Each configured unit also gets `<unit>.typeInfo` (12 §11.4), bound by `bindTypeInfo()` at `configure()` from config alone, so it answers before the unit's handshake succeeds.
 
