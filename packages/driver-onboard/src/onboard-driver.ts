@@ -1,12 +1,7 @@
 import { readFile } from 'node:fs/promises';
 
 import type { DriverKit, DriverKitLib } from '@kapsle/driver-kit';
-// TODO(#362): a plugin takes the host for types only (04 §5.1a), and no kit holds the loader.
-import {
-  loadDefinition,
-  type ResolvedDefinition,
-  type UnresolvedDefinition,
-} from '@kapsle/hw-definitions';
+import type { ResolvedDefinition, UnresolvedDefinition } from '@kapsle/hw-definitions';
 import type {
   BoundDefinition,
   HwModbusKit,
@@ -105,7 +100,7 @@ export class OnboardDriver implements ModuleInstance<OnboardConfig> {
 
   async #load(hw: HwModbusKit, id: string): Promise<Pick<Unit, 'def' | 'resolved'>> {
     const { plugins, configDir } = this.#ctx;
-    const loaded = await loadDefinition(id, {
+    const loaded = await this.#modbus.loadDefinition(id, {
       plugins,
       configDir,
       readFile: (path) => readFile(path, 'utf8'),
@@ -117,6 +112,17 @@ export class OnboardDriver implements ModuleInstance<OnboardConfig> {
         ({ path, code, message }) => `${path.join('.')} ${code}: ${JSON.stringify(message)}`,
       );
       throw new Error(`definition "${id}" cannot be used: ${issues.join('; ')}`);
+    }
+    // A name that is no plugin must not reach the retry loop (12 §10).
+    const { handshake } = loaded.value;
+    if (handshake !== 'none') {
+      try {
+        await hw.resolveHandshake(handshake);
+      } catch (error) {
+        throw new Error(`definition "${id}", handshake "${handshake}": ${String(error)}`, {
+          cause: error,
+        });
+      }
     }
     return { def: loaded.value, resolved: resolved.value };
   }
