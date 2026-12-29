@@ -34,13 +34,35 @@ export async function loadUnit(
         readFile: (path) => readFile(path, 'utf8'),
       }),
     );
+    // Each plugin on its own first: what a failing package throws need not name it (15 §11).
+    for (const kind of new Set(definition.features.map((feature) => feature.kind))) {
+      if (plugins.has('modbus-binder', kind)) {
+        await named(`modbus-binder "${kind}"`, hw.resolveBinder(kind));
+      }
+    }
     const resolved = valueOf(await hw.resolveDefinition(definition));
-    if (definition.handshake !== 'none') await hw.resolveHandshake(definition.handshake);
+    const { handshake } = definition;
+    if (handshake !== 'none') {
+      await named(`modbus-handshake "${handshake}"`, hw.resolveHandshake(handshake));
+    }
     return { unit, definition, resolved };
   } catch (error) {
-    const detail = error instanceof Error ? error.message : String(error);
-    throw new Error(`unit ${String(unit)}, definition "${id}": ${detail}`, { cause: error });
+    throw new Error(`unit ${String(unit)}, definition "${id}": ${messageOf(error)}`, {
+      cause: error,
+    });
   }
+}
+
+async function named(plugin: string, loading: Promise<unknown>): Promise<void> {
+  try {
+    await loading;
+  } catch (error) {
+    throw new Error(`${plugin}: ${messageOf(error)}`, { cause: error });
+  }
+}
+
+function messageOf(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
 }
 
 function valueOf<T>(loaded: Loaded<T>): T {
