@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { FakeOwserver } from './testing/fake-owserver.js';
 import {
+  adopt,
   body,
   boot,
   cleanUp,
@@ -12,6 +13,7 @@ import {
   MANUAL,
   pass,
   refs,
+  remove,
   send,
   type Built,
 } from './testing/onewire-fixtures.js';
@@ -159,5 +161,53 @@ describe('the candidate list', () => {
 
     expect(await refs(built, { resolved: true })).toEqual([ids.thermometer]);
     expect(await refs(built, { adopted: true })).toEqual([]);
+  });
+});
+
+describe('adopted candidates', () => {
+  it('[16 §5] an adopted device is listed as such; off the bus: still listed, not `present`', async () => {
+    const fake = bus(THERMOMETER);
+    const built = await boot({ bus: fake });
+    await adopt(built, { romId: ids.thermometer });
+
+    expect(await discover(built)).toEqual([
+      expect.objectContaining({ romId: ids.thermometer, present: true, adopted: true }),
+    ]);
+
+    fake.remove(THERMOMETER);
+
+    expect(await discover(built)).toEqual([
+      expect.objectContaining({ romId: ids.thermometer, present: false, adopted: true }),
+    ]);
+  });
+
+  it('[16 §5] `$refs` with `adopted` lists adopted devices only, `resolved` no unresolved one', async () => {
+    const built = await boot({ bus: bus(THERMOMETER, MULTI, UNKNOWN) });
+    await adopt(built, { romId: ids.thermometer });
+
+    expect(await refs(built, { adopted: true })).toEqual([ids.thermometer]);
+    expect(await refs(built, { resolved: true })).toEqual([ids.multi, ids.thermometer]);
+
+    body(await remove(built, ids.thermometer));
+
+    expect(await refs(built, { adopted: true })).toEqual([]);
+  });
+
+  it('[16 §5.1] `enabled` of a feature is as `store` left it', async () => {
+    const built = await boot({ bus: bus(MULTI) });
+
+    await adopt(built, {
+      romId: ids.multi,
+      endpoints: { VDD: { enabled: false }, 'HIH4000/humidity': { enabled: true } },
+    });
+
+    const definition: unknown = expect.objectContaining({
+      features: [
+        { attribute: 'temperature', kind: 'sensor.temp', enabled: true },
+        { attribute: 'VDD', kind: 'sensor.voltage', enabled: false },
+        { attribute: 'HIH4000/humidity', kind: 'sensor.humidity', enabled: true },
+      ],
+    });
+    expect(await discover(built)).toEqual([expect.objectContaining({ definition })]);
   });
 });
