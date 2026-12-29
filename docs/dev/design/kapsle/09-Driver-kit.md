@@ -323,7 +323,10 @@ interface DriverKit {
   registerRefType(type: string, ref: RefType): void;                                          // §3.13 — a duplicate type is fatal
   checkRefs(schema: ValueSchema, value: Value): Promise<readonly RefFailure[]>;               // §3.13 — empty ⇒ every ref resolves
   setReachable(tails: readonly Tail[], reachable: boolean): void;                             // §3.15
+  setHealth(state: HealthState, detail?: string): void;                                       // §3.16
 }
+
+type HealthState = 'ok' | 'degraded' | 'offline';   // 05 §3
 ```
 
 `bindDevice` itself stays synchronous, and takes an already-resolved `DeviceType` — resolving one from a `kind` is always a separate, earlier step, never something `bindDevice` does on a caller's behalf. A driver resolves its types in `configure()` — `const DI = await kit.resolveDeviceKind<DI>('DI')`, with `DI` the type the device's package exports by `import type` — and binds afterwards. `12`'s generic walk, resolving a YAML feature's `kind`, is the same call without a type. `resolveDeviceKind` is a thin wrapper over `ctx.plugins.resolve('device', kind)` (04 §6.2, 05 §10). `isDeviceType` is the guard of the `device` kind, which `module-sdk` defines (04 §5.2):
@@ -648,6 +651,23 @@ kit.setReachable(['2.ro.01', '2.ai.01'], true);    // the list is [], current va
 - On `setReachable(…, true)` the current value of each subscribeable field is emitted, as for a new binding (§7).
 - Following the list is optional. A consumer that doesn't keeps a channel's last value.
 
+### 3.16. Health — the driver as a whole
+
+A driver tells driver-kit its state. Driver-kit serves it on `$health` (05 §3) and keeps `since`.
+
+```ts
+kit.setHealth('ok');                                        // in configure() or start(), before attach()
+// GET OW:$health  → { state: 'ok', since: … }
+kit.setHealth('degraded', 'owserver does not answer');      // emits { state: 'degraded', since: <now>, detail: 'owserver does not answer' }
+kit.setHealth('degraded', 'owserver refuses the connection');   // emits the new detail, `since` stays
+kit.setHealth('ok');                                        // emits { state: 'ok', since: <now> }
+```
+
+- Each call gives the whole value: without `detail` there is none.
+- A call that changes neither `state` nor `detail` emits nothing.
+- Until the first call, a `GET` of `$health` answers `unknown-address`: driver-kit never says `ok` for a driver that did not.
+- What each state means, and combining several sources into one, is the driver's. Example: 18 §7.2.
+
 ## 4. Introspection payload
 
 `driver-kit` is what fills in the rest of both forms — `IntrospectionBase` (05 §5) and `IntrospectionChangeBase` (05 §6) — once `type: 'driver-kit'` is on them. `driverId` and `driverTypeName` are `ctx.id` and `ctx.type` (05 §10):
@@ -851,6 +871,7 @@ Tier 1 (unit; `basics/03-Testing.md`), against `driver-kit`'s own fixtures — a
 - `followIntrospection` (§6): delivers a `full` first, then each `change` in order; against a fixture source that drops a change, it calls `get(since)` and delivers the merged `change`; after a fixture restart (new epoch), it delivers a `full`.
 - `watchDevice` (§6): calls `onResult` once, immediately; again exactly once when a later answer flips `check`'s result; never re-runs `check` for a `change` that doesn't name its tail; `false` while its tail is in `$unreachable`.
 - Reachability (§3.15): `$unreachable` answers and emits the whole list; a repeated call emits nothing; `unbindDevice` removes the tail; a listed device's channel `GET` answers `unreachable` without calling `onGet`, its reading still answers, a `SET` reaches the handler; back to reachable emits the current values.
+- Health (§3.16): `GET $health` is `unknown-address` before the first `setHealth`, then answers the last value, one set before `attach()` too; a new `state` emits with a new `since`; a new `detail` alone emits with the old `since`; a repeated call emits nothing; a call without `detail` removes it.
 - Refs (§3.13): `$refs` answers `list(filter)`; an unknown type is `bad-payload`; `checkRefs` reports every unresolved ref inside nested structs and arrays, each with its `path`, and nothing for a valid value; with `has` omitted it falls back to `list`, called once per type and filter; registering one type twice is fatal.
 
 ### 8.1. Fakes
