@@ -37,8 +37,8 @@ const events = ({ ctx }: Built, at: string): unknown[] =>
     .filter((event) => String(event.address) === `self:${at}`)
     .map((event) => event.value);
 
-/** Every read takes `ms`, and the wire carries one at a time. */
-function slow(built: Built, ms: number) {
+/** Every read takes `ms`, and the wire carries one at a time; `ms` may differ from read to read. */
+function slow(built: Built, ms: number | ((nth: number) => number)) {
   const read = built.bus.read.bind(built.bus);
   const started: { romId: string; at: number }[] = [];
   const flying = new Map<string, number>();
@@ -50,8 +50,8 @@ function slow(built: Built, ms: number) {
     flying.set(key, count);
     most.atOnce = Math.max(most.atOnce, count);
     const answer = wire.then(async () => {
-      started.push({ romId, at: built.ctx.clock.now() });
-      await built.ctx.clock.sleep(millis(ms));
+      const nth = started.push({ romId, at: built.ctx.clock.now() }) - 1;
+      await built.ctx.clock.sleep(millis(typeof ms === 'number' ? ms : ms(nth)));
       flying.set(key, (flying.get(key) ?? 1) - 1);
       return read(romId, attribute);
     });
@@ -218,5 +218,34 @@ describe('auto-throttle', () => {
 
     expect(warnings(built)).toHaveLength(2);
     expect(warnings(built)[1]).toMatch(seconds(16));
+  });
+
+  it('[16 §7] cycles made uneven by `scanFactor` do not repeat the warning', async () => {
+    const built = await boot({ bus: bus() }, { ...MANUAL, scan: { intervalMs: 10_000 } });
+    slow(built, 4_000);
+    // Three reads in one cycle, four in the next: 12 s and 16 s.
+    await adopt(
+      built,
+      { romId: ID },
+      { romId: MID, endpoints: { [HIH]: { enabled: true, scanFactor: 2 } } },
+    );
+
+    await pass(built, 300_000);
+
+    expect(reads(built, HIH)).toBeGreaterThan(2);
+    expect(warnings(built)).toHaveLength(1);
+    expect(warnings(built)[0]).toMatch(seconds(10));
+  });
+
+  it('[16 §10] read times that vary from cycle to cycle do not repeat the warning', async () => {
+    const built = await boot({ bus: bus() }, { ...MANUAL, scan: { intervalMs: 10_000 } });
+    // Three reads a cycle: 12 s and 13.2 s in turn.
+    const { started } = slow(built, (nth) => (Math.floor(nth / 3) % 2 === 0 ? 4_000 : 4_400));
+    await adopt(built, { romId: ID }, { romId: MID });
+
+    await pass(built, 300_000);
+
+    expect(started.length).toBeGreaterThan(12);
+    expect(warnings(built)).toHaveLength(1);
   });
 });

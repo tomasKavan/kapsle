@@ -10,6 +10,7 @@ import {
   refs,
   send,
   sensors,
+  store,
   unreachable,
   type Built,
 } from './testing/onewire-fixtures.js';
@@ -115,6 +116,53 @@ describe('a device that stops answering', () => {
       value: 5.25,
       polled: { stale: false },
     });
+  });
+});
+
+/** A DS2438 whose temperature is read on every tenth tick only, `VDD` on every one. */
+async function mixed(): Promise<Built> {
+  const fake = new FakeOwserver().device(MULTI, { temperature: 19.25, VDD: 4.75 });
+  const built = await boot({ bus: fake });
+  await adopt(built);
+  body(await store(built, { romId: MID, endpoints: { temperature: { scanFactor: 10 } } }));
+  return built;
+}
+
+describe('mixed `scanFactor`', () => {
+  it('[16 §8] a device that answers stays reachable while only a broken attribute is due', async () => {
+    const built = await mixed();
+    const read = built.bus.read.bind(built.bus);
+    vi.spyOn(built.bus, 'read').mockImplementation((romId, attribute) =>
+      attribute === 'VDD' ? Promise.reject(new Error('broken')) : read(romId, attribute),
+    );
+    await pass(built, 10 * 60_000);
+
+    // Up to the third good read of the temperature; most ticks read `VDD` alone.
+    for (let tick = 10; tick <= 30; tick += 1) {
+      expect(await send(built, 'GET', `${MID}.temperature`), `tick ${String(tick)}`).toMatchObject({
+        ok: true,
+        body: { value: 19.25, polled: { stale: false } },
+      });
+      expect(await unreachable(built)).not.toContain(`${MID}.temperature`);
+      const broken = await send(built, 'GET', `${MID}.VDD`);
+      expect(broken).toMatchObject(broken.ok ? { body: { polled: { stale: true } } } : down);
+      await pass(built, 60_000);
+    }
+  });
+
+  it('[16 §8] a silent device becomes `unreachable` and stays so', async () => {
+    const built = await mixed();
+    await pass(built, 10 * 60_000);
+    built.bus.fail(MULTI);
+
+    // Both endpoints have failed twice by tick 30.
+    await pass(built, 20 * 60_000);
+
+    for (let tick = 30; tick <= 40; tick += 1) {
+      expect(await unreachable(built), `tick ${String(tick)}`).toEqual(TAILS);
+      for (const at of TAILS) expect(await send(built, 'GET', at)).toMatchObject(down);
+      await pass(built, 60_000);
+    }
   });
 });
 
