@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { createDriverKit, driverKit } from '@kapsle/driver-kit';
+import { loadDefinition } from '@kapsle/hw-definitions';
 import {
   address,
   checkValue,
@@ -61,6 +62,7 @@ function makeDriver() {
   const driver = new ModbusDriver(ctx, kit, {
     createModbusTransport: create,
     createHwModbusKit,
+    loadDefinition,
   });
 
   let handler: Handler | undefined;
