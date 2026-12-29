@@ -32,6 +32,14 @@
     "node": ">=24.0.0"
   },
   "kapsle": {
-    "manifest": 2
+    "manifest": 2,
+    "contributes": [
+      {
+        "kind": "driver",
+        "id": "onboard",
+        "path": "./dist/onboard-plugin.js",
+        "export": "onboardPlugin"
+      }
+    ]
   }
 }
