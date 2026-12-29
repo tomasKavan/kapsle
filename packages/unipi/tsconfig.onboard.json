@@ -1,0 +1,26 @@
+{
+  // The code of the driver `onboard`, built into this package (basics/01 §1.1). Compiled from
+  // the source of `driver-onboard`, so `unipi` imports nothing from it.
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "rootDir": "../driver-onboard/src",
+    "outDir": "dist/onboard",
+    "tsBuildInfoFile": ".onboard.tsbuildinfo"
+  },
+  "include": ["../driver-onboard/src/**/*.ts"],
+  "exclude": ["../driver-onboard/src/**/*.test.ts", "../driver-onboard/src/testing"],
+  "references": [
+    {
+      "path": "../module-sdk"
+    },
+    {
+      "path": "../driver-kit"
+    },
+    {
+      "path": "../modbus-kit"
+    },
+    {
+      "path": "../hw-definitions"
+    }
+  ]
+}

@@ -21,7 +21,13 @@ const DRIVER_KIT = new URL('../../../packages/driver-kit/', import.meta.url);
 /** The plugins of `@kapsle/unipi` and the `sensor.*` types. */
 async function plugins() {
   const ctx = fakeContext();
-  await contribute(ctx, UNIPI, () => Promise.resolve(unipi));
+  // Not the driver `onboard`: this case runs `modbus-io` only.
+  await contribute(
+    ctx,
+    UNIPI,
+    () => Promise.resolve(unipi),
+    (id) => id !== 'onboard',
+  );
   // `driver-kit` does not export these factories, so its source is loaded.
   await contribute(ctx, DRIVER_KIT, fromSource(DRIVER_KIT), (id) => id.startsWith('sensor.'));
   return ctx;

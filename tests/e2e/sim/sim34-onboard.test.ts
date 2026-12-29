@@ -94,6 +94,8 @@ async function unipiContext() {
     'modbus-handshake': () => createKit('modbus-handshake', { definition: handshakeKind }),
   };
   for (const { kind, id, export: name } of manifest.kapsle.contributes) {
+    // The driver is built by the test itself, over its own context.
+    if (kind === 'driver') continue;
     const factory = exported[name];
     if (kind === 'hw-definition') {
       if (!isDefinitionFactory(factory)) throw new Error(`no factory ${name}`);
@@ -141,7 +143,6 @@ async function daemon(dir: string, home: string, runtime: string, autogen: unkno
     'ws-kit',
     'api-ws',
     'unipi',
-    'driver-onboard',
     'driver-kv-store',
   ]) {
     await symlink(path.join(PACKAGES, name), path.join(builtInRoot, '@kapsle', name));
@@ -233,7 +234,7 @@ e2e(config, (test) => {
   );
 
   test(
-    '[14 §10] a simulated Patron input is read over the WS API (daemon, `source: autogen`)',
+    '[14 §10] a simulated Patron input is read over the WS API (daemon, `source: autogen`, `onboard` of `unipi`)',
     TIMEOUT,
     async ({ ctx }) => {
       const { sim, manual } = await section();

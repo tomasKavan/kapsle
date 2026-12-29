@@ -8,6 +8,9 @@
   "include": ["src/**/*.ts"],
   "references": [
     {
+      "path": "./tsconfig.onboard.json"
+    },
+    {
       "path": "../module-sdk"
     },
     {
