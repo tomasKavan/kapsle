@@ -60,22 +60,32 @@ Rules, checked at config-parse time, same class as 14 §2's:
 schema: 1
 generatedAt: 2026-09-24T10:03:00Z
 generatedBy: run.d
-fingerprint: "sha256:9c2a..."   # independent of autogen-onboard.yaml's own fingerprint — unrelated facts
 transport:
   kind: owserver
   host: 127.0.0.1
   port: 4304
 ```
 
-The same `autogen` (14 §4) writes it in the same run: two files, each fingerprinted separately, because the facts behind them are unrelated: onboard's fingerprint hashes product id and `CARDS`; this one hashes whether `owserver` is installed and whether the controller supports bus power control. One shared fingerprint would change for the wrong reason.
+The same `autogen` (14 §4) writes it in the same run, always with this `transport`. The one fact behind it is that `/usr/bin/owserver` exists, the program of the Debian package `owserver`:
 
-**This driver only reads the file**, from `ctx.configDir` (05 §10). It never runs `autogen` and does not check `fingerprint`:
+| `owserver` | `autogen` |
+|---|---|
+| installed | writes the file, on every controller 14 §4 accepts |
+| not installed | does not write it, which is no error; an older file stays |
+
+- After installing `owserver` later, the administrator runs `autogen` again (14 §4): no hardware changed, so `run.d` does not.
+- An `owserver` on another port or host needs `source: manual`.
+
+**This driver only reads the file**, from `ctx.configDir` (05 §10). It never runs `autogen`:
 
 - It is built into `kapsle` and knows no Unipi package, while `autogen` is in `kapsle-unipi`. The daemon could not write the file either (basics/01 §3.5).
 - After a hardware change `run.d` writes a new file and restarts the daemon (basics/01 §3.3.2).
 - A file that is missing or does not have the form above rejects `configure()`, naming its path and `kapsle-unipi`, which writes it. That is a configuration problem, not a bus that does not answer (§8).
 
-Scope stays bus-level only — host, port, power control — never a device list, exactly what classic EVOK's own `OWFS` autogen section ever emitted (research/03 §2). Autogen never described a 1-Wire sensor there either; that isn't something this design drops, it's something classic EVOK never had.
+The file has the endpoint only:
+
+- **No device list.** Classic EVOK's autogen never described a 1-Wire sensor either (research/03 §2).
+- **No power control.** The bus is switched by coil 1001 of section 1, which belongs to the onboard driver (14 §1), not to `owserver`.
 
 ## 4. The chip catalog
 

@@ -67,7 +67,7 @@ Rules, checked at config-parse time, needing no handshake — the same class as 
 schema: 1
 generatedAt: 2026-09-24T10:03:00Z
 generatedBy: run.d                  # run.d | manual — diagnostic only
-fingerprint: "sha256:3a1c..."       # hash of the raw facts (product id + CARDS string) that produced this file — diagnostic only, nothing compares it
+fingerprint: "sha256:3a1c..."       # SHA-256 of "<platform_id> <product_model>" (§4), here "0407 M527" — diagnostic only, nothing compares it
 transport:
   kind: modbus-tcp
   host: 127.0.0.1
@@ -75,10 +75,10 @@ transport:
 devices:
   - unit: 1
     definition: modbus/unipi/brain-s107
-    boardCode: "00"                 # diagnostic — which table row (§4) matched
+    boardCode: "00"                 # diagnostic — which board (§4) matched
   - unit: 2
-    definition: modbus/unipi/xs11
-    boardCode: "0A"
+    definition: modbus/unipi/board-4di5ro4ai4ao
+    boardCode: "13"
 ```
 
 `autogen` (§4) always runs as root, outside the daemon:
@@ -107,13 +107,31 @@ sudo node /usr/lib/kapsle/plugins/node_modules/@kapsle/unipi/dist/autogen.js
 
 What it does, each run:
 
-1. **Reads hardware facts.** Prefers self-read via `/run/unipi-plc/unipi-id/`, falling back to the `unipiid` binary. `/etc/default/unipitcp`'s `LISTEN_PORT`/`LISTEN_IP` are authoritative when present. Shells out to `unipiid card_description.<slot>` per Iris card, since `CARDS` only carries `<code>__<slot>`.
-2. **Resolves the family code and board-code table.** The product-id → board-code table (~40 entries) and the family-code map (`1: UNIPI1, 2: Gate, 3: Neuron, 6: CM40, 7: Patron, 15: Iris`) are owned outright here, replacing what evok's `60-evok-autogen.sh` hardcodes. They start from evok's tables (research/21).
-3. **Emits one `devices:` entry per detected section or card**, each `boardCode` matched against a shipped definition's own `identifies.boardCodes` (38 §3.1).
-4. **Resolves the transport endpoint** the same way evok's script does: `127.0.0.1:502` default, or `127.0.0.1:50200` unit 0 for Unipi 1.1.
-5. **Writes the file atomically** — temp file plus rename, never a partial write visible to a reader. Owner `root:kapsle`, mode `0640` (basics/01 §3.5), so the daemon can read it.
+1. **Reads the product** from `/run/unipi-plc/unipi-id/`. A file that is not there is asked from `unipiid <name>`, on `PATH` or in `/opt/unipi/tools/`. `unipiid` exits 0 also when it finds nothing, so an empty answer is a missing fact.
 
-Traps deliberately not inherited from `60-evok-autogen.sh`: no string-slicing `UNIPI_PRODUCT_ID` for the family code, no bare `except` that prints "Device not recognized!" and exits 0, no silently dropping an unrecognized card. Any of those situations here is a loud failure instead — non-zero exit, no file written — because a failed `run.d` invocation just leaves the previous `autogen-onboard.yaml` in place, which is safe, whereas a silently-wrong one is exactly the wrong-relay failure class research/13 §2.1 exists to catch, just moved one step earlier.
+   | File | Example | Form |
+   |---|---|---|
+   | `platform_id` | `0407` | four hex digits; the low byte is the family |
+   | `product_model` | `M527` | text, with a line end |
+
+   `os-configurator` makes its `run.d` variables (`UNIPI_PRODUCT_ID`, `CARDS`, …) from the same files ([source](https://github.com/UnipiTechnology/os-configurator/blob/5d4bce20030954642c1ac92989c4cade9c7177fe/src/os-configurator.py)). `autogen` does not read them: a run by the administrator has none.
+2. **Resolves the boards** by family:
+
+   | Family | Boards |
+   |---|---|
+   | 7, Patron | the board codes of the product id, from the Patron rows of research/21 |
+   | 2, Gate | none, for every product id: `devices: []` |
+   | any other | refused |
+
+   - A Patron with an old EEPROM has a product id that is in no table. Then the row is found by `product_model`, ignoring case, as `os-configurator` does: `ff07` with `S167` is `0a07`.
+   - The shipped definitions describe Patron boards only. A Neuron M203 has the board codes `00` and `08` too, with the same channel counts, so the handshake (§5) would not refuse it. A family is accepted when its definitions ship.
+   - Card slots are not read: no Patron or Gate has them.
+3. **Emits one `devices:` entry per board**, in the order of the table, from unit 1. The definition is the one whose `identifies.boardCodes` (38 §3.1) has the code. A code that no definition has is refused, like `30` of an M537.
+4. **Resolves the transport endpoint**: `LISTEN_IP` and `LISTEN_PORT` of `/etc/default/unipitcp`, each where present, else `127.0.0.1` and `502`. `0.0.0.0` means all interfaces, so it becomes `127.0.0.1`.
+5. **Looks for `owserver`**, for the 1-Wire file (16 §3).
+6. **Writes the files**, after every step before has passed. Each is written atomically — temp file plus rename, never a partial write visible to a reader. Owner `root:kapsle`, mode `0640` (basics/01 §3.5), so the daemon can read it.
+
+Refused, or a missing fact, means: a message that names the product and the reason, a non-zero exit, and neither file written. The previous files stay. evok's script prints "Device not recognized!" and exits 0 instead; a silently wrong file is the wrong-relay failure class of research/13 §2.1, one step earlier.
 
 ## 5. Model identification and handshake
 
@@ -161,7 +179,15 @@ Tier 1 (`design/basics/03-Testing.md`), against a `FakeModbusTransport` — no s
 
 - Config parse: `source: autogen` with `transport` or `devices` is rejected (`unknown-field`); `source: manual` missing either is rejected (`required`); `devices: []` under `source: manual` is accepted.
 - Autogen file (§3), in a temp `configDir` (05 §13): its `transport` and `devices` are used; a missing file and one without `transport` reject `configure()`, naming the path, before any `ModbusTransport.open()` call.
-- `autogen` itself (in `@kapsle/unipi`): fixture hardware facts give the expected files; `generatedBy` is `run.d` with the argument of §4 and `manual` without it; an unknown product id or card exits non-zero and writes nothing.
+- `autogen` itself (in `@kapsle/unipi`), with the id files, `unipiid`, `/etc/default/unipitcp` and `owserver` as fakes:
+  - the facts of an M527 give the two files; `generatedBy` is `run.d` with the argument of §4 and `manual` without it;
+  - without the id files the answers of `unipiid` give the same files; an empty answer is refused;
+  - `ff07` with `S167` gives the boards of an S167; `ff07` with an unknown model is refused;
+  - a Gate with any product id gives `devices: []`;
+  - a Neuron M203, a Unipi 1.1 and an M537 are refused;
+  - `LISTEN_IP` and `LISTEN_PORT` are used, one without the other too; `0.0.0.0` gives `127.0.0.1`;
+  - without `owserver` only the onboard file is written, and an older 1-Wire file stays as it was;
+  - refused: the exit is non-zero and both older files stay as they were.
 - Definition-resolution fatal: a `devices:` entry naming an id with no matching file anywhere (shipped or custom) rejects `configure()`, naming the id — asserted before any `ModbusTransport.open()` call.
 - Reachability, not fatal: a fixture unit whose handshake fails (census mismatch) is still listed in introspection; a `GET` against it answers `unreachable`; a later change in the `FakeModbusTransport` that lets the handshake succeed brings it to a normal bound state without a restart.
 - Rate resolution: a fixture definition naming a `rate` this driver has no built-in default for and no config override for is fatal at `configure()`, naming the rate.
