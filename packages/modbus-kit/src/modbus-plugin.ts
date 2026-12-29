@@ -1,6 +1,7 @@
 import { isDeepStrictEqual } from 'node:util';
 
 import { driverKit } from '@kapsle/driver-kit';
+import { loadDefinition } from '@kapsle/hw-definitions';
 import type { ModuleDescriptor, Plugin } from '@kapsle/module-sdk';
 
 import { createModbusTransport } from './create-modbus-transport.js';
@@ -12,7 +13,7 @@ import { modbusLinks } from './modbus-links.js';
 import { modbusResources } from './modbus-resources.js';
 import { ModbusTransportConfigCodec } from './modbus-transport-config-codec.js';
 
-const modbus: ModbusLib = { createModbusTransport, createHwModbusKit };
+const modbus: ModbusLib = { createModbusTransport, createHwModbusKit, loadDefinition };
 
 /** The `modbus-kit` driver (11 §6). */
 export const modbusPlugin: Plugin<ModuleDescriptor<ModbusDriverConfig>> = ({ Values }) => ({
