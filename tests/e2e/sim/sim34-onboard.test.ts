@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 
 import { createOnboardPlugin, type OnboardKit } from '@kapsle/driver-onboard';
 import { driverKit } from '@kapsle/driver-kit';
-import { hwDefinitionKind, type HwDefinitionPlugin } from '@kapsle/hw-definitions';
+import { hwDefinitionKind, loadDefinition, type HwDefinitionPlugin } from '@kapsle/hw-definitions';
 import { startDaemon } from '@kapsle/main';
 import {
   binderKind,
@@ -196,7 +196,11 @@ e2e(config, (test) => {
       await base.clock.advance(clock.now());
       const kit = createKit<OnboardKit>('driver', {
         hostKits: {
-          driver: { driverKit, modbus: { createModbusTransport, createHwModbusKit }, line: {} },
+          driver: {
+            driverKit,
+            modbus: { createModbusTransport, createHwModbusKit, loadDefinition },
+            line: {},
+          },
           api: { ws: {} },
         },
         plugins: base.plugins,

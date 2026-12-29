@@ -1,4 +1,5 @@
 import { driverKit } from '@kapsle/driver-kit';
+import { loadDefinition } from '@kapsle/hw-definitions';
 import { createHwModbusKit, createModbusTransport } from '@kapsle/modbus-kit';
 import { checkValue, createKit, type Value } from '@kapsle/module-sdk';
 import { FakePluginRegistry } from '@kapsle/module-sdk/testing';
@@ -10,7 +11,11 @@ import { onboardPlugin } from './onboard-plugin.js';
 async function schema() {
   const kit = createKit<OnboardKit>('driver', {
     hostKits: {
-      driver: { driverKit, modbus: { createModbusTransport, createHwModbusKit }, line: {} },
+      driver: {
+        driverKit,
+        modbus: { createModbusTransport, createHwModbusKit, loadDefinition },
+        line: {},
+      },
       api: { ws: {} },
     },
     plugins: new FakePluginRegistry(),

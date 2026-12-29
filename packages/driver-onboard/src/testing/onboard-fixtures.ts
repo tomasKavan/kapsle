@@ -8,6 +8,7 @@ import { dirname, join } from 'node:path';
 import { setImmediate } from 'node:timers/promises';
 
 import { driverKit } from '@kapsle/driver-kit';
+import { loadDefinition } from '@kapsle/hw-definitions';
 import { createHwModbusKit, type ModbusHandshake, type ModbusLib } from '@kapsle/modbus-kit';
 import { FakeModbusTransport, type FakeUnit } from '@kapsle/modbus-kit/testing';
 import {
@@ -92,6 +93,12 @@ export interface Attempt {
   readonly at: number;
 }
 
+/** One call of the kit's `loadDefinition`. */
+export interface Load {
+  readonly id: string;
+  readonly deps: Parameters<ModbusLib['loadDefinition']>[1];
+}
+
 export interface Rig {
   readonly ctx: FakeContext;
   readonly configDir: string;
@@ -101,6 +108,7 @@ export interface Rig {
   readonly opened: () => number;
   readonly closed: () => number;
   readonly attempts: readonly Attempt[];
+  readonly loads: readonly Load[];
   writeDefinition(file: DefinitionFile): Promise<void>;
   writeAutogen(text: string): Promise<void>;
   /** `configure()` then `start()`, as `main` runs a driver. */
@@ -156,9 +164,19 @@ export async function boot(): Promise<Rig> {
     return tx;
   };
 
+  const loads: Load[] = [];
+  const modbus: ModbusLib = {
+    createModbusTransport,
+    createHwModbusKit,
+    loadDefinition: (id, deps) => {
+      loads.push({ id, deps });
+      return loadDefinition(id, deps);
+    },
+  };
+
   const kit = createKit<OnboardKit>('driver', {
     hostKits: {
-      driver: { driverKit, modbus: { createModbusTransport, createHwModbusKit }, line: {} },
+      driver: { driverKit, modbus, line: {} },
       api: { ws: {} },
     },
     plugins: ctx.plugins,
@@ -194,6 +212,7 @@ export async function boot(): Promise<Rig> {
     opened: () => opened,
     closed: () => closed,
     attempts,
+    loads,
     writeDefinition: async (file) => {
       const path = join(configDir, 'hw_definitions', `${file.id}.yaml`);
       await mkdir(dirname(path), { recursive: true });

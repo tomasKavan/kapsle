@@ -46,6 +46,18 @@ const attemptsOf = (rig: Rig, unit: number): readonly number[] =>
   rig.attempts.filter((attempt) => attempt.unit === unit).map(({ at }) => at);
 
 describe('the `onboard` driver', () => {
+  it("[14 §8] each definition is loaded with `loadDefinition` of the kit's `modbus`", async () => {
+    const rig = await start(definition('box'), definition('other'));
+
+    await rig.configure(manual(['box', 'other']));
+
+    expect(rig.loads.map(({ id }) => id).sort()).toEqual([idOf('box'), idOf('other')]);
+    for (const { deps } of rig.loads) {
+      expect(deps.plugins).toBe(rig.ctx.plugins);
+      expect(deps.configDir).toBe(rig.configDir);
+    }
+  });
+
   it('[14 §10] an id with no definition rejects `configure()` before `open()`', async () => {
     const rig = await start(definition('box'));
 
