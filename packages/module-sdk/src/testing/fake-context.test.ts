@@ -143,6 +143,14 @@ describe('fakeContext', () => {
     expect(fakeContext({ stateDir: '/tmp/state' }).stateDir).toBe('/tmp/state');
   });
 
+  it('[05 §13] without configDir, ctx.configDir is /nonexistent', () => {
+    expect(fakeContext().configDir).toBe('/nonexistent');
+  });
+
+  it('[05 §13] ctx has the given configDir', () => {
+    expect(fakeContext({ configDir: '/tmp/config' }).configDir).toBe('/tmp/config');
+  });
+
   it('[05 §13] ctx.mainControl is the given object', () => {
     const { control } = scriptedMainControl();
 

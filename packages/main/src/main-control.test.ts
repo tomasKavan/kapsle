@@ -316,6 +316,7 @@ async function hosted(control: MainControl) {
     {
       runtimeDir: '/run/kapsle',
       stateDir: '/srv/kapsle-state',
+      configDir: '/etc/kapsle-config',
       clock,
       sinks: { log: new FakeLogger(), write: (_source, message) => written.push(message.msg) },
       mainControl: control,

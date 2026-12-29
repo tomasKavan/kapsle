@@ -110,7 +110,13 @@ async function world(ctx: E2eContext, placement: Placement) {
   const log = new FakeLogger();
   const hosts: Watched[] = [];
   const factory = createRunnerFactory(
-    { runtimeDir, stateDir: ctx.dir, clock, sinks: { log, write: () => undefined } },
+    {
+      runtimeDir,
+      stateDir: ctx.dir,
+      configDir: ctx.dir,
+      clock,
+      sinks: { log, write: () => undefined },
+    },
     {
       host: (where) => {
         const host = watched(where);
