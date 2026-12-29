@@ -573,6 +573,27 @@ describe('the xS11 and xS51 definitions', () => {
     });
   });
 
+  it('[12 §11.1] every `unipi.di` of the xS11 and xS51 has `value`, `counter`, `debounce`, `directSwitch`', async () => {
+    for (const id of EXTENSIONS) {
+      const channels = (await definition(id)).features
+        .filter((feature) => feature.kind === 'unipi.di')
+        .flatMap((feature) => feature.channels);
+
+      expect(channels.length, id).toBeGreaterThan(0);
+      for (const { nn, fields } of channels) {
+        const channel = `${id} DI ${String(nn)}`;
+        expect(Object.keys(membersOf(fields['@'])), channel).toEqual(
+          expect.arrayContaining(['value', 'counter']),
+        );
+        expect(fields['debounce'], channel).toBeDefined();
+        expect(fields['directSwitch'], channel).toBeDefined();
+        expect(Object.keys(membersOf(fields['directSwitch'])).sort(), channel).toEqual(
+          DIRECT_SWITCH,
+        );
+      }
+    }
+  });
+
   it('[12 §11.1] `unipi.ai` of the xS51 offers six modes; both fields use one mode register', async () => {
     for (const channel of await xs51('unipi.ai')) expectAiModes(channel, SIX_MODES);
   });
