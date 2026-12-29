@@ -1,0 +1,38 @@
+{
+  "name": "@acme/kapsle-wm3f",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "kapsle": {
+    "manifest": 2,
+    "namespaces": [
+      "acme"
+    ],
+    "contributes": [
+      {
+        "kind": "device",
+        "id": "acme.wm-relay",
+        "path": "./index.ts",
+        "export": "wmRelay"
+      },
+      {
+        "kind": "modbus-binder",
+        "id": "acme.wm-relay",
+        "path": "./index.ts",
+        "export": "wmRelayBinder"
+      },
+      {
+        "kind": "modbus-handshake",
+        "id": "acme.wm-handshake",
+        "path": "./index.ts",
+        "export": "wmHandshake"
+      },
+      {
+        "kind": "hw-definition",
+        "id": "modbus/acme/wm-3f",
+        "path": "./index.ts",
+        "export": "wm3f"
+      }
+    ]
+  }
+}

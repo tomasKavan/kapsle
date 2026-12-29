@@ -1,0 +1,16 @@
+# The fixture device of sim35: register 1 identifies it, `acme.wm-relay` needs its binder.
+schema: 1
+id: modbus/acme/wm-3f
+transport: modbus
+vendor: acme
+device: wm-3f
+name: Acme WM-3F
+handshake: acme.wm-handshake
+
+blocks:
+  - { id: io, type: holdingReg, start: 10, count: 1, rate: fast }
+
+features:
+  - kind: acme.wm-relay
+    count: 1
+    value: { holdingReg: { addr: 10, encoding: uint16 } }

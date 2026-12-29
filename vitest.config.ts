@@ -46,6 +46,7 @@ const ENFORCED_FLOORS: readonly (keyof typeof COVERAGE_FLOORS)[] = [
   '**/packages/modbus-kit/src/**',
   '**/packages/module-sdk/src/**',
   '**/packages/driver-kit/src/**',
+  '**/packages/driver-modbus-io/src/**',
   '**/packages/main/src/**',
 ];
 

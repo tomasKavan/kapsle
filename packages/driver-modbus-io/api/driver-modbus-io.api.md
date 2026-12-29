@@ -4,6 +4,34 @@
 
 ```ts
 
+import type { createModbusTransport } from '@kapsle/modbus-kit';
+import type { ModbusTransportConfig } from '@kapsle/modbus-kit';
+import type { ModuleDescriptor } from '@kapsle/module-sdk';
+import type { Plugin } from '@kapsle/module-sdk';
+
+// @public
+export function createModbusIoPlugin(deps?: ModbusIoDeps): Plugin<ModuleDescriptor<ModbusIoConfig>>;
+
+// @public
+export interface ModbusIoConfig {
+    readonly devices: readonly {
+        readonly unit: number;
+        readonly definition: string;
+    }[];
+    readonly rates?: Readonly<Record<string, number>> | undefined;
+    // (undocumented)
+    readonly transport: ModbusTransportConfig;
+}
+
+// @public
+export interface ModbusIoDeps {
+    // (undocumented)
+    readonly createModbusTransport?: typeof createModbusTransport;
+}
+
+// @public
+export const modbusIoPlugin: Plugin<ModuleDescriptor<ModbusIoConfig>>;
+
 // @public
 export const packageName: string;
 
