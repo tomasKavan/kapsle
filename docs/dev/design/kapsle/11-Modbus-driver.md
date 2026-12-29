@@ -341,7 +341,8 @@ class ModbusDriver implements ModuleInstance<ModbusDriverConfig> {
 
 // built-in: imports its libraries (04 §5.1a); createModbusTransport and createHwModbusKit are its own package's
 import * as driverKit from '@kapsle/driver-kit';
-const modbus: ModbusLib = { createModbusTransport, createHwModbusKit };
+import { loadDefinition } from '@kapsle/hw-definitions';
+const modbus: ModbusLib = { createModbusTransport, createHwModbusKit, loadDefinition };   // 12 §13
 
 const modbusDriver: Plugin<ModuleDescriptor<ModbusDriverConfig>> = ({ Values }) => ({
   meta: { label: { en: 'Modbus' } },
