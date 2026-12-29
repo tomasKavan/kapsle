@@ -8,5 +8,7 @@ export type NodeVersionCheck =
  * @param version - as `process.versions.node` gives it, `22.11.0` say
  */
 export function checkNodeVersion(version: string): NodeVersionCheck {
-  throw new Error('NotImplemented: checkNodeVersion', { cause: version });
+  // 24 is the `engines` of basics/01 §3.1.
+  if (Number.parseInt(version, 10) >= 24) return { ok: true };
+  return { ok: false, message: `kapsle needs Node 24 or newer, found Node ${version}` };
 }

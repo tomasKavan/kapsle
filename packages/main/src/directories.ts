@@ -1,3 +1,6 @@
+import { stat } from 'node:fs/promises';
+import { join } from 'node:path';
+
 import type { Environment } from './environment.js';
 import type { RuntimeMode } from './runtime-dir.js';
 
@@ -36,9 +39,64 @@ export interface Directories {
  *
  * @param fs - default: the real file system
  */
-export function chooseDirectories(
+export async function chooseDirectories(
   input: DirectoriesInput,
-  fs?: DirectoriesFs,
+  fs: DirectoriesFs = realFs,
 ): Promise<Directories> {
-  return Promise.reject(new Error('NotImplemented: chooseDirectories', { cause: [input, fs] }));
+  // `denied` counts as existing.
+  const mode = (await fs.look('/etc/kapsle/config.yaml')) === 'missing' ? 'user' : 'service';
+  const table = mode === 'service' ? serviceDirectories() : userDirectories(input);
+  const home = set(input.env['KAPSLE_HOME']);
+  return {
+    ...table,
+    mode,
+    configDir:
+      set(input.env['KAPSLE_CONFIG_DIR']) ??
+      (home === undefined ? table.configDir : join(home, 'config')),
+    stateDir:
+      set(input.env['KAPSLE_STATE_DIR']) ??
+      (home === undefined ? table.stateDir : join(home, 'state')),
+  };
 }
+
+function serviceDirectories(): Omit<Directories, 'mode'> {
+  return {
+    configDir: '/etc/kapsle',
+    stateDir: '/var/lib/kapsle',
+    builtInRoot: '/usr/lib/kapsle/lib/node_modules/kapsle/node_modules',
+    systemRoot: '/usr/lib/kapsle/plugins/node_modules',
+  };
+}
+
+function userDirectories(input: DirectoriesInput): Omit<Directories, 'mode'> {
+  const builtInRoot = join(input.packageRoot, 'node_modules');
+  if (input.platform === 'darwin') {
+    const base = join(input.homeDir, 'Library', 'Application Support', 'kapsle');
+    return { configDir: join(base, 'config'), stateDir: join(base, 'state'), builtInRoot };
+  }
+  return {
+    configDir: join(input.homeDir, '.config', 'kapsle'),
+    stateDir: join(input.homeDir, '.local', 'share', 'kapsle'),
+    builtInRoot,
+  };
+}
+
+/** An empty variable counts as not set. */
+function set(value: string | undefined): string | undefined {
+  return value === '' ? undefined : value;
+}
+
+const realFs: DirectoriesFs = {
+  async look(path) {
+    try {
+      await stat(path);
+      return 'present';
+    } catch (error) {
+      if (error instanceof Error && 'code' in error) {
+        if (error.code === 'ENOENT' || error.code === 'ENOTDIR') return 'missing';
+        if (error.code === 'EACCES' || error.code === 'EPERM') return 'denied';
+      }
+      throw error;
+    }
+  },
+};

@@ -427,7 +427,7 @@ function serialized(ready: Promise<void>) {
  * the checks then say; `onChecked` runs after step 4.
  */
 async function checkFiles(
-  { stateDir, configDir }: DaemonOptions,
+  { stateDir, configDir, staticDefault }: DaemonOptions,
   registry: PluginRegistry,
   log: Logger,
   {
@@ -456,7 +456,7 @@ async function checkFiles(
     staticFile: join(configDir, 'config.yaml'),
     dynamicFile: dynamicPath(stateDir),
   };
-  const read = await readConfigFiles(files, dynamicConfig);
+  const read = await readConfigFiles(files, dynamicConfig, staticDefault);
   if (!read.ok) return failed(read.issues);
   let { contents } = read;
   const noteRead = (): void => {
