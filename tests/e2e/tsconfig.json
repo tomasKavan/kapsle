@@ -13,6 +13,7 @@
     { "path": "../../packages/module-sdk" },
     { "path": "../../packages/driver-kit" },
     { "path": "../../packages/driver-modbus-io" },
+    { "path": "../../packages/driver-onboard" },
     { "path": "../../packages/hw-definitions" },
     { "path": "../../packages/line-kit" },
     { "path": "../../packages/main" },
