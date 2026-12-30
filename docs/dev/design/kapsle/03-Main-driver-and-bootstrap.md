@@ -44,7 +44,7 @@ type PluginSettings = {                                        // main.plugins, 
 };
 type DynamicFile = { revision: number; drivers: Record<Id, Entry>; apis: Record<Id, Entry> };
 type InstanceKey = `drivers.${string}` | `apis.${string}`;   // as in config paths — a driver and an api may share an id (10 §2)
-type Entry = { type: string; run?: Placement; drivers?: readonly string[]; [body: string]: Value };   // head + body, 02 §7 step 3
+type Entry = Record<string, Value> & { type: string; run?: Placement; drivers?: readonly string[] };   // body & head, 02 §7 step 3; an intersection because of basics/01 §3.1
 ```
 
 `module-sdk` declares `MainControl` and every type it uses, because `main` and `driver-main` may both import it and neither may import the other. `main` turns its own plan (02 §7.1) into this `ReloadPlan`.
