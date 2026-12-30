@@ -4,7 +4,7 @@
 
 ```ts
 
-import type { Clock } from '@kapsle/module-sdk';
+import { Clock } from '@kapsle/module-sdk';
 
 // @public
 export function createNpmRunner(deps?: NpmRunnerDeps): NpmRunner;

@@ -18,7 +18,6 @@ export class FakeNpm implements NpmRunner {
 // @public
 export interface FakeNpmPackage {
     readonly files: Readonly<Record<string, string>>;
-    // (undocumented)
     readonly integrity?: string;
     // (undocumented)
     readonly name: string;
