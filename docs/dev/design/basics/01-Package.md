@@ -87,6 +87,7 @@ npm i kapsle && npx kapsle run       # local, in a deployment directory
 - **Node ≥ 24** (`engines`). `kapsle run` checks it first and exits with a message that names the version it found.
 - **One tarball, many packages.** Each built-in workspace package is in `kapsle`'s `bundleDependencies`, so it keeps its own `package.json` and `kapsle` manifest (04 §3). Plugin assembly reads a built-in as it reads any package; the built-in root is `kapsle`'s own `node_modules` (04 §9.1).
 - **Types for plugin authors** come from `kapsle`: `import type { ModuleDescriptor } from 'kapsle'`. It exports the public part of `module-sdk` and of the kit owners it contains. There is no separate types package. A package that owns kinds outside `kapsle`, `@kapsle/home` for one, exports the types of its kinds the same way.
+- **Published types compile with plain `strict`**, without `exactOptionalPropertyTypes` and `skipLibCheck`. This holds for every published package. So a type with optional fields and free keys is an intersection: `Record<string, Value> & { run?: Placement }`, not an index signature next to `run?`.
 - **Separate packages** (§1.1) are plugin packages. They are installed into the system root (Debian, §3.3) or the user root (04 §9), never into `kapsle`'s own tree.
 - **`@kapsle/client` and `@kapsle/ui-sdk`** run in browsers and in build tools. The daemon depends on `client` like on any library; `ui` serves the browser a built copy of both (34-02-03 §6).
 - npm delivers **code only**: read-only, replaced on update. Configuration and state live elsewhere (§3.2).
