@@ -13,10 +13,10 @@ import { afterAll, beforeAll, describe, expect, inject, onTestFinished, test, vi
 
 import { BOOTSTRAP_PORT, takeBootstrapPort } from '../harness/bootstrap-port.js';
 import { cleanEnv, sh } from '../harness/shell.js';
+import { typeCheck } from '../harness/type-check.js';
 
 const REPO = fileURLToPath(new URL('../../../', import.meta.url));
 const VITEST = path.join(REPO, 'node_modules/vitest/vitest.mjs');
-const TSC = path.join(REPO, 'node_modules/typescript/bin/tsc');
 
 /** The built-ins of basics/01 §1.1, without `main`, which is `kapsle` itself. */
 const BUILT_INS = [
@@ -415,28 +415,11 @@ describe('the tarball', () => {
         }
       }, INSTALL);
 
-      /**
-       * Type-checks one file and the declarations of `kapsle` with it: no `skipLibCheck`. They need
-       * `exactOptionalPropertyTypes`, which `tsc --init` writes.
-       */
-      const typeCheck = (file: string): Promise<string> =>
-        sh(
-          process.execPath,
-          [
-            TSC,
-            ...['--noEmit', '--strict', '--exactOptionalPropertyTypes', '--pretty', 'false'],
-            ...['--target', 'ES2023', '--module', 'NodeNext'],
-            ...['--types', 'node', '--typeRoots', path.join(REPO, 'node_modules/@types')],
-            file,
-          ],
-          author,
-        );
-
       test.each(['driver.ts', 'api.ts'])(
-        "[basics/01 §3.1] a plugin with `import type … from 'kapsle'` compiles: %s",
+        "[basics/01 §3.1] a plugin with `import type … from 'kapsle'` compiles with plain `strict`: %s",
         { timeout: INSTALL },
         async (file) => {
-          await expect(typeCheck(file)).resolves.toBe('');
+          await expect(typeCheck(file, author)).resolves.toBe('');
         },
       );
 
@@ -448,7 +431,7 @@ describe('the tarball', () => {
         '[basics/01 §3.1] a wrong plugin does not compile: %s',
         { timeout: INSTALL },
         async (file, message) => {
-          await expect(typeCheck(file)).rejects.toThrow(message);
+          await expect(typeCheck(file, author)).rejects.toThrow(message);
         },
       );
 
