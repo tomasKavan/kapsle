@@ -60,6 +60,8 @@ jobs:
           oauth-token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           model: ${{ vars.DECIDER_MODEL || 'claude-opus-5-6' }}
           effort: ${{ vars.DECIDER_EFFORT || 'high' }}
+          # one Design issue can hold several questions
+          max-turns: '150'
 
   review:
     name: review
