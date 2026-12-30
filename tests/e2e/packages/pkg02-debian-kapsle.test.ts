@@ -350,20 +350,33 @@ describe.skipIf(!DEBIAN)('the Debian package', () => {
     });
 
     test(
-      '[basics/01 §3.3.1] without the NodeSource repository apt refuses and names the version it found',
+      '[basics/01 §3.3.1] without the NodeSource repository apt refuses and names the version it needs',
       INSTALL,
       async () => {
         const box = await container(plain);
         await box.copy(deb);
-        const policy = await box.run('apt-cache', 'policy', 'nodejs');
-        const candidate = /Candidate: (\S+)/.exec(policy)?.[1];
-        expect(candidate).toMatch(/^\d/);
 
         const { code, stdout, stderr } = await aptInstall(box);
 
-        expect(code).toBe(100);
-        expect(stdout + stderr).toContain('nodejs (>= 24)');
-        expect(stdout + stderr).toContain(candidate);
+        expect(code, stdout + stderr).toBe(100);
+        expect(stdout + stderr).toContain('kapsle : Depends: nodejs (>= 24)');
+      },
+    );
+
+    // apt names a version it found only when that `nodejs` is installed
+    test(
+      '[basics/01 §3.3.1] with the `nodejs` of Debian installed apt refuses and names its version',
+      INSTALL,
+      async () => {
+        const box = await container(plain);
+        await box.copy(deb);
+        await box.run('apt-get', 'install', '--yes', '--no-install-recommends', 'nodejs');
+        const found = await box.run('dpkg-query', '--show', '--showformat', '${Version}', 'nodejs');
+
+        const { code, stdout, stderr } = await aptInstall(box);
+
+        expect(code, stdout + stderr).toBe(100);
+        expect(stdout + stderr).toContain(`kapsle : Depends: nodejs (>= 24) but ${found} is`);
       },
     );
 
