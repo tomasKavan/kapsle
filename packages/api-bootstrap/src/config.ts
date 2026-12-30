@@ -16,7 +16,7 @@ export function bootstrapConfig(Values: CoreKit['Values']): ValueType<BootstrapC
         host: Values.string({ default: '0.0.0.0' }),
         port: Values.uint16({ min: 1, default: 8088 }),
       },
-      { label: 'Listen' },
+      { label: 'Listen', default: {} },
     ),
   });
 }
