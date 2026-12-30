@@ -16,7 +16,7 @@ Agents are also involved in testing CI/CD and issues intake. Boundaries for each
 
 ## 2. Working with this package and repo/git
 
-Users install Debian package from repository - see [User docu](/docs/user/README.md). Devlopers needs to clone this repository. Because of narrow and specific use, `kapsle` is not published to npm. TS client consuming [WS API](/docs/dev/design/kapsle/33-WS-API.md) is published.
+Users install the Debian packages or the npm package `kapsle` - see [User docu](/docs/user/README.md). Developers need to clone this repository. The TS client of the [WS API](/docs/dev/design/kapsle/33-WS-API.md) is published too. How a release is made: [`design/basics/08-Release.md`](design/basics/08-Release.md).
 
 ```bash
 npm install

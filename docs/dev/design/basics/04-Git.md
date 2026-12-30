@@ -82,7 +82,7 @@ Only if a `package.json` changed. One line per new dependency:
 
 ## 3. Changesets
 
-Every PR that changes behaviour includes a changeset. CI fails without one, except for `chore` and `docs`. Versions and the changelog are generated, never hand-edited. Pre-1.0 versioning is `0.x`, where `x` bumps for breaking changes, since the wire contract is still being established. Alpha and beta go out under the `next` dist-tag.
+Every PR that changes behaviour includes a changeset. CI fails without one, except for `chore` and `docs`. Versions and the changelog are generated ([`08-Release`](08-Release.md) §2), never hand-edited. Pre-1.0 versioning is `0.x`, where `x` bumps for breaking changes, since the wire contract is still being established. All packages share one version. Prereleases go out as `next`.
 
 ## 4. Commit hygiene
 
