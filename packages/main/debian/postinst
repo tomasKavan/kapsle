@@ -1,0 +1,30 @@
+#!/bin/sh
+# docs/dev/design/basics/01-Package.md §3.5
+set -e
+
+if [ "$1" = configure ]; then
+  adduser --quiet --system --group --no-create-home --home /var/lib/kapsle kapsle
+
+  chgrp kapsle /etc/kapsle
+  # the admin may have deleted it
+  if [ -e /etc/kapsle/config.yaml ]; then chgrp kapsle /etc/kapsle/config.yaml; fi
+
+  # only a missing one: its owner is the user the daemon runs as, and the admin may have changed it
+  if [ ! -e /var/lib/kapsle ]; then install -d -o kapsle -g kapsle -m 0750 /var/lib/kapsle; fi
+fi
+
+case "$1" in
+  configure | abort-upgrade | abort-deconfigure | abort-remove)
+    # it keeps the choice of an admin who disabled the service
+    if deb-systemd-helper --quiet was-enabled kapsle.service; then
+      deb-systemd-helper enable kapsle.service >/dev/null
+    else
+      deb-systemd-helper update-state kapsle.service >/dev/null
+    fi
+    if [ -d /run/systemd/system ]; then
+      systemctl --system daemon-reload >/dev/null || true
+      # `restart` starts it too; a failed start must not leave the package half installed
+      deb-systemd-invoke restart kapsle.service >/dev/null || true
+    fi
+    ;;
+esac

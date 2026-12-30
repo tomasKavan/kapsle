@@ -1,0 +1,11 @@
+/var/log/kapsle/*.log {
+  weekly
+  rotate 4
+  compress
+  # checked at each run of logrotate, once a day
+  maxsize 20M
+  missingok
+  notifempty
+  # the daemon keeps its log file open, in append mode
+  copytruncate
+}

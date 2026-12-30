@@ -11,15 +11,13 @@ import {
   mkdirSync,
   mkdtempSync,
   readdirSync,
-  readFileSync,
   rmSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 
-const REPO = fileURLToPath(new URL('../../', import.meta.url));
+import { DIST, pack, readJson, REPO } from './npm.mjs';
 
 /** basics/01 §1.1, without `main`, which is `kapsle` itself. */
 const BUILT_INS = [
@@ -46,17 +44,6 @@ const BUILT_IN_NAMES = new Set(BUILT_INS.map((name) => `@kapsle/${name}`));
 const CLIENT = '@kapsle/client';
 /** A build-time tool: `ui` serves the browser a built copy of it (basics/01 §3.1). */
 const BUILD_TIME = '@kapsle/ui-sdk';
-
-const readJson = (file) => JSON.parse(readFileSync(file, 'utf8'));
-
-const npm = (args, cwd) =>
-  execFileSync('npm', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] });
-
-/** Packs the package in `cwd` into `destination`; returns the path of the tarball. */
-function pack(cwd, destination) {
-  const [packed] = JSON.parse(npm(['pack', '--json', '--pack-destination', destination], cwd));
-  return path.join(destination, packed.filename);
-}
 
 /** Puts the files npm would publish of a workspace package into `dir`. */
 function unpack(name, dir, work) {
@@ -149,9 +136,8 @@ try {
     copyFileSync(path.join(REPO, file), path.join(stage, file));
   }
 
-  const out = path.join(REPO, 'dist');
-  mkdirSync(out, { recursive: true });
-  process.stdout.write(`${pack(stage, out)}\n`);
+  mkdirSync(DIST, { recursive: true });
+  process.stdout.write(`${pack(stage, DIST)}\n`);
 } finally {
   rmSync(work, { recursive: true, force: true });
 }

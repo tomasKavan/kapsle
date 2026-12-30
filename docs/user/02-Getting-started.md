@@ -10,6 +10,8 @@
 
 A setup page in the browser creates your first [WS API](04-Configuration/04-01-WS-API.md).
 
+After an install of the [Debian package](02-Getting-started/02-01-Linux.md) the page is on.
+
 In [user mode](12-Tools-and-reference.md#11-where-the-files-are) with no `config.yaml`, [`kapsle run`](12-Tools-and-reference.md#1-run-the-daemon) turns the page on itself. With a `config.yaml`, turn it on there:
 
 ```yaml
