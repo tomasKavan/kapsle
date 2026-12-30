@@ -349,13 +349,15 @@ describe.skipIf(!DEBIAN)('the Debian package `kapsle-unipi`', () => {
         expect(install.code, install.stdout + install.stderr).toBe(0);
 
         const box = await container(installed);
+        // the exit code does not tell: dpkg also knows a package that another one only recommends
+        const status = async (name: string): Promise<string> =>
+          (await box.try(['dpkg-query', '--show', '--showformat', '${Status}', name])).stdout;
         for (const name of ['kapsle', 'kapsle-unipi']) {
-          const status = await box.run('dpkg-query', '--show', '--showformat', '${Status}', name);
-          expect(status, name).toBe('install ok installed');
+          expect(await status(name), name).toBe('install ok installed');
         }
         // the conditions of this test, not of the packages
         expect(await exists(box, '/run/systemd/system')).toBe(false);
-        expect((await box.try(['dpkg-query', '--show', 'unipi-os-configurator'])).code).not.toBe(0);
+        expect(await status('unipi-os-configurator')).not.toBe('install ok installed');
       },
     );
 
