@@ -32,6 +32,8 @@ export interface GenerationContent {
   readonly transitive?: readonly PinnedPackage[];
   /** The packages of `staged.json`; `packages` when left out, no file when `null`. */
   readonly staged?: readonly PinnedPackage[] | null;
+  /** `false` leaves the root entry `""` out of the lock, as npm does without user packages. */
+  readonly rootEntry?: false;
 }
 
 export type Pointer = 'current' | 'next' | 'previous';
@@ -79,7 +81,7 @@ export async function createGenerationFixture(at?: string): Promise<GenerationFi
   const pluginsDir = join(stateDir, 'plugins');
 
   async function generation(gen: string, content: GenerationContent): Promise<void> {
-    const { packages, transitive = [], staged = packages } = content;
+    const { packages, transitive = [], staged = packages, rootEntry = true } = content;
     const dir = join(pluginsDir, gen);
     const root = packages.length === 0 ? {} : { dependencies: dependenciesOf(packages) };
     await mkdir(join(dir, 'node_modules'), { recursive: true });
@@ -88,7 +90,10 @@ export async function createGenerationFixture(at?: string): Promise<GenerationFi
       join(dir, LOCK_FILE),
       JSON.stringify({
         lockfileVersion: 3,
-        packages: { '': root, ...lockEntriesOf([...packages, ...transitive]) },
+        packages: {
+          ...(rootEntry ? { '': root } : {}),
+          ...lockEntriesOf([...packages, ...transitive]),
+        },
       }),
     );
     if (staged !== null) {
