@@ -10,8 +10,6 @@ import type {
   Clock,
   DriverId,
   InstanceContext,
-  Manifest,
-  ManifestEntry,
   ModuleDescriptor,
   ModuleInstance,
   Value,
@@ -23,12 +21,12 @@ import { createSuspendableDispatcher, type SuspendableDispatcher } from './dispa
 import { hostKits } from './host-kits.js';
 import { createInstanceLogger } from './instance-logger.js';
 import type { LinkDeps } from './link-net.js';
+import { manifestOf } from './plain-manifest.js';
 import {
   hostMessage,
   spawnMessage,
   value,
   type ControlCall,
-  type PlainEntry,
   type SpawnMessage,
 } from './runner-messages.js';
 
@@ -305,25 +303,4 @@ function host(spawned: SpawnMessage, port: BootstrapPort, deps: BootstrapDeps): 
 
 function reasonOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
-}
-
-function entryOf({
-  export: name,
-  namespaceSegment,
-  ...rest
-}: PlainEntry): ManifestEntry & { namespaceSegment?: number } {
-  return {
-    ...rest,
-    ...(name === undefined ? {} : { export: name }),
-    ...(namespaceSegment === undefined ? {} : { namespaceSegment }),
-  };
-}
-
-function manifestOf({ kinds, plugins }: SpawnMessage['manifest']): Manifest {
-  return {
-    kinds: new Map(kinds.map(([kind, entry]) => [kind, entryOf(entry)])),
-    plugins: new Map(
-      plugins.map(([kind, ids]) => [kind, new Map(ids.map(([id, entry]) => [id, entryOf(entry)]))]),
-    ),
-  };
 }
