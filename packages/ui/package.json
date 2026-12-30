@@ -1,7 +1,9 @@
 {
   "name": "@kapsle/ui",
   "version": "0.0.0",
+  "private": true,
   "description": "The web SPA, served by api-ws at `/`.",
+  "license": "Apache-2.0",
   "type": "module",
   "exports": {
     ".": {
@@ -24,9 +26,6 @@
     "@kapsle/module-sdk": "0.0.0",
     "@kapsle/ws-kit": "0.0.0",
     "@kapsle/ui-sdk": "0.0.0"
-  },
-  "publishConfig": {
-    "access": "public"
   },
   "engines": {
     "node": ">=24.0.0"

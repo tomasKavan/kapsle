@@ -1,7 +1,9 @@
 {
   "name": "@kapsle/api-ws",
   "version": "0.0.0",
+  "private": true,
   "description": "The new WebSocket and HTTP surface. Owns its own public wire schema.",
+  "license": "Apache-2.0",
   "type": "module",
   "exports": {
     ".": {
@@ -25,9 +27,6 @@
   },
   "devDependencies": {
     "@kapsle/driver-kit": "0.0.0"
-  },
-  "publishConfig": {
-    "access": "public"
   },
   "engines": {
     "node": ">=24.0.0"

@@ -1,7 +1,9 @@
 {
   "name": "@kapsle/module-sdk",
   "version": "0.0.0",
+  "private": true,
   "description": "The internal contract: message envelopes, introspection schemas, codecs, correlation, deadlines and cross-driver fan-in.",
+  "license": "Apache-2.0",
   "type": "module",
   "exports": {
     ".": {
@@ -33,9 +35,6 @@
     "@kapsle/client": "0.0.0",
     "semver": "^7.8.6",
     "zod": "^4.6.7"
-  },
-  "publishConfig": {
-    "access": "public"
   },
   "engines": {
     "node": ">=24.0.0"
