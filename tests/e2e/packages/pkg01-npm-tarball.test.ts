@@ -3,19 +3,20 @@
  * (basics/01 §3.1, basics/03 §1.2.9). `@kapsle/client` is not on npm yet, so the install is given
  * its tarball too.
  */
-import { execFile, spawn } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { promisify } from 'node:util';
 import { afterAll, beforeAll, describe, expect, inject, onTestFinished, test, vi } from 'vitest';
 
 import { BOOTSTRAP_PORT, takeBootstrapPort } from '../harness/bootstrap-port.js';
+import { cleanEnv, sh } from '../harness/shell.js';
 
 const REPO = fileURLToPath(new URL('../../../', import.meta.url));
 const VITEST = path.join(REPO, 'node_modules/vitest/vitest.mjs');
+const TSC = path.join(REPO, 'node_modules/typescript/bin/tsc');
 
 /** The built-ins of basics/01 §1.1, without `main`, which is `kapsle` itself. */
 const BUILT_INS = [
@@ -46,35 +47,6 @@ const START = { timeout: 30_000, interval: 100 };
 
 const NPM_TARGET = inject('packagesTarget').startsWith('npm-');
 
-const run = promisify(execFile);
-
-/** The environment without what the outer `npm run` adds, which would steer a nested npm. */
-function cleanEnv(): Record<string, string> {
-  return Object.fromEntries(
-    // eslint-disable-next-line no-restricted-syntax -- the environment of a child process
-    Object.entries(process.env).flatMap(([name, value]) =>
-      value === undefined || /^(npm_|INIT_CWD$|VITEST)/.test(name) ? [] : [[name, value]],
-    ),
-  );
-}
-
-/** Runs a command; a failure carries its whole output. */
-async function sh(
-  command: string,
-  args: readonly string[],
-  cwd: string,
-  env: Record<string, string> = cleanEnv(),
-): Promise<string> {
-  try {
-    return (await run(command, args, { cwd, env, maxBuffer: 64 * 1024 * 1024 })).stdout;
-  } catch (error) {
-    const { stdout, stderr } = isObject(error) ? error : { stdout: '', stderr: '' };
-    throw new Error(`${command} ${args.join(' ')} failed\n${String(stdout)}\n${String(stderr)}`, {
-      cause: error,
-    });
-  }
-}
-
 const isObject = (x: unknown): x is Readonly<Record<string, unknown>> =>
   typeof x === 'object' && x !== null && !Array.isArray(x);
 
@@ -102,6 +74,74 @@ function ownFiles(files: readonly string[]): string[] {
     (file) => !file.replace(/^node_modules\/@kapsle\//, '').includes('node_modules/'),
   );
 }
+
+/** The files of a plugin author, who has only the installed `kapsle` (04 §5.1a). */
+const AUTHOR_FILES: Readonly<Record<string, string>> = {
+  'driver.ts': `
+import type { DriverPlugin, ModuleInstance } from 'kapsle';
+
+interface Config { scanMs: number }
+declare const instance: ModuleInstance<Config>;
+
+const example: DriverPlugin<Config> = ({ Values, driverKit }) => ({
+  meta: { label: { en: 'Example' } },
+  config: Values.struct({ scanMs: Values.uint32({ min: 10, default: 100 }) }),
+  isConfigEqual: (a, b) => a.scanMs === b.scanMs,
+  createInstance: (ctx) => {
+    driverKit.create(ctx).attach();
+    return instance;
+  },
+});
+export default example;
+`,
+  'api.ts': `
+import type { ApiPlugin, ModuleInstance } from 'kapsle';
+
+interface Config { port: number }
+declare const instance: ModuleInstance<Config>;
+
+const example: ApiPlugin<Config> = ({ Values, ws }) => ({
+  meta: { label: { en: 'Example' } },
+  config: Values.struct({ port: Values.uint16() }),
+  isConfigEqual: (a, b) => a.port === b.port,
+  createInstance: () => {
+    ws.refusal(4401, 'no auth');
+    return instance;
+  },
+});
+export default example;
+`,
+  'wrong-driver.ts': `
+import type { DriverPlugin, ModuleInstance } from 'kapsle';
+
+interface Config { scanMs: number }
+declare const instance: ModuleInstance<Config>;
+
+export const example: DriverPlugin<Config> = ({ Values }) => ({
+  meta: { label: { en: 'Example' } },
+  config: Values.struct({ scanMs: Values.uint32() }),
+  createInstance: () => instance,
+});
+`,
+  'wrong-api.ts': `
+import type { ApiPlugin } from 'kapsle';
+
+export const example = (kit: Parameters<ApiPlugin<unknown>>[0]): unknown => kit.driverKit;
+`,
+  'kits.mjs': `
+import { createKit, hostKits, isModuleDescriptor } from 'kapsle';
+import api from './api.ts';
+import driver from './driver.ts';
+
+const ofDriver = createKit('driver', { hostKits });
+const ofApi = createKit('api', { hostKits });
+console.log(JSON.stringify({
+  driver: Object.keys(ofDriver).sort(),
+  api: Object.keys(ofApi).sort(),
+  descriptors: [isModuleDescriptor(await driver(ofDriver)), isModuleDescriptor(await api(ofApi))],
+}));
+`,
+};
 
 /** A temp directory with a short path: a socket path is limited (basics/01 §3.2). */
 const tempDir = (): Promise<string> =>
@@ -360,6 +400,68 @@ describe('the tarball', () => {
         await startAndAsk('kapsle', ['run'], work, [path.join(prefix, 'bin')]);
       },
     );
+
+    describe('for a plugin author', () => {
+      let author = '';
+
+      beforeAll(async () => {
+        author = path.join(work, 'author');
+        await mkdir(author);
+        const json = '{ "private": true, "type": "module" }\n';
+        await writeFile(path.join(author, 'package.json'), json);
+        await sh('npm', ['install', tarball, clientTarball], author);
+        for (const [name, text] of Object.entries(AUTHOR_FILES)) {
+          await writeFile(path.join(author, name), text);
+        }
+      }, INSTALL);
+
+      /**
+       * Type-checks one file and the declarations of `kapsle` with it: no `skipLibCheck`. They need
+       * `exactOptionalPropertyTypes`, which `tsc --init` writes.
+       */
+      const typeCheck = (file: string): Promise<string> =>
+        sh(
+          process.execPath,
+          [
+            TSC,
+            ...['--noEmit', '--strict', '--exactOptionalPropertyTypes', '--pretty', 'false'],
+            ...['--target', 'ES2023', '--module', 'NodeNext'],
+            ...['--types', 'node', '--typeRoots', path.join(REPO, 'node_modules/@types')],
+            file,
+          ],
+          author,
+        );
+
+      test.each(['driver.ts', 'api.ts'])(
+        "[basics/01 §3.1] a plugin with `import type … from 'kapsle'` compiles: %s",
+        { timeout: INSTALL },
+        async (file) => {
+          await expect(typeCheck(file)).resolves.toBe('');
+        },
+      );
+
+      // each message names the mistake: a type that is not found fails too, with another one
+      test.each([
+        ['wrong-driver.ts', /wrong-driver\.ts\(.*error TS[\s\S]*'isConfigEqual' is missing/],
+        ['wrong-api.ts', /wrong-api\.ts\(.*error TS2339: Property 'driverKit' does not exist/],
+      ])(
+        '[basics/01 §3.1] a wrong plugin does not compile: %s',
+        { timeout: INSTALL },
+        async (file, message) => {
+          await expect(typeCheck(file)).rejects.toThrow(message);
+        },
+      );
+
+      test('[04 §5.1a] `hostKits` and `createKit` of the installed `kapsle` build the kits', async () => {
+        const kits: unknown = JSON.parse(await sh(process.execPath, ['kits.mjs'], author));
+
+        expect(kits).toEqual({
+          driver: ['Values', 'driverKit', 'line', 'modbus', 'plugins'],
+          api: ['Values', 'plugins', 'ws'],
+          descriptors: [true, true],
+        });
+      });
+    });
   });
 });
 

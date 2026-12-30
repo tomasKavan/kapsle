@@ -5,11 +5,21 @@ import { loadDefinition } from '@kapsle/hw-definitions';
 import { createLineTransport } from '@kapsle/line-kit';
 import { createHwModbusKit, createModbusTransport, type ModbusLib } from '@kapsle/modbus-kit';
 import { FakeLogger } from '@kapsle/module-sdk/testing';
-import { ws } from '@kapsle/ws-kit';
+import { ws, wsExtensionKind } from '@kapsle/ws-kit';
 import { describe, expect, it } from 'vitest';
 
 import { checkConfig } from './check-config.js';
-import { hostKits } from './index.js';
+import * as kapsle from './index.js';
+import {
+  createKit,
+  hostKits,
+  isModuleDescriptor,
+  type ApiPlugin,
+  type ApiPluginKit,
+  type DriverPlugin,
+  type DriverPluginKit,
+  type ModuleInstance,
+} from './index.js';
 import { createConfigDir } from './testing/config-fixtures.js';
 import { installModules } from './testing/module-fixtures.js';
 import { block, createPluginRootFixture } from './testing/plugin-root-fixtures.js';
@@ -121,5 +131,68 @@ describe('hostKits', () => {
       await roots.remove();
       await config.remove();
     }
+  });
+});
+
+interface Config {
+  scanMs: number;
+}
+
+const instance: ModuleInstance<Config> = {
+  configure: () => Promise.resolve(),
+  start: () => Promise.resolve(),
+  drain: () => Promise.resolve(),
+  stop: () => Promise.resolve(),
+};
+
+describe('what `kapsle` exports for the tests of a plugin', () => {
+  it('[04 §5.1a] `createKit` of `driver` with `hostKits` gives driverKit, modbus and line', () => {
+    const kit = createKit<DriverPluginKit>('driver', { hostKits });
+
+    expect(Object.keys(kit).sort()).toEqual(['Values', 'driverKit', 'line', 'modbus', 'plugins']);
+    expect(kit.driverKit).toBe(driverKit);
+    expect(kit.modbus.createModbusTransport).toBe(createModbusTransport);
+    expect(kit.line.createLineTransport).toBe(createLineTransport);
+  });
+
+  it('[04 §5.1a] `createKit` of `api` with `hostKits` gives ws', () => {
+    const kit = createKit<ApiPluginKit>('api', { hostKits });
+
+    expect(Object.keys(kit).sort()).toEqual(['Values', 'plugins', 'ws']);
+    expect(kit.ws).toBe(ws);
+  });
+
+  it('[04 §5.1a] `createKit` with the exported `wsExtensionKind` gives the kit of a `ws-extension`', () => {
+    // this kind needs `definition`, and an author can take it only from `kapsle`
+    expect(kapsle).toHaveProperty('wsExtensionKind', wsExtensionKind);
+
+    const kit = createKit('ws-extension', { definition: wsExtensionKind });
+
+    expect(Object.keys(kit).sort()).toEqual(['Values', 'plugins', 'ws']);
+    expect(kit.ws).toBe(ws);
+  });
+
+  it('[02 §6] `isModuleDescriptor` accepts what a driver and an api factory return', async () => {
+    const driver: DriverPlugin<Config> = ({ Values }) => ({
+      meta: { label: { en: 'Driver' } },
+      config: Values.struct({ scanMs: Values.uint32() }),
+      isConfigEqual: (a, b) => a.scanMs === b.scanMs,
+      createInstance: () => instance,
+    });
+    const api: ApiPlugin<Config> = ({ Values }) => ({
+      meta: { label: { en: 'Api' } },
+      config: Values.struct({ scanMs: Values.uint32() }),
+      isConfigEqual: (a, b) => a.scanMs === b.scanMs,
+      createInstance: () => instance,
+    });
+
+    const ofDriver = await driver(createKit<DriverPluginKit>('driver', { hostKits }));
+    const ofApi = await api(createKit<ApiPluginKit>('api', { hostKits }));
+
+    expect(isModuleDescriptor(ofDriver)).toBe(true);
+    expect(isModuleDescriptor(ofApi)).toBe(true);
+    expect(isModuleDescriptor({ ...ofDriver, isConfigEqual: undefined })).toBe(false);
+    // the factory itself is no descriptor
+    expect(isModuleDescriptor(driver)).toBe(false);
   });
 });

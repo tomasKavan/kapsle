@@ -32,6 +32,8 @@ const project: UserWorkspaceConfig = defineProject({
   test: {
     name: 'e2e-packages',
     include: ['**/*.test.ts'],
+    // every file builds the workspace and writes `dist/`
+    fileParallelism: false,
     provide: { packagesTarget: packagesTarget() },
   },
 });

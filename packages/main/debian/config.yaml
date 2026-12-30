@@ -1,0 +1,3 @@
+main:
+  dynamicConfig: true
+  bootstrap: { enabled: auto } # /setup until the dynamic config has a WS API
