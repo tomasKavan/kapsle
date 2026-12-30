@@ -51,9 +51,9 @@ A package that owns kinds lists them in `defines`:
   "kapsle": {
     "manifest": 2,
     "defines": [
-      { "kind": "home-template", "path": "./dist/kinds.js", "export": "homeTemplateKind" },
-      { "kind": "home-bundle",   "path": "./dist/kinds.js", "export": "homeBundleKind" },
-      { "kind": "home-rule",     "path": "./dist/kinds.js", "export": "homeRuleKind" }
+      { "kind": "home-template", "path": "./dist/kinds.js", "export": "homeTemplateKind", "keptOutside": true },
+      { "kind": "home-bundle",   "path": "./dist/kinds.js", "export": "homeBundleKind",   "keptOutside": true },
+      { "kind": "home-rule",     "path": "./dist/kinds.js", "export": "homeRuleKind",     "keptOutside": true }
     ],
     "contributes": [
       { "kind": "driver",        "id": "home",               "path": "./dist/index.js" },
@@ -69,7 +69,7 @@ A package that owns kinds lists them in `defines`:
 | `manifest` | the format's version, not the package's. Only `2` is read. |
 | `namespaces` | a plugin package's namespaces (§4). Built-ins and `@kapsle/*` packages leave it out. |
 | `requires` | package name → semver range. `kapsle` is the release — the version of the `kapsle` package. Any other name is another package, e.g. the owner of a kind this one contributes to (§5.3). |
-| `defines` | kinds this package owns: `kind`, `path`, `export` → a `KindDefinition` (§5.1); `namespaceSegment` — where the kind's ids hold their namespace (§4). |
+| `defines` | kinds this package owns: `kind`, `path`, `export` → a `KindDefinition` (§5.1); `namespaceSegment` — where the kind's ids hold their namespace (§4); `keptOutside: true` — as in the `KindDefinition`, here so that the `packages` reading (03 §2.5) needs no import. |
 | `contributes` | plugins: `kind`, `id`, `path`, `export`. |
 
 - `path` is relative to the package root and names an ES module of built JavaScript, never source — for every kind (§5.1). `export` defaults to `default`.
@@ -124,7 +124,7 @@ interface KindDefinition<T, K extends object = {}> {
   readonly kind: string;                          // equals the manifest's defines[].kind
   readonly meta: PluginMeta;                      // the kind itself — "Home template", for grouping in the UI
   readonly nestable?: true;                       // T is Configurable and may sit in a module's config — §8
-  readonly keptOutside?: true;                    // data outside config names its plugins (KV) — removing the package leaves them dangling; the Inspector warns (34-04-05 §4.2)
+  readonly keptOutside?: true;                    // data outside config names its plugins (KV) — removing the package leaves them dangling; the Inspector warns (34-04-05 §4.2). Equals the manifest's defines[].keptOutside
   guard(mod: unknown, id: string): T;             // gets what the factory returned; throws on a bad shape or an id disagreement
   metaOf?(p: T): PluginMeta;                      // default: p.meta
   forms?(p: T): Readonly<Record<string, ValueSchema>>;   // describe (§6.2): 'settings', 'options'… — 'config' of a Configurable is added for it
@@ -313,7 +313,7 @@ The result is the **manifest** — plain strings, nothing loaded:
 
 ```ts
 type Manifest = {
-  kinds:   ReadonlyMap<string, ManifestEntry & { namespaceSegment?: number }>;    // kind → its KindDefinition
+  kinds:   ReadonlyMap<string, ManifestEntry & { namespaceSegment?: number; keptOutside?: true }>;    // kind → its KindDefinition
   plugins: ReadonlyMap<string, ReadonlyMap<string, ManifestEntry>>;              // kind → id → where
 };
 type ManifestEntry = {
@@ -345,7 +345,7 @@ interface PluginDescription {
 
 ```
 resolve('home-template', 'acme.plug-from-wm')
-  1. the kind's KindDefinition   — loaded from defines, once per kind; its kit() built once
+  1. the kind's KindDefinition   — loaded from defines, once per kind; `kind` and `keptOutside` equal the entry's; its kit() built once
   2. the plugin's module         — import()
   3. the factory                 — await mod[export](kit); kit = CoreKit + the kind's owner kit (§5.1a)
   4. kind.guard(p, id)           — shape, own id
@@ -468,7 +468,8 @@ The code that builds and stages a generation is the package `plugin-stage`: the 
 function tryLock(pluginsDir: string): { release(): void } | undefined    // undefined: someone else holds it
 
 interface NpmRunner {                                     // the real one spawns `npm`; callers pass it only in tests
-  install(spec: string, dir: string, opts: { registry: string; deadlineMs: number }): Promise<{ name: string; version: string; integrity: string }>
+  install(spec: string, dir: string, opts: { registry: string; deadlineMs: number }): Promise<{ name: string; version: string; integrity: string; publisher?: string }>
+  remove(name: string, dir: string, opts: { registry: string; deadlineMs: number }): Promise<void>   // and the dependencies nobody needs any more
 }
 ```
 
@@ -478,17 +479,21 @@ interface NpmRunner {                                     // the real one spawns
 # run by the main driver in the next generation, as a child process — execFile, never a shell
 npm install --omit=dev --ignore-scripts --no-audit --no-fund --no-update-notifier \
     --registry <main.plugins.registry> --cache <state dir>/plugins/.cache -- <spec>
+npm uninstall <the same flags> -- <name>                      # remove
+npm view <name>@<version> _npmUser.name --json <registry and cache as above>   # publisher, after an install from the registry
 ```
 
 - **`npm`** is the one that comes with the Node the daemon runs on (basics/01 §3.3.1). The environment is rebuilt: `PATH`, a `HOME` inside the generation, and the user and global `npmrc` files switched off, so a stray `.npmrc` cannot change the registry or add scripts.
 - **`<spec>`** is `name@version` from the registry — the exact version the preview showed, checked against its `integrity` (03 §2.5) — an uploaded `.tgz` (03 §2.5), or a `file:` tarball on the PLC (§9.5). A `name` or `version` outside the npm grammar is `bad-source`; the spec always follows `--`.
+- **An uploaded `.tgz` is not kept.** It is a file in the `.building-NNNN/` during its own npm run and is deleted after it. Later runs do not need it: the copy of the generation holds the unpacked package in `node_modules`, and its version and `integrity` in the lock.
+- **`publisher`** is the npm account that published the version. It is absent for a `.tgz` and when the registry does not name one. A lookup that fails is `npm-failed`, so an absent publisher is never a network error.
 - **No install scripts.** Native code comes prebuilt for the PLC's `cpu` and `os` (e.g. `prebuildify`). A package without a build for this machine is `incompatible`.
 - **Bounded.** One install at a time (`.lock`, §9.5), at most 5 minutes, then the child is killed and nothing is staged. It runs in the daemon's cgroup (basics/01 §3.5), so its memory counts against `MemoryMax`.
 - **The cache** is `<state dir>/plugins/.cache`, emptied after every install, so it never holds flash.
 - **No `npm ci`.** A generation is a directory and rollback only moves a pointer, so nothing is installed from a lock again. The lock of a generation is its record (§9.2).
 - **No `kapsle` or `@kapsle/*` in a generation.** A plugin uses them for types only (§5.1a), so they are `devDependencies` and never installed — there is no `peerDependencies` of them; a generation that ends up holding one is refused. A runtime `import` of one does not resolve, and the plugin is `load-failed`. One object per plugin is the registry's work, not a shared copy's: a template and the home driver both get a `DeviceType` from `resolve` (09 §3.6).
 - **Checked before staging.** After npm, the `main` driver runs assembly (§6.1) over the would-be roots. A package that would not be `active` is refused, and nothing is staged.
-- **The registry** is `main.plugins.registry` (02 §7 step 3), by default `https://registry.npmjs.org`. The `main` driver gets it, `locked` and the roots in `ControlSnapshot.plugins` (03 §2.2). A private registry's credentials: not in v1.
+- **The registry** is `main.plugins.registry` (02 §7 step 3), by default `https://registry.npmjs.org`. The `main` driver gets it, `locked`, the roots and the release in `ControlSnapshot.plugins` (03 §2.2). A private registry's credentials: not in v1.
 
 ### 9.4. Activation
 
@@ -513,7 +518,7 @@ main:
 - **`locked`** freezes the user root and `plugins.json` for the `main` driver: every package write answers `plugins-locked` (03 §2.5). It is independent of `dynamicConfig` — a static config may still leave packages to the Inspector, for home templates and rules, which live in KV, not in config.
 - **`packages`** is the user root's whole content. It needs `locked: true` — without it, the issue `packages-need-lock`, fatal like any static-file issue (02 §7). Exact versions keep every PLC of a fleet identical; a range is allowed.
 - **`kapsle plugins sync`** (basics/01 §3.4) builds a generation with exactly `packages` (§9.2, the npm flags and checks of §9.3) and stages it as `next`. It runs as the daemon's user, as every `kapsle` subcommand does; started as root — Ansible's `become` — it switches to that user, so the user root never holds a file the daemon cannot write. The daemon need not run; it never installs anything itself, so a boot never needs the network.
-- **One staging at a time.** `plugins sync`, `plugins rollback` and the `main` driver's package writes (03 §2.5) take the lock (§9.3); a second one waits for it — the `main` driver answers `busy` instead.
+- **One staging at a time.** `plugins sync`, `plugins rollback` and the `main` driver's package writes and `inspectPackage` (03 §2.5) take the lock (§9.3); a second one waits for it — the `main` driver answers `busy` instead.
 
 ```
 kapsle plugins sync [--config file] [--update]
@@ -568,7 +573,7 @@ Tier 1 (unit; `basics/03-Testing.md`) — `module-sdk` and `main`, fixture packa
 - Ids: a duplicate within a kind is `conflict`; the same id under two kinds is accepted; the same package in two roots uses the earlier root's, the later copy is `conflict`, and the daemon starts when the earlier one is built in.
 - `requires` and cascade: an unmet range is `incompatible`; a disabled owner turns its kind's plugins `unknown-kind` and its dependants `incompatible`.
 - Laziness: assembly imports nothing (a fixture's load counter stays 0); `resolve` twice loads once; a failed `resolve` is not retried.
-- `resolve` order: a plugin without `meta.label` is rejected; an export whose own id differs from the manifest's is rejected; a file an export names outside its package (absolute, `..`) is rejected by the guard; `locate` gives the package's version and root without importing.
+- `resolve` order: a plugin without `meta.label` is rejected; an export whose own id differs from the manifest's is rejected; so is every plugin of a kind whose `keptOutside` differs from its `defines` entry; a file an export names outside its package (absolute, `..`) is rejected by the guard; `locate` gives the package's version and root without importing.
 - Kit (§5.1a): a factory gets `CoreKit` plus the owner kit of its own kind and nothing of another kind; it is called once per plugin in a process; an async factory is awaited; factories waiting on each other are `load-failed`; a plugin that imports a `@kapsle/*` package at runtime is `load-failed`; `createKit` gives a plugin's own tests the same kit, has an empty registry by default, and throws without a required `hostKits` or `definition`.
 - `Values.plugin` (§8): any kind builds; resolving a plugin whose `config` refers to a non-nestable or unknown kind is `load-failed`; an unknown `use`, and a nested `config` issue at its prefixed path, are issues of the module's body; nested `declaredLinks` join the module's; a nested ref inside a nested config is checked.
 - Generations (§9.2): a refused `next` (an extra or missing direct dependency, another `version` or `integrity`, no `staged.json` or lock) is removed and deleted, `current` and `previous` stay; a different transitive dependency is accepted; unused `gen-*` are deleted at every start, with or without a `next`, and kept while the lock is held; a second `tryLock` gets nothing, also from another process, and succeeds once the holder is killed; `plugins rollback` stages `previous` and fails when there is none; a `name` outside the npm grammar is `bad-source`; `next` becomes `current` at start and `previous` is kept; an install never writes into `current`; rollback stages `previous`; a generation with its own `@kapsle/*` copy is refused; a fixture install script never runs.
@@ -593,19 +598,20 @@ Behavioural, implements `PluginRegistry` (§6.2): `has` and `list` answer from w
 
 ```ts
 class FakeNpm implements NpmRunner {
-  publish(pkg: { name: string; version: string; files: Record<string, string>; integrity?: string }): void   // the registry knows it
-  fail(kind: 'npm-failed' | 'timeout', times = 1): void                 // the next installs fail so
-  readonly runs: readonly { spec: string; dir: string; registry: string }[]
+  publish(pkg: { name: string; version: string; files: Record<string, string>; integrity?: string; publisher?: string }): void   // the registry knows it
+  fail(kind: 'npm-failed' | 'timeout', times = 1): void                 // the next installs or removals fail so
+  readonly runs: readonly { op: 'install' | 'remove'; spec: string; dir: string; registry: string }[]   // `spec` of a removal is the name
 }
 ```
 
-An install resolves an exact version or `latest`, writes `dir/node_modules/<name>/` from `files` and answers the package's `integrity`. Anything else is `npm-failed`. Checking `integrity` against the preview is the caller's job (03 §2.5), not the fake's. No contract suite: `NpmRunner` meets the real `npm` in Tier 2, with a `file:` source (§9.5).
+An install resolves an exact version or `latest`, writes `dir/node_modules/<name>/` from `files` and answers the package's `integrity` and `publisher`. A removal deletes that directory. Anything else is `npm-failed`. Checking `integrity` against the preview is the caller's job (03 §2.5), not the fake's. No contract suite: `NpmRunner` meets the real `npm` in Tier 2, with a `file:` source (§9.5).
 
 **Contract.** `pluginRegistryContract(make)`: the manifest-only reads, memoized `resolve`, memoized failure, unknown id. Runs against `FakePluginRegistry` and against a registry assembled from fixture packages (the cases above). Both Tier 1.
 
 **Tier 2/3 (E2E)** — cases that join modules or touch a transport:
 
 - Provisioned (§9.5): a `plugins sync` started as root writes files the daemon's user owns.
+- `NpmRunner` with the real `npm` (§9.3): a package installed from a `.tgz` that is then deleted stays installed through the install and the removal of another one, each in a copy with an empty cache; a removal also drops the dependencies only that package had.
 
 ## 12. Open
 

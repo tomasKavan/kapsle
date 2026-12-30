@@ -70,7 +70,7 @@ Every write is disabled when locked (§8), below `administer`, or while another 
 
 `usedBy` (03 §2.3) lists config entries whose `type` or nested plugin (04 §8) is in the package. Remove and Disable ask first; the confirm names those entries and says each is left out after the restart (02 §7) — a static one refuses the action (`in-use`).
 
-Some plugins are named by data outside config — home templates, bundles and rules sit in the Home driver's KV. The kind says so (`keptOutside`, 04 §5.1); a package with such a plugin shows a notice in its slideover and in the Remove and Disable confirms: devices made from them turn `missing` and return when the package is back (19 §5.3). No count is shown.
+Some plugins are named by data outside config — home templates, bundles and rules sit in the Home driver's KV. The kind says so (`keptOutside`, 04 §3); a package with such a plugin shows a notice in its slideover and in the Remove and Disable confirms: devices made from them turn `missing` and return when the package is back (19 §5.3). No count is shown.
 
 ## 5. Install
 
@@ -83,7 +83,7 @@ A page action opens the install slideover, in two steps.
 2  Report   inspectPackage → PackageReport                         → Install and stage
 ```
 
-- **Inspect** writes nothing. The report shows what 03 §2.5's `PackageReport` holds: resolved version, publisher, sha512 `integrity`, `requires` met or not, status after the restart, the plugins it adds, `changes` — every package the restart adds, changes or removes, dependencies too — and `usedBy` when it is an update.
+- **Inspect** stages nothing. The report shows what 03 §2.5's `PackageReport` holds: resolved version, publisher, sha512 `integrity`, `requires` met or not, status after the restart, the plugins it adds, `changes` — every package the restart adds, changes or removes, dependencies too — and `usedBy` when it is an update.
 - **A package that would not be `active`** shows its status and `detail` in an error alert, and Install is not offered; nothing can be staged (03 §2.5 `not-active`).
 - **An update is an install** of the same name: Install stages the new version as `next`.
 - **Install and stage** is `installPackage` — `administer` with `proof` (34 §4.4). The same source is sent again; for a file, the same `$upload` ref, so the bytes inspected are the bytes installed. Answers:
@@ -92,6 +92,7 @@ A page action opens the install slideover, in two steps.
 |---|---|
 | a report | the slideover closes; the list shows `staged`; a `flash` "Staged — active after restart" |
 | `not-active` | the report's status and `detail` |
+| `bad-source` (Inspect too) | "Not a valid package name or version", at the npm fields |
 | `npm-failed` | npm's own message, in an alert |
 | `busy` | "Another change is being staged" — try again |
 | `plugins-locked` | cannot happen: Install is not offered when locked |
@@ -141,7 +142,7 @@ Tier 1 (basics/03), logic only — no DOM — against a `FakeKapsleClient` (33 �
 
 - **List:** status words per §3; a staged update shows `1.4.0 → 1.4.2`; problems sort first; `show=problems` and `show=staged` filter.
 - **Package:** controls follow §4.1; `usedBy` entries link to Config; the notice appears for a package with a `keptOutside` plugin and for none other.
-- **Install:** a non-`active` report offers no Install; `not-active`, `npm-failed` and `busy` each show their message; the upload ref is the same in Inspect and Install; a `.tgz` above `upload.maxBytes` is refused before upload.
+- **Install:** a non-`active` report offers no Install; `not-active`, `bad-source`, `npm-failed` and `busy` each show their message; the upload ref is the same in Inspect and Install; a `.tgz` above `upload.maxBytes` is refused before upload.
 - **Confirms:** Remove and Disable name the config entries; a static one is refused with `in-use`; Restart lists every staged change and goes through proof.
 - **After:** Check plugins sets `ok` and `load-failed` from fixture `describe`; Roll back packages is hidden without `hasPrevious`; Discard removes the bar.
 - **Locked:** every write is disabled with its reason; drift shows its alert; Check plugins and Restart work.
