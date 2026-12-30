@@ -4,7 +4,6 @@ import type {
   InstanceKind,
   MainControl,
   Manifest,
-  ManifestEntry,
   ModuleDescriptor,
 } from '@kapsle/module-sdk';
 
@@ -14,7 +13,7 @@ import type { LinkDeps } from './link-net.js';
 import { linkUnixNet } from './link-unix-net.js';
 import type { LogSinks } from './log-sinks.js';
 import type { Placement } from './placement.js';
-import type { SpawnMessage } from './runner-messages.js';
+import { plainManifest } from './plain-manifest.js';
 import type { Runner } from './runner.js';
 import type { WorkerHandle } from './worker-handle.js';
 
@@ -103,15 +102,5 @@ export function createRunnerFactory(
           configDir,
         },
       }),
-  };
-}
-
-/** A `Manifest` as it crosses, see `spawnMessage`. */
-function plainManifest({ kinds, plugins }: Manifest): SpawnMessage['manifest'] {
-  const copy = (entries: ReadonlyMap<string, ManifestEntry>) =>
-    [...entries].map(([name, entry]): [string, ManifestEntry] => [name, { ...entry }]);
-  return {
-    kinds: copy(kinds),
-    plugins: [...plugins].map(([kind, ids]) => [kind, copy(ids)]),
   };
 }

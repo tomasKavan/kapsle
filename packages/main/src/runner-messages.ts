@@ -1,5 +1,13 @@
 // What a `Runner` and its bootstrap send each other (02 §8). Plain data, checked where it arrives.
-import type { DynamicFile, InstanceKey, InstanceKind, Level, Value } from '@kapsle/module-sdk';
+import type {
+  DynamicFile,
+  InstanceKey,
+  InstanceKind,
+  Level,
+  Manifest,
+  ManifestEntry,
+  Value,
+} from '@kapsle/module-sdk';
 import { z } from 'zod';
 
 import { dynamicFileSchema } from './dynamic-file-schema.js';
@@ -8,15 +16,8 @@ import { value } from './value-schema.js';
 
 export { value };
 
-/** A `ManifestEntry` as it crosses. */
-export interface PlainEntry {
-  readonly package: string;
-  readonly path: string;
-  readonly export?: string | undefined;
-  readonly version: string;
-  readonly root: string;
-  readonly namespaceSegment?: number | undefined;
-}
+/** An entry of `Manifest.kinds`. */
+export type KindEntry = Manifest['kinds'] extends ReadonlyMap<string, infer Entry> ? Entry : never;
 
 /** The first message to a host. A `Manifest` has maps, so it crosses as lists of pairs. */
 export interface SpawnMessage {
@@ -25,8 +26,8 @@ export interface SpawnMessage {
   readonly id: string;
   readonly links: readonly string[];
   readonly manifest: {
-    readonly kinds: readonly (readonly [string, PlainEntry])[];
-    readonly plugins: readonly (readonly [string, readonly (readonly [string, PlainEntry])[]])[];
+    readonly kinds: readonly (readonly [string, KindEntry])[];
+    readonly plugins: readonly (readonly [string, readonly (readonly [string, ManifestEntry])[]])[];
   };
   readonly runtimeDir: string;
   readonly stateDir: string;
@@ -120,16 +121,25 @@ export type RunnerMessage =
 
 const record = z.record(z.string(), value);
 
-const manifestEntry = z.object({
+/** One schema per key of `Entry`. zod drops unknown keys, so a forgotten one must not compile. */
+type ShapeOf<Entry> = { readonly [Key in keyof Entry]-?: z.ZodType<Entry[Key]> };
+
+const manifestEntry = {
   package: z.string(),
   path: z.string(),
-  export: z.string().optional(),
+  export: z.string().exactOptional(),
   version: z.string(),
   root: z.string(),
-  namespaceSegment: z.number().optional(),
-});
+} satisfies ShapeOf<ManifestEntry>;
 
-const entries = z.array(z.tuple([z.string(), manifestEntry]));
+const kindEntry = {
+  ...manifestEntry,
+  namespaceSegment: z.number().exactOptional(),
+  keptOutside: z.literal(true).exactOptional(),
+} satisfies ShapeOf<KindEntry>;
+
+const kinds = z.array(z.tuple([z.string(), z.object(kindEntry)]));
+const plugins = z.array(z.tuple([z.string(), z.object(manifestEntry)]));
 
 export const spawnMessage: z.ZodType<SpawnMessage> = z.object({
   kind: z.enum(['driver', 'api']),
@@ -137,8 +147,8 @@ export const spawnMessage: z.ZodType<SpawnMessage> = z.object({
   id: z.string(),
   links: z.array(z.string()),
   manifest: z.object({
-    kinds: entries,
-    plugins: z.array(z.tuple([z.string(), entries])),
+    kinds,
+    plugins: z.array(z.tuple([z.string(), plugins])),
   }),
   runtimeDir: z.string(),
   stateDir: z.string(),
