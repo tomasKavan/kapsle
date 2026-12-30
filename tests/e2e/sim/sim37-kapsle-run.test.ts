@@ -7,6 +7,7 @@ import { linkSocketPath } from '@kapsle/main';
 import { driverId } from '@kapsle/module-sdk';
 import { expect, onTestFinished, vi } from 'vitest';
 
+import { BOOTSTRAP_PORT, takeBootstrapPort } from '../harness/bootstrap-port.js';
 import type { E2eContext } from '../harness/context.js';
 import { e2e, makeConfig } from '../harness/define.js';
 
@@ -162,6 +163,29 @@ e2e(config, (test) => {
       const socket = linkSocketPath(ctx.env.KAPSLE_RUNTIME_DIR, driverId('PLC'));
       expect((await stat(socket)).isSocket()).toBe(true);
       expect(daemon.child.exitCode).toBeNull();
+    },
+  );
+
+  test(
+    '[basics/01 §3.2] a first start with no config.yaml: the setup page answers, kv is in the state directory',
+    // the wait for the port comes on top of the start
+    { timeout: 60_000 },
+    async ({ ctx }) => {
+      const { run } = await world(ctx);
+      await takeBootstrapPort();
+
+      const daemon = run();
+
+      await vi.waitFor(async () => {
+        expect(daemon.child.exitCode, daemon.output()).toBeNull();
+        const page = await fetch(`http://127.0.0.1:${String(BOOTSTRAP_PORT)}/`);
+        expect(page.status, daemon.output()).toBe(200);
+      }, WAIT);
+      const database = path.join(ctx.env.KAPSLE_HOME, 'state', 'kv', 'kv.db');
+      await vi.waitFor(async () => {
+        expect((await stat(database)).isFile(), daemon.output()).toBe(true);
+      }, WAIT);
+      expect(daemon.child.exitCode, daemon.output()).toBeNull();
     },
   );
 

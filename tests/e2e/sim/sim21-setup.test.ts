@@ -6,6 +6,7 @@ import { createClient } from '@kapsle/client';
 import { startDaemon } from '@kapsle/main';
 import { expect, onTestFinished, vi } from 'vitest';
 
+import { BOOTSTRAP_PORT, takeBootstrapPort } from '../harness/bootstrap-port.js';
 import type { E2eContext } from '../harness/context.js';
 import { e2e, makeConfig } from '../harness/define.js';
 import { freePort } from '../harness/ws.js';
@@ -30,8 +31,6 @@ const BUILT_IN = [
 /** Starting threads and building the listeners takes real time. */
 const TIMEOUT = { timeout: 60_000 };
 const WAIT = { timeout: 20_000, interval: 50 };
-/** The default port of `bootstrap` (03 §6.1). Only one test at a time may use it. */
-const BOOTSTRAP_PORT = 8088;
 
 const bootstrapUrl = (port: number, at = '/'): string => `http://127.0.0.1:${String(port)}${at}`;
 
@@ -175,6 +174,7 @@ e2e(config, (test) => {
     TIMEOUT,
     async ({ ctx }) => {
       const wsPort = await freePort();
+      await takeBootstrapPort();
       await start(ctx, { enabled: 'auto', listen: {} });
       await answered(BOOTSTRAP_PORT, 200);
 
@@ -201,6 +201,7 @@ e2e(config, (test) => {
     '[03 §6.2] `auto`: after that setup the listener on 8088 closes',
     TIMEOUT,
     async ({ ctx }) => {
+      await takeBootstrapPort();
       await start(ctx, { enabled: 'auto', listen: {} });
       await answered(BOOTSTRAP_PORT, 200);
 
