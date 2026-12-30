@@ -8,7 +8,10 @@ const stagedJson = z.object({
 
 const lockJson = z.object({
   packages: z
-    .object({ '': z.object({ dependencies: z.record(z.string(), z.string()).optional() }) })
+    .object({
+      // npm leaves the root entry out when no user package is left
+      '': z.object({ dependencies: z.record(z.string(), z.string()).optional() }).optional(),
+    })
     // every other key is a `node_modules/…` path
     .catchall(z.object({ version: z.string().optional(), integrity: z.string().optional() })),
 });
@@ -30,7 +33,7 @@ export async function checkGeneration(dir: string): Promise<GenerationCheck> {
     const lock = lockJson.parse(await readJson(join(dir, 'package-lock.json'))).packages;
 
     const names = staged.map(({ name }) => name).sort();
-    const direct = Object.keys(lock[''].dependencies ?? {}).sort();
+    const direct = Object.keys(lock['']?.dependencies ?? {}).sort();
     if (JSON.stringify(names) !== JSON.stringify(direct)) {
       return refused(
         `staged.json names [${names.join(', ')}], the lock depends on [${direct.join(', ')}]`,
