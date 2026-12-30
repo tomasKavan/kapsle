@@ -26,6 +26,8 @@ export interface ControlStateOptions {
   readonly mode: ConfigReading['mode'];
   readonly stateDir: string;
   readonly roots: PluginSettings['roots'];
+  /** The release the plugins were assembled with. */
+  readonly kapsleVersion: string;
   readonly registry: PluginRegistry;
   readonly calendar: CalendarClock;
   readonly log: Logger;
@@ -51,6 +53,8 @@ export class ControlState {
         readonly files: CheckedFiles;
         readonly issues: readonly Issue[];
         readonly reading: ConfigReading;
+        /** The plugins nested in the entries of `reading`. */
+        readonly nested: ControlSnapshot['nested'];
         /** The dynamic file's content `reading` shows. */
         readonly shown: Value | undefined;
       }
@@ -69,14 +73,15 @@ export class ControlState {
     issues: readonly Issue[],
     reload?: ReloadProgress,
   ): Promise<void> {
+    const { nested, ...entries } = await this.#entries(files, files);
     const reading: ConfigReading = {
       mode: this.#options.mode,
       revision: files.revision,
-      ...(await this.#entries(files, files)),
+      ...entries,
       issues,
       ...(reload === undefined ? {} : { reload }),
     };
-    this.#current = { files, issues, reading, shown: files.dynamic };
+    this.#current = { files, issues, reading, nested, shown: files.dynamic };
     this.changed();
   }
 
@@ -106,7 +111,7 @@ export class ControlState {
     read: LastRead,
     rejected?: readonly Issue[],
   ): Promise<void> {
-    const entries = await this.#entries(running, read);
+    const { nested, ...entries } = await this.#entries(running, read);
     const current = this.#current;
     if (current === undefined) return;
     const { revision, dynamic, unparsable } = read;
@@ -129,21 +134,24 @@ export class ControlState {
       issues: joined(joined(old, found), unparsable === undefined ? [] : [unparsable]),
       ...(rejected === undefined ? {} : { reload: { revision, phase: 'rejected', results: {} } }),
     };
-    this.#current = { ...current, reading, shown: dynamic };
+    this.#current = { ...current, reading, nested, shown: dynamic };
     this.changed();
   }
 
-  /** The entries of the files, each `active` or `left-out` against `running`. */
+  /** The entries of the files, each `active` or `left-out` against `running`, and their plugins. */
   async #entries(
     running: CheckedFiles,
     { staticContent, dynamic }: Pick<LastRead, 'staticContent' | 'dynamic'>,
-  ): Promise<Pick<ConfigReading, 'drivers' | 'apis'>> {
+  ): Promise<Pick<ConfigReading, 'drivers' | 'apis'> & Pick<ControlSnapshot, 'nested'>> {
     const { mode, stateDir, registry } = this.#options;
     const revision = mode === 'dynamic' ? await readNewestRevision(stateDir) : undefined;
     const input = { staticContent, dynamic, revision, registry };
+    const drivers = await entryViews({ ...input, section: 'drivers', accepted: running.drivers });
+    const apis = await entryViews({ ...input, section: 'apis', accepted: running.apis });
     return {
-      drivers: await entryViews({ ...input, section: 'drivers', accepted: running.drivers }),
-      apis: await entryViews({ ...input, section: 'apis', accepted: running.apis }),
+      drivers: drivers.views,
+      apis: apis.views,
+      nested: { ...drivers.nested, ...apis.nested },
     };
   }
 
@@ -186,8 +194,7 @@ export class ControlState {
       config: current.reading,
       instances: this.#instances(current.files),
       plugins: this.#plugins(main),
-      // TODO(#628): the plugins nested in the entries of `config`
-      nested: {},
+      nested: current.nested,
       ...(unmoved.length === 0 ? {} : { unmoved }),
     };
   }
@@ -205,8 +212,7 @@ export class ControlState {
       locked,
       ...(packages === undefined ? {} : { packages }),
       roots: this.#options.roots,
-      // TODO(#628): the release given to `assemblePlugins`
-      kapsleVersion: 'NotImplemented',
+      kapsleVersion: this.#options.kapsleVersion,
     };
   }
 

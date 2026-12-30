@@ -1,6 +1,7 @@
 import { isDeepStrictEqual } from 'node:util';
 import type { InstanceKey, PluginRegistry, Value } from '@kapsle/module-sdk';
 
+import type { DescribedVisitor } from './map-described.js';
 import { mapEntry } from './map-entry.js';
 import type { Mapping } from './mapping.js';
 import { isSecretRef } from './secret-ref.js';
@@ -23,6 +24,8 @@ export interface ShowEntryInput {
   readonly registry: PluginRegistry;
   /** For a dynamic entry; `hidden` when left out. */
   readonly plain?: ShowPlain;
+  /** Told of each plugin nested in the entry (04 §8). */
+  readonly onPlugin?: NonNullable<DescribedVisitor['plugin']>;
 }
 
 /**
@@ -31,10 +34,11 @@ export interface ShowEntryInput {
  * `{ $secret: hidden }` for what no schema describes.
  */
 export async function showEntry(input: ShowEntryInput): Promise<Mapping> {
-  const { key, source, entry, revisionEntry, registry, plain = () => HIDDEN } = input;
+  const { key, source, entry, revisionEntry, registry, plain = () => HIDDEN, onPlugin } = input;
+  const plugin = onPlugin === undefined ? {} : { plugin: onPlugin };
   if (source === 'static') {
     const hide = () => ({ $secret: 'static' });
-    return mapEntry(key, entry, registry, { secret: hide, undescribed: hide });
+    return mapEntry(key, entry, registry, { secret: hide, undescribed: hide, ...plugin });
   }
   // `main` wrote the copy, so what no schema describes holds no secret
   const written = isDeepStrictEqual(entry, revisionEntry);
@@ -42,5 +46,6 @@ export async function showEntry(input: ShowEntryInput): Promise<Mapping> {
     // a plain value not yet moved to the secrets file is never shown
     secret: (value) => (isSecretRef(value) ? value : plain(value)),
     undescribed: written ? (value) => value : () => HIDDEN,
+    ...plugin,
   });
 }
