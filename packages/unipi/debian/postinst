@@ -1,0 +1,30 @@
+#!/bin/sh
+# docs/dev/design/basics/01-Package.md §3.3.2
+set -e
+
+if [ "$1" = configure ]; then
+  # the group is there: `kapsle` is configured first; the admin may have deleted the file
+  if [ -e /etc/kapsle/owserver.conf ]; then chgrp kapsle /etc/kapsle/owserver.conf; fi
+
+  # kapsle/14 §4; os-configurator runs it after a hardware change
+  for hooks in /opt/unipi/os-configurator/run.d /usr/lib/unipi/run.d; do
+    if [ -d "$hooks" ]; then
+      install -o root -g root -m 0755 \
+        /usr/lib/kapsle/plugins/node_modules/@kapsle/unipi/run.d/61-kapsle-autogen.sh "$hooks/"
+    fi
+  done
+  dpkg-trigger os-configurator-force
+
+  if [ -d /run/systemd/system ]; then
+    systemctl --system daemon-reload >/dev/null || true
+    service=
+    socket=
+    if systemctl --quiet is-active owserver.service; then service=yes; fi
+    if systemctl --quiet is-active owserver.socket; then socket=yes; fi
+    # systemd does not start a socket while its service runs. Not deb-systemd-invoke: it does not
+    # start a disabled service, and the socket starts this one without enabling it.
+    if [ -n "$service" ]; then systemctl stop owserver.service || true; fi
+    if [ -n "$socket" ]; then systemctl restart owserver.socket || true; fi
+    if [ -n "$service" ]; then systemctl start owserver.service || true; fi
+  fi
+fi

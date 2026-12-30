@@ -4,20 +4,11 @@
 //                           dist/kapsle-<version of packages/main>.tgz
 //
 // The package is `packages/main` under its public name, with the built-ins in its `node_modules`.
-import { execFileSync } from 'node:child_process';
-import {
-  chmodSync,
-  copyFileSync,
-  mkdirSync,
-  mkdtempSync,
-  readdirSync,
-  rmSync,
-  writeFileSync,
-} from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
-import { DIST, pack, readJson, REPO } from './npm.mjs';
+import { addLicense, DIST, pack, rewriteManifest, unpack } from './npm.mjs';
 
 /** basics/01 §1.1, without `main`, which is `kapsle` itself. */
 const BUILT_INS = [
@@ -42,40 +33,6 @@ const BUILT_INS = [
 const BUILT_IN_NAMES = new Set(BUILT_INS.map((name) => `@kapsle/${name}`));
 /** The one `@kapsle/*` npm fetches for `kapsle` (basics/01 §3.1). */
 const CLIENT = '@kapsle/client';
-/** A build-time tool: `ui` serves the browser a built copy of it (basics/01 §3.1). */
-const BUILD_TIME = '@kapsle/ui-sdk';
-
-/** Puts the files npm would publish of a workspace package into `dir`. */
-function unpack(name, dir, work) {
-  mkdirSync(dir, { recursive: true });
-  const tarball = pack(path.join(REPO, 'packages', name), work);
-  execFileSync('tar', ['-xzf', tarball, '-C', dir, '--strip-components=1']);
-  removeTests(path.join(dir, 'dist'));
-}
-
-/** Not every `files` of a package leaves out its tests and fakes (basics/03 §1.1.6). */
-function removeTests(dist) {
-  rmSync(path.join(dist, 'testing'), { recursive: true, force: true });
-  for (const file of readdirSync(dist, { recursive: true })) {
-    if (/\.test(-d)?\./.test(path.basename(file))) rmSync(path.join(dist, file), { force: true });
-  }
-}
-
-/** Changes the manifest in `dir` to what is true inside the tarball. */
-function rewriteManifest(dir, change) {
-  const file = path.join(dir, 'package.json');
-  const manifest = readJson(file);
-  delete manifest.scripts;
-  delete manifest.devDependencies;
-  delete manifest.dependencies?.[BUILD_TIME];
-  // the fakes are not published (basics/03 §1.1.6)
-  for (const subpath of Object.keys(manifest.exports ?? {})) {
-    if (/^\.\/testing(\/|$)/.test(subpath)) delete manifest.exports[subpath];
-  }
-  change?.(manifest);
-  writeFileSync(file, `${JSON.stringify(manifest, null, 2)}\n`);
-  return manifest;
-}
 
 /**
  * What npm has to fetch for `kapsle` and its built-ins: the client and the third-party packages.
@@ -119,8 +76,6 @@ try {
     for (const { name, version } of inside) dependencies.set(name, version);
     manifest.dependencies = Object.fromEntries([...dependencies].sort());
     manifest.bundleDependencies = [...BUILT_IN_NAMES];
-    // npm adds the license by itself, but not the notice
-    manifest.files = [...manifest.files, 'NOTICE'];
   });
   // `tsc` does not set the mode, and `npm pack` keeps it
   chmodSync(path.join(stage, bin.kapsle), 0o755);
@@ -132,9 +87,7 @@ try {
       );
     });
   }
-  for (const file of ['LICENSE.md', 'NOTICE']) {
-    copyFileSync(path.join(REPO, file), path.join(stage, file));
-  }
+  addLicense(stage);
 
   mkdirSync(DIST, { recursive: true });
   process.stdout.write(`${pack(stage, DIST)}\n`);

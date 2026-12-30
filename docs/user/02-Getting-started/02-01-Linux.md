@@ -14,10 +14,10 @@ For Debian 12 and 13. The package cannot be installed together with `evok`.
 
 ```sh
 npm ci
-npm run pack:debian        # writes dist/kapsle_<version>_all.deb
+npm run pack:debian        # writes dist/kapsle_<version>_all.deb and dist/kapsle-unipi_<version>_all.deb
 ```
 
-The same file fits every CPU. Copy it to the device.
+The same files fit every CPU. Copy `kapsle_…` to the device. `kapsle-unipi_…` is only for [Unipi controllers](02-03-Unipi.md).
 
 **Add the NodeSource repository** on the device, once. kapsle needs Node 24, and Debian has an older one:
 

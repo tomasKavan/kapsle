@@ -18,7 +18,7 @@ apis:
 
 The [WebSocket API](../04-Configuration/04-01-WS-API.md) has no login yet: **anyone who reaches it can use your drivers.**
 
-On a Unipi controller use `source: autogen` instead of `manual` and `transport`. The address of `owserver` then comes from `/etc/kapsle/autogen-onewire.yaml`, which `kapsle-unipi` writes. Without this file `OW1` does not start, and the log names it.
+On a Unipi controller use `source: autogen` instead of `manual` and `transport`. The address of `owserver` then comes from `/etc/kapsle/autogen-onewire.yaml`, which [`kapsle-unipi` writes](../02-Getting-started/02-03-Unipi.md#2-check-the-hardware-configuration). Without this file `OW1` does not start, and the log names it.
 
 ## Find and adopt sensors
 
