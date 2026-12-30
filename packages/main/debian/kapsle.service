@@ -1,0 +1,41 @@
+# docs/dev/design/basics/01-Package.md §3.5
+[Unit]
+Description=Kapsle
+Documentation=https://github.com/tomasKavan/kapsle
+After=network-online.target
+Wants=network-online.target
+# five failed starts in five minutes: it stays down
+StartLimitIntervalSec=300
+StartLimitBurst=5
+
+[Service]
+# readiness is the WS API answering, not sd_notify
+Type=simple
+User=kapsle
+Group=kapsle
+# serial lines, RS-485; the system driver reads the journal
+SupplementaryGroups=dialout systemd-journal
+# an api on a port below 1024
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+ExecStart=/usr/bin/kapsle run
+ExecReload=/bin/kill -HUP $MAINPID
+# the daemon exits to be restarted
+Restart=always
+RestartSec=5
+# longer than the time the daemon gives its instances to stop
+TimeoutStopSec=30
+# a leak ends the daemon, not sshd
+MemoryHigh=70%
+MemoryMax=80%
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/kapsle
+LogsDirectory=kapsle
+RuntimeDirectory=kapsle
+RuntimeDirectoryMode=0750
+# no PrivateDevices: the daemon opens serial and i2c devices
+PrivateTmp=yes
+ProtectHome=yes
+
+[Install]
+WantedBy=multi-user.target

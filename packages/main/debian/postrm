@@ -1,0 +1,10 @@
+#!/bin/sh
+# The state, the logs and the user stay, also after a purge: the state holds what was set up by hand.
+set -e
+
+if [ "$1" = remove ] && [ -d /run/systemd/system ]; then
+  systemctl --system daemon-reload >/dev/null || true
+fi
+if [ "$1" = purge ] && [ -x /usr/bin/deb-systemd-helper ]; then
+  deb-systemd-helper purge kapsle.service >/dev/null || true
+fi
