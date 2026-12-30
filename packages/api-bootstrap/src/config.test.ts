@@ -36,6 +36,14 @@ describe('the config of the `bootstrap` api', () => {
     });
   });
 
+  it('[03 §6.1] `listen` may be left out of the config', async () => {
+    const { codec } = await config();
+    const wire = { enabled: 'auto' };
+
+    expect(await issues(wire)).toEqual([]);
+    expect(codec.decode(wire).listen).toEqual({ host: '0.0.0.0', port: 8088 });
+  });
+
   it('[03 §6.1] port 0 is rejected', async () => {
     expect(await issues({ enabled: 'auto', listen: { port: 0 } })).not.toEqual([]);
     expect(await issues({ enabled: 'auto', listen: { port: 1 } })).toEqual([]);
