@@ -120,17 +120,13 @@ export interface LoaderDeps {
 }
 
 // @public
-export interface RawFeature {
-    // (undocumented)
-    readonly [field: string]: Value;
-    // (undocumented)
+export type RawFeature = Readonly<Record<string, Value>> & {
+    readonly kind: string;
     readonly count: number;
     readonly group?: string;
-    readonly kind: string;
-    // (undocumented)
     readonly label?: string;
     readonly labels?: readonly string[];
-}
+};
 
 // @public
 export interface ResolvedAddress {
