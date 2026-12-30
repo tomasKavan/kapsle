@@ -1,0 +1,27 @@
+{
+  "name": "module-outside",
+  "version": "1.0.0",
+  "type": "module",
+  "kapsle": {
+    "manifest": 2,
+    "defines": [
+      {
+        "kind": "fixture-outside",
+        "path": "./dist/outside-kind.js",
+        "keptOutside": true
+      }
+    ],
+    "contributes": [
+      {
+        "kind": "driver",
+        "id": "module-outside",
+        "path": "./dist/index.js"
+      },
+      {
+        "kind": "fixture-outside",
+        "id": "outside-part",
+        "path": "./dist/part.js"
+      }
+    ]
+  }
+}

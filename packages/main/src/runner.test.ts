@@ -686,6 +686,22 @@ describe('Runner: context and links', () => {
     });
   });
 
+  it('[04 §6.2] a plugin of a kind with `keptOutside: true` resolves in a worker', async () => {
+    const type = 'module-outside';
+    const outside = await createPluginRegistry(manifest, { driver: {}, api: {} }).resolve<
+      ModuleDescriptor<unknown>
+    >('driver', type);
+    const runner = factory.spawn(outside, 'driver', 'ext1', type, 'worker_thread', [], manifest);
+
+    await runner.configure(outside.config.codec.decode({}));
+
+    await vi.waitFor(() => {
+      expect(written.filter(({ message }) => message.msg === 'resolved')).toMatchObject([
+        { source: { instanceId: 'ext1' }, message: { fields: { label: 'Outside part' } } },
+      ]);
+    });
+  });
+
   it.each(['configure', 'start'] as const)(
     '[05 §12] an overrun %s() of a driver stops listening',
     async (method) => {
