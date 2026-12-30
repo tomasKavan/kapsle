@@ -39,7 +39,9 @@ export class FakeMainControl implements MainControl {
         registry: 'https://registry.npmjs.org/',
         locked: false,
         roots: { builtin: '/builtin' },
+        kapsleVersion: '0.0.0',
       },
+      nested: {},
       ...initial,
     };
   }

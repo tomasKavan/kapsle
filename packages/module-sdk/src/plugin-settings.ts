@@ -5,4 +5,6 @@ export type PluginSettings = {
   packages?: Readonly<Record<string, string>>;
   /** Fixed while the daemon runs (04 §9.1); `system` on Debian only. */
   roots: { builtin: string; system?: string };
+  /** The release `main` assembled its plugins with, for `requires.kapsle` (04 §3). */
+  kapsleVersion: string;
 };

@@ -186,6 +186,8 @@ export class ControlState {
       config: current.reading,
       instances: this.#instances(current.files),
       plugins: this.#plugins(main),
+      // TODO(#628): the plugins nested in the entries of `config`
+      nested: {},
       ...(unmoved.length === 0 ? {} : { unmoved }),
     };
   }
@@ -203,6 +205,8 @@ export class ControlState {
       locked,
       ...(packages === undefined ? {} : { packages }),
       roots: this.#options.roots,
+      // TODO(#628): the release given to `assemblePlugins`
+      kapsleVersion: 'NotImplemented',
     };
   }
 
