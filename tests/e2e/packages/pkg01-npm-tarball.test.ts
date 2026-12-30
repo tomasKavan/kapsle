@@ -3,16 +3,16 @@
  * (basics/01 §3.1, basics/03 §1.2.9). `@kapsle/client` is not on npm yet, so the install is given
  * its tarball too.
  */
-import { execFile, spawn } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { promisify } from 'node:util';
 import { afterAll, beforeAll, describe, expect, inject, onTestFinished, test, vi } from 'vitest';
 
 import { BOOTSTRAP_PORT, takeBootstrapPort } from '../harness/bootstrap-port.js';
+import { cleanEnv, sh } from '../harness/shell.js';
 
 const REPO = fileURLToPath(new URL('../../../', import.meta.url));
 const VITEST = path.join(REPO, 'node_modules/vitest/vitest.mjs');
@@ -46,35 +46,6 @@ const INSTALL = 300_000;
 const START = { timeout: 30_000, interval: 100 };
 
 const NPM_TARGET = inject('packagesTarget').startsWith('npm-');
-
-const run = promisify(execFile);
-
-/** The environment without what the outer `npm run` adds, which would steer a nested npm. */
-function cleanEnv(): Record<string, string> {
-  return Object.fromEntries(
-    // eslint-disable-next-line no-restricted-syntax -- the environment of a child process
-    Object.entries(process.env).flatMap(([name, value]) =>
-      value === undefined || /^(npm_|INIT_CWD$|VITEST)/.test(name) ? [] : [[name, value]],
-    ),
-  );
-}
-
-/** Runs a command; a failure carries its whole output. */
-async function sh(
-  command: string,
-  args: readonly string[],
-  cwd: string,
-  env: Record<string, string> = cleanEnv(),
-): Promise<string> {
-  try {
-    return (await run(command, args, { cwd, env, maxBuffer: 64 * 1024 * 1024 })).stdout;
-  } catch (error) {
-    const { stdout, stderr } = isObject(error) ? error : { stdout: '', stderr: '' };
-    throw new Error(`${command} ${args.join(' ')} failed\n${String(stdout)}\n${String(stderr)}`, {
-      cause: error,
-    });
-  }
-}
 
 const isObject = (x: unknown): x is Readonly<Record<string, unknown>> =>
   typeof x === 'object' && x !== null && !Array.isArray(x);
