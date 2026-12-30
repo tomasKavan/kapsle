@@ -45,6 +45,14 @@ export class FakeNpm implements NpmRunner {
     this.published.push(pkg);
   }
 
+  /**
+   * A tarball for a `FakeNpm`, this one or another: written to a file, its path or `file:` installs
+   * the package. The registry does not know it.
+   */
+  pack(pkg: Pick<FakeNpmPackage, 'name' | 'version' | 'files'>): Uint8Array {
+    throw new Error(`NotImplemented: pack ${pkg.name}@${pkg.version}`);
+  }
+
   /** The next `times` installs or removals fail so. */
   fail(kind: NpmErrorKind, times = 1): void {
     for (let i = 0; i < times; i += 1) this.failures.push(kind);
