@@ -81,7 +81,7 @@ To read more or less often, add `rates: { fast: 100, medium: 500, slow: 5000 }` 
 
 | You see | What to do |
 |---|---|
-| `not-ready`, the log names `autogen-onboard.yaml` | the file is missing or faulty: let `kapsle-unipi` write it, or use `manual` |
+| `not-ready`, the log names `autogen-onboard.yaml` | the file is missing or faulty: [run `autogen`](../02-Getting-started/02-03-Unipi.md#2-check-the-hardware-configuration), or use `manual` |
 | `get` fails with `unreachable`, the log says `the handshake failed` | check that `unipitcp` runs and that `definition` matches the board |
 | `stale: true`, the address is in `PLC:$unreachable` | the board stopped answering; this is the old value |
 
