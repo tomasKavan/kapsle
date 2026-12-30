@@ -17,7 +17,7 @@ This file covers the header of every definition and the Modbus body. The 1-Wire 
 
 - An id is looked up in one place only. `custom/…` is never a plugin, any other id is never a file.
 - `<transport>` is `modbus` or `onewire`. `<vendor>` and `<device>` match `[a-z0-9][a-z0-9._-]*`, so an id cannot leave its directory.
-- There is no merge and no override. To change a shipped definition, copy it under a `custom/` id.
+- There is no merge and no override. To change a shipped definition, copy it under a `custom/` id. A config names no id for a 1-Wire chip: 16 §4 says which definition its family code gets.
 - `hw-definitions` owns the `hw-definition` kind. Its guard checks that `file` is a path inside the package (04 §5.1).
 
 ## 3. The file
@@ -66,13 +66,14 @@ features:
 | `transport` | yes | the transport segment of the id |
 | `vendor`, `device`, `name` | yes | what `typeInfo` answers (12 §11.4) |
 | `handshake` | Modbus only, yes | a `modbus-handshake` plugin or `none` (12 §10) |
-| `identifies` | no | `models`, `boardCodes` (two hex digits), `hardwareId`, `minFirmware`; 1-Wire: `familyCode` |
-| `census` | no | channel counts `di`, `do`, `ro`, `ai`, `ao`, read by the handshake |
+| `identifies` | Modbus: no; 1-Wire: yes | Modbus: `models`, `boardCodes` (two hex digits), `hardwareId`, `minFirmware`; 1-Wire: `familyCode` (two hex digits) |
+| `census` | Modbus only, no | channel counts `di`, `do`, `ro`, `ai`, `ao`, read by the handshake |
 | `provenance` | no | where the file came from; never read |
-| `blocks`, `features` | yes | §3.2, §3.3 |
-| `groups` | no | 12 §4 |
+| `blocks` | Modbus only, yes | §3.2 |
+| `features` | yes | §3.3; 1-Wire: 16 §4 |
+| `groups` | Modbus only, no | 12 §4 |
 
-- An unknown key is rejected, at every level except inside `provenance`.
+- An unknown key is rejected, at every level except inside `provenance`. A Modbus only key is unknown in a 1-Wire file.
 - One file is one definition. `minFirmware` is the lowest firmware it is valid for; the handshake refuses an older board.
 
 ### 3.2. Blocks
@@ -81,6 +82,7 @@ A block is one read the scan loop repeats (12 §9).
 
 - `type` is `holdingReg`, `inputReg`, `coil` or `discreteInput`.
 - `count` is at most 125 registers or 2000 bits.
+- `start + count` is at most 65536, the end of the address space (11 §4): `start: 65500, count: 100` is rejected.
 - `rate` is a name. The driver gives it a period (14 §8, 15 §10).
 - `id`s are unique. Blocks of one `type` do not overlap.
 
@@ -170,7 +172,7 @@ debounce: channel(Values.uint16({ unit: 'ms' }))                                
 **Union.** The key is the union's tag. Each option names its `variant`. Members written beside the tag serve every variant; a key with the variant's name overrides them.
 
 ```yaml
-# union('mode', { bool: struct({ value: bool }), pwm: struct({ value: uint16 }) })
+# acme.output: union('mode', { bool: struct({ value: bool }), pwm: struct({ value: uint16 }) })
 mode:
   holdingReg: { addr: 2, encoding: uint16 }
   options:
@@ -182,6 +184,34 @@ pwm:
 ```
 
 An option is `code`, `variant`, and optionally `unit`, `range: [min, max]`, `channels` and `conversionTime`. `channels` lists the channels that have the option, counted from 1 within the feature; without it, all of them.
+
+**A union without a tag register.** `fixed` names the one variant the hardware has, in place of the addresses and `options`:
+
+```yaml
+- kind: unipi.ao                      # Patron M527, section 2: 0–10 V only
+  count: 4
+  mode:  { fixed: voltage10 }
+  value: { holdingReg: { addr: 2, encoding: uint16 }, scale: 0.0025 }     # 0..4000 → 0..10 V
+```
+
+The feature has only the members of this variant, beside the tag or under its name. A key of another variant is rejected.
+
+**A union whose tag follows a value.** The hardware has two variants and no tag register: a number that is not 0 means the second one. `zero` and `nonZero` name them, in place of the addresses and `options`:
+
+```yaml
+- kind: unipi.do                      # section 1 of a Patron
+  count: 4
+  mode:  { zero: bool, nonZero: pwm }                                                  # the duty is 0 → bool, else pwm
+  value: { coil: { addr: 0 }, holdingReg: { addr: 1, encoding: bool, bitOffset: 0 } }  # bool
+  pwm:
+    value: { holdingReg: { addr: 16, encoding: uint16 } }                              # pwm: the duty
+```
+
+- The two variants differ. Each has exactly one member, a bool or a number, at an address of its own.
+- The member of `nonZero` decides the variant. It is an integer without `scale`, so 0 is 0 in the register too.
+- A key of a third variant is rejected.
+
+12 §7 says in which order such a channel is written. For every feature:
 
 - A field declared `optional()` may be left out. Every other field, and every member of a field that is there, is required.
 - A key the `DeviceType` does not have is rejected. So are two meanings of one key: a member of `@`, a field, a variant and a feature key (§3.3) never share a name.
@@ -211,6 +241,9 @@ type Loaded<T> = { readonly ok: true; readonly value: T } | { readonly ok: false
 
 /** Read one file and check everything that needs no DeviceType. */
 function loadDefinition(id: string, deps: LoaderDeps): Promise<Loaded<UnresolvedDefinition>>;
+
+/** Read and check one 1-Wire chip file (16 §4). Nothing is left to resolve. */
+function loadChipDefinition(id: string, deps: LoaderDeps): Promise<Loaded<ChipDefinition>>;
 
 /** Check the features against their DeviceTypes and compute every address. `types` is keyed by kind. */
 function resolveDefinition(def: UnresolvedDefinition, types: ReadonlyMap<string, DeviceType>): Loaded<ResolvedDefinition>;
@@ -253,6 +286,10 @@ type ResolvedNode =
   | { readonly type: 'union';  readonly tag: ResolvedValueNode;
       readonly options: readonly ResolvedOption[];           // only those of this channel
       readonly variants: Readonly<Record<string, Readonly<Record<string, ResolvedNode>>>> }
+  | { readonly type: 'fixed';  readonly variant: string;     // a union without a tag register (§4)
+      readonly members: Readonly<Record<string, ResolvedNode>> }
+  | { readonly type: 'derived'; readonly zero: string; readonly nonZero: string;   // a union whose tag follows a value (§4)
+      readonly variants: Readonly<Record<string, Readonly<Record<string, ResolvedValueNode>>>> }   // these two, one member each
   | { readonly type: 'method'; readonly write: ResolvedAddress };
 
 interface ResolvedAddress {
@@ -266,7 +303,27 @@ interface ResolvedAddress {
 }
 ```
 
+```ts
+interface ChipDefinition {
+  readonly id: string; readonly transport: 'onewire';
+  readonly vendor: string; readonly device: string; readonly name: string;
+  readonly identifies: { readonly familyCode: string };      // upper case, however it is written
+  readonly features: readonly ChipFeature[];
+}
+interface ChipFeature { readonly kind: string; readonly attribute: string; readonly disabled: boolean }   // false when not written
+```
+
 Every call returns new, frozen objects. Nothing is cached in the package.
+
+Each `load…` function takes files of its own transport only; for the other one it reports `type` at `transport`. A driver passes `ctx.configDir` (05 §10) as `configDir`.
+
+A built-in driver imports the `load…` function. A driver in a plugin package takes only types from this package (04 §5.1a) and gets `loadDefinition` from the `modbus` namespace of its kit (12 §13):
+
+```ts
+// readFile of node:fs/promises
+const { plugins, configDir } = ctx;
+const loaded = await modbus.loadDefinition('modbus/unipi/xs11', { plugins, configDir, readFile: (path) => readFile(path, 'utf8') });
+```
 
 A driver does not call `resolveDefinition` itself: `HwModbusKit.resolveDefinition` (12 §13) finds the `DeviceType`s and calls it.
 
@@ -286,15 +343,18 @@ Every issue of a file is reported at once. `path` points into the file; `code` i
 | `hw.kind` | a kind without a dot; a kind with no type in `types` | both |
 | `hw.group` | a group the file does not declare | `loadDefinition` |
 | `hw.label` | `labels` of another length than `count`; `label` together with `labels` | `loadDefinition` |
-| `hw.block` | an overlap, a count over the limit, a repeated id | `loadDefinition` |
-| `hw.field` | §4: a missing or unknown key, a name clash, an unknown `variant` | `resolveDefinition` |
+| `hw.block` | an overlap, a count over the limit, an end past address 65535, a repeated id | `loadDefinition` |
+| `hw.field` | §4: a missing or unknown key, a name clash, an unknown `variant`, `fixed`, `zero` or `nonZero`, two variants that do not fit `zero` and `nonZero` | `resolveDefinition` |
 | `hw.not-writable` | `inputReg` or `discreteInput` on a writable field | `resolveDefinition` |
-| `hw.encoding` | §3.5: a type mismatch, `scale` on `bool` | `resolveDefinition` |
+| `hw.encoding` | §3.5: a type mismatch, `scale` on `bool`; §4: `scale` on the member of `nonZero` | `resolveDefinition` |
 | `hw.not-read` | a value with no read address in a block, or split over two blocks | `resolveDefinition` |
+| `hw.attribute` | an `attribute` that two features of a chip have | `loadChipDefinition` |
 
-Only a file that does not exist is `hw.not-found`. Any other read error (`EACCES`, …) is not an issue of the file: `loadDefinition` rejects.
+`loadChipDefinition` also checks `hw.not-found`, `hw.yaml`, `hw.id` and the dot of `hw.kind`.
 
-A driver treats any issue as fatal at `configure()` (14 §6, 15 §9).
+Only a file that does not exist is `hw.not-found`. Any other read error (`EACCES`, …) is not an issue of the file: the `load…` function rejects.
+
+A driver treats any issue as fatal at `configure()` (14 §6, 15 §9, 16 §4).
 
 ## 7. Testing
 
@@ -304,10 +364,14 @@ Tier 1 (`basics/03-Testing.md`) only, with `FakePluginRegistry` and a fake `read
 - Addresses: a table of `addr`, `bitOffset`, strides and `count` against expected per-channel addresses, the 16-bit crossing included.
 - `decode` and `encode`: every encoding with its limits, the word order, `scale` with rounding, a value out of range, a register bit that keeps the others.
 - Fields: struct, union with shared and overridden members, `@` primitive, `optional()` left out, options filtered by `channels`.
+- `fixed` (§4): resolves with only its own members; an unknown variant and a key of another variant are `hw.field`; an address or `options` beside it is `unknown-field`.
+- `zero` and `nonZero` (§4): resolve with the one member of each, for every channel; an unknown variant, the same variant twice, a variant with two members, one address for both, a `nonZero` member that is not an integer and a key of a third variant are `hw.field`; `scale` on the `nonZero` member is `hw.encoding`; an address or `options` beside them is `unknown-field`.
 - Read and write addresses: the register is read and the coil written when both exist.
 - Load checks: one fixture per `rule` of §6, asserting `path`; two faults in one file give two issues.
+- The end of a block (§3.2): one whose last address is 65535 loads, one that ends a register or a bit later is `hw.block`.
 - A read error other than a missing file rejects.
 - Two loads of one file give two equal, frozen objects.
+- `loadChipDefinition` (§5): the two files of 16 §4 load, from a plugin and from a `custom/` id; `familyCode: "1d"` gives `1D`; one fixture per rule it checks; a missing `familyCode` is `required`, one that is not two hex digits is `type`; `handshake`, `blocks` and a feature's `count` are `unknown-field`; each function reports a file of the other transport.
 
 ## 8. Open
 

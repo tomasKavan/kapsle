@@ -109,6 +109,19 @@ describe('`config check`', () => {
     expect(causes(await check())).toEqual([rule(['drivers', 'A', 'name'], 'name-forbidden')]);
   });
 
+  it('[02 §10.3] returns the issue of a serial line in a `worker_thread`', async () => {
+    await config.writeStatic(
+      'drivers:\n  A: { type: module-ok, name: a, run: worker_thread, resource: "serial:/dev/ttyUSB0" }\n',
+    );
+
+    expect(await check()).toEqual([
+      {
+        ...rule(['drivers', 'A', 'run'], 'serial-needs-process'),
+        message: { en: 'A serial line needs `run: child_process`' },
+      },
+    ]);
+  });
+
   it('[02 §7] returns the issue of a static file that does not parse', async () => {
     await config.writeStatic('drivers: [');
 
@@ -142,6 +155,24 @@ drivers:
       { path: ['drivers', 'HEAD', 'type'], code: 'required' },
       rule(['drivers', 'LINK'], 'unknown-link'),
     ]);
+  });
+
+  it.each([
+    [
+      'a bad body',
+      'main: { dynamicConfig: true, bootstrap: { enabled: auto, listen: { port: 0 } } }\n',
+      { path: ['main', 'bootstrap', 'listen', 'port'] },
+    ],
+    [
+      'no `dynamicConfig`',
+      'main: { bootstrap: { enabled: auto, listen: {} } }\n',
+      { path: ['main', 'bootstrap'], rule: 'bootstrap-needs-dynamic' },
+    ],
+  ])('[02 §7] returns the issue of `bootstrap` with %s', async (_what, text, issue) => {
+    await installModules(roots.input().builtInRoot, ['module-main', 'module-bootstrap']);
+    await config.writeStatic(text);
+
+    expect(await check()).toMatchObject([issue]);
   });
 
   it('[02 §7] returns the issues of both files', async () => {

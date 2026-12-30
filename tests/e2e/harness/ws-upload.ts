@@ -7,7 +7,7 @@ import path from 'node:path';
 import type { Method } from '@kapsle/client';
 import { millis, type ApiId } from '@kapsle/module-sdk';
 import type { FakeClock } from '@kapsle/module-sdk/testing';
-import { onTestFinished } from 'vitest';
+import { expect, onTestFinished } from 'vitest';
 import { z } from 'zod';
 
 import { echo, openSession, roundTrip, startListener, type ListenerSetup } from './ws.js';
@@ -90,6 +90,13 @@ export async function grant(
   sha512?: string,
 ): Promise<{ readonly ref: string; readonly exp: number }> {
   return grantSchema.parse(await ask(session, '$upload', { maxBytes, sha512 })).body;
+}
+
+/** A ref with its bytes stored. */
+export async function stored(api: UploadApi, session: Session, bytes: Uint8Array): Promise<string> {
+  const { ref } = await grant(session, bytes.length);
+  expect((await post(api.port, ref, bytes)).status).toBe(200);
+  return ref;
 }
 
 /** `sha512-<base64>`, the form of npm's `integrity`. */

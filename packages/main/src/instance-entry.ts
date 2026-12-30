@@ -6,6 +6,8 @@ import type { Placement } from './placement.js';
 export interface DriverEntry {
   readonly type: string;
   readonly run: Placement;
+  /** `true`: the entry has no `run`, so step 4 may choose another than the default (02 §9). */
+  readonly runLeftOut?: boolean;
   /** Unchecked here: the module's own (02 §7 step 4). */
   readonly body: Readonly<Record<string, Value>>;
 }

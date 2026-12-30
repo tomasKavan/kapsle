@@ -1,8 +1,9 @@
-/**
- * This package's own npm name.
- *
- * A placeholder so the package has a real export, a real declaration and a
- * resolvable entrypoint before any implementation lands. Delete it with the
- * first real export.
- */
-export const packageName: string = '@kapsle/simulator';
+export type { Endpoint } from './endpoint.js';
+export type { FaultKind, FaultOpts } from './fault.js';
+export type { RawLine } from './raw-line.js';
+export type { SimMemory } from './sim-memory.js';
+export type { SimUnit } from './sim-unit.js';
+export type { Sim } from './sim.js';
+export type { SimRequest } from './slave.js';
+export { startRawLine } from './start-raw-line.js';
+export { startSim } from './start-sim.js';

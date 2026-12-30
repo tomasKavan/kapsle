@@ -1,0 +1,15 @@
+{
+  "name": "module-bootstrap",
+  "version": "1.0.0",
+  "type": "module",
+  "kapsle": {
+    "manifest": 2,
+    "contributes": [
+      {
+        "kind": "api",
+        "id": "bootstrap",
+        "path": "./dist/index.js"
+      }
+    ]
+  }
+}

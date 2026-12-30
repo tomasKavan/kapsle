@@ -32,6 +32,7 @@ export interface Listening {
   readonly port: number;
   readonly clock: FakeClock;
   readonly log: FakeLogger;
+  readonly drain: () => Promise<void>;
   /** Stops once: the test may, and so does the end of the test. */
   readonly stop: () => Promise<void>;
 }
@@ -54,7 +55,7 @@ export async function startListener(setup: ListenerSetup = {}): Promise<Listenin
   let stopped: Promise<void> | undefined;
   const stop = (): Promise<void> => (stopped ??= listener.stop());
   onTestFinished(stop);
-  return { port, clock, log, stop };
+  return { port, clock, log, drain: () => listener.drain(), stop };
 }
 
 /** A new self-signed certificate for 127.0.0.1 and `node.example`, as files in `dir`. */

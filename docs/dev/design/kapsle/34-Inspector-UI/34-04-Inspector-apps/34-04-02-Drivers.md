@@ -34,19 +34,20 @@ Every driver instance in `main:instances` (03 §2.3), plus every left-out driver
 | running | state `running`, up in `$links`, `$health` not degraded |
 | degraded | `$health` degraded |
 | down | state `failed`, `stopped` or `not-started`, or down in `$links` |
-| missing | a left-out entry |
+| missing | a left-out entry with an issue |
+| staged | a left-out entry without one: a hand edit not loaded yet (03 §2.3) |
 
 ### 3.3. Columns
 
 | Column | Holds |
 |---|---|
-| Driver | the id; under it the `lastError` with its time, the left-out entry's first issue, or a note ("not relayed by this api") |
+| Driver | the id; under it the `lastError` with its time, the left-out entry's first issue, or a note ("not relayed by this api", "loads with the next apply or reload") |
 | Status | the status word, and the count of the driver's open notifications (§5) |
 | Type | the instance's type (the driver plugin's id) and its package with version, "built-in", or "not installed" |
 | View | the plugin's label, `generic`, `Config` for `main`, "—" when it cannot be opened |
 | Devices | the number of devices in its introspection; "—" when not relayed or down |
 | Origin | `static`, `dynamic` or `builtin` |
-| ⋯ | Open · Configure (its Config entry; not for a built-in) · Restart (`main:restart`, confirmed; not for `main`) · Logs (the Logs app filtered to it) · Open in Console |
+| ⋯ | Open · Configure (its Config entry; not for a driver without one: a built-in, or one a hand edit removed that still runs) · Restart (`main:restart`, confirmed; not for `main`) · Logs (the Logs app filtered to it) · Open in Console |
 
 - **Order:** problems first — missing, down, degraded — then by id.
 - **Filter** on id, type and package; **All · Problems**.

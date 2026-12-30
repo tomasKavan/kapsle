@@ -4,6 +4,52 @@
 
 ```ts
 
+import type { DriverKitLib } from '@kapsle/driver-kit';
+import type { ModbusLib } from '@kapsle/modbus-kit';
+import type { ModuleDescriptor } from '@kapsle/module-sdk';
+import type { Plugin } from '@kapsle/module-sdk';
+
+// @public
+export function createOnboardPlugin(deps?: OnboardDeps): Plugin<ModuleDescriptor<OnboardConfig>, OnboardKit>;
+
+// @public
+export type OnboardConfig = {
+    readonly source: 'autogen';
+    readonly rates?: Readonly<Record<string, number>> | undefined;
+} | {
+    readonly source: 'manual';
+    readonly transport: {
+        readonly kind: string;
+        readonly host: string;
+        readonly port: number;
+        readonly timeoutMs?: number | undefined;
+        readonly maxFailures?: number | undefined;
+        readonly probeMs?: number | undefined;
+    };
+    readonly devices: readonly {
+        readonly unit: number;
+        readonly definition: string;
+    }[];
+    readonly rates?: Readonly<Record<string, number>> | undefined;
+};
+
+// @public
+export interface OnboardDeps {
+    // (undocumented)
+    readonly createModbusTransport?: ModbusLib['createModbusTransport'];
+}
+
+// @public
+export interface OnboardKit {
+    // (undocumented)
+    readonly driverKit: DriverKitLib;
+    // (undocumented)
+    readonly modbus: ModbusLib;
+}
+
+// @public
+export const onboardPlugin: Plugin<ModuleDescriptor<OnboardConfig>, OnboardKit>;
+
 // @public
 export const packageName: string;
 

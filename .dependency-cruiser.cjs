@@ -53,7 +53,7 @@ const WORKSPACE_DEPS = {
 
   // Plugin packages.
   'driver-onboard': ['module-sdk', 'driver-kit', 'modbus-kit', 'hw-definitions'], // ships in @kapsle/unipi
-  unipi: ['module-sdk', 'hw-definitions'],
+  unipi: ['module-sdk', 'hw-definitions', 'modbus-kit'], // modbus-kit for types only (12 §8)
   home: ['module-sdk', 'driver-kit', 'ws-kit'], // driver-home, the Home API, the Matter bridge (19, 35, 37)
   'driver-almanac': ['module-sdk', 'driver-kit', 'home'],
   'driver-ism8i': ['module-sdk', 'driver-kit', 'home'],
@@ -63,7 +63,7 @@ const WORKSPACE_DEPS = {
   'driver-airgenio': ['module-sdk', 'driver-kit', 'modbus-kit', 'home'],
 
   // Testing and tooling.
-  simulator: ['module-sdk', 'hw-definitions'], // never `modbus-kit` (design/simulator)
+  simulator: ['module-sdk'], // never `modbus-kit` or `hw-definitions` (design/simulator, RT-15)
   rig: [],
 };
 
@@ -76,7 +76,9 @@ const WORKSPACE_DEPS = {
  * Wherever the table lets a package import `P`, its tests may import `P/testing` with
  * no entry here. List an edge only when it would otherwise not exist.
  */
-const TEST_DEPS = {};
+const TEST_DEPS = {
+  'api-ws': ['driver-kit'], // FixtureDriver (32 §7)
+};
 
 /**
  * The instruments import no fake: they share no code with what they measure
@@ -92,12 +94,20 @@ const INSTRUMENTS = ['simulator', 'rig'];
 const TESTING_PATH = '(^|/)(packages|node_modules/@kapsle)/[^/]+/(src|dist)/testing([/.]|$)';
 
 /**
- * Edges that are neither allowed nor forbidden yet, and are therefore left unruled
- * rather than decided by omission.
+ * Plugin packages take the host for types only (04 §3), so their manifest lists the
+ * edges above in `devDependencies`, never in `dependencies`.
  */
-const UNDECIDED_DEPS = {
-  unipi: ['driver-onboard'], // bundled into @kapsle/unipi by publishing, maybe also by import
-};
+const PLUGIN_PACKAGES = [
+  'driver-onboard',
+  'unipi',
+  'home',
+  'driver-almanac',
+  'driver-ism8i',
+  'driver-mimb19n',
+  'driver-central-heating',
+  'driver-rainwater',
+  'driver-airgenio',
+];
 
 /**
  * A driver's own code never imports `home`; only its `home/` subpath does, for the
@@ -156,11 +166,24 @@ function assertManifestsMatchTable() {
   }
 
   for (const pkg of PACKAGES.filter((name) => ON_DISK.has(name))) {
-    const declared = Object.keys(require(`./packages/${pkg}/package.json`).dependencies ?? {})
-      .filter((name) => name.startsWith('@kapsle/'))
-      .map((name) => name.slice('@kapsle/'.length));
+    const manifest = require(`./packages/${pkg}/package.json`);
+    const ours = (block) =>
+      Object.keys(manifest[block] ?? {})
+        .filter((name) => name.startsWith('@kapsle/'))
+        .map((name) => name.slice('@kapsle/'.length));
+    const isPlugin = PLUGIN_PACKAGES.includes(pkg);
+    const block = isPlugin ? 'devDependencies' : 'dependencies';
+    const declared = ours(block);
 
-    const permitted = new Set([...WORKSPACE_DEPS[pkg], ...(UNDECIDED_DEPS[pkg] ?? [])]);
+    if (isPlugin) {
+      for (const dep of ours('dependencies')) {
+        problems.push(
+          `packages/${pkg}/package.json declares @kapsle/${dep} in dependencies; a plugin package takes it for types only, so devDependencies`,
+        );
+      }
+    }
+
+    const permitted = new Set(WORKSPACE_DEPS[pkg]);
     const testOnly = TEST_DEPS[pkg] ?? [];
 
     for (const dep of declared) {
@@ -177,16 +200,13 @@ function assertManifestsMatchTable() {
     for (const dep of WORKSPACE_DEPS[pkg].filter((name) => ON_DISK.has(name))) {
       if (!declared.includes(dep)) {
         problems.push(
-          `packages/${pkg}/package.json does not declare @kapsle/${dep}, which the DAG allows`,
+          `packages/${pkg}/package.json does not declare @kapsle/${dep} in ${block}, which the DAG allows`,
         );
       }
     }
 
-    const declaredDev = Object.keys(
-      require(`./packages/${pkg}/package.json`).devDependencies ?? {},
-    );
     for (const dep of testOnly.filter((name) => ON_DISK.has(name))) {
-      if (!declaredDev.includes(`@kapsle/${dep}`)) {
+      if (!ours('devDependencies').includes(dep)) {
         problems.push(
           `packages/${pkg}/package.json does not declare @kapsle/${dep} in devDependencies, which the DAG allows for tests`,
         );
@@ -205,12 +225,7 @@ function assertManifestsMatchTable() {
 assertManifestsMatchTable();
 
 const layeringRules = PACKAGES.map((pkg) => {
-  const allowed = new Set([
-    pkg,
-    ...WORKSPACE_DEPS[pkg],
-    ...(UNDECIDED_DEPS[pkg] ?? []),
-    ...(TEST_DEPS[pkg] ?? []),
-  ]);
+  const allowed = new Set([pkg, ...WORKSPACE_DEPS[pkg], ...(TEST_DEPS[pkg] ?? [])]);
   const forbidden = PACKAGES.filter((other) => !allowed.has(other));
   const permitted =
     WORKSPACE_DEPS[pkg].length > 0 ? WORKSPACE_DEPS[pkg].join(', ') : 'nothing of ours';

@@ -1,8 +1,6 @@
-/**
- * This package's own npm name.
- *
- * A placeholder so the package has a real export, a real declaration and a
- * resolvable entrypoint before any implementation lands. Delete it with the
- * first real export.
- */
+/** This package's own npm name. */
 export const packageName: string = '@kapsle/driver-modbus-io';
+
+export type { ModbusIoConfig } from './modbus-io-config.js';
+export type { ModbusIoDeps } from './modbus-io-deps.js';
+export { createModbusIoPlugin, modbusIoPlugin } from './modbus-io-plugin.js';

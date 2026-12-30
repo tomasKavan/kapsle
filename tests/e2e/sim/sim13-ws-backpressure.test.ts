@@ -76,8 +76,12 @@ e2e(config, (test) => {
     expect(numbers).toEqual([...new Set(numbers)].sort((a, b) => a - b));
 
     slow.socket.pause();
-    for (let i = 0; i < EVENTS; i += 1) await change();
-    await closed;
+    // the kernel may take all that is buffered, so keep the changes coming until the server gives up
+    const server = { gone: false };
+    void closed.then(() => {
+      server.gone = true;
+    });
+    while (!server.gone) await change();
     slow.socket.resume();
     await expect(slow.closed).resolves.toBe(4429);
   }, 60_000);

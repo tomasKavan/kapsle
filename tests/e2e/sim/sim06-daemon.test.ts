@@ -118,6 +118,7 @@ async function world(ctx: E2eContext) {
     ['module-host', '@kapsle/module-sdk'],
     ['module-ok', 'module-ok'],
     ['module-probe', 'module-probe'],
+    ['module-main', 'module-main'],
   ] as const) {
     await cp(path.join(MODULES, name), path.join(builtInRoot, target), { recursive: true });
   }
@@ -383,7 +384,7 @@ e2e(config, (test) => {
       expect(at('drain', ['kv'])[0]).toBeGreaterThan(driversDone);
       at('stop:done', ['kv']);
       await vi.waitFor(() => {
-        expect(exits).toEqual([true, true, true, true, true]);
+        expect(exits).toEqual([true, true, true, true, true, true]);
         expect(alive(pid)).toBe(false);
       }, WAIT);
     },

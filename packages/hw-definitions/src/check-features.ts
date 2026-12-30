@@ -1,6 +1,7 @@
 import type { Issue } from '@kapsle/module-sdk';
 import { z } from 'zod';
 
+import { checkKind } from './check-kind.js';
 import { ruleIssue } from './rule-issue.js';
 
 const text = z.string().optional().catch(undefined);
@@ -25,13 +26,10 @@ export function checkFeatures(
   const declared = new Set(groups.map((group) => lenientGroup.parse(group).id));
   return features.flatMap((feature, index) => {
     const { kind, count, group, label, labels } = lenientFeature.parse(feature);
-    const issues: Issue[] = [];
+    const issues: Issue[] = [...checkKind(kind, index)];
     const report = (key: string, rule: string, message: string): void => {
       issues.push(ruleIssue(['features', index, key], rule, message));
     };
-    if (kind !== undefined && !/^[^.]+\..+$/.test(kind)) {
-      report('kind', 'hw.kind', 'A kind is <namespace>.<name>');
-    }
     if (group !== undefined && !declared.has(group)) {
       report('group', 'hw.group', `Group "${group}" is not declared`);
     }

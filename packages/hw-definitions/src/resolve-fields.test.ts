@@ -499,3 +499,99 @@ describe('read and write addresses', () => {
     expect(fields['@']).not.toHaveProperty('write.blockId');
   });
 });
+
+describe('a union without a tag register', () => {
+  const AO = Values.union('mode', {
+    voltage10: Values.struct({ value: Values.float32() }),
+    current20: Values.struct({ value: Values.float32(), loop: Values.bool() }),
+  });
+  const scaled = (addr: number) => ({
+    holdingReg: { addr, encoding: 'uint16' },
+    scale: 0.0025,
+  });
+  const address = (addr: number): unknown => expect.objectContaining({ addr, scale: 0.0025 });
+  const fixedAt = (addr: number) => ({
+    type: 'fixed',
+    variant: 'voltage10',
+    members: { value: { type: 'value', read: address(addr), write: address(addr) } },
+  });
+  const mode = { fixed: 'voltage10' };
+
+  it.each<[string, Feature]>([
+    ['beside the tag', { mode, value: scaled(2) }],
+    ['under the variant’s name', { mode, voltage10: { value: scaled(2) } }],
+    [
+      'under the variant’s name, which overrides',
+      { mode, value: scaled(30), voltage10: { value: scaled(2) } },
+    ],
+  ])(
+    '[38 §7] `fixed` resolves with only its own members, written %s, for every channel',
+    (_where, feature) => {
+      const channels = resolveAll({ '@': channel(AO) }, [{ ...feature, count: 4 }]);
+
+      expect(channels.map((each) => each.fields['@'])).toEqual([2, 3, 4, 5].map(fixedAt));
+    },
+  );
+
+  it('[38 §7] `fixed` resolves in `@` and in another field', () => {
+    const fields = resolveOne(
+      { '@': channel(AO), x: channel(AO) },
+      { mode, value: scaled(2), x: { mode, value: scaled(3) } },
+    );
+
+    expect(fields).toEqual({ '@': fixedAt(2), x: fixedAt(3) });
+  });
+});
+
+describe('a union whose tag follows a value', () => {
+  const variants = {
+    bool: Values.struct({ value: Values.bool() }),
+    pwm: Values.struct({ value: Values.uint16() }),
+  };
+  const feature: Feature = {
+    mode: { zero: 'bool', nonZero: 'pwm' },
+    value: { coil: { addr: 0 }, holdingReg: { addr: 1, encoding: 'bool', bitOffset: 0 } },
+    pwm: { value: hold(16) },
+  };
+  const address = (expected: object): unknown => expect.objectContaining(expected);
+  const nodeAt = (i: number) => ({
+    type: 'derived',
+    zero: 'bool',
+    nonZero: 'pwm',
+    variants: {
+      bool: {
+        value: {
+          type: 'value',
+          read: address({ space: 'holdingReg', addr: 1, encoding: 'bool', bitOffset: i }),
+          write: address({ space: 'coil', addr: i }),
+        },
+      },
+      pwm: {
+        value: {
+          type: 'value',
+          read: address({ space: 'holdingReg', addr: 16 + i, encoding: 'uint16' }),
+          write: address({ space: 'holdingReg', addr: 16 + i }),
+        },
+      },
+    },
+  });
+
+  it('[38 §7] `zero` and `nonZero` resolve with the one member of each, for every channel', () => {
+    const channels = resolveAll({ '@': channel(Values.union('mode', variants)) }, [
+      { ...feature, count: 4 },
+    ]);
+
+    expect(channels.map((each) => each.fields['@'])).toEqual([0, 1, 2, 3].map(nodeAt));
+  });
+
+  it('[38 §4] of three variants only the two named are there, and the third needs no keys', () => {
+    const three = Values.union('mode', {
+      ...variants,
+      servo: Values.struct({ angle: Values.uint16(), speed: Values.uint16() }),
+    });
+
+    const fields = resolveOne({ '@': channel(three) }, feature);
+
+    expect(fields['@']).toEqual(nodeAt(0));
+  });
+});

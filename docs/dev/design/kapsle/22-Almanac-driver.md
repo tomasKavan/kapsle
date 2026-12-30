@@ -80,8 +80,8 @@ drivers:
     air:      { provider: open-meteo-air }
     warnings: { provider: chmi-cap, cisorp: 6203 }
     local:
-      temperature: OW:28-0000081e1f2b.sensor.temp
-      humidity:    OW:26-00000210c4d1.sensor.humidity
+      temperature: OW:2867C6697351FF
+      humidity:    OW:2649A3F1000000.HIH4000/humidity
 
 # flat PLC
 drivers:

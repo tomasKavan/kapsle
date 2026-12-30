@@ -1,0 +1,58 @@
+# Unipi IAQ sensor without CO2. Addresses: the vendor map of Accessory_IAQ.
+# A block covers only registers of the map: the others are undefined.
+schema: 1
+id: modbus/unipi/iaq-th
+transport: modbus
+vendor: unipi
+device: iaq-th
+name: Unipi IAQ sensor
+handshake: none
+identifies: { models: [IAQ-TH] }
+
+blocks:
+  - { id: temp, type: inputReg, start: 0, count: 2, rate: slow }
+  - { id: humidity, type: inputReg, start: 6, count: 6, rate: slow } # humidity, dew point, absolute
+  - { id: voc, type: inputReg, start: 26, count: 4, rate: slow } # index, accuracy
+  - { id: voc-co2, type: inputReg, start: 34, count: 2, rate: slow }
+  - { id: lux, type: inputReg, start: 42, count: 2, rate: slow }
+  - { id: pressure, type: inputReg, start: 76, count: 2, rate: slow }
+  - { id: uptime, type: inputReg, start: 84, count: 2, rate: slow }
+  - { id: outputs, type: holdingReg, start: 5000, count: 2, rate: fast } # LED level, digital output
+
+features:
+  - kind: sensor.temp
+    count: 1
+    value: { inputReg: { addr: 0, encoding: float32 } }
+  - kind: sensor.humidity
+    count: 1
+    value: { inputReg: { addr: 6, encoding: float32 } }
+  - kind: sensor.dewPoint
+    count: 1
+    value: { inputReg: { addr: 8, encoding: float32 } }
+  - kind: sensor.absHumidity
+    count: 1
+    value: { inputReg: { addr: 10, encoding: float32 } }
+  - kind: sensor.vocIndex
+    count: 1
+    value: { inputReg: { addr: 26, encoding: float32 } }
+  - kind: sensor.vocAccuracy
+    count: 1
+    value: { inputReg: { addr: 28, encoding: float32 } }
+  - kind: sensor.vocCo2Eq
+    count: 1
+    value: { inputReg: { addr: 34, encoding: float32 } }
+  - kind: sensor.lux
+    count: 1
+    value: { inputReg: { addr: 42, encoding: float32 } }
+  - kind: sensor.pressure
+    count: 1
+    value: { inputReg: { addr: 76, encoding: float32 } }
+  - kind: unipi.uptime
+    count: 1
+    value: { inputReg: { addr: 84, encoding: float32 } }
+  - kind: unipi.ledLevel
+    count: 1
+    value: { holdingReg: { addr: 5000, encoding: uint16 } }
+  - kind: unipi.ro
+    count: 1
+    value: { holdingReg: { addr: 5001, encoding: bool, bitOffset: 0 } }

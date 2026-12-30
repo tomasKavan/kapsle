@@ -39,7 +39,14 @@
     "node": ">=24.0.0"
   },
   "kapsle": {
-    "manifest": 2
+    "manifest": 2,
+    "defines": [
+      {
+        "kind": "ws-extension",
+        "path": "./dist/ws-extension-kind.js",
+        "export": "wsExtensionKind"
+      }
+    ]
   },
   "devDependencies": {
     "@types/ws": "^8.18.2"

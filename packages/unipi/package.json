@@ -13,15 +13,23 @@
   "types": "./dist/index.d.ts",
   "files": [
     "dist",
-    "!dist/**/*.test.*"
+    "!dist/**/*.test.*",
+    "!dist/testing/**",
+    "definitions",
+    "run.d"
   ],
   "scripts": {
     "build": "tsc -b",
     "clean": "tsc -b --clean"
   },
   "dependencies": {
-    "@kapsle/module-sdk": "0.0.0",
-    "@kapsle/hw-definitions": "0.0.0"
+    "yaml": "^2.9.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@kapsle/hw-definitions": "0.0.0",
+    "@kapsle/modbus-kit": "0.0.0",
+    "@kapsle/module-sdk": "0.0.0"
   },
   "publishConfig": {
     "access": "public"
@@ -30,6 +38,152 @@
     "node": ">=24.0.0"
   },
   "kapsle": {
-    "manifest": 2
+    "manifest": 2,
+    "contributes": [
+      {
+        "kind": "device",
+        "id": "unipi.di",
+        "path": "./dist/device-types.js",
+        "export": "unipiDi"
+      },
+      {
+        "kind": "device",
+        "id": "unipi.do",
+        "path": "./dist/device-types.js",
+        "export": "unipiDo"
+      },
+      {
+        "kind": "device",
+        "id": "unipi.ro",
+        "path": "./dist/device-types.js",
+        "export": "unipiRo"
+      },
+      {
+        "kind": "device",
+        "id": "unipi.led",
+        "path": "./dist/device-types.js",
+        "export": "unipiLed"
+      },
+      {
+        "kind": "device",
+        "id": "unipi.ai",
+        "path": "./dist/device-types.js",
+        "export": "unipiAi"
+      },
+      {
+        "kind": "device",
+        "id": "unipi.ao",
+        "path": "./dist/device-types.js",
+        "export": "unipiAo"
+      },
+      {
+        "kind": "device",
+        "id": "unipi.sectionWatchdog",
+        "path": "./dist/device-types.js",
+        "export": "unipiSectionWatchdog"
+      },
+      {
+        "kind": "device",
+        "id": "unipi.pwmOpt",
+        "path": "./dist/device-types.js",
+        "export": "unipiPwmOpt"
+      },
+      {
+        "kind": "device",
+        "id": "unipi.info",
+        "path": "./dist/device-types.js",
+        "export": "unipiInfo"
+      },
+      {
+        "kind": "device",
+        "id": "unipi.storage",
+        "path": "./dist/device-types.js",
+        "export": "unipiStorage"
+      },
+      {
+        "kind": "device",
+        "id": "unipi.uptime",
+        "path": "./dist/device-types.js",
+        "export": "unipiUptime"
+      },
+      {
+        "kind": "device",
+        "id": "unipi.ledLevel",
+        "path": "./dist/device-types.js",
+        "export": "unipiLedLevel"
+      },
+      {
+        "kind": "modbus-handshake",
+        "id": "unipi.handshake",
+        "path": "./dist/handshake.js",
+        "export": "unipiHandshake"
+      },
+      {
+        "kind": "modbus-binder",
+        "id": "unipi.sectionWatchdog",
+        "path": "./dist/section-watchdog-binder.js",
+        "export": "unipiSectionWatchdogBinder"
+      },
+      {
+        "kind": "hw-definition",
+        "id": "modbus/unipi/brain-s107",
+        "path": "./dist/definitions.js",
+        "export": "unipiBrainS107"
+      },
+      {
+        "kind": "hw-definition",
+        "id": "modbus/unipi/brain-s207",
+        "path": "./dist/definitions.js",
+        "export": "unipiBrainS207"
+      },
+      {
+        "kind": "hw-definition",
+        "id": "modbus/unipi/board-16di14ro",
+        "path": "./dist/definitions.js",
+        "export": "unipiBoard16Di14Ro"
+      },
+      {
+        "kind": "hw-definition",
+        "id": "modbus/unipi/board-4di5ro4ai4ao",
+        "path": "./dist/definitions.js",
+        "export": "unipiBoard4Di5Ro4Ai4Ao"
+      },
+      {
+        "kind": "hw-definition",
+        "id": "modbus/unipi/xg18",
+        "path": "./dist/definitions.js",
+        "export": "unipiXg18"
+      },
+      {
+        "kind": "hw-definition",
+        "id": "modbus/unipi/iaq-th",
+        "path": "./dist/definitions.js",
+        "export": "unipiIaqTh"
+      },
+      {
+        "kind": "hw-definition",
+        "id": "modbus/unipi/iaq-thc",
+        "path": "./dist/definitions.js",
+        "export": "unipiIaqThc"
+      },
+      {
+        "kind": "hw-definition",
+        "id": "modbus/unipi/xs11",
+        "path": "./dist/definitions.js",
+        "export": "unipiXs11"
+      },
+      {
+        "kind": "hw-definition",
+        "id": "modbus/unipi/xs51",
+        "path": "./dist/definitions.js",
+        "export": "unipiXs51"
+      },
+      {
+        "kind": "driver",
+        "id": "onboard",
+        "path": "./dist/onboard/onboard-plugin.js",
+        "export": "onboardPlugin"
+      }
+    ]
   }
 }

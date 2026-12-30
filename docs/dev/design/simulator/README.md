@@ -10,7 +10,7 @@
 
 ## Independence (RT-15)
 
-The simulator shares no code with what it measures. It has its own framer, CRC and value encoding, and takes addresses from the vendor maps. **Do not "fix" the duplication.**
+The simulator shares no code with what it measures. It has its own framer, CRC and value encoding, and takes the addresses of a device from the vendor maps. **Do not "fix" the duplication.**
 
 | It does not import | Because |
 |---|---|

@@ -29,6 +29,7 @@ import {
   driverKit,
   getReturnFields,
   RejectedPayload,
+  SourceTimeout,
   SourceUnreachable,
   type DriverKitLib,
 } from './index.js';
@@ -40,6 +41,7 @@ import { refusingPlugin, type Switch } from './testing/refusing-plugin-fixtures.
 const imports: Omit<DriverKitLib, 'create'> = {
   RejectedPayload,
   SourceUnreachable,
+  SourceTimeout,
   DomainRefusal,
   getReturnFields,
   isDriverKitIntrospection,
@@ -122,6 +124,7 @@ describe('a plugin that imports no @kapsle/* at runtime', () => {
   it.each([
     ['RejectedPayload', 'rejects', { kind: 'bad-payload', detail: 'wrong mode' }],
     ['SourceUnreachable', 'down', { kind: 'unreachable', detail: 'bus down' }],
+    ['SourceTimeout', 'stalls', { kind: 'timeout', detail: 'no reply' }],
     ['DomainRefusal', 'refuses', { kind: 'domain-error', domainErrorKind: 'locked' }],
   ])('[09 §8] %s from its kit is answered as for a built-in', async (_, at, error) => {
     const ctx = await startPlugin();

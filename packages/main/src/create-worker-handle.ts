@@ -17,6 +17,7 @@ export function createWorkerHandle(placement: Placement): WorkerHandle {
 function threadHandle(): WorkerHandle {
   const worker = new Worker(BOOTSTRAP);
   return {
+    threadId: worker.threadId,
     postMessage: (msg) => {
       worker.postMessage(msg);
     },
@@ -47,6 +48,8 @@ function processHandle(): WorkerHandle {
     });
   });
   return {
+    // absent when the process never started
+    ...(child.pid === undefined ? {} : { pid: child.pid }),
     postMessage: (msg) => {
       // A process that is gone reports it by `exit`. No message of a runner is `null`.
       if (child.connected && msg !== null) child.send(msg);

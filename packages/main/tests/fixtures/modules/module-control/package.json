@@ -1,0 +1,20 @@
+{
+  "name": "module-control",
+  "version": "1.0.0",
+  "type": "module",
+  "kapsle": {
+    "manifest": 2,
+    "contributes": [
+      {
+        "kind": "driver",
+        "id": "module-control",
+        "path": "./dist/index.js"
+      },
+      {
+        "kind": "api",
+        "id": "module-control",
+        "path": "./dist/index.js"
+      }
+    ]
+  }
+}

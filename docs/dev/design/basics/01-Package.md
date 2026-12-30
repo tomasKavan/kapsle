@@ -101,10 +101,9 @@ npm i kapsle && npx kapsle run       # local, in a deployment directory
 | built-in code | `/usr/lib/kapsle/lib/node_modules/kapsle/` | where npm installed `kapsle` |
 | system plugins (04 §9.1) | `/usr/lib/kapsle/plugins/node_modules/` | none |
 
-**Which mode.** `kapsle` takes the first that applies:
-1. `KAPSLE_CONFIG_DIR` and `KAPSLE_STATE_DIR`, where set. `KAPSLE_HOME=<dir>` stands for `<dir>/config` and `<dir>/state`.
-2. Service mode, when `/etc/kapsle/config.yaml` exists.
-3. User mode. A missing static file there means the same two lines as the conffile.
+**Which mode.** Service mode when `/etc/kapsle/config.yaml` exists, else user mode. When the user may not look into `/etc/kapsle/`, the file counts as existing. In user mode a missing static file means the same two lines as the conffile.
+
+**Variables** replace a directory of the table and never change the mode. `KAPSLE_CONFIG_DIR` and `KAPSLE_STATE_DIR` name one directory each. `KAPSLE_HOME=<dir>` stands for `<dir>/config` and `<dir>/state`; the specific variable wins. An empty variable counts as not set.
 
 **Runtime directory.** `KAPSLE_RUNTIME_DIR` overrides it in both modes.
 
@@ -157,9 +156,31 @@ in the configure case. When autogen has written new files it runs `systemctl try
 
 Script greatly inspired by [autogen script](https://github.com/UnipiTechnology/evok-unipi-data/blob/main/evok-autogen.py) in `evok-unipi-data` package.
 
+The package also sets up `owserver` for the 1-Wire chip of the controller, with files of its own; `/etc/owfs.conf` is neither changed nor used:
+
+```ini
+# /etc/kapsle/owserver.conf — conffile; the admin adds another adapter here
+server: port = localhost:4304
+server: w1
+
+# /usr/lib/systemd/system/owserver.service.d/kapsle.conf
+[Service]
+ExecStart=
+ExecStart=/usr/bin/owserver -c /etc/kapsle/owserver.conf --foreground
+
+# /usr/lib/systemd/system/owserver.socket.d/kapsle.conf
+[Socket]
+ListenStream=
+ListenStream=127.0.0.1:4304
+```
+
+- **`w1`, not `device = /dev/i2c-N`:** the overlays of Unipi OS give the chip to the kernel driver `ds2482`, and `w1` reads through it. A direct line conflicts with that driver, and its bus number differs by family. So one file fits every controller and `autogen` has no part in it.
+- **The socket has its own drop-in:** when systemd passes the socket, `owserver` ignores `port`, and the original one listens on all interfaces.
+- `postinst`, and `postrm` on removal, run `systemctl daemon-reload`, then restart `owserver.socket` and `owserver.service` where they were running. The service stops first: systemd does not start a socket while its service runs.
+
 Notes:
 - `Depends: kapsle (>= <the same release>)`
-- `Recommends: unipi-os-configurator`
+- `Recommends: unipi-os-configurator, owserver`
 
 The same `@kapsle/unipi` installs on any system as a user package (04 §9). `autogen` is for Unipi OS only.
 
@@ -174,7 +195,7 @@ The same `@kapsle/unipi` installs on any system as a user package (04 §9). `aut
 | `plugins rollback` | [04 §9.2](/docs/dev/design/kapsle/04-Plugins.md) — stages `previous` as `next`; needs no daemon | 0 with `staged`; 1 with the reason (no `previous`) |
 | `plugins sync [--config file] [--update]` | [04 §9.5](/docs/dev/design/kapsle/04-Plugins.md) — `main.plugins.packages` from `file`, by default the static config | 0 with `unchanged` or `staged`; 1 with the reason |
 
-- **The user it runs as.** In service mode it runs as the owner of the state directory (§3.5): started as root, it switches to that user before reading anything; started as another user, it exits 1. `config check` imports plugins (04 §6.2), so this holds for it too. In user mode it runs as whoever started it.
+- **The user it runs as.** In service mode it runs as the owner of the state directory in use (§3.2, §3.5): started as root, it switches to that user before reading anything; started as another user, or when the directory is missing, it exits 1. `config check` imports plugins (04 §6.2), so this holds for it too. In user mode it runs as whoever started it.
 - **Output** is for people on stdout; `--json` prints the same result as JSON, for automation.
 
 ### 3.5. Service and user
@@ -221,7 +242,7 @@ ProtectHome=yes
 | `/etc/kapsle/` | `root:kapsle` | `0750`, files `0640` — the static config belongs to whoever may write `/etc` |
 | `/var/lib/kapsle/` | `kapsle:kapsle` | `0750`; secrets `0600` (03 §5.1) |
 
-**Running as root** stays possible, for hardware that turns out to need it: a systemd drop-in with `User=root`, and `chown -R root: /var/lib/kapsle`. The command follows the owner of `/var/lib/kapsle/` (§3.4), so nothing else changes. The daemon logs a warning at startup when it runs as root.
+**Running as root** stays possible, for hardware that turns out to need it: a systemd drop-in with `User=root`, and `chown -R root: /var/lib/kapsle`. The command follows the owner of the state directory (§3.4), so nothing else changes. The daemon logs a warning at startup when it runs as root.
 
 ### 3.6. Replacing classic evok
 
