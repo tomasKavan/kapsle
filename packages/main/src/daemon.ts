@@ -175,11 +175,12 @@ async function boot(
     read,
     runners: new Map(),
   };
-  const { builtInRoot, systemRoot, stateDir } = options;
+  const { builtInRoot, systemRoot, stateDir, kapsleVersion } = options;
   const state = new ControlState({
     mode: config.main.dynamicConfig ? 'dynamic' : 'static',
     stateDir,
     roots: { builtin: builtInRoot, ...(systemRoot === undefined ? {} : { system: systemRoot }) },
+    kapsleVersion,
     registry,
     calendar: deps.calendar ?? systemCalendar,
     log,

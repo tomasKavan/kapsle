@@ -52,7 +52,11 @@ export const controlSnapshot: z.ZodType<ControlSnapshot> = z.object({
     locked: z.boolean(),
     packages: z.record(z.string(), z.string()).readonly().exactOptional(),
     roots: z.object({ builtin: z.string(), system: z.string().exactOptional() }),
+    kapsleVersion: z.string(),
   }),
+  nested: z
+    .record(instanceKey, z.array(z.object({ kind: z.string(), id: z.string() })).readonly())
+    .readonly(),
   unmoved: z.array(z.number()).readonly().exactOptional(),
 });
 

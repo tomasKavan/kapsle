@@ -10,6 +10,8 @@ export interface DescribedVisitor {
   readonly secret: (value: Value, path: Issue['path']) => Value;
   /** A value no schema describes, or of another shape than its schema. A ref never gets here. */
   readonly undescribed: (value: Value) => Value;
+  /** Told of each nested plugin the walk meets, also one that does not resolve. */
+  readonly plugin?: (kind: string, id: string) => void;
 }
 
 interface Walk {
@@ -133,6 +135,7 @@ async function mapPluginRef(
   walk: Walk,
 ): Promise<Value> {
   const { use } = ref;
+  if (typeof use === 'string') walk.visitor.plugin?.(kind, use);
   const loaded =
     typeof use === 'string' ? await loadPlugin(walk.registry, kind, use, path) : undefined;
   return mapMembers(ref, async (name, member) => {

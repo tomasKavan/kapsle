@@ -247,6 +247,10 @@ export type ControlSnapshot = {
     config: ConfigReading;
     instances: readonly InstanceInfo[];
     plugins: PluginSettings;
+    nested: Readonly<Record<InstanceKey, readonly {
+        kind: string;
+        id: string;
+    }[]>>;
     unmoved?: readonly number[];
 };
 
@@ -855,6 +859,7 @@ export type PluginSettings = {
         builtin: string;
         system?: string;
     };
+    kapsleVersion: string;
 };
 
 // @public

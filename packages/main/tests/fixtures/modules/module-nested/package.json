@@ -28,6 +28,11 @@
       },
       {
         "kind": "fixture-part",
+        "id": "other-part",
+        "path": "./dist/part.js"
+      },
+      {
+        "kind": "fixture-part",
         "id": "broken-part",
         "path": "./dist/broken-part.js"
       }

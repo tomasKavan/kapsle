@@ -16,12 +16,14 @@ const PLUGINS: PluginSettings = {
   registry: 'https://registry.example/',
   locked: true,
   roots: { builtin: '/builtin', system: '/system' },
+  kapsleVersion: '1.4.0',
 };
 
 const INITIAL: ControlSnapshot = {
   config: CONFIG,
   instances: [instanceInfo('drivers.EXT')],
   plugins: PLUGINS,
+  nested: { 'drivers.EXT': [{ kind: 'fixture-part', id: 'acme.part' }] },
 };
 
 const FILE: DynamicFile = { revision: 1, drivers: {}, apis: {} };
@@ -43,6 +45,27 @@ describe('FakeMainControl', () => {
     expect(control.snapshot()).toEqual({ ...INITIAL, instances: [] });
     expect(seen).toEqual([{ ...INITIAL, instances: [] }]);
     expect(control.calls).toEqual([]);
+  });
+
+  it('[03 §8.1] without initial values `nested` is empty and there is a `kapsleVersion`', () => {
+    const { nested, plugins } = new FakeMainControl().snapshot();
+
+    expect(nested).toEqual({});
+    expect(plugins.kapsleVersion).toMatch(/^\d+\.\d+\.\d+$/);
+  });
+
+  it.each<[string, Partial<ControlSnapshot>]>([
+    ['nested', { nested: { 'apis.ws': [{ kind: 'ws-extension', id: 'auth' }] } }],
+    ['plugins', { plugins: { ...PLUGINS, kapsleVersion: '1.5.0' } }],
+  ])('[03 §8.1] set patches `%s` alone and fires onChange', (_, patch) => {
+    const control = new FakeMainControl(INITIAL);
+    const seen: ControlSnapshot[] = [];
+    control.onChange((snapshot) => seen.push(snapshot));
+
+    control.set(patch);
+
+    expect(control.snapshot()).toEqual({ ...INITIAL, ...patch });
+    expect(seen).toEqual([{ ...INITIAL, ...patch }]);
   });
 
   it('[03 §8.1] restart, reload and restartDaemon resolve and are in calls', async () => {
