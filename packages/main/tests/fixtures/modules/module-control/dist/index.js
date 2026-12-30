@@ -20,13 +20,15 @@ function controlInstance(ctx) {
   };
 
   // `dates`: `since` of every instance has arrived as a `Date`
-  const summary = ({ config: { mode, revision }, instances, plugins, unmoved }) => ({
+  const summary = ({ config: { mode, revision }, instances, plugins, nested, unmoved }) => ({
     unmoved,
+    nested,
     mode,
     revision,
     keys: instances.map(({ key }) => key).sort(),
     dates: instances.every(({ since }) => since instanceof Date),
     registry: plugins.registry,
+    kapsleVersion: plugins.kapsleVersion,
   });
 
   const make = (call) => {

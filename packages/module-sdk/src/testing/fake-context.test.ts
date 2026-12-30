@@ -24,7 +24,9 @@ const snapshot: ControlSnapshot = {
     registry: 'https://registry.npmjs.org/',
     locked: false,
     roots: { builtin: '/builtin' },
+    kapsleVersion: '1.4.0',
   },
+  nested: {},
 };
 
 /** A `MainControl` that replays fixed answers and logs what it was asked. */

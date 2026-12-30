@@ -106,7 +106,8 @@ afterEach(async () => {
   await rm(root, { recursive: true, force: true });
 });
 
-async function installVault(): Promise<void> {
+/** `requires` is that of the package (04 §3). */
+async function installVault(requires: Readonly<Record<string, string>> = {}): Promise<void> {
   const dir = join(builtInRoot, 'module-vault');
   await mkdir(join(dir, 'dist'), { recursive: true });
   await writeFile(
@@ -117,6 +118,7 @@ async function installVault(): Promise<void> {
       type: 'module',
       kapsle: {
         manifest: 2,
+        requires,
         contributes: [{ kind: 'driver', id: 'module-vault', path: './dist/index.js' }],
       },
     }),
@@ -270,7 +272,13 @@ class TestControl implements MainControl {
     return {
       config: { mode: 'dynamic', revision: this.#revision, drivers: {}, apis: {}, issues: [] },
       instances: [],
-      plugins: { registry: 'https://registry.test', locked: false, roots: { builtin: '/b' } },
+      plugins: {
+        registry: 'https://registry.test',
+        locked: false,
+        roots: { builtin: '/b' },
+        kapsleVersion: '1.4.0',
+      },
+      nested: {},
     };
   }
 
@@ -393,6 +401,32 @@ describe('the channel to the main driver', () => {
     await vi.waitFor(() => {
       expect(main.lines()).toContainEqual(expect.objectContaining({ event: 'snapshot', unmoved }));
       expect(main.lines()).toContainEqual(expect.objectContaining({ event: 'change', unmoved }));
+    });
+  });
+
+  it("[03 §2.2] `nested` and `kapsleVersion` reach the `main` driver's instance", async () => {
+    const control = new TestControl();
+    const snapshot = control.snapshot.bind(control);
+    const nested: ControlSnapshot['nested'] = {
+      'drivers.DALI1': [
+        { kind: 'dali-controller', id: 'acme.dali-usb' },
+        { kind: 'fixture-part', id: 'inner' },
+      ],
+      'apis.ws': [{ kind: 'ws-extension', id: 'auth' }],
+    };
+    control.snapshot = () => {
+      const { plugins, ...rest } = snapshot();
+      return { ...rest, plugins: { ...plugins, kapsleVersion: '2.7.3' }, nested };
+    };
+    const { controlled } = await hosted(control);
+
+    const main = await controlled('driver', 'main');
+    control.change(2);
+
+    const both = { nested, kapsleVersion: '2.7.3' };
+    await vi.waitFor(() => {
+      expect(main.lines()).toContainEqual(expect.objectContaining({ event: 'snapshot', ...both }));
+      expect(main.lines()).toContainEqual(expect.objectContaining({ event: 'change', ...both }));
     });
   });
 
@@ -615,6 +649,7 @@ describe('snapshot: plugins and config', () => {
       registry: 'https://registry.npmjs.org',
       locked: false,
       roots: { builtin: builtInRoot },
+      kapsleVersion: '1.4.0',
     });
     expect(Object.keys(plugins.roots)).toEqual(['builtin']);
   });
@@ -644,6 +679,32 @@ describe('snapshot: plugins and config', () => {
     await vi.waitFor(() => {
       expect(seen.at(-1)?.plugins).toMatchObject({ registry: 'https://npm.test', locked: true });
     });
+  });
+
+  it('[03 §2.2] snapshot().plugins.kapsleVersion is the release the assembly used', async () => {
+    await installVault({ kapsle: '2.7.3' });
+    await writeStatic({});
+    // a built-in package whose `requires` is not met is fatal (04 §7)
+    await expect(boot({ kapsleVersion: '2.7.4' })).rejects.toThrow();
+
+    const { control } = await boot({ kapsleVersion: '2.7.3' });
+
+    expect(control.snapshot().plugins.kapsleVersion).toBe('2.7.3');
+  });
+
+  it('[03 §2.2] kapsleVersion is the same after a reload that changes main.plugins', async () => {
+    await writeStatic({});
+    const { daemon, control } = await boot({ kapsleVersion: '2.7.3' });
+    const seen = pushed(control);
+
+    await writeStatic({ main: { plugins: { registry: 'https://npm.test' } } });
+    expect(await daemon.reload()).toMatchObject({ ok: true });
+
+    expect(seen.at(-1)?.plugins).toMatchObject({
+      registry: 'https://npm.test',
+      kapsleVersion: '2.7.3',
+    });
+    expect(new Set(seen.map(({ plugins }) => plugins.kapsleVersion))).toEqual(new Set(['2.7.3']));
   });
 
   it('[03 §2.3] config has `mode` static and `revision` 0 without a dynamic file', async () => {
