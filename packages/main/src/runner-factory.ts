@@ -2,6 +2,7 @@ import type {
   Clock,
   DriverId,
   InstanceKind,
+  MainControl,
   Manifest,
   ManifestEntry,
   ModuleDescriptor,
@@ -41,10 +42,19 @@ export interface RunnerFactory {
 export interface RunnerFactoryOptions {
   /** Holds the sockets, see `linkSocketPath`. */
   readonly runtimeDir: string;
+  /** `ctx.stateDir` of every instance (05 §10). */
+  readonly stateDir: string;
+  /** `ctx.configDir` of every instance (05 §10). */
+  readonly configDir: string;
   /** Times the limits of 02 §8 and 05 §12. */
   readonly clock: Clock;
   /** `log` is `main`'s own; `write` takes the lines of the instances. */
   readonly sinks: Pick<LogSinks, 'log' | 'write'>;
+  /**
+   * `ctx.mainControl` of the driver `main`, carried over its runner's channel (02 §8). No other
+   * instance gets it.
+   */
+  readonly mainControl?: MainControl;
 }
 
 /** What the runners need from outside (basics/03 §1.1.6). `net` frees a crashed driver's socket. */
@@ -58,7 +68,7 @@ export function createRunnerFactory(
   options: RunnerFactoryOptions,
   deps: RunnerDeps = {},
 ): RunnerFactory {
-  const { runtimeDir, clock, sinks } = options;
+  const { runtimeDir, stateDir, configDir, clock, sinks } = options;
   const host = deps.host ?? createWorkerHandle;
   const net = deps.net ?? linkUnixNet;
   return {
@@ -78,6 +88,10 @@ export function createRunnerFactory(
         clock,
         sinks,
         net,
+        // no other instance gets it (02 §8)
+        ...(kind === 'driver' && id === 'main' && options.mainControl !== undefined
+          ? { mainControl: options.mainControl }
+          : {}),
         spawn: {
           kind,
           type,
@@ -85,6 +99,8 @@ export function createRunnerFactory(
           links: [...links],
           manifest: plainManifest(manifest),
           runtimeDir,
+          stateDir,
+          configDir,
         },
       }),
   };

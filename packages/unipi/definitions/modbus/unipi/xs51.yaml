@@ -1,0 +1,91 @@
+# The Unipi Extension xS51.
+# Addresses: the vendor map of Extension_xS51. AI mode codes and conversion time: research/02 §4.5.
+schema: 1
+id: modbus/unipi/xs51
+transport: modbus
+vendor: unipi
+device: xs51
+name: Unipi Extension xS51
+handshake: unipi.handshake
+identifies: { models: [xS51], minFirmware: 0x0600 }
+census: { di: 4, ro: 5, ai: 4, ao: 4 }
+
+blocks:
+  - { id: io, type: holdingReg, start: 0, count: 15, rate: fast } # DI, RO, AO, AI, watchdog status
+  - { id: counters, type: holdingReg, start: 15, count: 8, rate: slow }
+  - { id: leds, type: holdingReg, start: 27, count: 1, rate: fast }
+  - { id: config, type: holdingReg, start: 1000, count: 17, rate: slow } # 1017, 1018 are reserved
+  - { id: aiModes, type: holdingReg, start: 1019, count: 4, rate: slow }
+
+groups:
+  - { id: di, label: { en: Digital inputs, cs: Digitální vstupy } }
+  - { id: ro, label: { en: Relay outputs, cs: Reléové výstupy } }
+  - { id: led, label: { en: User LEDs, cs: Uživatelské LED } }
+  - { id: ai, label: { en: Analog inputs, cs: Analogové vstupy } }
+  - { id: ao, label: { en: Analog outputs, cs: Analogové výstupy } }
+
+features:
+  - kind: unipi.di
+    count: 4
+    group: di
+    label: 'DI{unit}.{n}'
+    value: { holdingReg: { addr: 0, encoding: bool, bitOffset: 0 } }
+    counter: { holdingReg: { addr: 15, encoding: uint32 } }
+    debounce: { holdingReg: { addr: 1010, encoding: uint16 }, scale: 0.1 } # 100 µs steps → ms
+    directSwitch:
+      enable: { holdingReg: { addr: 1014, encoding: bool, bitOffset: 0 }, coil: { addr: 1007 } }
+      polarity: { holdingReg: { addr: 1015, encoding: bool, bitOffset: 0 }, coil: { addr: 1011 } }
+      toggle: { holdingReg: { addr: 1016, encoding: bool, bitOffset: 0 }, coil: { addr: 1015 } }
+
+  - kind: unipi.ro
+    count: 5
+    group: ro
+    label: 'RO{unit}.{n}'
+    value: { holdingReg: { addr: 1, encoding: bool, bitOffset: 0 }, coil: { addr: 0 } }
+
+  - kind: unipi.led
+    count: 3
+    group: led
+    label: 'LED{unit}.{n}'
+    value: { holdingReg: { addr: 27, encoding: bool, bitOffset: 0 }, coil: { addr: 9 } }
+
+  - kind: unipi.ai
+    count: 4
+    group: ai
+    label: 'AI{unit}.{n}'
+    value:
+      mode: &aiMode
+        holdingReg: { addr: 1019, encoding: uint16 }
+        options:
+          - { code: 0, variant: off }
+          - { code: 1, variant: voltage10 }
+          - { code: 2, variant: voltage2_5 }
+          - { code: 3, variant: current20 }
+          - { code: 4, variant: resistance3w, conversionTime: 200ms }
+          - { code: 5, variant: resistance2w, conversionTime: 200ms }
+      value: { holdingReg: { addr: 6, encoding: float32 } }
+    inputMode: { mode: *aiMode }
+
+  - kind: unipi.ao
+    count: 4
+    group: ao
+    label: 'AO{unit}.{n}'
+    mode: { fixed: voltage10 }
+    value: { holdingReg: { addr: 2, encoding: uint16 }, scale: 0.0025 } # 0..4000 → 0..10 V
+
+  - kind: unipi.sectionWatchdog
+    count: 1
+    enabled: { holdingReg: { addr: 14, encoding: bool, bitOffset: 0 } }
+    rebootDetected:
+      value: { holdingReg: { addr: 14, encoding: bool, bitOffset: 1 } }
+    timeoutMs: { holdingReg: { addr: 1008, encoding: uint16 } }
+    saveConfig: { coil: { addr: 1003 } }
+    reset: { coil: { addr: 1002 } }
+
+  - kind: unipi.info
+    count: 1
+    firmwareVersion: { value: { holdingReg: { addr: 1000, encoding: uint16 } } }
+    firmwareId: { value: { holdingReg: { addr: 1003, encoding: uint16 } } }
+    hardwareId: { value: { holdingReg: { addr: 1004, encoding: uint16 } } }
+    serial: { value: { holdingReg: { addr: 1005, encoding: uint32 } } }
+    vref: { value: { holdingReg: { addr: 1009, encoding: uint16 } } }

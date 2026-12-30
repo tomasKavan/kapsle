@@ -1,8 +1,7 @@
-/**
- * This package's own npm name.
- *
- * A placeholder so the package has a real export, a real declaration and a
- * resolvable entrypoint before any implementation lands. Delete it with the
- * first real export.
- */
+/** This package's own npm name. */
 export const packageName: string = '@kapsle/driver-onboard';
+
+export type { OnboardConfig } from './onboard-config.js';
+export type { OnboardDeps } from './onboard-deps.js';
+export type { OnboardKit } from './onboard-kit.js';
+export { createOnboardPlugin, onboardPlugin } from './onboard-plugin.js';

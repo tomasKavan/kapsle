@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { DomainRefusal } from './domain-refusal.js';
 import type { DriverKit } from './driver-kit.js';
 import { RejectedPayload } from './rejected-payload.js';
+import { SourceTimeout } from './source-timeout.js';
 import { SourceUnreachable } from './source-unreachable.js';
 import { boot, ro } from './testing/bind-fixtures.js';
 import { attachWatched, send } from './testing/dispatch-fixtures.js';
@@ -70,6 +71,31 @@ describe('errors a handler throws or resolves', () => {
     const res = await onSet(reject(new SourceUnreachable('peer down')));
 
     expect(res).toMatchObject(failed({ kind: 'unreachable', detail: 'peer down' }));
+  });
+
+  it('[09 §8] SourceTimeout from onSet is timeout, with its detail', async () => {
+    const thrown = new SourceTimeout('no reply');
+    const expected = failed({ kind: 'timeout', detail: 'no reply' });
+
+    expect(await onSet(fail(thrown))).toMatchObject(expected);
+    expect(await onSet(reject(thrown))).toMatchObject(expected);
+  });
+
+  // Built outside the handler, so that a failing constructor is not taken for the handler's error.
+  it('[09 §8] SourceTimeout from onGet is internal-error', async () => {
+    const thrown = new SourceTimeout('no reply');
+    const expected = failed({ kind: 'internal-error' });
+
+    expect(await onGet(fail(thrown))).toMatchObject(expected);
+    expect(await onGet(reject(thrown))).toMatchObject(expected);
+  });
+
+  it('[09 §8] SourceTimeout from onCall is internal-error', async () => {
+    const thrown = new SourceTimeout('no reply');
+    const expected = failed({ kind: 'internal-error' });
+
+    expect(await onCall(fail(thrown))).toMatchObject(expected);
+    expect(await onCall(reject(thrown))).toMatchObject(expected);
   });
 
   it('[09 §3.6] SourceUnreachable from onGet is unreachable', async () => {

@@ -57,8 +57,8 @@ apis:
 |---|---|
 | `configure` | builds its projection (§6); does not listen yet |
 | `start` | listens or connects; a bind error (`EADDRINUSE`) rejects `start` with the port named (§9) |
-| `drain` | takes no new client requests; requests in flight finish within their deadlines |
-| `stop` | closes listeners and client connections |
+| `drain` | takes no new clients and no new client requests; resolves when those in flight are answered, after 2 s at the latest. An overrun of its 3 s (02 §8) would skip `stop` |
+| `stop` | closes what is still open: listeners and client connections |
 | no `reload` | it is stopped and started again (02 §7.1); clients reconnect |
 
 ## 4. State

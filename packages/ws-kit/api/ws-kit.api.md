@@ -14,6 +14,7 @@ import type { Configurable } from '@kapsle/module-sdk';
 import type { Control } from '@kapsle/client';
 import type { DriverId } from '@kapsle/module-sdk';
 import type { DriverKitIntrospection } from '@kapsle/module-sdk';
+import type { KindDefinition } from '@kapsle/module-sdk';
 import type { KvClient } from '@kapsle/module-sdk';
 import type { Limits } from '@kapsle/client';
 import type { Logger } from '@kapsle/module-sdk';
@@ -193,6 +194,7 @@ export interface Session {
 // @public
 export interface SessionHost {
     acceptConnection(conn: WireConnection, upgrade?: Upgrade): void;
+    drain(): Promise<void>;
     stop(): Promise<void>;
 }
 
@@ -285,6 +287,9 @@ export interface WsExtensionDescriptor<Config> extends Configurable<Config> {
 }
 
 // @public
+export const wsExtensionKind: KindDefinition<WsExtensionDescriptor<unknown>, WsKit>;
+
+// @public
 export type WsExtensionPlugin<C> = Plugin<WsExtensionDescriptor<C>, WsKit>;
 
 // @public
@@ -300,6 +305,7 @@ export interface WsKit {
 
 // @public
 export interface WsListener {
+    drain(): Promise<void>;
     start(): Promise<number>;
     stop(): Promise<void>;
 }

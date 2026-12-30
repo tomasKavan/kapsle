@@ -1,0 +1,34 @@
+schema: 1
+id: onewire/maxim/ds2438
+transport: onewire
+vendor: maxim
+device: ds2438
+name: 'Maxim DS2438 multi-value sensor'
+
+identifies:
+  familyCode: '26'
+
+features:
+  - kind: sensor.temp
+    attribute: temperature
+  - kind: sensor.voltage
+    attribute: VDD
+  - kind: sensor.voltage
+    attribute: VAD
+  - kind: sensor.voltage
+    attribute: vis
+  - kind: sensor.humidity
+    attribute: HIH4000/humidity
+    disabled: true
+  - kind: sensor.humidity
+    attribute: HIH5030/humidity
+    disabled: true
+  - kind: sensor.humidity
+    attribute: HTM1735/humidity
+    disabled: true
+  - kind: sensor.humidity
+    attribute: DATANAB/humidity
+    disabled: true
+  - kind: sensor.humidity
+    attribute: humidity
+    disabled: true

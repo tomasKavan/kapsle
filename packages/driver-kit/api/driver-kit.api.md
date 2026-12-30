@@ -84,6 +84,7 @@ export interface DriverKit {
     remoteDevice<F extends DeviceFields>(address: Address, type: DeviceType<F>): RemoteDevice<F>;
     removeGroup(id: GroupId): void;
     resolveDeviceKind<T extends DeviceType<DeviceFields> = DeviceType<DeviceFields>>(kind: string): Promise<T>;
+    setHealth(state: HealthState, detail?: string): void;
     setReachable(tails: readonly Tail[], reachable: boolean): void;
     unbindDevice(tail: Tail): void;
 }
@@ -138,6 +139,8 @@ export interface DriverKitLib {
     // (undocumented)
     readonly signalFor: typeof signalFor;
     // (undocumented)
+    readonly SourceTimeout: typeof SourceTimeout;
+    // (undocumented)
     readonly SourceUnreachable: typeof SourceUnreachable;
     // (undocumented)
     readonly tail: typeof tail;
@@ -150,6 +153,9 @@ export type FieldHandlers<F> = F extends OptionalEndpointType<infer T> ? FieldHa
 
 // @public
 export function getReturnFields(req: Request_2): ReturnFields | undefined;
+
+// @public
+export type HealthState = 'ok' | 'degraded' | 'offline';
 
 // @public
 export const packageName: string;
@@ -208,6 +214,13 @@ export type SensorTemp = DeviceType<{
     readonly valid: OptionalEndpointType<SensorReading<boolean>>;
     readonly intervalS: OptionalEndpointType<ChannelType<number>>;
 }>;
+
+// @public
+export class SourceTimeout extends Error {
+    constructor(detail: string);
+    // (undocumented)
+    readonly detail: string;
+}
 
 // @public
 export class SourceUnreachable extends Error {

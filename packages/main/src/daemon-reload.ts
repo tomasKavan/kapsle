@@ -5,6 +5,7 @@ import type {
   Issue,
   Logger,
   PluginRegistry,
+  ReloadProgress,
   Value,
 } from '@kapsle/module-sdk';
 
@@ -39,8 +40,27 @@ export interface DaemonReload {
 export interface CheckedFiles extends ReloadConfig {
   /** What is left out of the dynamic file, and why. */
   readonly issues: readonly Issue[];
+  /** The dynamic file's; 0 without one. */
+  readonly revision: number;
+  /** The static file as written. */
+  readonly staticContent: Value;
   /** The dynamic file as written; `undefined` when it was not read or does not parse. */
   readonly dynamic: Value | undefined;
+}
+
+/** The files as last read, also by a reload that was then rejected (03 §3.1). */
+export interface LastRead {
+  /** The static file as written. */
+  readonly staticContent: Value;
+  /**
+   * The dynamic file as written, as it last parsed: kept while it does not (03 §2.3). `undefined`
+   * when it was not read, or has not parsed since the start.
+   */
+  readonly dynamic: Value | undefined;
+  /** The dynamic file's; 0 without one, and while it does not parse. */
+  readonly revision: number;
+  /** Why the dynamic file does not parse. */
+  readonly unparsable?: Issue;
 }
 
 /** A spawned runner and the config it is to be configured with. */
@@ -54,6 +74,8 @@ export interface RunningDaemon {
   /** `main.dynamicConfig` of startup: a change takes effect at a restart only. */
   readonly dynamicConfig: boolean;
   config: CheckedFiles;
+  /** Ahead of `config` after a rejected reload: what an apply starts from. */
+  read: LastRead;
   /** One per instance of `config`, but for one whose spawn failed. */
   readonly runners: Map<InstanceKey, Runner<unknown>>;
 }
@@ -70,6 +92,12 @@ export interface ReloadSteps {
     | { readonly ok: false; readonly issues: readonly Issue[] }
   >;
   report(issues: readonly Issue[], accepted: boolean): void;
+  /** What `MainControl` shows of the reload (03 §3.2). `publish` makes `files` the config shown. */
+  readonly shown: {
+    rejected(issues: readonly Issue[]): Promise<void>;
+    publish(files: CheckedFiles, issues: readonly Issue[], reload: ReloadProgress): Promise<void>;
+    progress(reload: ReloadProgress): void;
+  };
   applyLogging(main: MainConfig): Promise<void>;
   /**
    * `daemonLogFile` is `main.logging.file` of the config the instance is spawned for, `privates`
@@ -91,11 +119,16 @@ export async function reloadDaemon(
   daemon: RunningDaemon,
   steps: ReloadSteps,
 ): Promise<DaemonReload> {
-  const next = await steps.checkFiles(daemon.dynamicConfig);
-  if (!next.ok) return { ok: false, issues: next.issues };
+  const checked = await steps.checkFiles(daemon.dynamicConfig);
+  if (!checked.ok) {
+    await steps.shown.rejected(checked.issues);
+    return { ok: false, issues: checked.issues };
+  }
+  const next = daemon.dynamicConfig ? checked : withoutBootstrap(checked);
   const before = daemon.config;
   if (next.issues.some((issue) => !isTolerated(issue, before, next))) {
     steps.report(next.issues, false);
+    await steps.shown.rejected(next.issues);
     return { ok: false, issues: next.issues };
   }
 
@@ -115,21 +148,53 @@ export async function reloadDaemon(
     for (const runner of daemon.runners.values()) runner.setDaemonLogFile(logFile);
   }
   sendPrivateLinks(daemon, plan, before, next);
-  await apply(daemon, plan, next, steps);
+  const progress = (
+    phase: ReloadProgress['phase'],
+    results: ReloadProgress['results'] = {},
+  ): ReloadProgress => ({ revision: next.revision, phase, results });
+  await steps.shown.publish(next, issues, progress('prepare'));
+  const results = await apply(daemon, plan, next, steps, () => {
+    steps.shown.progress(progress('commit'));
+  });
+  steps.shown.progress(progress('done', results));
   return { ok: true, issues };
+}
+
+/**
+ * `bootstrap` needs `dynamicConfig` (03 §2.4), which a static daemon gets at its next restart only
+ * (02 §7.1): until then a reload adds no `bootstrap`.
+ */
+function withoutBootstrap(files: CheckedFiles): CheckedFiles {
+  const apis = Object.fromEntries(Object.entries(files.apis).filter(([id]) => id !== 'bootstrap'));
+  // `off` is as not set
+  const { bootstrap } = files.main;
+  const main =
+    bootstrap === undefined
+      ? files.main
+      : { ...files.main, bootstrap: { ...bootstrap, enabled: 'off' as const } };
+  return { ...files, main, apis };
 }
 
 /**
  * Whether a reload is accepted despite `issue`: its entry was left out already and is written as
  * before (02 §7.1). An issue of no entry, as a file that does not parse, always rejects.
  */
-function isTolerated(issue: Issue, before: CheckedFiles, next: CheckedFiles): boolean {
+export function isTolerated(issue: Issue, before: CheckedFiles, next: CheckedFiles): boolean {
   const [section, id] = issue.path;
-  if ((section !== 'drivers' && section !== 'apis') || typeof id !== 'string') return false;
   return (
     before.issues.some(({ path }) => path[0] === section && path[1] === id) &&
-    isDeepStrictEqual(written(before.dynamic, section, id), written(next.dynamic, section, id))
+    writtenAlike(issue, before.dynamic, next.dynamic) === true
   );
+}
+
+/** Whether the entry of `issue` is written alike in both; `undefined` for an issue of no entry. */
+export function writtenAlike(
+  { path: [section, id] }: Issue,
+  one: Value | undefined,
+  other: Value | undefined,
+): boolean | undefined {
+  if ((section !== 'drivers' && section !== 'apis') || typeof id !== 'string') return undefined;
+  return isDeepStrictEqual(written(one, section, id), written(other, section, id));
 }
 
 function written(content: Value | undefined, section: string, id: string): Value | undefined {
@@ -143,8 +208,8 @@ interface Target {
   readonly instance: LinkedInstance;
 }
 
-/** The instances that have an entry: `apis.bootstrap` has none, and no runner yet. */
-function targetsOf({ drivers, apis }: ReloadConfig): ReadonlyMap<InstanceKey, Target> {
+/** The instances of a config, the built-in ones too. */
+export function targetsOf({ drivers, apis }: ReloadConfig): ReadonlyMap<InstanceKey, Target> {
   return new Map<InstanceKey, Target>([
     ...Object.entries(drivers).map(([id, instance]): [InstanceKey, Target] => [
       `drivers.${id}`,
@@ -158,7 +223,7 @@ function targetsOf({ drivers, apis }: ReloadConfig): ReadonlyMap<InstanceKey, Ta
 }
 
 /** An instance with no runner counts as failed: it is spawned again. */
-function planOf(
+export function planOf(
   { config, runners }: RunningDaemon,
   next: CheckedFiles,
   registry: PluginRegistry,
@@ -195,14 +260,19 @@ function sendPrivateLinks(
   }
 }
 
-/** Prepare for every instance, then commit (02 §7.1, 05 §10). Failures are logged. */
+/**
+ * Prepare for every instance, then commit (02 §7.1, 05 §10). Failures are logged. Returns how each
+ * instance of the plan ended (03 §3.2); `committing` runs between the two.
+ */
 async function apply(
   { runners }: RunningDaemon,
   plan: ReloadPlan,
   next: CheckedFiles,
   steps: ReloadSteps,
-): Promise<void> {
+  committing: () => void,
+): Promise<ReloadProgress['results']> {
   const targets = targetsOf(next);
+  const failed = new Set<InstanceKey>();
 
   const logFailure = (what: string, error: unknown, kind: InstanceKind, id: string): void => {
     steps.log.error(`${what} failed`, error, { instanceId: id, kind });
@@ -222,6 +292,7 @@ async function apply(
           await run(runner, key);
         } catch (error) {
           rejected.add(key);
+          failed.add(key);
           logFailure(what, error, runner.kind, runner.id);
         }
       }),
@@ -264,10 +335,13 @@ async function apply(
       runners.set(key, one.runner);
       return [one];
     } catch (error) {
+      failed.add(key);
       logFailure('spawn', error, kind, id);
       return [];
     }
   });
+  // after the spawns: the snapshot it pushes lists them
+  committing();
   // a failed instance is never reloaded in place
   await Promise.all([
     steps.bringUp(spawned),
@@ -282,4 +356,12 @@ async function apply(
       (runner, { links }) => runner.relink(links, 'commit'),
     ),
   ]);
+
+  const planned = [plan.removed, plan.replaced, plan.changed, plan.linksOnly, plan.added].flat();
+  return Object.fromEntries(
+    planned.map((key) => {
+      const ok = !failed.has(key) && runners.get(key)?.state !== 'failed';
+      return [key, ok ? 'ok' : 'failed'];
+    }),
+  );
 }

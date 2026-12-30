@@ -53,6 +53,16 @@ export function apiId(value: string): ApiId;
 // @public
 export const apiKind: KindDefinition<ModuleDescriptor<unknown>>;
 
+// @public
+export type ApplyResult = {
+    outcome: 'applied';
+    revision: number;
+    plan: ReloadPlan;
+} | {
+    outcome: 'invalid';
+    issues: readonly Issue[];
+};
+
 export { ArraySchema }
 
 // @public
@@ -210,6 +220,16 @@ export interface Codec<T> {
 }
 
 // @public
+export type ConfigReading = {
+    mode: 'static' | 'dynamic';
+    revision: number;
+    drivers: Record<string, EntryView>;
+    apis: Record<string, EntryView>;
+    issues: readonly Issue[];
+    reload?: ReloadProgress;
+};
+
+// @public
 export interface Configurable<C> {
     // (undocumented)
     readonly config: ValueType<C>;
@@ -221,6 +241,14 @@ export interface Configurable<C> {
     readonly meta: PluginMeta;
     rules?(config: C): readonly Issue[];
 }
+
+// @public
+export type ControlSnapshot = {
+    config: ConfigReading;
+    instances: readonly InstanceInfo[];
+    plugins: PluginSettings;
+    unmoved?: readonly number[];
+};
 
 // @public
 export interface CoreKit {
@@ -330,7 +358,29 @@ export interface DriverKitIntrospection extends IntrospectionBase {
 }
 
 // @public
+export type DynamicFile = {
+    revision: number;
+    drivers: Record<string, Entry>;
+    apis: Record<string, Entry>;
+};
+
+// @public
 export type EndpointType<T = unknown, TSet = T, E extends string = never> = ReadingType<T> | ChannelType<T, TSet, E> | MethodType<T, TSet, E>;
+
+// @public
+export type Entry = {
+    type: string;
+    run?: Placement;
+    drivers?: readonly string[];
+    [body: string]: Value;
+};
+
+// @public
+export type EntryView = {
+    source: 'static' | 'dynamic';
+    state: 'active' | 'left-out';
+    entry: Entry;
+};
 
 // @public
 export type Envelope = Request_2 | Response_2 | Event_2;
@@ -420,17 +470,39 @@ export interface InstanceContext {
     readonly calendar: CalendarClock;
     // (undocumented)
     readonly clock: Clock;
+    readonly configDir: string;
     daemonLogFile(): string | undefined;
     readonly id: DriverId | ApiId;
     // (undocumented)
     readonly log: Logger;
+    readonly mainControl?: MainControl;
     // (undocumented)
     readonly messaging: MessagingHandle;
     // (undocumented)
     readonly plugins: PluginRegistry;
     reportFatal(detail: string): void;
+    readonly stateDir: string;
     readonly type: string;
 }
+
+// @public
+export type InstanceInfo = {
+    key: InstanceKey;
+    id: string;
+    kind: 'driver' | 'api';
+    type: string;
+    source: 'static' | 'dynamic' | 'builtin';
+    placement: Placement;
+    state: 'not-started' | 'running' | 'stopping' | 'stopped' | 'failed';
+    pid?: number;
+    threadId?: number;
+    since: Date;
+    lastError?: string;
+    links: readonly DriverId[];
+};
+
+// @public
+export type InstanceKey = `drivers.${string}` | `apis.${string}`;
 
 // @public
 export type InstanceKind = 'driver' | 'api';
@@ -568,6 +640,22 @@ export interface Logger {
     trace(msg: string, fields?: Record<string, unknown>): void;
     // (undocumented)
     warn(msg: string, fields?: Record<string, unknown>): void;
+}
+
+// @public
+export interface MainControl {
+    apply(candidate: DynamicFile, baseRevision: number): Promise<ApplyResult>;
+    // (undocumented)
+    onChange(cb: (s: ControlSnapshot) => void): void;
+    reload(): Promise<void>;
+    // (undocumented)
+    restart(key: InstanceKey): Promise<void>;
+    restartDaemon(): Promise<void>;
+    snapshot(): ControlSnapshot;
+    validate(candidate: DynamicFile): Promise<{
+        issues: Issue[];
+        plan: ReloadPlan;
+    }>;
 }
 
 // @public
@@ -709,6 +797,9 @@ export function parseAddress(address: Address): {
 };
 
 // @public
+export type Placement = 'worker_thread' | 'child_process';
+
+// @public
 export type Plugin<T, K extends object = object> = (kit: CoreKit & K) => T | Promise<T>;
 
 // @public
@@ -754,6 +845,17 @@ export interface PluginRoot {
     // (undocumented)
     readonly source: PluginSource;
 }
+
+// @public
+export type PluginSettings = {
+    registry: string;
+    locked: boolean;
+    packages?: Readonly<Record<string, string>>;
+    roots: {
+        builtin: string;
+        system?: string;
+    };
+};
 
 // @public
 export type PluginSource = 'builtin' | 'system' | 'user';
@@ -803,6 +905,16 @@ export interface ReadingType<T> {
 }
 
 export { RecordSchema }
+
+// @public
+export type ReloadPlan = Record<InstanceKey, 'start' | 'stop' | 'change' | 'links'>;
+
+// @public
+export type ReloadProgress = {
+    revision: number;
+    phase: 'prepare' | 'commit' | 'done' | 'rejected';
+    results: Record<InstanceKey, 'ok' | 'failed'>;
+};
 
 // @public
 export function remaining(clock: Clock, deadline: Deadline): Millis;
@@ -913,6 +1025,12 @@ export { ResponseError }
 
 // @public
 export function scheduleRepeating(clock: Clock, intervalMs: Millis, overrunPolicy: OverrunPolicy, task: (deadline: Deadline) => Promise<void>): RepeatingTask;
+
+// @public
+export type SchemaMember = readonly [key: string | number, schema: ValueSchema, value: Value];
+
+// @public
+export function schemaMembers(schema: ValueSchema, value: Value): readonly SchemaMember[];
 
 export { Semantics }
 

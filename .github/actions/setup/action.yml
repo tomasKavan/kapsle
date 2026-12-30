@@ -25,6 +25,11 @@ runs:
         node-version: ${{ steps.engines.outputs.major }}.x
         cache: npm
 
+    # The simulator's serial transport needs it (simulator/01 §2); its tests are never skipped.
+    - name: Install socat
+      shell: bash
+      run: command -v socat >/dev/null || { sudo apt-get update && sudo apt-get install -y socat; }
+
     - name: Install
       shell: bash
       # `npm ci`, never `npm install`: CI must fail on a lockfile that does not match

@@ -124,6 +124,15 @@ describe('computeReloadPlan: the buckets', () => {
     expect(bucketsOf(result, 'drivers.B')).toEqual(['unchanged']);
   });
 
+  it('[02 §10.5] replaced by a resource that became `serial:` with no `run`', async () => {
+    const result = await plan(
+      { drivers: { A: ok({ resource: 'tcp:10.0.0.5:502' }) } },
+      { drivers: { A: ok({ resource: 'serial:/dev/ttyUSB0' }) } },
+    );
+
+    expect(bucketsOf(result, 'drivers.A')).toEqual(['replaced']);
+  });
+
   it("[02 §10.5] links-only: a driver added under an api with `'*'`", async () => {
     const apis = { all: api(['*']) };
 

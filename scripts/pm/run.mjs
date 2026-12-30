@@ -9,12 +9,14 @@
 //   node scripts/pm/run.mjs mode              print the trial mode: advise | decide
 //   node scripts/pm/run.mjs verdict <issue> retry|answer|spec|human   the Decider's verdict
 //   node scripts/pm/run.mjs decide-job|design-pr|settle <issue>       the steps of `agent-decide`
+//   node scripts/pm/run.mjs approved-head <pr>   print the head commit if the last review approved it
 //
 // Environment: GITHUB_REPOSITORY, GH_TOKEN (the token of `kapsle-agent`),
 // PM_DRY_RUN=true to print the actions without doing them, DECIDER_MODE (06-Pipeline §8.5).
 
 import { ROLE_OF, STAGES, plan, restart, whyNotStage } from './core.mjs';
 import {
+  approvedHead,
   decideJob,
   designPrNumber,
   execute,
@@ -65,6 +67,10 @@ async function main() {
     console.log((await designPrNumber(api, Number(arg))) ?? '');
     return;
   }
+  if (mode === 'approved-head') {
+    console.log((await approvedHead(api, Number(arg))) ?? '');
+    return;
+  }
   if (mode === 'settle') {
     console.log(await settle(api, Number(arg)));
     return;
@@ -96,7 +102,7 @@ async function main() {
   } else {
     console.error(
       'usage: run.mjs run | restart <n> | role <stage> | gate <n> | set-stage <n> <stage> | ' +
-        'mode | verdict <n> <verdict> | decide-job|design-pr|settle <n>',
+        'mode | verdict <n> <verdict> | decide-job|design-pr|settle <n> | approved-head <pr>',
     );
     process.exit(2);
   }

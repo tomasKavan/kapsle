@@ -4,8 +4,389 @@
 
 ```ts
 
+import { CalendarClock } from '@kapsle/module-sdk';
+import type { CallOutcome } from '@kapsle/module-sdk';
+import { Clock } from '@kapsle/module-sdk';
+import type { Deadline } from '@kapsle/module-sdk';
+import type { DeviceFields } from '@kapsle/driver-kit';
+import type { DeviceHandlers } from '@kapsle/driver-kit';
+import { DeviceType } from '@kapsle/module-sdk';
+import { DriverId } from '@kapsle/module-sdk';
+import type { DriverKit } from '@kapsle/driver-kit';
+import type { InstanceContext } from '@kapsle/module-sdk';
+import type { KindDefinition } from '@kapsle/module-sdk';
+import type { LineTransport } from '@kapsle/line-kit';
+import type { loadDefinition } from '@kapsle/hw-definitions';
+import type { Loaded } from '@kapsle/hw-definitions';
+import type { LocalizedText } from '@kapsle/module-sdk';
+import { Logger } from '@kapsle/module-sdk';
+import { MethodType } from '@kapsle/module-sdk';
+import type { Millis } from '@kapsle/module-sdk';
+import type { ModuleDescriptor } from '@kapsle/module-sdk';
+import type { Plugin } from '@kapsle/module-sdk';
+import type { PluginMeta } from '@kapsle/module-sdk';
+import { PluginRegistry } from '@kapsle/module-sdk';
+import { ReadingType } from '@kapsle/module-sdk';
+import type { ResolvedAddress } from '@kapsle/hw-definitions';
+import type { ResolvedBlock } from '@kapsle/hw-definitions';
+import type { ResolvedDefinition } from '@kapsle/hw-definitions';
+import type { ResolvedFeature } from '@kapsle/hw-definitions';
+import type { UnresolvedDefinition } from '@kapsle/hw-definitions';
+import { ValueType } from '@kapsle/module-sdk';
+
+// @public
+export const binderKind: KindDefinition<ModbusKindBinder>;
+
+// @public
+export interface BoundDefinition {
+    health(): ModbusHealth;
+    markReady(): void;
+    unbind(): void;
+    // (undocumented)
+    readonly unitId: number;
+}
+
+// @public
+export function createHwModbusKit(kit: DriverKit, tx: ModbusTransport, deps: {
+    readonly clock: Clock;
+    readonly calendar: CalendarClock;
+    readonly log: Logger;
+    readonly plugins: PluginRegistry;
+}): HwModbusKit;
+
+// @public
+export function createModbusTransport(config: ModbusTransportConfig, ctx: InstanceContext, deps?: {
+    readonly line?: LineTransport;
+}): ModbusTransport;
+
+// @public
+export type HandshakeFn = (tx: ModbusTransport, unitId: number, def: UnresolvedDefinition) => Promise<HandshakeResult>;
+
+// @public
+export const handshakeKind: KindDefinition<ModbusHandshake>;
+
+// @public
+export interface HandshakeResult {
+    // (undocumented)
+    readonly detail?: string;
+    // (undocumented)
+    readonly ok: boolean;
+    // (undocumented)
+    readonly reason?: 'unreachable' | 'timeout' | 'hardware-id-mismatch' | 'census-mismatch' | 'firmware-below-floor';
+}
+
+// @public
+export const HEALTH: ModbusRaw['fields']['health'];
+
+// @public
+export interface HwModbusKit {
+    bindDefinition(unitId: number, def: ResolvedDefinition, rates: RateTable, unitLabel: LocalizedText): BoundDefinition;
+    bindTypeInfo(unitId: number, def: UnresolvedDefinition, unitLabel: LocalizedText): void;
+    handshake(unitId: number, def: UnresolvedDefinition): Promise<HandshakeResult>;
+    resolveBinder(kind: string): Promise<ModbusKindBinder>;
+    resolveDefinition(def: UnresolvedDefinition): Promise<Loaded<ResolvedDefinition>>;
+    resolveHandshake(name: string): Promise<ModbusHandshake>;
+}
+
+// @public
+export const MODBUS_EXCEPTION_KINDS: readonly ModbusExceptionKind[];
+
+// @public
+export const MODBUS_RAW: ModbusRaw;
+
+// @public
+export interface ModbusDriverConfig {
+    // (undocumented)
+    readonly transport: ModbusTransportConfig;
+}
+
+// @public
+export type ModbusExceptionKind = 'illegal-function' | 'illegal-data-address' | 'illegal-data-value' | 'slave-device-failure' | 'acknowledge' | 'slave-device-busy' | 'negative-acknowledge' | 'memory-parity-error' | 'gateway-path-unavailable' | 'gateway-target-device-failed-to-respond' | 'unknown-exception';
+
+// @public
+export interface ModbusHandshake {
+    readonly meta?: PluginMeta;
+    readonly name: string;
+    // (undocumented)
+    readonly run: HandshakeFn;
+}
+
+// @public
+export interface ModbusHealth {
+    // (undocumented)
+    readonly consecutiveFailures: number;
+    readonly lastSuccessAt: Date | null;
+    // (undocumented)
+    readonly state: 'unknown' | 'probing' | 'online' | 'degraded' | 'offline';
+}
+
+// @public
+export interface ModbusHealthArgs {
+    readonly unitId: number | undefined;
+}
+
+// @public
+export interface ModbusKindBinder<F extends DeviceFields = DeviceFields> {
+    // (undocumented)
+    bind(ctx: WireBindCtx, feature: ResolvedFeature, deviceType: DeviceType<F>): DeviceHandlers<F>;
+    readonly kind: string;
+    readonly meta?: PluginMeta;
+}
+
+// @public
+export interface ModbusLib {
+    // (undocumented)
+    readonly createHwModbusKit: typeof createHwModbusKit;
+    // (undocumented)
+    readonly createModbusTransport: typeof createModbusTransport;
+    readonly loadDefinition: typeof loadDefinition;
+}
+
+// @public
+export function modbusLinks(transport: ModbusTransportConfig): readonly DriverId[];
+
+// @public
+export const modbusPlugin: Plugin<ModuleDescriptor<ModbusDriverConfig>>;
+
+// @public
+export type ModbusRaw = DeviceType<{
+    readonly readCoils: ModbusMethod<readonly boolean[], ModbusReadArgs>;
+    readonly readDiscreteInputs: ModbusMethod<readonly boolean[], ModbusReadArgs>;
+    readonly readHoldingRegisters: ModbusMethod<readonly number[], ModbusReadArgs>;
+    readonly readInputRegisters: ModbusMethod<readonly number[], ModbusReadArgs>;
+    readonly writeSingleCoil: ModbusMethod<boolean, ModbusWriteSingleCoilArgs>;
+    readonly writeSingleRegister: ModbusMethod<number, ModbusWriteSingleRegisterArgs>;
+    readonly writeMultipleCoils: ModbusMethod<void, ModbusWriteMultipleCoilsArgs>;
+    readonly writeMultipleRegisters: ModbusMethod<void, ModbusWriteMultipleRegistersArgs>;
+    readonly updateRegister: ModbusMethod<number, ModbusUpdateRegisterArgs>;
+    readonly health: MethodType<ModbusRawHealth, ModbusHealthArgs>;
+}>;
+
+// @public
+export interface ModbusRawHealth {
+    // (undocumented)
+    readonly consecutiveFailures: number;
+    readonly lastSuccessAt: Date | undefined;
+    readonly state: string;
+}
+
+// @public
+export interface ModbusReadArgs {
+    // (undocumented)
+    readonly address: number;
+    // (undocumented)
+    readonly count: number;
+    // (undocumented)
+    readonly unitId: number;
+}
+
+// @public
+export interface ModbusRequestBase {
+    readonly address: number;
+    readonly deadline?: Deadline;
+    readonly unitId: number;
+}
+
+// @public
+export function modbusResources(transport: ModbusTransportConfig): readonly string[];
+
+// @public
+export interface ModbusTransport {
+    // (undocumented)
+    close(): Promise<void>;
+    health(unitId?: number): ModbusHealth;
+    // (undocumented)
+    open(): Promise<void>;
+    readCoils(req: ModbusRequestBase & {
+        readonly count: number;
+    }): Promise<CallOutcome<boolean[], ModbusExceptionKind>>;
+    readDiscreteInputs(req: ModbusRequestBase & {
+        readonly count: number;
+    }): Promise<CallOutcome<boolean[], ModbusExceptionKind>>;
+    readHoldingRegisters(req: ModbusRequestBase & {
+        readonly count: number;
+    }): Promise<CallOutcome<number[], ModbusExceptionKind>>;
+    readInputRegisters(req: ModbusRequestBase & {
+        readonly count: number;
+    }): Promise<CallOutcome<number[], ModbusExceptionKind>>;
+    updateRegister(req: ModbusRequestBase & {
+        readonly mask: number;
+        readonly value: number;
+    }): Promise<CallOutcome<number, ModbusExceptionKind>>;
+    writeMultipleCoils(req: ModbusRequestBase & {
+        readonly values: boolean[];
+    }): Promise<CallOutcome<void, ModbusExceptionKind>>;
+    writeMultipleRegisters(req: ModbusRequestBase & {
+        readonly values: number[];
+    }): Promise<CallOutcome<void, ModbusExceptionKind>>;
+    writeSingleCoil(req: ModbusRequestBase & {
+        readonly value: boolean;
+    }): Promise<CallOutcome<boolean, ModbusExceptionKind>>;
+    writeSingleRegister(req: ModbusRequestBase & {
+        readonly value: number;
+    }): Promise<CallOutcome<number, ModbusExceptionKind>>;
+}
+
+// @public
+export type ModbusTransportConfig = {
+    readonly kind: 'modbus-tcp';
+    readonly host: string;
+    readonly port: number;
+    readonly timeoutMs?: number;
+    readonly maxFailures?: number;
+    readonly probeMs?: number;
+} | {
+    readonly kind: 'modbus-rtu';
+    readonly path: string;
+    readonly baudRate: number;
+    readonly dataBits?: 7 | 8;
+    readonly stopBits?: 1 | 2;
+    readonly parity?: 'none' | 'even' | 'odd';
+    readonly timeoutMs?: number;
+    readonly maxFailures?: number;
+    readonly probeMs?: number;
+}
+/** The `MODBUS_RAW` of another instance (11 §6). The breaker is the wire owner's. */
+| {
+    readonly kind: 'modbus-relay';
+    readonly driverId: string;
+}
+/** The same on another kapsle; `url` is its WS API (11 §4.1). */
+| {
+    readonly kind: 'modbus-remote';
+    readonly url: string;
+    readonly driverId: string;
+    readonly timeoutMs?: number;
+};
+
+// @public
+export const ModbusTransportConfigCodec: ValueType<ModbusTransportConfig>;
+
+// @public
+export interface ModbusUpdateRegisterArgs {
+    // (undocumented)
+    readonly address: number;
+    // (undocumented)
+    readonly mask: number;
+    // (undocumented)
+    readonly unitId: number;
+    // (undocumented)
+    readonly value: number;
+}
+
+// @public
+export interface ModbusWriteMultipleCoilsArgs {
+    // (undocumented)
+    readonly address: number;
+    // (undocumented)
+    readonly unitId: number;
+    // (undocumented)
+    readonly values: readonly boolean[];
+}
+
+// @public
+export interface ModbusWriteMultipleRegistersArgs {
+    // (undocumented)
+    readonly address: number;
+    // (undocumented)
+    readonly unitId: number;
+    // (undocumented)
+    readonly values: readonly number[];
+}
+
+// @public
+export interface ModbusWriteSingleCoilArgs {
+    // (undocumented)
+    readonly address: number;
+    // (undocumented)
+    readonly unitId: number;
+    // (undocumented)
+    readonly value: boolean;
+}
+
+// @public
+export interface ModbusWriteSingleRegisterArgs {
+    // (undocumented)
+    readonly address: number;
+    // (undocumented)
+    readonly unitId: number;
+    // (undocumented)
+    readonly value: number;
+}
+
+// @public
+export function nominalReadMs(config: Extract<ModbusTransportConfig, {
+    kind: 'modbus-rtu';
+}>, block: Pick<ResolvedBlock, 'type' | 'count'>): Millis;
+
 // @public
 export const packageName: string;
+
+// @public
+export type RateTable = Readonly<Record<string, Millis>>;
+
+// @public
+export const READ_COILS: ModbusRaw['fields']['readCoils'];
+
+// @public
+export const READ_DISCRETE_INPUTS: ModbusRaw['fields']['readDiscreteInputs'];
+
+// @public
+export const READ_HOLDING_REGISTERS: ModbusRaw['fields']['readHoldingRegisters'];
+
+// @public
+export const READ_INPUT_REGISTERS: ModbusRaw['fields']['readInputRegisters'];
+
+// @public
+export interface ScanCache {
+    get(addr: ResolvedAddress): number | boolean | undefined;
+    patch(addr: ResolvedAddress, value: number | boolean): void;
+    polledStatus(blockId: string): {
+        readonly readAt: Date;
+        readonly stale: boolean;
+    };
+}
+
+// @public
+export function t35Ms(config: Extract<ModbusTransportConfig, {
+    kind: 'modbus-rtu';
+}>): Millis;
+
+// @public
+export type TypeInfoDevice = DeviceType<{
+    readonly '@': ReadingType<{
+        readonly definition: string;
+        readonly vendor: string;
+        readonly device: string;
+        readonly name: string;
+    }>;
+}>;
+
+// @public
+export const UPDATE_REGISTER: ModbusRaw['fields']['updateRegister'];
+
+// @public
+export interface WireBindCtx {
+    // (undocumented)
+    readonly cache: ScanCache;
+    outcomeOf(write: CallOutcome<unknown, ModbusExceptionKind>): CallOutcome<void>;
+    // (undocumented)
+    readonly tx: ModbusTransport;
+    // (undocumented)
+    readonly unitId: number;
+}
+
+// @public
+export const WRITE_MULTIPLE_COILS: ModbusRaw['fields']['writeMultipleCoils'];
+
+// @public
+export const WRITE_MULTIPLE_REGISTERS: ModbusRaw['fields']['writeMultipleRegisters'];
+
+// @public
+export const WRITE_SINGLE_COIL: ModbusRaw['fields']['writeSingleCoil'];
+
+// @public
+export const WRITE_SINGLE_REGISTER: ModbusRaw['fields']['writeSingleRegister'];
 
 // (No @packageDocumentation comment for this package)
 

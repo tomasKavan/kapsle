@@ -1,8 +1,9 @@
-/**
- * This package's own npm name.
- *
- * A placeholder so the package has a real export, a real declaration and a
- * resolvable entrypoint before any implementation lands. Delete it with the
- * first real export.
- */
+/** This package's own npm name. */
 export const packageName: string = '@kapsle/line-kit';
+
+export { createLineTransport } from './create-line-transport.js';
+export type { LineHealth } from './line-health.js';
+export { lineResources } from './line-resources.js';
+export type { LineTransportConfig } from './line-transport-config.js';
+export { LineTransportConfigCodec } from './line-transport-config-codec.js';
+export type { LineTransport } from './line-transport.js';

@@ -12,6 +12,17 @@ export interface Runner<Config> {
   readonly placement: Placement;
   readonly state: RunnerState;
   /**
+   * Why `state` is `failed`: the call or the loss, then the cause, as `start: EADDRINUSE …`.
+   * `undefined` in every other state.
+   */
+  readonly lastError: string | undefined;
+  /** The process of a `child_process` instance while it runs. */
+  readonly pid: number | undefined;
+  /** The thread of a `worker_thread` instance while it runs. */
+  readonly threadId: number | undefined;
+  /** `cb` runs after each change of `state`, a loss that no call asked for too. */
+  onStateChange(cb: () => void): void;
+  /**
    * `createInstance(ctx)`, then `instance.configure(config)`. Rejects, and leaves the state `failed`,
    * when that rejects or takes over 30 s. The thread or process stays for a retry or a `stop()`.
    */

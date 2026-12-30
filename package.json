@@ -3,6 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "description": "Kapsle — a plugin platform that wraps drivers, devices and services behind one common interface for clients.",
+  "license": "Apache-2.0",
   "type": "module",
   "workspaces": [
     "packages/*"
@@ -13,10 +14,12 @@
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
     "layering": "depcruise packages --config .dependency-cruiser.cjs --output-type err-long",
-    "test": "vitest run --project '!e2e-sim'",
-    "test:watch": "vitest --project '!e2e-sim'",
+    "test": "vitest run --project '!e2e-*'",
+    "test:watch": "vitest --project '!e2e-*'",
     "test:simulate": "vitest --project e2e-sim",
-    "coverage": "vitest run --project '!e2e-sim' --coverage",
+    "test:packages": "vitest run --project e2e-packages",
+    "coverage": "vitest run --project '!e2e-*' --coverage",
+    "pack:kapsle": "npm run build && node scripts/pack/kapsle.mjs",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "changeset": "changeset",

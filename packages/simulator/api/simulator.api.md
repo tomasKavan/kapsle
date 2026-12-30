@@ -5,7 +5,93 @@
 ```ts
 
 // @public
-export const packageName: string;
+export type Endpoint = {
+    readonly kind: 'tcp';
+    readonly host: string;
+    readonly port: number;
+} | {
+    readonly kind: 'serial';
+    readonly path: string;
+};
+
+// @public
+export type FaultKind = 'exception' | 'timeout' | 'late-response' | 'truncated' | 'bad-crc' | 'wrong-unit' | 'garbage' | 'disconnect';
+
+// @public
+export interface FaultOpts {
+    readonly address?: number;
+    readonly code?: number;
+    readonly ms?: number;
+    readonly times?: number;
+}
+
+// @public
+export interface RawLine {
+    close(): Promise<void>;
+    drop(): Promise<void>;
+    readonly endpoint: Endpoint;
+    readonly received: Uint8Array;
+    restore(): Promise<void>;
+    send(bytes: Uint8Array): void;
+}
+
+// @public
+export interface Sim {
+    addUnit(id: number, memory: SimMemory): void;
+    close(): Promise<void>;
+    // (undocumented)
+    readonly endpoint: Endpoint;
+    readonly requests: readonly SimRequest[];
+    unit(id: number): SimUnit;
+}
+
+// @public
+export interface SimMemory {
+    // (undocumented)
+    readonly coils?: Readonly<Record<number, boolean>>;
+    // (undocumented)
+    readonly discreteInputs?: Readonly<Record<number, boolean>>;
+    readonly holdingRegisters?: Readonly<Record<number, number>>;
+    readonly inputRegisters?: Readonly<Record<number, number>>;
+}
+
+// @public
+export interface SimRequest {
+    // (undocumented)
+    readonly address: number;
+    // (undocumented)
+    readonly count: number;
+    // (undocumented)
+    readonly fn: number;
+    // (undocumented)
+    readonly unit: number;
+}
+
+// @public
+export interface SimUnit {
+    // (undocumented)
+    back(): void;
+    fault(kind: FaultKind, opts?: FaultOpts): void;
+    get(name: string): number | boolean;
+    gone(): void;
+    onWrite(cb: (name: string, value: number | boolean) => void): void;
+    set(name: string, value: number | boolean): void;
+}
+
+// @public
+export function startRawLine(opts: {
+    readonly transport: 'tcp' | 'serial';
+}): Promise<RawLine>;
+
+// @public
+export function startSim(opts: {
+    readonly transport: 'tcp' | 'serial';
+    readonly units: readonly {
+        readonly id: number;
+        readonly map: string;
+        readonly section?: number;
+    }[];
+}): Promise<Sim>;
 
 // (No @packageDocumentation comment for this package)
 

@@ -1,0 +1,13 @@
+schema: 1
+id: onewire/dallas/ds18b20
+transport: onewire
+vendor: dallas
+device: ds18b20
+name: 'Dallas DS18B20 digital thermometer'
+
+identifies:
+  familyCode: '28'
+
+features:
+  - kind: sensor.temp
+    attribute: temperature

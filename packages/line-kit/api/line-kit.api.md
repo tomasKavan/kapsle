@@ -4,6 +4,57 @@
 
 ```ts
 
+import type { Clock } from '@kapsle/module-sdk';
+import type { Logger } from '@kapsle/module-sdk';
+import type { Millis } from '@kapsle/module-sdk';
+import { ValueType } from '@kapsle/module-sdk';
+
+// @public
+export function createLineTransport(config: LineTransportConfig, deps: {
+    readonly clock: Clock;
+    readonly log: Logger;
+}): LineTransport;
+
+// @public
+export interface LineHealth {
+    // (undocumented)
+    readonly consecutiveFailures: number;
+    readonly lastOpenAt: Millis | null;
+    // (undocumented)
+    readonly state: 'unknown' | 'connecting' | 'open' | 'reconnecting' | 'closed';
+}
+
+// @public
+export function lineResources(config: LineTransportConfig): readonly string[];
+
+// @public
+export interface LineTransport {
+    close(): Promise<void>;
+    flush(): Promise<void>;
+    // (undocumented)
+    health(): LineHealth;
+    onData(cb: (bytes: Uint8Array) => void): void;
+    open(): Promise<void>;
+    write(bytes: Uint8Array): Promise<void>;
+}
+
+// @public
+export type LineTransportConfig = {
+    readonly kind: 'serial';
+    readonly path: string;
+    readonly baudRate: number;
+    readonly dataBits?: 7 | 8;
+    readonly stopBits?: 1 | 2;
+    readonly parity?: 'none' | 'even' | 'odd';
+} | {
+    readonly kind: 'tcp';
+    readonly host: string;
+    readonly port: number;
+};
+
+// @public
+export const LineTransportConfigCodec: ValueType<LineTransportConfig>;
+
 // @public
 export const packageName: string;
 

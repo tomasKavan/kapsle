@@ -57,3 +57,4 @@ jobs:
           token: ${{ steps.app.outputs.token }}
           app-slug: ${{ steps.app.outputs.app-slug }}
           oauth-token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          model: ${{ vars.AGENT_MODEL || 'claude-opus-5-6' }}

@@ -151,7 +151,7 @@ Without `feedback`: no confirmation exists, `confirmed` stays absent, every end 
 
 - **State** (19 §3): `{ current, state, confirmed, moving }`, saved at every confirmation and at the debounce's pace. After a restart: relays off; `moving: true` ⇒ `unknown`; else as saved, `confirmed` kept — it says when the state was last proved, not that it still holds.
 - A relay changed elsewhere ⇒ `state` `unknown` until the next confirmed end.
-- A source that throws `SourceUnreachable`: both relays off, the call answers `unreachable` (19 §3).
+- A relay write that fails: both relays off, the call answers as 19 §3 says.
 
 ### 3.2. Bundle `velux-klf` — window and cover
 
@@ -252,7 +252,7 @@ A Hörmann drive with a UAP1-HCP adapter board — a garage door (research/matte
 
 - **Moves from elsewhere** — hand remote, wall button, BiSecur app — are tracked from the contacts, never refused: the drive's own inputs stay active (research/matter/07 §3.3).
 - **Saved state:** nothing. After a restart: relays off; `state` from the contacts. In the middle `motion` is `stopped` — the direction of a move already running is not known; the next end contact sets the state.
-- A relay write that throws `SourceUnreachable` answers `unreachable`. An end contact unreachable ⇒ `state` `unknown` (19 §3).
+- A relay write that fails answers as 19 §3 says. An end contact unreachable ⇒ `state` `unknown`.
 
 ### 3.5. UAP1-HCP set-up
 

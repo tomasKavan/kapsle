@@ -7,6 +7,7 @@ import {
   type Request,
 } from '@kapsle/module-sdk';
 
+import { databasePath } from './database-path.js';
 import { isValue } from './is-value.js';
 import type { KvBatch, KvDelete, KvGet, KvHas, KvList, KvSet } from './kv-device-types.js';
 import type { KvStoreConfig } from './kv-store-config.js';
@@ -48,7 +49,7 @@ export class KvStoreInstance implements ModuleInstance<KvStoreConfig> {
   }
 
   async configure({ path }: KvStoreConfig): Promise<void> {
-    this.#store = KvStore.open(path);
+    this.#store = this.#open(path);
     const kit = driverKit.create(this.#ctx);
     const [get, has, set, remove, list, batch] = await Promise.all([
       kit.resolveDeviceKind<KvGet>('kv.get'),
@@ -146,7 +147,7 @@ export class KvStoreInstance implements ModuleInstance<KvStoreConfig> {
     return new Promise((done) => {
       this.#close();
       try {
-        this.#store = KvStore.open(path);
+        this.#store = this.#open(path);
       } finally {
         // Also when the file cannot be opened: waiting requests then fail instead of hanging.
         this.#release();
@@ -161,6 +162,10 @@ export class KvStoreInstance implements ModuleInstance<KvStoreConfig> {
     while (this.#gate !== undefined) await this.#gate.promise;
     if (this.#store === undefined) throw new Error('the store is closed');
     return use(this.#store);
+  }
+
+  #open(path: string): KvStore {
+    return KvStore.open(databasePath(path, this.#ctx.stateDir));
   }
 
   #close(): void {

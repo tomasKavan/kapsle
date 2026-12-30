@@ -11,7 +11,7 @@
 
 `rig.yml` stays thin: it checks out `kapsle` and calls `scripts/rig`.
 
-**GitHub App `kapsle-rig`**, installed on `kapsle` only: Issues and Commit statuses write, Contents and Pull requests read. No other App may write commit statuses. The agent workflows do not start on its events ([`07-CI`](../basics/07-CI.md) §4).
+**GitHub App `kapsle-rig`**, installed on `kapsle` only: Issues and Commit statuses write; Contents, Pull requests and Actions read. No other App may write commit statuses. The agent workflows do not start on its events ([`07-CI`](../basics/07-CI.md) §4).
 
 ## 2. Starting a run
 
@@ -33,12 +33,15 @@ gh workflow run rig.yml -R tomasKavan/kapsle-rig -f ref=fix/87-stale-frame -f su
 ## 3. Jobs
 
 ```text
-build    GitHub-hosted   both .deb files; the rig tests with their node_modules, as one archive
+build    GitHub-hosted   takes the release files of the commit from the workflow `main`;
+                         packs the rig tests with their node_modules, as one archive
 rig      host            reset → self-check → clean the DUT → tests → reset
 report   GitHub-hosted   §4
 ```
 
+- For a branch, `build` makes the files itself: `main` has none. Such a run sets no status.
 - The host builds nothing and runs no `npm`: it unpacks the archive.
+- The status holds the checksum of the files ([`08-Release`](../basics/08-Release.md) §3).
 - The job `rig` gets no secret of an App and no Claude token. The code it runs cannot reach them.
 - Cleaning the DUT:
   ```bash
@@ -103,20 +106,14 @@ A) … · B) …  — A, because …
 
 ## 7. Release gate
 
-`release` publishes only a commit whose status `rig` is `success` ([`07-CI`](../basics/07-CI.md) §1).
+`release` prepares only a commit whose status `rig` is `success`, and only the files with the checksum in that status ([`08-Release`](../basics/08-Release.md) §3–§4).
 
-```text
-release commit on main → build → full run → soak → by hand → tag v* → publish the same files
-```
-
-- **What is published is what the rig tested:** the same files, checked by their checksums, never a second build. How they get there is #166.
 - The status covers the full run. Soak and the checks by hand ([`02-Library`](02-Library.md) §4.4–§4.5) are the maintainer's to confirm before he tags. A fix after the soak repeats the full run; he decides about the soak.
+- A prerelease has no such gate.
 
 If the rig itself is broken, the maintainer may set the status by hand and says why:
 
 ```bash
-gh api -X POST repos/tomasKavan/kapsle/statuses/<sha> \
-  -f context=rig -f state=success -f description='by hand: relay board broken, rig02–rig05 checked manually'
+gh api -X POST repos/tomasKavan/kapsle/statuses/<sha> -f context=rig -f state=success \
+  -f description='by hand: relay board broken, rig02-rig05 checked · files <checksum>'
 ```
-
-`prerelease` has no such gate.

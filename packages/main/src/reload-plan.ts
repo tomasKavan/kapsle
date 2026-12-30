@@ -52,8 +52,9 @@ export interface ReloadPlan {
  * Sorts every instance of both configs into the bucket a reload handles it by (02 §7.1, §10.5).
  * Pure: it calls no runner and modifies no input.
  *
- * `main.bootstrap` is there while `enabled` is not `off`. It is changed when its body or
- * `enabled` differs, and links `main` and `kv`.
+ * `main.bootstrap` is there while `enabled` is not `off`. With its instance in `apis` it is
+ * compared as any other; without, it is changed when its body or `enabled` differs, and links
+ * `main` and `kv`.
  *
  * @param registry not read: every instance already carries its module
  * @param failed the instances whose runner is `failed`
@@ -121,7 +122,8 @@ function planned({ main, drivers, apis }: ReloadConfig): ReadonlyMap<InstanceKey
     }
   }
   const { bootstrap } = main;
-  if (bootstrap !== undefined && bootstrap.enabled !== 'off') {
+  // without its instance in `apis`, the written keys stand for it
+  if (!result.has('apis.bootstrap') && bootstrap !== undefined && bootstrap.enabled !== 'off') {
     result.set('apis.bootstrap', {
       // it has no entry, so neither `type` nor `run` can change
       type: 'bootstrap',

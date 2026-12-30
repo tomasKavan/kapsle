@@ -12,6 +12,20 @@ export type ResolvedNode =
       readonly options: readonly ResolvedOption[];
       readonly variants: Readonly<Record<string, Readonly<Record<string, ResolvedNode>>>>;
     }
+  | {
+      /** A union without a tag register (38 §4). */
+      readonly type: 'fixed';
+      readonly variant: string;
+      readonly members: Readonly<Record<string, ResolvedNode>>;
+    }
+  | {
+      /** A union whose tag follows a value (38 §4). */
+      readonly type: 'derived';
+      readonly zero: string;
+      readonly nonZero: string;
+      /** Those of `zero` and `nonZero`, one member each. */
+      readonly variants: Readonly<Record<string, Readonly<Record<string, ResolvedValueNode>>>>;
+    }
   | { readonly type: 'method'; readonly write: ResolvedAddress };
 
 /** A node holding one value, such as the tag of a union. */

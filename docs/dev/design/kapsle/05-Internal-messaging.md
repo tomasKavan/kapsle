@@ -90,7 +90,7 @@ await getMany(ctx.messaging, ['onboard:0.di1', 'dali:1.level']);
 
 - `$introspect` — `GET` returns the driver's introspection payload (01 §6, §5); also `SUBSCRIBE`-able — §6.
 - `$subscriptions` — `GET` returns the caller's own active subscriptions on that driver.
-- `$health` — a driver `emit`s here whenever its own reachability or degradation state changes; its value is the same shape for every driver: `{ state: 'ok' | 'degraded' | 'offline', since: Date, detail?: string }` (`since` is the calendar time of the last change of `state`, 07 §4.1.1; `detail` is a short human text). It is consumed like any other address, by `subscribe` (§4); the Inspector reads it for every instance. `main` never inspects it — a driver's degradation is a business signal for whoever subscribes, not something `main` supervises (§12 covers what `main` actually reacts to).
+- `$health` — a driver `emit`s here whenever its `state` or `detail` changes (with driver-kit: 09 §3.16); its value is the same shape for every driver: `{ state: 'ok' | 'degraded' | 'offline', since: Date, detail?: string }` (`since` is the calendar time of the last change of `state`, 07 §4.1.1; `detail` is a short human text). It is consumed like any other address, by `subscribe` (§4); the Inspector reads it for every instance. `main` never inspects it — a driver's degradation is a business signal for whoever subscribes, not something `main` supervises (§12 covers what `main` actually reacts to).
 - `$unreachable` — `GET` returns the tails of the driver's devices it can't reach now; also `SUBSCRIBE`-able, each event the whole list — 09 §3.15.
 - `$refs` — `CALL` lists the objects of one ref type the driver accepts as ids — 09 §3.13.
 - `$getCallProgress.<id>` — parameterized by a `CALL` `Request`'s own `MessageId`, not a fixed string; exists only while that call is in flight. Both `GET`-able and `subscribe`-able — §7.2.
@@ -256,7 +256,7 @@ type ErrorKind =   // defined in `@kapsle/client`, re-exported (06 §1)
 | `domain-error` | a `method`-shaped endpoint's (or a `channel`'s SET) own business logic produced a named failure outside this protocol vocabulary; `domainErrorKind` narrows it, drawn from the closed set the endpoint itself declares (09 §3.1/§3.6) — 10's `get` is the first user | depends on `domainErrorKind` |
 | `not-ready` | module hasn't called `onRequest` yet | timing |
 | `unreachable` | driver is up, its device/bus isn't answering (08's degradation state); also directly returnable from a `CALL` handler for that one call, and thrown as `SourceUnreachable` from a `SET` handler (09 §3.6) | environment |
-| `timeout` | driver tried, no answer within its own budget; also directly returnable from a `CALL` handler for that one call (09 §3.6) | environment |
+| `timeout` | driver tried, no answer within its own budget; also directly returnable from a `CALL` handler for that one call, and thrown as `SourceTimeout` from a `SET` handler (09 §3.6) | environment |
 | `deadline-exceeded` | caller's own deadline elapsed before any response arrived; manufactured locally, may never have reached the target | nobody, structurally |
 | `link-down` | the peer process/thread itself is gone | infrastructure |
 | `internal-error` | handler threw | our bug |
@@ -297,7 +297,9 @@ interface InstanceContext {
   readonly messaging: MessagingHandle;  // §4
   readonly plugins: PluginRegistry;     // 04 §6.2 — this placement's own; built once from the plugin manifest, at spawn
   readonly stateDir: string;            // the daemon's state directory (basics/01 §3.2); the same for every instance, fixed while the daemon runs
+  readonly configDir: string;           // the daemon's config directory (basics/01 §3.2), fixed like `stateDir`; an instance only reads there, e.g. custom definitions (38 §2)
   daemonLogFile(): string | undefined;  // `main.logging.file` as it is now (07 §3.3); undefined when not set
+  readonly mainControl?: MainControl;   // the control channel to `main` (03 §2.2): the `main` driver only, absent for every other instance
   reportFatal(detail: string): void;    // fire-and-forget — never awaited, never throws — §12
 }
 ```
@@ -480,8 +482,9 @@ Tier 1 (unit; `basics/03-Testing.md`), split by where the code actually lives.
 - Call progress (§7.2): `getProgress()` reads back the default `{progress: 0}` before a fixture handler ever calls `reportProgress`; a `reportProgress` call updates both a subsequent `getProgress()` poll and fires an `Event` to an existing `subscribe`r on `$getCallProgress.<id>`, through the same coalescing buffer as §7.1; `getProgress()` (poll or subscribe) answers `unknown-address` once the matching `Response` has been sent; no subscription to `$getCallProgress.<id>` survives past that point — assert it's actually gone from the provider's bookkeeping, not just silent.
 - The two-phase startup barrier (§10): no instance's `start()` fires before every instance's `configure()` has resolved.
 - Reload's link diff (§10): closes exactly what changed and nothing else.
-- `stateDir` (§10): an instance reads the directory the daemon was started with, also a fresh one that `commitReload` starts.
+- `stateDir` and `configDir` (§10): an instance reads the directories the daemon was started with, also a fresh one that `commitReload` starts.
 - `daemonLogFile()` (§10): `undefined` without `main.logging.file`; after a reload that changes only that key, a running instance reads the new path and its `reload` is not called.
+- `mainControl` (§10): set for the `main` driver; absent for every other driver and api.
 - `reportFatal` (above): a fixture instance calling it gets a bounded attempt at `instance.stop()` first (assert the mock's `stop` was actually invoked, within the deadline), then ends its runner in `failed` — same outcome as a crash, one extra step first.
 
 **Fakes** (`module-sdk/testing`, `basics/03-Testing.md` §1.1.6). Every module test starts from one call:
@@ -505,9 +508,9 @@ interface FakeContext extends InstanceContext {
   readonly plugins: FakePluginRegistry            // 04 §11
   readonly fatal: readonly string[]               // every `reportFatal(detail)`
 }
-function fakeContext(opts?: { start?: Date | string; plugins?: FakePluginRegistry; id?: DriverId; type?: string; stateDir?: string; daemonLogFile?: () => string | undefined }): FakeContext
-// no `plugins` ⇒ empty; `id` is 'self' and `type` is 'fake' unless given; no `daemonLogFile` ⇒ it returns undefined
-// `stateDir` is '/nonexistent' unless given: a test that writes there gives a temp directory
+function fakeContext(opts?: { start?: Date | string; plugins?: FakePluginRegistry; id?: DriverId; type?: string; stateDir?: string; configDir?: string; daemonLogFile?: () => string | undefined; mainControl?: MainControl }): FakeContext
+// no `plugins` ⇒ empty; `id` is 'self' and `type` is 'fake' unless given; no `daemonLogFile` ⇒ it returns undefined; no `mainControl` ⇒ absent
+// `stateDir` and `configDir` are '/nonexistent' unless given: a test that uses files there gives a temp directory
 
 type PeerHandler = (req: Request) => Promise<Response>;
 type Listen = (listener: (tail: Tail, value: Value) => void) => () => void;   // returns: stop listening
