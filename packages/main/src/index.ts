@@ -151,6 +151,10 @@ export type { ApiPlugin } from './api-plugin.js';
 export type { DriverPluginKit } from './driver-plugin-kit.js';
 export type { DriverPlugin } from './driver-plugin.js';
 export { createKit, isModuleDescriptor } from '@kapsle/module-sdk';
+// `createKit` needs the definition of a kind that module-sdk does not own.
+export { hwDefinitionKind } from '@kapsle/hw-definitions';
+export { binderKind, handshakeKind } from '@kapsle/modbus-kit';
+export { wsExtensionKind } from '@kapsle/ws-kit';
 // Not `export type … from`: api-extractor would drop `type` from imports the frozen report has.
 export type {
   ApiId,

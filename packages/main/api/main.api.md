@@ -12,6 +12,7 @@ import type { ApiId } from '@kapsle/module-sdk';
 import { ApiRequestCtx } from '@kapsle/ws-kit';
 import { ArraySchema } from '@kapsle/module-sdk';
 import { Assembly } from '@kapsle/module-sdk';
+import { binderKind } from '@kapsle/modbus-kit';
 import { BindHandlers } from '@kapsle/module-sdk';
 import { BindOptions } from '@kapsle/module-sdk';
 import { BoundDefinition } from '@kapsle/modbus-kit';
@@ -59,12 +60,14 @@ import { GettableKey } from '@kapsle/module-sdk';
 import { GroupEntry } from '@kapsle/module-sdk';
 import { GroupId } from '@kapsle/module-sdk';
 import { HandshakeFn } from '@kapsle/modbus-kit';
+import { handshakeKind } from '@kapsle/modbus-kit';
 import { HandshakeResult } from '@kapsle/modbus-kit';
 import { HealthState } from '@kapsle/driver-kit';
 import { HostedExtension } from '@kapsle/ws-kit';
 import type { HostKits } from '@kapsle/module-sdk';
 import { HttpRoute } from '@kapsle/ws-kit';
 import { HwDefinition } from '@kapsle/hw-definitions';
+import { hwDefinitionKind } from '@kapsle/hw-definitions';
 import { HwDefinitionPlugin } from '@kapsle/hw-definitions';
 import { HwModbusKit } from '@kapsle/modbus-kit';
 import { Identifies } from '@kapsle/hw-definitions';
@@ -181,6 +184,7 @@ import { WireConnection } from '@kapsle/ws-kit';
 import type { Writable } from 'node:stream';
 import { WsExtension } from '@kapsle/ws-kit';
 import { WsExtensionDescriptor } from '@kapsle/ws-kit';
+import { wsExtensionKind } from '@kapsle/ws-kit';
 import { WsExtensionPlugin } from '@kapsle/ws-kit';
 import { WsKit } from '@kapsle/ws-kit';
 import { WsListener } from '@kapsle/ws-kit';
@@ -223,6 +227,8 @@ export interface AssemblePluginsInput {
     readonly stateDir: string;
     readonly systemRoot?: string;
 }
+
+export { binderKind }
 
 export { BindHandlers }
 
@@ -554,6 +560,8 @@ export { GroupId }
 
 export { HandshakeFn }
 
+export { handshakeKind }
+
 export { HandshakeResult }
 
 export { HealthState }
@@ -568,6 +576,8 @@ export const hostKits: HostKits;
 export { HttpRoute }
 
 export { HwDefinition }
+
+export { hwDefinitionKind }
 
 export { HwDefinitionPlugin }
 
@@ -1336,6 +1346,8 @@ export interface WorkerHandle {
 export { WsExtension }
 
 export { WsExtensionDescriptor }
+
+export { wsExtensionKind }
 
 export { WsExtensionPlugin }
 
