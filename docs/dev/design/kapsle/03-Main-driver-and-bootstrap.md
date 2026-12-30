@@ -410,7 +410,7 @@ const BootstrapConfig = Values.struct({
   listen: Values.struct({
     host: Values.string({ default: '0.0.0.0' }),
     port: Values.uint16({ min: 1, default: 8088 }),
-  }, { label: 'Listen' }),
+  }, { label: 'Listen', default: {} }),                         // may be left out: `{ enabled: auto }` is a whole config
 });
 ```
 
@@ -490,6 +490,7 @@ Tier 1 (unit; `basics/03-Testing.md`), against a `FakeMainControl` (§8.1), `Fak
 - A write of that move that fails (§4): the daemon starts, the reading shows `hidden`, and `unmoved` names exactly the copies that still hold the value. With `unmoved: [7]`, `revisions` has no 7, and `revision` and `rollback` of 7 are `unknown-revision`. A reload that can write finishes the move, and `unmoved` is gone.
 - Static mode: every config write is `static-config`; readings, `describe`, `restart`, `reload` and `restartDaemon` work; package writes work unless locked.
 - Locked: every package write is `plugins-locked`, in static and dynamic mode alike; `inspectPackage` and `restartDaemon` work.
+- Bootstrap config (§6.1): `{ enabled: 'auto' }` alone passes the check and decodes to `listen` `0.0.0.0`, `8088`.
 - Bootstrap: `auto` opens and closes as `wsSeesMain` changes; `always` stays open. A ws api gone from `config` but still in `instances`: `auto` stays closed, with `always` a `POST /setup` is `ws-exists`; once it is gone from both, `auto` opens. `POST /setup` when `apply` is `conflict` or `busy`: 409 with that `error`, and `apply` is called once.
 - `urlOf` (§7): `publicUrl` unchanged with a new port → no redirect; no `publicUrl` and a new port or host → redirect; a wildcard host keeps the browser's hostname.
 

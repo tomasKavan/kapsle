@@ -95,8 +95,16 @@ The composite primary key already is the index — `namespace` and `key` togethe
 drivers:
   kv:
     type: kv-store
-    path: /var/lib/kapsle/kv/kv.db   # optional for kv, and this is its default; required for any other id (02 §5)
+    path: kv/kv.db   # optional for kv, and this is its default; required for any other id (02 §5)
 ```
+
+**A relative `path` is taken from `ctx.stateDir`** (05 §10), by the driver, when it opens the file; an absolute one is used as it is. So the default follows the mode and the directory variables (basics/01 §3.2):
+
+| Started as | The default file |
+|---|---|
+| service | `/var/lib/kapsle/kv/kv.db` |
+| user mode, Linux | `~/.local/share/kapsle/kv/kv.db` |
+| `KAPSLE_HOME=/srv/k` | `/srv/k/state/kv/kv.db` |
 
 `path` is this driver's only config key. Talked to through a small interface of this driver's own (`open`/`all`/`upsert`/`remove`), never raw `node:sqlite` calls scattered through the handlers — `basics/02-Coding.md` §6.1's "behind an interface thin enough to swap it out," so a future engine change is one file, not a rewrite.
 
@@ -135,6 +143,7 @@ When it does: `prepareReload` closes the current db handle; `reload` reopens at 
 
 Tier 1 (unit; `basics/03-Testing.md`), scoped to `packages/driver-kv-store`, against a temp sqlite file — no simulator, no hardware:
 
+- `path` (§6): left out, the file is `<ctx.stateDir>/kv/kv.db`, with its secrets file beside it (§7); a relative one is under `ctx.stateDir`, at `configure()` and at `reload`; an absolute one is used as it is.
 - Mirror hydration at `configure()` matches whatever the file already held, across a restart.
 - `get`/`has`/`set`/`delete`/`list`, including: `get` on a missing key answers `domain-error`/`key-not-found`, never `internal-error`; `has` never errors; `delete` on a never-set key still resolves `true`; `set` echoes exactly what it was given, including array-shaped `value`.
 - Namespace isolation: two fixture origins (one `driver`, one `api`, same bare id) land in `driver.<id>` and `api.<id>` respectively, never collide, and neither can see the other's keys through any payload field — because there isn't one.
