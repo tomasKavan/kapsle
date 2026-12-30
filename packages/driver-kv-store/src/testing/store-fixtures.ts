@@ -224,11 +224,14 @@ export class TestEnv {
   readonly dir: string = mkdtempSync(join(tmpdir(), 'kapsle-kv-'));
   /** The database file a store opens unless told otherwise. */
   readonly path: string = join(this.dir, 'kv.db');
+  /** `ctx.stateDir` of every store; nothing creates it before a driver or a test does. */
+  readonly stateDir: string = join(this.dir, 'state');
   readonly #running = new Set<Store>();
 
   async start(config: KvStoreConfig = { path: this.path }): Promise<Store> {
     const plugins = await deviceKinds();
-    const ctx = fakeContext({ plugins, id: driverId('kv'), type: 'kv-store' });
+    const { stateDir } = this;
+    const ctx = fakeContext({ plugins, id: driverId('kv'), type: 'kv-store', stateDir });
     let registered: Handler | undefined;
     const register = ctx.messaging.onRequest.bind(ctx.messaging);
     ctx.messaging.onRequest = (handler) => {
