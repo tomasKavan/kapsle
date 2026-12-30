@@ -454,7 +454,7 @@ A built-in package cannot be disabled.
   { "packages": [{ "name": "@acme/kapsle-wm3f", "version": "1.4.2", "integrity": "sha512-…" }] }
   ```
 
-  The generation is **refused** when the names are not exactly the root `dependencies` of its `package-lock.json`, a `version` or `integrity` differs from the lock's `node_modules/<name>`, or one of the two files is missing or unreadable. Transitive dependencies are not compared.
+  The generation is **refused** when the names are not exactly the root `dependencies` of its `package-lock.json`, a `version` or `integrity` differs from the lock's `node_modules/<name>`, or one of the two files is missing or unreadable. Transitive dependencies are not compared. A lock without a root entry has no root `dependencies`: npm leaves it out when the only package is removed and the `package.json` has no `name`.
 - **`plugins.json`** is read at assembly; a change takes effect at the next start too. A missing file disables nothing.
 - **A broken `plugins.json`** (does not parse, is not `{ "disabled": string[] }`, or cannot be read) is not fatal: the daemon starts and loads **no** system or user package, so disabled code never runs. Each of them is `disabled`, with a `detail` naming the file. The issue `plugins-json-invalid` is in `main:config` (03 §2.3). A static entry that uses such a package is still fatal (02 §7).
 - **`kapsle plugins rollback`** (basics/01 §3.4) stages `previous` as `next` and needs no daemon: stop it, run the command as the daemon's user, start it. Changes made on the machine (a system package, a locked deployment, the CLI) are the admin's responsibility, including keeping the static config in step with them.
@@ -501,7 +501,7 @@ npm view <name>@<version> _npmUser.name --json <registry and cache as above>   #
   ```
 
   A runtime `import` of one that is not installed beside the plugin does not resolve, and the plugin is `load-failed`. One object per plugin is the registry's work, not a shared copy's: a template and the home driver both get a `DeviceType` from `resolve` (09 §3.6).
-- **Checked before staging.** After npm, the `main` driver runs assembly (§6.1) over the would-be roots. A package that would not be `active` is refused, and nothing is staged. A package without a `kapsle` key, which assembly does not list, is `invalid` here.
+- **Checked before staging.** After npm, the `main` driver runs assembly (§6.1) over the would-be roots. When the package to install (for `sync`, one of `packages`) would not be `active`, it is refused, and nothing is staged. Another package that drops out with the change does not refuse it by itself (03 §2.5). A package without a `kapsle` key, which assembly does not list, is `invalid` here.
 - **The registry** is `main.plugins.registry` (02 §7 step 3), by default `https://registry.npmjs.org`. The `main` driver gets it, `locked`, the roots and the release in `ControlSnapshot.plugins` (03 §2.2). A private registry's credentials: not in v1.
 
 ### 9.4. Activation
@@ -585,7 +585,7 @@ Tier 1 (unit; `basics/03-Testing.md`) — `module-sdk` and `main`, fixture packa
 - `resolve` order: a plugin without `meta.label` is rejected; an export whose own id differs from the manifest's is rejected; so is every plugin of a kind whose `keptOutside` differs from its `defines` entry; a file an export names outside its package (absolute, `..`) is rejected by the guard; `locate` gives the package's version and root without importing.
 - Kit (§5.1a): a factory gets `CoreKit` plus the owner kit of its own kind and nothing of another kind; it is called once per plugin in a process; an async factory is awaited; factories waiting on each other are `load-failed`; a plugin whose module imports, at runtime, a `@kapsle/*` package not installed beside it is `load-failed`; `createKit` gives a plugin's own tests the same kit, has an empty registry by default, and throws without a required `hostKits` or `definition`.
 - `Values.plugin` (§8): any kind builds; resolving a plugin whose `config` refers to a non-nestable or unknown kind is `load-failed`; an unknown `use`, and a nested `config` issue at its prefixed path, are issues of the module's body; nested `declaredLinks` join the module's; a nested ref inside a nested config is checked.
-- Generations (§9.2): a refused `next` (an extra or missing direct dependency, another `version` or `integrity`, no `staged.json` or lock) is removed and deleted, `current` and `previous` stay; a different transitive dependency is accepted; unused `gen-*` are deleted at every start, with or without a `next`, and kept while the lock is held; a second `tryLock` gets nothing, also from another process, and succeeds once the holder is killed; `plugins rollback` stages `previous` and fails when there is none; a `name` outside the npm grammar is `bad-source`; `next` becomes `current` at start and `previous` is kept; an install never writes into `current`; rollback stages `previous`; an `@kapsle/*` plugin package installed by name is staged; a package that names `kapsle` or `@kapsle/*` in `dependencies` or `peerDependencies`, itself or through a dependency, is `invalid`, also with that package installed; `kapsle`, and a package without a `kapsle` key, are `invalid`; a fixture install script never runs.
+- Generations (§9.2): a refused `next` (an extra or missing direct dependency, another `version` or `integrity`, no `staged.json` or lock) is removed and deleted, `current` and `previous` stay; a different transitive dependency is accepted, and so is a lock without a root entry when `staged.json` names no package; unused `gen-*` are deleted at every start, with or without a `next`, and kept while the lock is held; a second `tryLock` gets nothing, also from another process, and succeeds once the holder is killed; `plugins rollback` stages `previous` and fails when there is none; a `name` outside the npm grammar is `bad-source`; `next` becomes `current` at start and `previous` is kept; an install never writes into `current`; rollback stages `previous`; an `@kapsle/*` plugin package installed by name is staged; a package that names `kapsle` or `@kapsle/*` in `dependencies` or `peerDependencies`, itself or through a dependency, is `invalid`, also with that package installed; `kapsle`, and a package without a `kapsle` key, are `invalid`; a fixture install script never runs.
 - `plugins.json` (§9.2): a missing file disables nothing; a file that does not parse, has another shape or cannot be read loads no system or user package, keeps the built-ins, and gives `plugins-json-invalid`.
 - Provisioned (§9.5), against `FakeNpm` (§11): a `sync` while the `main` driver stages waits for the lock; `plugins sync` stages a generation with exactly `packages`; a second run prints `unchanged` and stages nothing; a changed spec, a `file:` tarball with a new sha512, and `--update` stage again; a would-be `conflict` exits 1 and stages nothing; `packages` without `locked` is `packages-need-lock`; a `current` that differs from `packages` gives `plugins-drift` and the daemon starts.
 
@@ -603,19 +603,40 @@ expect(plugins.loads).toEqual([['home-template', 'acme.plug-from-wm']])   // loa
 
 Behavioural, implements `PluginRegistry` (§6.2): `has` and `list` answer from what was added and load nothing; `resolve` is memoized per `(kind, id)`, a failure too; an unknown id rejects; `loads` lists each real load. `describe` and `locate` answer from the optional third argument of `add` (`{ forms, package, version, root }`).
 
-**`FakeNpm`** (`plugin-stage/testing`) stands in for the `npm` run of §9.3 and the registry behind it, for `plugin-stage` itself and for the `main` driver and the CLI that call it. Scripted.
+**`FakeNpm`** (`plugin-stage/testing`) stands in for the `npm` run of §9.3 and the registry behind it, for `plugin-stage` itself and for the `main` driver and the CLI that call it.
 
 ```ts
 class FakeNpm implements NpmRunner {
   publish(pkg: { name: string; version: string; files: Record<string, string>; integrity?: string; publisher?: string }): void   // the registry knows it
+  pack(pkg: { name: string; version: string; files: Record<string, string> }): Uint8Array   // a tarball for this fake: upload the bytes, or write them to a file
   fail(kind: 'npm-failed' | 'timeout', times = 1): void                 // the next installs or removals fail so
   readonly runs: readonly { op: 'install' | 'remove'; spec: string; dir: string; registry: string }[]   // `spec` of a removal is the name
 }
 ```
 
-An install resolves an exact version or `latest`, writes `dir/node_modules/<name>/` from `files` and answers the package's `integrity` and `publisher`. A removal deletes that directory. Anything else is `npm-failed`. Checking `integrity` against the preview is the caller's job (03 §2.5), not the fake's. No contract suite: `NpmRunner` meets the real `npm` in Tier 2, with a `file:` source (§9.5).
+Behavioural. It keeps `dir` as npm does, as far as `plugin-stage` and `main` read it:
 
-**Contract.** `pluginRegistryContract(make)`: the manifest-only reads, memoized `resolve`, memoized failure, unknown id. Runs against `FakePluginRegistry` and against a registry assembled from fixture packages (the cases above). Both Tier 1.
+```ts
+npm.publish({ name: 'crc', version: '4.3.2', files: {} })
+npm.publish({ name: '@acme/x', version: '1.4.2', files: { 'package.json': '{ "dependencies": { "crc": "^4" }, "kapsle": { … } }' } })
+await npm.install('@acme/x@^1.0.0', dir, opts)
+// node_modules/@acme/x/, node_modules/crc/
+// package.json       { "dependencies": { "@acme/x": "^1.4.2" } }     what npm saves, not the spec
+// package-lock.json  { "packages": {
+//   "": { "dependencies": { "@acme/x": "^1.4.2" } },
+//   "node_modules/@acme/x": { "version": "1.4.2", "integrity": "sha512-…", "dependencies": { "crc": "^4" } },
+//   "node_modules/crc":     { "version": "4.3.2", "integrity": "sha512-…" } } }
+```
+
+- **Source:** `name@` with an exact version, a range (the highest published version in it) or `latest` (the last one published); or the path or `file:` of a file with the bytes of `pack`. The `integrity` of such a file is the sha512 of its bytes; it has no `publisher`. Anything else is `npm-failed`.
+- **Dependencies** are the three lists of the `package.json` in `files`; the lock holds them too. `dependencies` and `peerDependencies` are installed from what is published, and one that is not there is `npm-failed`; an optional one is then left out. Each dependency is there once, in a version that fits every range: the installed one, else the highest. When none fits, it is `npm-failed`; npm would nest a second copy.
+- **A removal** also drops the dependencies nobody needs any more. After the only package, the lock has no root entry (§9.2).
+- **Checking `integrity`** against the preview is the caller's job (03 §2.5), not the fake's.
+
+**Contracts**
+
+- `pluginRegistryContract(make)`: the manifest-only reads, memoized `resolve`, memoized failure, unknown id. Runs against `FakePluginRegistry` and against a registry assembled from fixture packages (the cases above). Both Tier 1.
+- `npmRunnerContract(make)`: an install by exact version, range, `latest` and tarball; `package.json` and the lock after an install, an update, a removal and the removal of the only package; a shared dependency stays and an unneeded one goes; a missing optional dependency is left out; an unknown package is `npm-failed`. Runs against `FakeNpm` (Tier 1) and against the real `npm` with a registry inside the test (Tier 2).
 
 **Tier 2/3 (E2E)** — cases that join modules or touch a transport:
 

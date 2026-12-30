@@ -68,7 +68,7 @@ Every write is disabled when locked (§8), below `administer`, or while another 
 
 ### 4.2. Used by, and what it does not see
 
-`usedBy` (03 §2.3) lists config entries whose `type` or nested plugin (04 §8) is in the package. Remove and Disable ask first; the confirm names those entries and says each is left out after the restart (02 §7) — a static one refuses the action (`in-use`).
+`usedBy` (03 §2.3) lists config entries whose `type` or nested plugin (04 §8) is in the package. Remove and Disable ask first; the confirm names those entries and says each is left out after the restart (02 §7) — a static one refuses the action (`in-use`). It does the same for every package whose `requires` (03 §2.3) names this one, directly or through another: it turns `incompatible` (04 §7), and its entries are left out too.
 
 Some plugins are named by data outside config — home templates, bundles and rules sit in the Home driver's KV. The kind says so (`keptOutside`, 04 §3); a package with such a plugin shows a notice in its slideover and in the Remove and Disable confirms: devices made from them turn `missing` and return when the package is back (19 §5.3). No count is shown.
 
@@ -92,6 +92,7 @@ A page action opens the install slideover, in two steps.
 |---|---|
 | a report | the slideover closes; the list shows `staged`; a `flash` "Staged — active after restart" |
 | `not-active` | the report's status and `detail` |
+| `in-use` | "A plugin the static config uses would be lost", in an alert; nothing is staged |
 | `bad-source` (Inspect too) | "Not a valid package name or version", at the npm fields |
 | `npm-failed` | npm's own message, in an alert |
 | `busy` | "Another change is being staged" — try again |
@@ -142,8 +143,8 @@ Tier 1 (basics/03), logic only — no DOM — against a `FakeKapsleClient` (33 �
 
 - **List:** status words per §3; a staged update shows `1.4.0 → 1.4.2`; problems sort first; `show=problems` and `show=staged` filter.
 - **Package:** controls follow §4.1; `usedBy` entries link to Config; the notice appears for a package with a `keptOutside` plugin and for none other.
-- **Install:** a non-`active` report offers no Install; `not-active`, `bad-source`, `npm-failed` and `busy` each show their message; the upload ref is the same in Inspect and Install; a `.tgz` above `upload.maxBytes` is refused before upload.
-- **Confirms:** Remove and Disable name the config entries; a static one is refused with `in-use`; Restart lists every staged change and goes through proof.
+- **Install:** a non-`active` report offers no Install; `not-active`, `in-use`, `bad-source`, `npm-failed` and `busy` each show their message; the upload ref is the same in Inspect and Install; a `.tgz` above `upload.maxBytes` is refused before upload.
+- **Confirms:** Remove and Disable name the config entries, and the packages whose `requires` names this one, with theirs; a static one is refused with `in-use`; Restart lists every staged change and goes through proof.
 - **After:** Check plugins sets `ok` and `load-failed` from fixture `describe`; Roll back packages is hidden without `hasPrevious`; Discard removes the bar.
 - **Locked:** every write is disabled with its reason; drift shows its alert; Check plugins and Restart work.
 - **Access:** below `administer` the writes are disabled; the list stays.
