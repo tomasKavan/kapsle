@@ -368,11 +368,10 @@ export type DynamicFile = {
 export type EndpointType<T = unknown, TSet = T, E extends string = never> = ReadingType<T> | ChannelType<T, TSet, E> | MethodType<T, TSet, E>;
 
 // @public
-export type Entry = {
+export type Entry = Record<string, Value> & {
     type: string;
     run?: Placement;
     drivers?: readonly string[];
-    [body: string]: Value;
 };
 
 // @public

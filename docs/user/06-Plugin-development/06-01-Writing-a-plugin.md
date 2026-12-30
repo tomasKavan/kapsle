@@ -28,7 +28,7 @@ A plugin is an npm package with a manifest and a **factory**: a function that ge
 - `id` starts with one of your `namespaces`. It is the `type` in `config.yaml`.
 - `path` is the built JavaScript, not the source.
 
-`tsconfig.json`; `skipLibCheck` is needed, because the types of `kapsle` do not pass every compiler setting:
+`tsconfig.json`; the types of `kapsle` need the types of Node:
 
 ```json
 {
@@ -36,7 +36,7 @@ A plugin is an npm package with a manifest and a **factory**: a function that ge
     "target": "ES2023",
     "module": "NodeNext",
     "strict": true,
-    "skipLibCheck": true,
+    "types": ["node"],
     "rootDir": "src",
     "outDir": "dist"
   },
@@ -57,7 +57,7 @@ npm pack --workspace @kapsle/client --pack-destination dist
 Then in your package:
 
 ```sh
-npm install --save-dev <clone>/dist/kapsle-0.0.0.tgz <clone>/dist/kapsle-client-0.0.0.tgz typescript
+npm install --save-dev <clone>/dist/kapsle-0.0.0.tgz <clone>/dist/kapsle-client-0.0.0.tgz typescript @types/node@24
 ```
 
 ## 3. Write the factory
