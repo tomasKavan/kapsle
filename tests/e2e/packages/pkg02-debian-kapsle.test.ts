@@ -3,18 +3,36 @@
  * plain Debian container with the NodeSource repository (basics/01 §3.3.1, §3.5, basics/03 §1.2.9).
  * There is no systemd in the containers; the unit itself is shown by `rig01`.
  */
-import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { afterAll, beforeAll, describe, expect, inject, onTestFinished, test, vi } from 'vitest';
+import { afterAll, beforeAll, describe, expect, inject, test, vi } from 'vitest';
 import { parse } from 'yaml';
 
-import { BOOTSTRAP_PORT } from '../harness/bootstrap-port.js';
-import { sh, tryRun, type Ended } from '../harness/shell.js';
+import {
+  buildImage,
+  Container,
+  container,
+  differences,
+  directives,
+  DIST,
+  docker,
+  filesBelow,
+  isObject,
+  npmCalls,
+  ownerAndMode,
+  packageScripts,
+  readJson,
+  relations,
+  REPO,
+  serviceDirectories,
+  setUp,
+  START,
+  startDaemon,
+  WITH_NODESOURCE,
+} from '../harness/debian.js';
+import { sh, type Ended } from '../harness/shell.js';
 
-const REPO = fileURLToPath(new URL('../../../', import.meta.url));
-const DIST = path.join(REPO, 'dist');
 /** Where the npm package is (basics/01 §3.2). */
 const INSTALLED = '/usr/lib/kapsle/lib/node_modules/kapsle';
 const CONFIG = '/etc/kapsle/config.yaml';
@@ -25,110 +43,11 @@ const LOG = '/var/log/kapsle/kapsle.log';
 const BUILD = 600_000;
 const INSTALL = { timeout: 300_000 };
 const RUN = { timeout: 120_000 };
-const START = { timeout: 30_000, interval: 200 };
 
 const TARGET = inject('packagesTarget');
 const DEBIAN = TARGET.startsWith('debian-');
 /** `debian:12` or `debian:13`. */
 const DEBIAN_IMAGE = TARGET.replace('-', ':');
-
-const isObject = (x: unknown): x is Readonly<Record<string, unknown>> =>
-  typeof x === 'object' && x !== null && !Array.isArray(x);
-
-async function readJson(file: string): Promise<Readonly<Record<string, unknown>>> {
-  const json: unknown = JSON.parse(await readFile(file, 'utf8'));
-  if (!isObject(json)) throw new Error(`${file} holds no object`);
-  return json;
-}
-
-/** Every file and link below `dir`, relative to it. */
-async function filesBelow(dir: string): Promise<string[]> {
-  const entries = await readdir(dir, { recursive: true, withFileTypes: true });
-  return entries
-    .filter((entry) => !entry.isDirectory())
-    .map((entry) => path.relative(dir, path.join(entry.parentPath, entry.name)));
-}
-
-/** The names in a field like `Depends`, with their versions. */
-const relations = (field: string): string[] => field.split(',').map((one) => one.trim());
-
-/** The directives of a unit file, as `[Section] Name=value`. */
-function directives(text: string): string[] {
-  const found: string[] = [];
-  let section = '';
-  for (const line of text.split('\n').map((raw) => raw.trim())) {
-    if (/^\[.*\]$/.test(line)) section = line;
-    else if (line !== '' && !/^[#;]/.test(line)) {
-      const at = line.indexOf('=');
-      found.push(`${section} ${line.slice(0, at).trim()}=${line.slice(at + 1).trim()}`);
-    }
-  }
-  return found;
-}
-
-const docker = (...args: readonly string[]): Promise<string> => sh('docker', args, REPO);
-
-/** A running container. */
-class Container {
-  readonly #id: string;
-  private constructor(id: string) {
-    this.#id = id;
-  }
-
-  static async start(image: string): Promise<Container> {
-    const id = await docker('run', '--detach', '--init', image, 'sleep', 'infinity');
-    return new Container(id.trim());
-  }
-
-  /** Runs a command in it, whatever its exit code. */
-  try(command: readonly string[], user = 'root'): Promise<Ended> {
-    const env = ['--env', 'LC_ALL=C', '--env', 'DEBIAN_FRONTEND=noninteractive'];
-    return tryRun('docker', ['exec', '--user', user, ...env, this.#id, ...command], REPO);
-  }
-
-  /** Runs a command in it and returns its stdout, without the last line end. */
-  async run(...command: readonly string[]): Promise<string> {
-    const { code, stdout, stderr } = await this.try(command);
-    if (code !== 0) throw new Error(`${command.join(' ')} failed\n${stdout}\n${stderr}`);
-    return stdout.trimEnd();
-  }
-
-  /** Runs a shell script in it. */
-  shell(script: string): Promise<string> {
-    return this.run('sh', '-ec', script);
-  }
-
-  /** Copies a file of the host into `/root/`. */
-  async copy(file: string): Promise<void> {
-    await docker('cp', file, `${this.#id}:/root/`);
-  }
-
-  /** Starts a command that goes on; its output goes to `/tmp/output`. */
-  async background(command: string, user: string): Promise<void> {
-    const script = `exec ${command} >/tmp/output 2>&1`;
-    await docker('exec', '--detach', '--user', user, this.#id, 'sh', '-c', script);
-  }
-
-  /** Keeps its file system as an image; returns the image. */
-  async commit(): Promise<string> {
-    return (await docker('commit', this.#id)).trim();
-  }
-
-  async remove(): Promise<void> {
-    await docker('rm', '--force', '--volumes', this.#id);
-  }
-}
-
-/** A container for one test. */
-async function container(image: string): Promise<Container> {
-  const started = await Container.start(image);
-  onTestFinished(() => started.remove());
-  return started;
-}
-
-/** Owner, group and mode, as `root:kapsle 640`. */
-const ownerAndMode = (box: Container, file: string): Promise<string> =>
-  box.run('stat', '--format', '%U:%G %a', file);
 
 describe.skipIf(!DEBIAN)('the version of the Debian package', () => {
   test.each([
@@ -181,10 +100,11 @@ describe.skipIf(!DEBIAN)('the Debian package', () => {
   }
 
   describe('the file', () => {
-    test('[basics/01 §3.3.1] one command builds it from a checkout', async () => {
+    test('[basics/01 §3.3.2] one command builds both packages from a checkout', async () => {
       const built = (await readdir(DIST)).filter((name) => name.endsWith('.deb'));
 
-      expect(built).toEqual([path.basename(deb)]);
+      const other = path.basename(deb).replace('kapsle_', 'kapsle-unipi_');
+      expect(built.sort()).toEqual([path.basename(deb), other].sort());
     });
 
     test('[basics/08 §3] it is `kapsle`, for all architectures, in the version of the tarball', async () => {
@@ -198,17 +118,9 @@ describe.skipIf(!DEBIAN)('the Debian package', () => {
       await mkdir(unpacked);
       const tarball = path.join(DIST, `kapsle-${version}.tgz`);
       await sh('tar', ['-xzf', tarball, '-C', unpacked, '--strip-components=1'], work);
-      const files = await filesBelow(unpacked);
-      const inside = new Set(await filesBelow(path.join(root, INSTALLED)));
 
-      expect(files).toContain('package.json');
-      expect(files.filter((file) => !inside.has(file))).toEqual([]);
-      const changed: string[] = [];
-      for (const file of files) {
-        const before = await readFile(path.join(unpacked, file));
-        if (!before.equals(await readFile(path.join(root, INSTALLED, file)))) changed.push(file);
-      }
-      expect(changed).toEqual([]);
+      expect(await filesBelow(unpacked)).toContain('package.json');
+      expect(await differences(unpacked, path.join(root, INSTALLED))).toEqual([]);
     });
 
     test('[basics/01 §3.3] it holds the arm64 build of the serial port library', async () => {
@@ -243,19 +155,8 @@ describe.skipIf(!DEBIAN)('the Debian package', () => {
     });
 
     test('[basics/01 §3.3] the scripts inside it do not call npm', async () => {
-      const scripts = (await readdir(control)).filter((name) =>
-        ['config', 'preinst', 'postinst', 'prerm', 'postrm'].includes(name),
-      );
-      expect(scripts).toContain('postinst');
-
-      const calls: string[] = [];
-      for (const name of scripts) {
-        const lines = (await readFile(path.join(control, name), 'utf8')).split('\n');
-        for (const line of lines) {
-          if (!/^\s*#/.test(line) && /\b(npm|npx)\b/.test(line)) calls.push(`${name}: ${line}`);
-        }
-      }
-      expect(calls).toEqual([]);
+      expect(await packageScripts(control)).toContain('postinst');
+      expect(await npmCalls(control)).toEqual([]);
     });
 
     test('[basics/01 §3.5] `kapsle.service` has every directive of the design', async () => {
@@ -316,12 +217,8 @@ describe.skipIf(!DEBIAN)('the Debian package', () => {
     /** What `apt-get install` said and how it ended. */
     let install: Ended = { code: undefined, stdout: '', stderr: '' };
 
-    const image = async (name: string, lines: readonly string[]): Promise<string> => {
-      const dir = path.join(work, name);
-      await mkdir(dir);
-      await writeFile(path.join(dir, 'Dockerfile'), [`FROM ${DEBIAN_IMAGE}`, ...lines].join('\n'));
-      return (await docker('build', '--quiet', dir)).trim();
-    };
+    const image = (name: string, lines: readonly string[]): Promise<string> =>
+      buildImage(path.join(work, name), [`FROM ${DEBIAN_IMAGE}`, ...lines]);
 
     /** `apt-get install` of the package, as the admin types it. */
     const aptInstall = (box: Container, ...options: readonly string[]): Promise<Ended> =>
@@ -329,12 +226,7 @@ describe.skipIf(!DEBIAN)('the Debian package', () => {
 
     beforeAll(async () => {
       plain = await image('plain', ['RUN apt-get update']);
-      withNode = await image('with-node', [
-        'RUN apt-get update && apt-get install --yes --no-install-recommends ca-certificates',
-        'ADD --chmod=644 https://deb.nodesource.com/gpgkey/nodesource.gpg.key /etc/apt/keyrings/nodesource.asc',
-        'RUN echo "deb [signed-by=/etc/apt/keyrings/nodesource.asc] https://deb.nodesource.com/node_24.x nodistro main" > /etc/apt/sources.list.d/nodesource.list',
-        'RUN apt-get update',
-      ]);
+      withNode = await image('with-node', WITH_NODESOURCE);
       const box = await Container.start(withNode);
       try {
         await box.copy(deb);
@@ -497,10 +389,6 @@ describe.skipIf(!DEBIAN)('the Debian package', () => {
     );
 
     describe('`kapsle run`', () => {
-      const FETCH = `
-        const [url, init] = process.argv.slice(1);
-        const response = await fetch(url, JSON.parse(init));
-        console.log(JSON.stringify({ status: response.status, body: await response.text() }));`;
       /** Every process with its command line and its real, effective and saved user. */
       const PROCESSES = `
         const { readdirSync, readFileSync } = require('node:fs');
@@ -515,42 +403,6 @@ describe.skipIf(!DEBIAN)('the Debian package', () => {
         }
         console.log(JSON.stringify(found));`;
 
-      interface Answer {
-        readonly status: unknown;
-        readonly body: string;
-      }
-
-      /** Asks bootstrap from inside the container. */
-      async function ask(box: Container, at: string, init: RequestInit = {}): Promise<Answer> {
-        const url = `http://127.0.0.1:${String(BOOTSTRAP_PORT)}${at}`;
-        const args = ['--input-type=module', '--eval', FETCH, url, JSON.stringify(init)];
-        const answer: unknown = JSON.parse(await box.run('node', ...args));
-        if (!isObject(answer)) throw new Error('no answer');
-        return { status: answer['status'], body: String(answer['body']) };
-      }
-
-      /** What systemd does before the start: `RuntimeDirectory` and `LogsDirectory`. */
-      const serviceDirectories = (box: Container): Promise<string> =>
-        box.shell(`
-          install -d -o kapsle -g kapsle -m 0750 /run/kapsle
-          install -d -o kapsle -g kapsle -m 0755 /var/log/kapsle`);
-
-      /** Starts the daemon and waits for the answer to `GET /`, which it returns. */
-      async function start(box: Container, user: string): Promise<Answer> {
-        await serviceDirectories(box);
-        await box.background('kapsle run', user);
-        try {
-          return await vi.waitFor(async () => {
-            const answer = await ask(box, '/');
-            expect(answer.status).toBe(200);
-            return answer;
-          }, START);
-        } catch (error) {
-          const output = await box.run('cat', '/tmp/output');
-          throw new Error(`the daemon does not answer\n${output}`, { cause: error });
-        }
-      }
-
       /** The processes of `kapsle run`. */
       async function daemons(box: Container): Promise<{ pid: string; uids: unknown }[]> {
         const all: unknown = JSON.parse(await box.run('node', '--eval', PROCESSES));
@@ -564,7 +416,7 @@ describe.skipIf(!DEBIAN)('the Debian package', () => {
       test('[basics/03 §1.2.9] as the user `kapsle`: `GET /` is the setup page', RUN, async () => {
         const box = await container(installed);
 
-        const page = await start(box, 'kapsle');
+        const page = await startDaemon(box, 'kapsle');
 
         // the page with the one form (03 §6.1)
         expect(page.body).toMatch(/<form[\s>]/);
@@ -575,18 +427,9 @@ describe.skipIf(!DEBIAN)('the Debian package', () => {
         RUN,
         async () => {
           const box = await container(installed);
-          await start(box, 'kapsle');
+          await startDaemon(box, 'kapsle');
 
-          // 503 while the link of `bootstrap` to `main` still connects (29 §8)
-          const answer = await vi.waitFor(async () => {
-            const got = await ask(box, '/setup', {
-              method: 'POST',
-              headers: { 'content-type': 'application/json' },
-              body: JSON.stringify({ port: 8080 }),
-            });
-            expect(got.status).not.toBe(503);
-            return got;
-          }, START);
+          const answer = await setUp(box);
 
           expect(answer.status, answer.body).toBe(201);
           const file = `${STATE}/config.dynamic.yaml`;
@@ -599,7 +442,7 @@ describe.skipIf(!DEBIAN)('the Debian package', () => {
         const box = await container(installed);
         const uid = await box.run('id', '--user', 'kapsle');
 
-        await start(box, 'root');
+        await startDaemon(box, 'root');
 
         const running = await daemons(box);
         expect(running).not.toEqual([]);
@@ -634,7 +477,7 @@ describe.skipIf(!DEBIAN)('the Debian package', () => {
           const writeConfig = (drivers: Readonly<Record<string, unknown>>): Promise<string> =>
             box.shell(`cat > ${CONFIG} <<'EOF'\n${JSON.stringify({ main, drivers })}\nEOF`);
           await writeConfig({});
-          await start(box, 'kapsle');
+          await startDaemon(box, 'kapsle');
           const [daemon] = await daemons(box);
           if (daemon === undefined) throw new Error('no daemon');
 
