@@ -4,33 +4,214 @@
 
 ```ts
 
+import { Actor } from '@kapsle/module-sdk';
+import { Address } from '@kapsle/module-sdk';
+import { Annotations } from '@kapsle/module-sdk';
+import { ApiAddressDecl } from '@kapsle/ws-kit';
 import type { ApiId } from '@kapsle/module-sdk';
+import { ApiRequestCtx } from '@kapsle/ws-kit';
+import { ArraySchema } from '@kapsle/module-sdk';
 import { Assembly } from '@kapsle/module-sdk';
+import { BindHandlers } from '@kapsle/module-sdk';
+import { BindOptions } from '@kapsle/module-sdk';
+import { BoundDefinition } from '@kapsle/modbus-kit';
+import { BoundDevice } from '@kapsle/module-sdk';
+import { BoundEndpoint } from '@kapsle/module-sdk';
+import { BoundField } from '@kapsle/module-sdk';
+import { Brand } from '@kapsle/module-sdk';
 import type { CalendarClock } from '@kapsle/module-sdk';
+import { CallHandle } from '@kapsle/module-sdk';
+import { CallOutcome } from '@kapsle/module-sdk';
+import { Census } from '@kapsle/hw-definitions';
+import { ChannelType } from '@kapsle/module-sdk';
 import type { Clock } from '@kapsle/module-sdk';
+import { Codec } from '@kapsle/module-sdk';
+import { Configurable } from '@kapsle/module-sdk';
+import { CoreKit } from '@kapsle/module-sdk';
+import { createKit } from '@kapsle/module-sdk';
+import { CreateKitOptions } from '@kapsle/module-sdk';
+import type { createLineTransport } from '@kapsle/line-kit';
+import { Deadline } from '@kapsle/module-sdk';
+import { DeviceFields } from '@kapsle/driver-kit';
+import { DeviceHandlers } from '@kapsle/driver-kit';
+import { DeviceKit } from '@kapsle/module-sdk';
+import { DevicePlugin } from '@kapsle/module-sdk';
+import { DeviceRef } from '@kapsle/module-sdk';
+import { DeviceType } from '@kapsle/module-sdk';
+import { DomainRefusal } from '@kapsle/driver-kit';
+import { DriverAccess } from '@kapsle/ws-kit';
 import type { DriverId } from '@kapsle/module-sdk';
+import { DriverKit } from '@kapsle/driver-kit';
+import { DriverKitChange } from '@kapsle/module-sdk';
+import { DriverKitIntrospection } from '@kapsle/module-sdk';
+import { DriverKitLib } from '@kapsle/driver-kit';
+import { EndpointType } from '@kapsle/module-sdk';
+import { ErrorKind } from '@kapsle/module-sdk';
 import type { Event as Event_2 } from '@kapsle/module-sdk';
+import { ExtensionContext } from '@kapsle/ws-kit';
+import { ExtensionContexts } from '@kapsle/ws-kit';
+import { ExtensionContextsOptions } from '@kapsle/ws-kit';
+import { FieldEntry } from '@kapsle/module-sdk';
+import { FieldHandlers } from '@kapsle/driver-kit';
+import { Generation } from '@kapsle/module-sdk';
+import { GetResult } from '@kapsle/module-sdk';
+import { GettableKey } from '@kapsle/module-sdk';
+import { GroupEntry } from '@kapsle/module-sdk';
+import { GroupId } from '@kapsle/module-sdk';
+import { HandshakeFn } from '@kapsle/modbus-kit';
+import { HandshakeResult } from '@kapsle/modbus-kit';
+import { HealthState } from '@kapsle/driver-kit';
+import { HostedExtension } from '@kapsle/ws-kit';
 import type { HostKits } from '@kapsle/module-sdk';
+import { HttpRoute } from '@kapsle/ws-kit';
+import { HwDefinition } from '@kapsle/hw-definitions';
+import { HwDefinitionPlugin } from '@kapsle/hw-definitions';
+import { HwModbusKit } from '@kapsle/modbus-kit';
+import { Identifies } from '@kapsle/hw-definitions';
+import { Infer } from '@kapsle/module-sdk';
+import { InstanceContext } from '@kapsle/module-sdk';
 import type { InstanceKey as InstanceKey_2 } from '@kapsle/module-sdk';
 import type { InstanceKind } from '@kapsle/module-sdk';
+import { IntrospectAnswer } from '@kapsle/module-sdk';
+import { IntrospectCtx } from '@kapsle/ws-kit';
+import { IntrospectionBase } from '@kapsle/module-sdk';
+import { IntrospectionChangeBase } from '@kapsle/module-sdk';
+import { IntrospectionSource } from '@kapsle/module-sdk';
+import { isModuleDescriptor } from '@kapsle/module-sdk';
 import { Issue } from '@kapsle/module-sdk';
+import { IssueCode } from '@kapsle/module-sdk';
+import { KindDefinition } from '@kapsle/module-sdk';
+import { KindEntry } from '@kapsle/module-sdk';
+import { KvClient } from '@kapsle/module-sdk';
+import { KvOp } from '@kapsle/module-sdk';
+import { LanguageTag } from '@kapsle/module-sdk';
 import type { Level } from '@kapsle/module-sdk';
+import { LineHealth } from '@kapsle/line-kit';
+import { LineTransport } from '@kapsle/line-kit';
+import { LineTransportConfig } from '@kapsle/line-kit';
+import { ListenOptions } from '@kapsle/ws-kit';
+import { Loaded } from '@kapsle/hw-definitions';
+import { LoaderDeps } from '@kapsle/hw-definitions';
+import { LocalizedText } from '@kapsle/module-sdk';
 import type { Logger } from '@kapsle/module-sdk';
 import type { MainControl } from '@kapsle/module-sdk';
 import type { Manifest } from '@kapsle/module-sdk';
+import { MdnsAdvertiser } from '@kapsle/ws-kit';
+import { MessageId } from '@kapsle/module-sdk';
 import type { MessagingHandle } from '@kapsle/module-sdk';
+import { Method } from '@kapsle/module-sdk';
+import { MethodType } from '@kapsle/module-sdk';
 import type { Millis } from '@kapsle/module-sdk';
+import { ModbusExceptionKind } from '@kapsle/modbus-kit';
+import { ModbusHandshake } from '@kapsle/modbus-kit';
+import { ModbusHealth } from '@kapsle/modbus-kit';
+import { ModbusKindBinder } from '@kapsle/modbus-kit';
+import { ModbusLib } from '@kapsle/modbus-kit';
+import { ModbusRequestBase } from '@kapsle/modbus-kit';
+import { ModbusTransport } from '@kapsle/modbus-kit';
+import { ModbusTransportConfig } from '@kapsle/modbus-kit';
 import type { ModuleDescriptor } from '@kapsle/module-sdk';
+import { ModuleInstance } from '@kapsle/module-sdk';
+import { OptionalEndpointType } from '@kapsle/module-sdk';
+import { Origin } from '@kapsle/module-sdk';
+import { OverrunPolicy } from '@kapsle/module-sdk';
+import { Plugin } from '@kapsle/module-sdk';
+import { PluginDescription } from '@kapsle/module-sdk';
+import { PluginMeta } from '@kapsle/module-sdk';
+import { PluginRef } from '@kapsle/module-sdk';
 import type { PluginRegistry } from '@kapsle/module-sdk';
+import { PrimitiveFormat } from '@kapsle/module-sdk';
+import { PrimitiveSchema } from '@kapsle/module-sdk';
+import { Privilege } from '@kapsle/module-sdk';
+import { RateTable } from '@kapsle/modbus-kit';
+import { ReadingType } from '@kapsle/module-sdk';
+import { RecordSchema } from '@kapsle/module-sdk';
+import { RefChoice } from '@kapsle/driver-kit';
+import { RefFailure } from '@kapsle/driver-kit';
+import { RefType } from '@kapsle/driver-kit';
+import { RejectedPayload } from '@kapsle/driver-kit';
+import { RemoteChannel } from '@kapsle/module-sdk';
+import { RemoteDevice } from '@kapsle/module-sdk';
+import { RemoteEndpoint } from '@kapsle/module-sdk';
+import { RemoteMethod } from '@kapsle/module-sdk';
+import { RemoteReading } from '@kapsle/module-sdk';
+import { RepeatingTask } from '@kapsle/module-sdk';
 import type { Request as Request_2 } from '@kapsle/module-sdk';
+import { RequestCtx } from '@kapsle/ws-kit';
+import { ResolvedAddress } from '@kapsle/hw-definitions';
+import { ResolvedBlock } from '@kapsle/hw-definitions';
+import { ResolvedChannel } from '@kapsle/hw-definitions';
+import { ResolvedDefinition } from '@kapsle/hw-definitions';
+import { ResolvedFeature } from '@kapsle/hw-definitions';
+import { ResolvedNode } from '@kapsle/hw-definitions';
+import { ResolvedOption } from '@kapsle/hw-definitions';
+import { ResolvedValueNode } from '@kapsle/hw-definitions';
 import type { Response as Response_2 } from '@kapsle/module-sdk';
+import { ResponseCtx } from '@kapsle/ws-kit';
+import { ResponseError } from '@kapsle/module-sdk';
+import { ReturnFields } from '@kapsle/driver-kit';
+import { ScanCache } from '@kapsle/modbus-kit';
+import { Semantics } from '@kapsle/module-sdk';
+import { SensorReading } from '@kapsle/driver-kit';
+import { SensorScalar } from '@kapsle/driver-kit';
+import { SensorTemp } from '@kapsle/driver-kit';
+import { Seq } from '@kapsle/module-sdk';
+import { Session } from '@kapsle/ws-kit';
+import { SessionHost } from '@kapsle/ws-kit';
+import { SessionHostOptions } from '@kapsle/ws-kit';
+import { SourceTimeout } from '@kapsle/driver-kit';
+import { SourceUnreachable } from '@kapsle/driver-kit';
+import { StructSchema } from '@kapsle/module-sdk';
+import { Subscription } from '@kapsle/ws-kit';
+import { Tail } from '@kapsle/module-sdk';
+import { TlsFiles } from '@kapsle/ws-kit';
+import { UnionOf } from '@kapsle/module-sdk';
+import { UnionSchema } from '@kapsle/module-sdk';
+import { UnresolvedDefinition } from '@kapsle/hw-definitions';
+import { Unwrap } from '@kapsle/module-sdk';
+import { Upgrade } from '@kapsle/ws-kit';
+import { UploadOptions } from '@kapsle/ws-kit';
 import type { Value } from '@kapsle/module-sdk';
+import { ValuesApi } from '@kapsle/module-sdk';
+import { ValueSchema } from '@kapsle/module-sdk';
+import { ValueType } from '@kapsle/module-sdk';
+import { VoidSchema } from '@kapsle/module-sdk';
+import { WireBindCtx } from '@kapsle/modbus-kit';
+import { WireConnection } from '@kapsle/ws-kit';
 import type { Writable } from 'node:stream';
+import { WsExtension } from '@kapsle/ws-kit';
+import { WsExtensionDescriptor } from '@kapsle/ws-kit';
+import { WsExtensionPlugin } from '@kapsle/ws-kit';
+import { WsKit } from '@kapsle/ws-kit';
+import { WsListener } from '@kapsle/ws-kit';
+import { WsListenerDeps } from '@kapsle/ws-kit';
+import { WsListenerOptions } from '@kapsle/ws-kit';
+import { WsRefusal } from '@kapsle/ws-kit';
+
+export { Actor }
+
+export { Address }
+
+export { Annotations }
+
+export { ApiAddressDecl }
 
 // @public
 export interface ApiEntry extends DriverEntry {
     readonly drivers: readonly string[];
 }
+
+export { ApiId }
+
+// @public
+export type ApiPlugin<C> = Plugin<ModuleDescriptor<C>, ApiPluginKit>;
+
+// @public
+export type ApiPluginKit = WsKit;
+
+export { ApiRequestCtx }
+
+export { ArraySchema }
 
 // @public
 export function assemblePlugins(input: AssemblePluginsInput): Promise<PluginAssembly>;
@@ -42,6 +223,30 @@ export interface AssemblePluginsInput {
     readonly stateDir: string;
     readonly systemRoot?: string;
 }
+
+export { BindHandlers }
+
+export { BindOptions }
+
+export { BoundDefinition }
+
+export { BoundDevice }
+
+export { BoundEndpoint }
+
+export { BoundField }
+
+export { Brand }
+
+export { CalendarClock }
+
+export { CallHandle }
+
+export { CallOutcome }
+
+export { Census }
+
+export { ChannelType }
 
 // @public
 export function checkConfig(input: CheckConfigInput): Promise<readonly Issue[]>;
@@ -93,6 +298,10 @@ export function checkSkeleton(content: Value, source: ConfigSource): Skeleton;
 // @public
 export function chooseDirectories(input: DirectoriesInput, fs?: DirectoriesFs): Promise<Directories>;
 
+export { Clock }
+
+export { Codec }
+
 // @public
 export function computeReloadPlan(oldConfig: ReloadConfig, newConfig: ReloadConfig, registry: PluginRegistry, failed: ReadonlySet<InstanceKey>): ReloadPlan;
 
@@ -115,14 +324,22 @@ export interface ConfigFiles {
 // @public
 export type ConfigSource = 'static' | 'dynamic';
 
+export { Configurable }
+
 // @public
 export function connectLink(options: LinkConnectorOptions, deps?: LinkDeps): LinkConnector;
+
+export { CoreKit }
 
 // @public
 export function createDispatcher(options: DispatcherOptions, deps?: LinkDeps): Promise<Dispatcher>;
 
 // @public
 export function createInstanceLogger(post: PostLogMessage, options?: InstanceLoggerOptions): Logger;
+
+export { createKit }
+
+export { CreateKitOptions }
 
 // @public
 export function createLinkListener(options: LinkListenerOptions, deps?: LinkDeps): Promise<LinkListener>;
@@ -184,6 +401,20 @@ export type DaemonStart = {
     }>['kind'];
 };
 
+export { Deadline }
+
+export { DeviceFields }
+
+export { DeviceHandlers }
+
+export { DeviceKit }
+
+export { DevicePlugin }
+
+export { DeviceRef }
+
+export { DeviceType }
+
 // @public
 export interface Directories {
     readonly builtInRoot: string;
@@ -235,6 +466,10 @@ export interface DispatcherOptions {
     readonly runtimeDir: string;
 }
 
+export { DomainRefusal }
+
+export { DriverAccess }
+
 // @public
 export interface DriverEntry {
     readonly body: Readonly<Record<string, Value>>;
@@ -243,6 +478,31 @@ export interface DriverEntry {
     readonly runLeftOut?: boolean;
     // (undocumented)
     readonly type: string;
+}
+
+export { DriverId }
+
+export { DriverKit }
+
+export { DriverKitChange }
+
+export { DriverKitIntrospection }
+
+export { DriverKitLib }
+
+// @public
+export type DriverPlugin<C> = Plugin<ModuleDescriptor<C>, DriverPluginKit>;
+
+// @public
+export interface DriverPluginKit {
+    // (undocumented)
+    readonly driverKit: DriverKitLib;
+    // (undocumented)
+    readonly line: {
+        readonly createLineTransport: typeof createLineTransport;
+    };
+    // (undocumented)
+    readonly modbus: ModbusLib;
 }
 
 // @public
@@ -260,14 +520,62 @@ export type DynamicContent =
     readonly issue: Issue;
 };
 
+export { EndpointType }
+
 // @public
 export type EntrySource = 'static' | 'dynamic' | 'builtin';
 
 // @public
 export type Environment = Readonly<Record<string, string | undefined>>;
 
+export { ErrorKind }
+
+export { Event_2 as Event }
+
+export { ExtensionContext }
+
+export { ExtensionContexts }
+
+export { ExtensionContextsOptions }
+
+export { FieldEntry }
+
+export { FieldHandlers }
+
+export { Generation }
+
+export { GetResult }
+
+export { GettableKey }
+
+export { GroupEntry }
+
+export { GroupId }
+
+export { HandshakeFn }
+
+export { HandshakeResult }
+
+export { HealthState }
+
+export { HostedExtension }
+
+export { HostKits }
+
 // @public
 export const hostKits: HostKits;
+
+export { HttpRoute }
+
+export { HwDefinition }
+
+export { HwDefinitionPlugin }
+
+export { HwModbusKit }
+
+export { Identifies }
+
+export { Infer }
 
 // @public
 export type InstanceCheck = {
@@ -283,8 +591,12 @@ export type InstanceCheck = {
     readonly issues: readonly Issue[];
 };
 
+export { InstanceContext }
+
 // @public
 export type InstanceKey = `${'drivers' | 'apis'}.${string}`;
+
+export { InstanceKind }
 
 // @public
 export type InstanceLinks = {
@@ -304,6 +616,40 @@ export type InstanceLinks = {
 export interface InstanceLoggerOptions {
     readonly queueLimit?: number;
 }
+
+export { IntrospectAnswer }
+
+export { IntrospectCtx }
+
+export { IntrospectionBase }
+
+export { IntrospectionChangeBase }
+
+export { IntrospectionSource }
+
+export { isModuleDescriptor }
+
+export { Issue }
+
+export { IssueCode }
+
+export { KindDefinition }
+
+export { KindEntry }
+
+export { KvClient }
+
+export { KvOp }
+
+export { LanguageTag }
+
+export { Level }
+
+export { LineHealth }
+
+export { LineTransport }
+
+export { LineTransportConfig }
 
 // @public
 export interface LinkConnector {
@@ -445,6 +791,16 @@ export interface LinkSocketHandlers {
 // @public
 export function linkSocketPath(runtimeDir: string, driverId: DriverId): string;
 
+export { ListenOptions }
+
+export { Loaded }
+
+export { LoaderDeps }
+
+export { LocalizedText }
+
+export { Logger }
+
 // @public
 export interface LoggingConfig {
     // (undocumented)
@@ -515,6 +871,8 @@ export interface MainConfig {
     };
 }
 
+export { MdnsAdvertiser }
+
 // @public
 export function mergeConfig(contents: ConfigContents): MergedConfig;
 
@@ -538,6 +896,36 @@ export type MergedConfig = {
     readonly issues: readonly Issue[];
 };
 
+export { MessageId }
+
+export { MessagingHandle }
+
+export { Method }
+
+export { MethodType }
+
+export { Millis }
+
+export { ModbusExceptionKind }
+
+export { ModbusHandshake }
+
+export { ModbusHealth }
+
+export { ModbusKindBinder }
+
+export { ModbusLib }
+
+export { ModbusRequestBase }
+
+export { ModbusTransport }
+
+export { ModbusTransportConfig }
+
+export { ModuleDescriptor }
+
+export { ModuleInstance }
+
 // @public
 export type NodeVersionCheck = {
     readonly ok: true;
@@ -545,6 +933,12 @@ export type NodeVersionCheck = {
     readonly ok: false;
     readonly message: string;
 };
+
+export { OptionalEndpointType }
+
+export { Origin }
+
+export { OverrunPolicy }
 
 // @public
 export const packageName: string;
@@ -562,16 +956,32 @@ export interface PathStat {
 // @public
 export type Placement = 'worker_thread' | 'child_process';
 
+export { Plugin }
+
 // @public
 export interface PluginAssembly extends Assembly {
     readonly issues: readonly Issue[];
 }
+
+export { PluginDescription }
+
+export { PluginMeta }
+
+export { PluginRef }
+
+export { PluginRegistry }
 
 // @public
 export type PostLogMessage = (message: LogMessage) => void | Promise<void>;
 
 // @public
 export function prepareRuntimeDir(options: RuntimeDirOptions, deps?: RuntimeDirDeps): Promise<RuntimeDirResult>;
+
+export { PrimitiveFormat }
+
+export { PrimitiveSchema }
+
+export { Privilege }
 
 // @public
 export function promoteGeneration(input: PromoteGenerationInput): Promise<void>;
@@ -582,6 +992,8 @@ export interface PromoteGenerationInput {
     readonly log: Logger;
     readonly stateDir: string;
 }
+
+export { RateTable }
 
 // @public
 export type ReadConfig = {
@@ -594,6 +1006,18 @@ export type ReadConfig = {
 
 // @public
 export function readConfig(files: ConfigFiles): Promise<ReadConfig>;
+
+export { ReadingType }
+
+export { RecordSchema }
+
+export { RefChoice }
+
+export { RefFailure }
+
+export { RefType }
+
+export { RejectedPayload }
 
 // @public
 export interface ReloadConfig {
@@ -615,8 +1039,48 @@ export interface ReloadPlan {
     readonly unchanged: readonly InstanceKey[];
 }
 
+export { RemoteChannel }
+
+export { RemoteDevice }
+
+export { RemoteEndpoint }
+
+export { RemoteMethod }
+
+export { RemoteReading }
+
+export { RepeatingTask }
+
+export { Request_2 as Request }
+
+export { RequestCtx }
+
+export { ResolvedAddress }
+
+export { ResolvedBlock }
+
+export { ResolvedChannel }
+
+export { ResolvedDefinition }
+
+export { ResolvedFeature }
+
+export { ResolvedNode }
+
+export { ResolvedOption }
+
+export { ResolvedValueNode }
+
 // @public
 export function resolveUserRoot(stateDir: string): Promise<string>;
+
+export { Response_2 as Response }
+
+export { ResponseCtx }
+
+export { ResponseError }
+
+export { ReturnFields }
 
 // @public
 export function runCommand(input: RunCommandInput, deps?: RunCommandDeps): Promise<number>;
@@ -758,6 +1222,8 @@ export type RunUserResult = {
     readonly owner: number;
 };
 
+export { ScanCache }
+
 // @public
 export interface Secret {
     readonly owner: InstanceKey_2;
@@ -766,6 +1232,22 @@ export interface Secret {
 
 // @public
 export type Secrets = Readonly<Record<string, Secret>>;
+
+export { Semantics }
+
+export { SensorReading }
+
+export { SensorScalar }
+
+export { SensorTemp }
+
+export { Seq }
+
+export { Session }
+
+export { SessionHost }
+
+export { SessionHostOptions }
 
 // @public
 export interface SignalSource {
@@ -783,14 +1265,52 @@ export interface Skeleton {
     readonly revision: number;
 }
 
+export { SourceTimeout }
+
+export { SourceUnreachable }
+
 // @public
 export function startDaemon(options: DaemonOptions, deps?: DaemonDeps): Promise<DaemonStart>;
+
+export { StructSchema }
+
+export { Subscription }
+
+export { Tail }
 
 // @public
 export function takeRunUser(options: {
     readonly mode: RuntimeMode;
     readonly stateDir: string;
 }, deps?: RunUserDeps): Promise<RunUserResult>;
+
+export { TlsFiles }
+
+export { UnionOf }
+
+export { UnionSchema }
+
+export { UnresolvedDefinition }
+
+export { Unwrap }
+
+export { Upgrade }
+
+export { UploadOptions }
+
+export { Value }
+
+export { ValuesApi }
+
+export { ValueSchema }
+
+export { ValueType }
+
+export { VoidSchema }
+
+export { WireBindCtx }
+
+export { WireConnection }
 
 // @public
 export type WireRequest = Omit<Request_2, 'deadline'> & {
@@ -812,6 +1332,22 @@ export interface WorkerHandle {
     terminate(): Promise<void>;
     readonly threadId?: number;
 }
+
+export { WsExtension }
+
+export { WsExtensionDescriptor }
+
+export { WsExtensionPlugin }
+
+export { WsKit }
+
+export { WsListener }
+
+export { WsListenerDeps }
+
+export { WsListenerOptions }
+
+export { WsRefusal }
 
 // (No @packageDocumentation comment for this package)
 
