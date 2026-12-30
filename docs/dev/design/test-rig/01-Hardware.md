@@ -152,7 +152,7 @@ The commands need `sudo`. End with `sudo ./io.sh reset`.
 | Jumper names and 5 V supply of this Unipi 1.1 revision | the manual differs by revision |
 | Voltage at I06–I09 with the DO off, at least 5 V | the input current of the host is not documented; it decides the resistor |
 | Which channel of the analog chip is AI1; are lit inputs low on the pin | `io.sh` and [`02-Library`](02-Library.md) §2 assume it |
-| 1-Wire chip of the M527 on `/dev/i2c-2` | `setup-dut.sh` |
+| `owserver` finds the sensors through `w1` | `setup-dut.sh` and `kapsle-unipi` (basics/01 §3.3.2) use it. If not: a direct `device` line, the kernel driver `ds2482` off and the bus number by family |
 | sysfs path on the DUT: `/run/unipi-plc/by-sys/` or `/run/unipi/` | the wiring check ([`02-Library`](02-Library.md) §3) |
 | Does RS232 1.2 have DTR? | without it the DALI232 needs its own supply |
 | Channels of the SR-2304DIN per address, with two addresses | channel 1 and 2 must not share one |

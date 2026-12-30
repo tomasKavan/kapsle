@@ -1,6 +1,12 @@
 // What a `Runner` and its bootstrap send each other (02 §8). Plain data, checked where it arrives.
-import type { InstanceKind, Level, Value } from '@kapsle/module-sdk';
+import type { DynamicFile, InstanceKey, InstanceKind, Level, Value } from '@kapsle/module-sdk';
 import { z } from 'zod';
+
+import { dynamicFileSchema } from './dynamic-file-schema.js';
+import { instanceKey } from './instance-key-schema.js';
+import { value } from './value-schema.js';
+
+export { value };
 
 /** A `ManifestEntry` as it crosses. */
 export interface PlainEntry {
@@ -23,12 +29,15 @@ export interface SpawnMessage {
     readonly plugins: readonly (readonly [string, readonly (readonly [string, PlainEntry])[]])[];
   };
   readonly runtimeDir: string;
+  readonly stateDir: string;
+  readonly configDir: string;
 }
 
 /**
  * Every later message to a host. `stop` runs drain, then stop; `halt` only stop (05 §12);
  * `unlink` closes the links of an instance whose call overran; `daemonLogFile` and `privateLinks`
- * get no reply.
+ * get no reply. `control` and `controlResult` go to the `main` driver only: a snapshot of
+ * `MainControl`, the first one before `configure`, and the answer of a `controlCall`.
  */
 export type HostMessage =
   | { readonly op: 'configure'; readonly seq: number; readonly body: Value }
@@ -47,13 +56,49 @@ export type HostMessage =
     }
   | { readonly op: 'stop' | 'halt' | 'unlink' }
   | { readonly op: 'daemonLogFile'; readonly path?: string }
-  | { readonly op: 'privateLinks'; readonly links: readonly string[] };
+  | { readonly op: 'privateLinks'; readonly links: readonly string[] }
+  | { readonly op: 'control'; readonly snapshot: Value }
+  | {
+      readonly op: 'controlResult';
+      readonly id: number;
+      readonly error?: string;
+      /** What `validate` and `apply` answer. */
+      readonly result?: Value;
+    };
+
+/** A call of `ctx.mainControl`, answered by the `controlResult` of the same `id`. */
+export type ControlCall =
+  | {
+      readonly op: 'controlCall';
+      readonly id: number;
+      readonly method: 'restart';
+      readonly key: InstanceKey;
+    }
+  | {
+      readonly op: 'controlCall';
+      readonly id: number;
+      readonly method: 'reload' | 'restartDaemon';
+    }
+  | {
+      readonly op: 'controlCall';
+      readonly id: number;
+      readonly method: 'validate';
+      readonly candidate: DynamicFile;
+    }
+  | {
+      readonly op: 'controlCall';
+      readonly id: number;
+      readonly method: 'apply';
+      readonly candidate: DynamicFile;
+      readonly baseRevision: number;
+    };
 
 /**
  * Every message from a host. `retire` answers a `prepareReload` of an instance with no `reload`:
  * the runner has to stop it (02 §8).
  */
 export type RunnerMessage =
+  | ControlCall
   | {
       readonly op: 'result';
       readonly seq: number;
@@ -72,18 +117,6 @@ export type RunnerMessage =
         readonly err?: Readonly<Record<string, Value>> | undefined;
       };
     };
-
-/** A `Value`; `z.json()` would give mutable arrays. */
-export const value: z.ZodType<Value> = z.lazy(() =>
-  z.union([
-    z.string(),
-    z.number(),
-    z.boolean(),
-    z.null(),
-    z.array(value).readonly(),
-    z.record(z.string(), value),
-  ]),
-);
 
 const record = z.record(z.string(), value);
 
@@ -108,6 +141,8 @@ export const spawnMessage: z.ZodType<SpawnMessage> = z.object({
     plugins: z.array(z.tuple([z.string(), entries])),
   }),
   runtimeDir: z.string(),
+  stateDir: z.string(),
+  configDir: z.string(),
 });
 
 export const hostMessage: z.ZodType<HostMessage> = z.union([
@@ -128,9 +163,44 @@ export const hostMessage: z.ZodType<HostMessage> = z.union([
   z.object({ op: z.enum(['stop', 'halt', 'unlink']) }),
   z.object({ op: z.literal('daemonLogFile'), path: z.string().exactOptional() }),
   z.object({ op: z.literal('privateLinks'), links: z.array(z.string()) }),
+  z.object({ op: z.literal('control'), snapshot: value }),
+  z.object({
+    op: z.literal('controlResult'),
+    id: z.number(),
+    error: z.string().exactOptional(),
+    result: value.exactOptional(),
+  }),
+]);
+
+const controlCall = z.discriminatedUnion('method', [
+  z.object({
+    op: z.literal('controlCall'),
+    id: z.number(),
+    method: z.literal('restart'),
+    key: instanceKey,
+  }),
+  z.object({
+    op: z.literal('controlCall'),
+    id: z.number(),
+    method: z.enum(['reload', 'restartDaemon']),
+  }),
+  z.object({
+    op: z.literal('controlCall'),
+    id: z.number(),
+    method: z.literal('validate'),
+    candidate: dynamicFileSchema,
+  }),
+  z.object({
+    op: z.literal('controlCall'),
+    id: z.number(),
+    method: z.literal('apply'),
+    candidate: dynamicFileSchema,
+    baseRevision: z.number(),
+  }),
 ]);
 
 export const runnerMessage: z.ZodType<RunnerMessage> = z.discriminatedUnion('op', [
+  controlCall,
   z.object({
     op: z.literal('result'),
     seq: z.number(),

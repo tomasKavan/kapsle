@@ -15,7 +15,8 @@
   "types": "./dist/index.d.ts",
   "files": [
     "dist",
-    "!dist/**/*.test.*"
+    "!dist/**/*.test.*",
+    "definitions"
   ],
   "scripts": {
     "build": "tsc -b",
@@ -37,6 +38,20 @@
         "path": "./dist/kinds.js",
         "export": "hwDefinitionKind",
         "namespaceSegment": 2
+      }
+    ],
+    "contributes": [
+      {
+        "kind": "hw-definition",
+        "id": "onewire/dallas/ds18b20",
+        "path": "./dist/definitions.js",
+        "export": "dallasDs18b20"
+      },
+      {
+        "kind": "hw-definition",
+        "id": "onewire/maxim/ds2438",
+        "path": "./dist/definitions.js",
+        "export": "maximDs2438"
       }
     ]
   }

@@ -5,16 +5,24 @@ import type {
   DriverId,
   InstanceKind,
   Logger,
+  MainControl,
   Millis,
   ModuleDescriptor,
   Value,
 } from '@kapsle/module-sdk';
 
+import { encodeSnapshot } from './control-snapshot-schema.js';
 import type { LinkNet } from './link-net.js';
 import { linkSocketPath } from './link-socket-path.js';
 import type { LogSinks } from './log-sinks.js';
 import type { Placement } from './placement.js';
-import { runnerMessage, value, type HostMessage, type SpawnMessage } from './runner-messages.js';
+import {
+  runnerMessage,
+  value,
+  type ControlCall,
+  type HostMessage,
+  type SpawnMessage,
+} from './runner-messages.js';
 import type { Runner, RunnerState } from './runner.js';
 import type { WorkerHandle } from './worker-handle.js';
 
@@ -32,6 +40,8 @@ export interface HostedRunnerOptions<Config> {
   readonly clock: Clock;
   readonly sinks: Pick<LogSinks, 'log' | 'write'>;
   readonly net: LinkNet;
+  /** Of the driver `main` only (02 §8). */
+  readonly mainControl?: MainControl;
 }
 
 interface Call {
@@ -64,6 +74,9 @@ export class HostedRunner<Config> implements Runner<Config> {
   readonly #calls = new Map<number, Call>();
   #seq = 0;
   #state: RunnerState = 'not-started';
+  #lastError: string | undefined;
+  readonly #listeners: (() => void)[] = [];
+  readonly #control: MainControl | undefined;
   /** The thread or process is dead, or is being terminated: its `exit` is no news. */
   #gone = false;
   #shutdown: Shutdown | undefined;
@@ -87,11 +100,31 @@ export class HostedRunner<Config> implements Runner<Config> {
     this.#log = sinks.log;
     this.#net = options.net;
     this.#socket = linkSocketPath(spawn.runtimeDir, driverId(spawn.id));
+    this.#control = options.mainControl;
     this.#handle = this.#attach(spawn.links);
+    this.#control?.onChange((snapshot) => {
+      if (!this.#isOver()) this.#postSnapshot(snapshot);
+    });
   }
 
   get state(): RunnerState {
     return this.#state;
+  }
+
+  get lastError(): string | undefined {
+    return this.#lastError;
+  }
+
+  get pid(): number | undefined {
+    return this.#gone ? undefined : this.#handle.pid;
+  }
+
+  get threadId(): number | undefined {
+    return this.#gone ? undefined : this.#handle.threadId;
+  }
+
+  onStateChange(cb: () => void): void {
+    this.#listeners.push(cb);
   }
 
   async configure(config: Config): Promise<void> {
@@ -147,12 +180,46 @@ export class HostedRunner<Config> implements Runner<Config> {
 
   async stop(): Promise<void> {
     if (this.#state === 'stopping' || this.#state === 'stopped') return;
-    this.#state = 'stopping';
+    this.#enter('stopping');
     this.#rejectCalls('the runner is stopping');
     if (this.#fatal !== undefined) await this.#fatal;
     else if (this.#retiring !== undefined) await this.#retiring;
     else if (!this.#gone) await this.#stopHost();
-    this.#state = 'stopped';
+    this.#enter('stopped');
+  }
+
+  /** `lastError` is kept for `failed` only; the listeners hear of a change of either. */
+  #enter(state: RunnerState, lastError?: string): void {
+    if (state === this.#state && lastError === this.#lastError) return;
+    this.#state = state;
+    this.#lastError = lastError;
+    for (const listener of this.#listeners) listener();
+  }
+
+  #postSnapshot(snapshot: ReturnType<MainControl['snapshot']>, handle = this.#handle): void {
+    handle.postMessage({ op: 'control', snapshot: encodeSnapshot(snapshot) });
+  }
+
+  /** Makes a call of `ctx.mainControl` and answers the thread or process that asked. */
+  async #serve(control: MainControl, call: ControlCall, handle: WorkerHandle): Promise<void> {
+    let error: string | undefined;
+    let result: Value | undefined;
+    try {
+      if (call.method === 'restart') await control.restart(call.key);
+      else if (call.method === 'validate') {
+        result = value.parse(await control.validate(call.candidate));
+      } else if (call.method === 'apply') {
+        result = value.parse(await control.apply(call.candidate, call.baseRevision));
+      } else await control[call.method]();
+    } catch (thrown) {
+      error = thrown instanceof Error ? thrown.message : String(thrown);
+    }
+    handle.postMessage({
+      op: 'controlResult',
+      id: call.id,
+      ...(error === undefined ? {} : { error }),
+      ...(result === undefined ? {} : { result }),
+    });
   }
 
   /** Starts a thread or process, listens to it and sends it the spawn message. */
@@ -161,7 +228,7 @@ export class HostedRunner<Config> implements Runner<Config> {
     // A former host may still report its end.
     const current = (): boolean => handle === this.#handle;
     handle.onMessage((msg) => {
-      this.#receive(msg);
+      this.#receive(msg, handle);
     });
     handle.onError((error) => {
       if (current()) this.#crashed(error);
@@ -172,6 +239,7 @@ export class HostedRunner<Config> implements Runner<Config> {
     handle.postMessage(value.parse({ ...this.#spawn, links: [...links] }));
     if (this.#daemonLogFile !== undefined) this.#postDaemonLogFile(handle);
     if (this.#privateLinks !== undefined) this.#postPrivateLinks(handle);
+    if (this.#control !== undefined) this.#postSnapshot(this.#control.snapshot(), handle);
     return handle;
   }
 
@@ -190,7 +258,7 @@ export class HostedRunner<Config> implements Runner<Config> {
     this.#retiring = undefined;
     if (this.#isStopped()) return;
     this.#retired = true;
-    this.#state = 'not-started';
+    this.#enter('not-started');
   }
 
   /**
@@ -217,13 +285,16 @@ export class HostedRunner<Config> implements Runner<Config> {
       retire = await answer;
     } catch (error) {
       // A stop or a loss has set the state already.
-      if (!this.#isOver()) this.#state = 'failed';
+      if (!this.#isOver()) {
+        const reason = error instanceof Error ? error.message : String(error);
+        this.#enter('failed', reason.startsWith(`${op}: `) ? reason : `${op}: ${reason}`);
+      }
       throw error;
     } finally {
       limit.abort();
       this.#calls.delete(seq);
     }
-    if (next !== undefined) this.#state = next;
+    if (next !== undefined) this.#enter(next);
     return retire;
   }
 
@@ -301,7 +372,7 @@ export class HostedRunner<Config> implements Runner<Config> {
   /** The end of an instance that nothing asked to stop (05 §12). Its links end with its host. */
   #lost(reason: 'crashed' | 'reported-fatal', error: Error): void {
     void this.#freeSocket();
-    if (!this.#isStopped()) this.#state = 'failed';
+    if (!this.#isStopped()) this.#enter('failed', `instance lost (${reason}): ${error.message}`);
     this.#log.fatal(`instance lost (${reason})`, error, { instanceId: this.id });
     this.#rejectCalls(`instance lost (${reason}): ${error.message}`);
   }
@@ -318,7 +389,7 @@ export class HostedRunner<Config> implements Runner<Config> {
     for (const call of this.#calls.values()) call.reject(new Error(why));
   }
 
-  #receive(msg: Value): void {
+  #receive(msg: Value, handle: WorkerHandle): void {
     const parsed = runnerMessage.safeParse(msg);
     // Module code can post on the channel too.
     if (!parsed.success) {
@@ -339,6 +410,12 @@ export class HostedRunner<Config> implements Runner<Config> {
         if (message.error === undefined) {
           this.#calls.get(message.seq)?.resolve(message.retire === true);
         } else this.#calls.get(message.seq)?.reject(new Error(message.error));
+        break;
+      case 'controlCall':
+        // Only the `main` driver has a `mainControl` to call.
+        if (this.#control === undefined) {
+          this.#log.warn('unknown message of an instance', { instanceId: this.id });
+        } else void this.#serve(this.#control, message, handle);
         break;
       case 'drained':
         this.#shutdown?.drained();

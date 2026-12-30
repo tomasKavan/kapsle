@@ -4,6 +4,15 @@
 
 ```ts
 
+import type { ModuleDescriptor } from '@kapsle/module-sdk';
+import type { Plugin } from '@kapsle/module-sdk';
+
+// @public
+export type MainConfig = Readonly<Record<string, never>>;
+
+// @public
+export const mainPlugin: Plugin<ModuleDescriptor<MainConfig>>;
+
 // @public
 export const packageName: string;
 

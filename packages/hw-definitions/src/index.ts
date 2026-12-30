@@ -1,4 +1,6 @@
 export type { Census } from './census.js';
+export type { ChipDefinition } from './chip-definition.js';
+export type { ChipFeature } from './chip-feature.js';
 export { decode } from './decode.js';
 export { encode } from './encode.js';
 export type { Encoding } from './encoding.js';
@@ -7,6 +9,7 @@ export type { HwDefinition } from './hw-definition.js';
 export type { HwDefinitionPlugin } from './hw-definition-plugin.js';
 export type { Identifies } from './identifies.js';
 export { hwDefinitionKind } from './kinds.js';
+export { loadChipDefinition } from './load-chip-definition.js';
 export { loadDefinition } from './load-definition.js';
 export type { Loaded } from './loaded.js';
 export type { LoaderDeps } from './loader-deps.js';

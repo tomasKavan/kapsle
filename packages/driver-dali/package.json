@@ -9,13 +9,18 @@
     ".": {
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
+    },
+    "./testing": {
+      "types": "./dist/testing/index.d.ts",
+      "default": "./dist/testing/index.js"
     }
   },
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "files": [
     "dist",
-    "!dist/**/*.test.*"
+    "!dist/**/*.test.*",
+    "!dist/testing/**"
   ],
   "scripts": {
     "build": "tsc -b",
@@ -31,6 +36,51 @@
     "node": ">=24.0.0"
   },
   "kapsle": {
-    "manifest": 2
+    "manifest": 2,
+    "defines": [
+      {
+        "kind": "dali-controller",
+        "path": "./dist/controller-kind.js",
+        "export": "daliControllerKind"
+      }
+    ],
+    "contributes": [
+      {
+        "kind": "driver",
+        "id": "dali",
+        "path": "./dist/dali-plugin.js",
+        "export": "daliPlugin"
+      },
+      {
+        "kind": "device",
+        "id": "dali.raw",
+        "path": "./dist/dali-raw.js",
+        "export": "daliRawDevice"
+      },
+      {
+        "kind": "device",
+        "id": "dali.gear",
+        "path": "./dist/dali-gear.js",
+        "export": "daliGearDevice"
+      },
+      {
+        "kind": "device",
+        "id": "dali.group",
+        "path": "./dist/dali-group.js",
+        "export": "daliGroupDevice"
+      },
+      {
+        "kind": "device",
+        "id": "dali.commissioning",
+        "path": "./dist/dali-commissioning.js",
+        "export": "daliCommissioningDevice"
+      },
+      {
+        "kind": "dali-controller",
+        "id": "dali-foxtron-ASCII",
+        "path": "./dist/index.js",
+        "export": "foxtronAsciiPlugin"
+      }
+    ]
   }
 }

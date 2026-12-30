@@ -44,7 +44,7 @@ beforeEach(async () => {
   configDir = join(root, 'config');
   await mkdir(stateDir);
   await mkdir(configDir);
-  await installModules(builtInRoot, ['module-host', 'module-kv-store', 'module-ok']);
+  await installModules(builtInRoot, ['module-host', 'module-kv-store', 'module-main', 'module-ok']);
   // the fixture `kv-store` is never equal to itself; here `kv` changes only with its entry (02 §5)
   const kvModule = join(builtInRoot, 'module-kv-store', 'dist', 'index.js');
   const source = await readFile(kvModule, 'utf8');
@@ -421,6 +421,7 @@ describe('reload: the checks', () => {
     await applied(daemon, { drivers: { ...BASE.drivers, NEW: ok('new') }, apis: { ws: WS } });
     expect([...(manifests.get('driver NEW')?.plugins.get('driver')?.keys() ?? [])].sort()).toEqual([
       'kv-store',
+      'main',
       'module-ok',
     ]);
   });
@@ -780,8 +781,70 @@ describe('reload: prepare and commit', () => {
       'stop driver EXT',
       'stop driver NEW',
       'stop driver PLC',
+      'stop driver main',
     ]);
     expect(since.calls().at(-1)).toBe('stop driver kv');
+  });
+});
+
+describe('reload: a serial line decides the placement', () => {
+  const serial = 'serial:/dev/ttyUSB0';
+  const tcp = 'tcp:10.0.0.5:502';
+  /** `BASE` with PLC as given; its `marker` never changes, so only the placement can move it. */
+  const withPlc = (keys: Entry) => ({ drivers: { PLC: ok('plc', keys), EXT }, apis: { ws: WS } });
+
+  it('[02 §9] the daemon spawns an entry with no `run` and a `serial:` resource in `child_process`', async () => {
+    await started(withPlc({ resource: serial }));
+
+    expect(fake.spawned.filter(({ id }) => id === 'PLC')).toMatchObject([
+      { placement: 'child_process' },
+    ]);
+  });
+
+  it.each([
+    ['tcp:', 'serial:', tcp, serial, 'child_process'],
+    ['serial:', 'tcp:', serial, tcp, 'worker_thread'],
+  ])(
+    '[02 §10.5] no `run`, resource `%s` to `%s`: replaced',
+    async (_from, _to, before, after, placement) => {
+      const daemon = await started(withPlc({ resource: before }));
+      const since = mark();
+
+      await applied(daemon, withPlc({ resource: after }));
+
+      expect(since.of('driver', 'PLC')).toEqual(['stop', 'configure', 'start']);
+      expect(since.spawns()).toMatchObject([{ kind: 'driver', id: 'PLC', placement }]);
+    },
+  );
+
+  it.each([
+    ['added', {}, { run: 'child_process' }],
+    ['removed', { run: 'child_process' }, {}],
+  ])(
+    '[02 §10.5] a `serial:` entry with `run: child_process` %s is not replaced',
+    async (_how, before, after) => {
+      const daemon = await started(withPlc({ resource: serial, ...before }));
+      const since = mark();
+
+      await applied(daemon, withPlc({ resource: serial, ...after }));
+
+      expect(since.calls()).toEqual([]);
+      expect(since.spawns()).toEqual([]);
+    },
+  );
+
+  it('[02 §10.7] `run: worker_thread` with a `serial:` resource rejects the reload with no runner call', async () => {
+    const daemon = await started(BASE);
+    const since = mark();
+
+    const result = await reload(daemon, withPlc({ resource: serial, run: 'worker_thread' }));
+
+    expect(result.ok).toBe(false);
+    expect(result.issues).toMatchObject([
+      { path: ['drivers', 'PLC', 'run'], rule: 'serial-needs-process' },
+    ]);
+    expect(since.calls()).toEqual([]);
+    expect(since.spawns()).toEqual([]);
   });
 });
 
@@ -978,6 +1041,7 @@ describe("reload: the daemon's log file", () => {
     ['driver', 'EXT'],
     ['driver', 'PLC'],
     ['driver', 'kv'],
+    ['driver', 'main'],
   ] as const;
   const EVERY_RUNNER = RUNNERS.map(([kind, id]) => `setDaemonLogFile ${kind} ${id}`);
 

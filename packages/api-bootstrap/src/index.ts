@@ -1,8 +1,12 @@
-/**
- * This package's own npm name.
- *
- * A placeholder so the package has a real export, a real declaration and a
- * resolvable entrypoint before any implementation lands. Delete it with the
- * first real export.
- */
+/** This package's own npm name. */
 export const packageName: string = '@kapsle/api-bootstrap';
+
+export type { BootstrapConfig } from './config.js';
+export type {
+  CreateHttpServer,
+  HttpHandler,
+  HttpRequest,
+  HttpResponse,
+  HttpServer,
+} from './http-server.js';
+export { bootstrapPlugin, createBootstrapPlugin, type BootstrapDeps } from './plugin.js';

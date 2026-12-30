@@ -1,6 +1,6 @@
-import type { Issue, PrimitiveFormat } from '@kapsle/module-sdk';
+import type { Issue, PrimitiveFormat, Value, ValueSchema } from '@kapsle/module-sdk';
 
-import { methodSchema } from './address-schema.js';
+import { methodSchema, valueSchema } from './address-schema.js';
 import { channelAddress } from './channel-address.js';
 import type { ChannelContext } from './channel-context.js';
 import { ENCODING_SIZE } from './encoding-size.js';
@@ -29,6 +29,19 @@ const NUMBERS: ReadonlySet<string> = new Set([
   ...['float32', 'float64'],
 ]);
 
+/** Of a primitive schema; no other one has a `format`, and no encoding fits it. */
+export function formatOf(schema: ValueSchema): PrimitiveFormat | undefined {
+  return { format: undefined, ...schema }.format;
+}
+
+export function isInteger(format: PrimitiveFormat | undefined): boolean {
+  return /^u?int/.test(String(format));
+}
+
+export function isBoolOrNumber(format: PrimitiveFormat | undefined): boolean {
+  return format === 'bool' || NUMBERS.has(String(format));
+}
+
 /** The addresses written for a value, in the order they are read from. */
 function firstAddresses(written: WrittenAddresses): readonly FirstAddress[] {
   return SPACES.flatMap((space): FirstAddress[] => {
@@ -52,7 +65,7 @@ export function resolveValue(
   { format, writable }: ValueKind,
 ): ResolvedValueNode | undefined {
   const { scale } = written;
-  const integer = /^u?int/.test(String(format));
+  const integer = isInteger(format);
   const addresses = firstAddresses(written).map((first): ResolvedAddress => {
     const { space, encoding } = first;
     if (!fits(format, encoding, scale !== undefined)) {
@@ -98,6 +111,23 @@ function readFrom(
     if (block !== undefined) return { ...address, blockId: block.id };
   }
   return undefined;
+}
+
+/** The node of a value of a primitive schema, from what is written for it. */
+export function resolvePrimitive(
+  context: ChannelContext,
+  schema: ValueSchema,
+  written: Value | undefined,
+  path: Issue['path'],
+  writable: boolean,
+): ResolvedValueNode | undefined {
+  const format = formatOf(schema);
+  return resolveWritten(context, valueSchema, written, path, (parsed) => {
+    if (parsed.scale !== undefined && format === 'bool') {
+      context.issues.push(ruleIssue([...path, 'scale'], 'hw.encoding', 'A bool has no scale'));
+    }
+    return resolveValue(context, parsed, path, { format, writable });
+  });
 }
 
 /** The node of a `method` field: its address is only written. */

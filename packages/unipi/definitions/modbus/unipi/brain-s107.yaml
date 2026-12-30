@@ -1,0 +1,106 @@
+# Section 1 of a Patron with board code 00.
+# Addresses: the vendor map of Patron_S107, section 1. AI and AO mode codes: research/02 §4.5.
+schema: 1
+id: modbus/unipi/brain-s107
+transport: modbus
+vendor: unipi
+device: brain-s107
+name: Patron 4DI 4DO 1AI 1AO board
+handshake: unipi.handshake
+identifies: { boardCodes: ['00'] }
+census: { di: 4, do: 4, ai: 1, ao: 1 }
+
+blocks:
+  - { id: io, type: holdingReg, start: 0, count: 2, rate: fast } # DI, DO
+  - { id: watchdog, type: holdingReg, start: 6, count: 1, rate: medium }
+  - { id: counters, type: holdingReg, start: 8, count: 8, rate: slow }
+  - { id: outputs, type: holdingReg, start: 16, count: 5, rate: fast } # PWM duty, user LEDs
+  - { id: config, type: holdingReg, start: 1000, count: 25, rate: slow }
+  - { id: analog, type: holdingReg, start: 3000, count: 4, rate: medium }
+  - { id: storage, type: holdingReg, start: 4000, count: 2, rate: slow }
+
+groups:
+  - { id: di, label: { en: Digital inputs, cs: Digitální vstupy } }
+  - { id: do, label: { en: Digital outputs, cs: Digitální výstupy } }
+  - { id: led, label: { en: User LEDs, cs: Uživatelské LED } }
+  - { id: ai, label: { en: Analog inputs, cs: Analogové vstupy } }
+  - { id: ao, label: { en: Analog outputs, cs: Analogové výstupy } }
+
+features:
+  - kind: unipi.di
+    count: 4
+    group: di
+    label: 'DI{unit}.{n}'
+    value: { holdingReg: { addr: 0, encoding: bool, bitOffset: 0 } }
+    counter: { holdingReg: { addr: 8, encoding: uint32 } }
+    debounce: { holdingReg: { addr: 1010, encoding: uint16 }, scale: 0.1 } # 100 µs steps → ms
+    directSwitch:
+      enable: { holdingReg: { addr: 1014, encoding: bool, bitOffset: 0 }, coil: { addr: 1007 } }
+      polarity: { holdingReg: { addr: 1015, encoding: bool, bitOffset: 0 }, coil: { addr: 1011 } }
+      toggle: { holdingReg: { addr: 1016, encoding: bool, bitOffset: 0 }, coil: { addr: 1015 } }
+
+  - kind: unipi.do
+    count: 4
+    group: do
+    label: 'DO{unit}.{n}'
+    mode: { zero: bool, nonZero: pwm }
+    value: { holdingReg: { addr: 1, encoding: bool, bitOffset: 0 }, coil: { addr: 0 } }
+    pwm:
+      value: { holdingReg: { addr: 16, encoding: uint16 } }
+
+  - kind: unipi.led
+    count: 4
+    group: led
+    label: 'LED{unit}.{n}'
+    value: { holdingReg: { addr: 20, encoding: bool, bitOffset: 0 }, coil: { addr: 8 } }
+
+  - kind: unipi.ai
+    count: 1
+    group: ai
+    label: 'AI{unit}.{n}'
+    value:
+      mode: &aiMode
+        holdingReg: { addr: 1024, encoding: uint16 }
+        options:
+          - { code: 0, variant: voltage10 }
+          - { code: 1, variant: current20 }
+      value: { holdingReg: { addr: 3002, encoding: float32 } }
+    inputMode: { mode: *aiMode }
+
+  - kind: unipi.ao
+    count: 1
+    group: ao
+    label: 'AO{unit}.{n}'
+    mode:
+      holdingReg: { addr: 1019, encoding: uint16 }
+      options:
+        - { code: 0, variant: voltage10 }
+        - { code: 1, variant: current20 }
+    value: { holdingReg: { addr: 3000, encoding: float32 } }
+
+  - kind: unipi.sectionWatchdog
+    count: 1
+    enabled: { holdingReg: { addr: 6, encoding: bool, bitOffset: 0 } }
+    rebootDetected:
+      value: { holdingReg: { addr: 6, encoding: bool, bitOffset: 1 } }
+    timeoutMs: { holdingReg: { addr: 1008, encoding: uint16 } }
+    saveConfig: { coil: { addr: 1003 } }
+    reset: { coil: { addr: 1002 } }
+
+  - kind: unipi.pwmOpt
+    count: 1
+    prescaler: { holdingReg: { addr: 1017, encoding: uint16 } }
+    cycle: { holdingReg: { addr: 1018, encoding: uint16 } }
+
+  - kind: unipi.info
+    count: 1
+    firmwareVersion: { value: { holdingReg: { addr: 1000, encoding: uint16 } } }
+    firmwareId: { value: { holdingReg: { addr: 1003, encoding: uint16 } } }
+    hardwareId: { value: { holdingReg: { addr: 1004, encoding: uint16 } } }
+    serial: { value: { holdingReg: { addr: 1005, encoding: uint32 } } }
+    vref: { value: { holdingReg: { addr: 1009, encoding: uint16 } } }
+
+  - kind: unipi.storage
+    count: 1
+    eraseCyclesPct: { value: { holdingReg: { addr: 4000, encoding: uint16 } } }
+    goodBlocksPct: { value: { holdingReg: { addr: 4001, encoding: uint16 } } }

@@ -183,6 +183,9 @@ Such a run also writes the captured answers to `fixtures/captured/`. CI uploads 
 
 The one case: authentik ([`30-Auth-and-ACL`](../kapsle/30-Auth-and-ACL.md) §15.1).
 
+#### 1.2.9. Package tests
+The Debian packages and the npm tarball are installed as a user does it: in plain Debian 12 and 13 containers with the NodeSource repository, and with npm on Linux and macOS. They live in `tests/e2e/packages/` and run by `npm run test:packages` in their own workflow ([`07-CI`](07-CI.md) §1), not in `npm run test:simulate`. There is no systemd: the test creates `/run/kapsle` and starts `kapsle run` as the user `kapsle`. The unit itself is shown by `rig01`.
+
 ### 1.3. Tier 3: Hardware rig testing
 
 A real controller with real extensions, wired to a host that drives and watches it. Hardware, library and runs are in [`design/test-rig`](/docs/dev/design/test-rig/README.md).

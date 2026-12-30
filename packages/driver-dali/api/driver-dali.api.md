@@ -4,8 +4,366 @@
 
 ```ts
 
+import type { CallOutcome } from '@kapsle/module-sdk';
+import { ChannelType } from '@kapsle/module-sdk';
+import type { Clock } from '@kapsle/module-sdk';
+import type { Configurable } from '@kapsle/module-sdk';
+import type { createLineTransport } from '@kapsle/line-kit';
+import type { createModbusTransport } from '@kapsle/modbus-kit';
+import type { Deadline } from '@kapsle/module-sdk';
+import { DeviceType } from '@kapsle/module-sdk';
+import { Infer } from '@kapsle/module-sdk';
+import type { KindDefinition } from '@kapsle/module-sdk';
+import type { LineTransport } from '@kapsle/line-kit';
+import type { LineTransportConfig } from '@kapsle/line-kit';
+import type { Logger } from '@kapsle/module-sdk';
+import { MethodType } from '@kapsle/module-sdk';
+import type { ModbusTransport } from '@kapsle/modbus-kit';
+import type { ModbusTransportConfig } from '@kapsle/modbus-kit';
+import type { ModuleDescriptor } from '@kapsle/module-sdk';
+import type { Plugin } from '@kapsle/module-sdk';
+import type { PluginRef } from '@kapsle/module-sdk';
+import { ReadingType } from '@kapsle/module-sdk';
+import { ValueType } from '@kapsle/module-sdk';
+
+// @public
+export function createDaliPlugin(deps?: DaliDeps): Plugin<ModuleDescriptor<DaliConfig>>;
+
+// @public
+export const DALI_BUS_EXCEPTION_KINDS: readonly ["bus-collision-unresolved", "buffer-full", "controller-error"];
+
+// @public
+export const DALI_COMMISSIONING: DaliCommissioning;
+
+// @public
+export const DALI_RAW: DaliRaw;
+
+// @public
+export type DaliAddress = {
+    readonly kind: 'short';
+    readonly address: number;
+} | {
+    readonly kind: 'group';
+    readonly group: number;
+} | {
+    readonly kind: 'broadcast';
+};
+
+// @public
+export interface DaliAnswer {
+    readonly garbled: boolean;
+    readonly value?: number;
+}
+
+// @public
+export type DaliBusExceptionKind = (typeof DALI_BUS_EXCEPTION_KINDS)[number];
+
+// @public
+export interface DaliBusHealth {
+    // (undocumented)
+    detail?: 'short-circuit' | 'mains-voltage' | 'unsuitable-power-supply' | 'buffer-full' | 'checksum-error' | 'invalid-command';
+    lastGoodAt: Date | null;
+    // (undocumented)
+    state: 'unknown' | 'probing' | 'online' | 'degraded' | 'offline';
+}
+
+// @public
+export const DaliBusHealthCodec: ValueType<DaliBusHealth>;
+
+// @public
+export interface DaliBusTransaction {
+    readonly backward?: DaliAnswer;
+    // (undocumented)
+    readonly forward: DaliFrame;
+    // (undocumented)
+    readonly observedAt: Date;
+    // (undocumented)
+    readonly origin: 'self' | 'other' | 'unknown';
+}
+
+// @public
+export const DaliBusTransactionCodec: ValueType<DaliBusTransaction>;
+
+// @public
+export type DaliCommissioning = DeviceType<{
+    readonly discoverNextDevice: MethodType<DiscoverResult, {
+        readonly busIndex: number;
+    }, DaliBusExceptionKind>;
+    readonly setShortAddress: MethodType<void, {
+        readonly busIndex: number;
+        readonly addr: number;
+    }, DaliBusExceptionKind | 'no-device' | 'verify-failed'>;
+    readonly freeShortAddress: MethodType<void, {
+        readonly busIndex: number;
+        readonly addr: number;
+    }, DaliBusExceptionKind>;
+    readonly freeAllShortAddresses: MethodType<void, {
+        readonly busIndex: number;
+    }, DaliBusExceptionKind>;
+    readonly saveDevice: MethodType<void, {
+        readonly busIndex: number;
+        readonly shortAddr: number;
+        readonly label: string | undefined;
+    }>;
+    readonly removeGear: MethodType<void, {
+        readonly busIndex: number;
+        readonly shortAddr: number;
+    }>;
+}>;
+
+// @public
+export interface DaliConfig {
+    readonly ctrl: PluginRef;
+    // (undocumented)
+    readonly transport: DaliTransportConfig;
+}
+
+// @public
+export interface DaliController {
+    // (undocumented)
+    close(): Promise<void>;
+    // (undocumented)
+    health(): DaliBusHealth;
+    onHealth(cb: (h: DaliBusHealth) => void): void;
+    onTraffic(cb: (t: DaliBusTransaction) => void): void;
+    // (undocumented)
+    open(): Promise<void>;
+    readonly queue?: {
+        readonly depth: number;
+        readonly priorities?: boolean;
+    };
+    send(frame: DaliFrame, opts?: DaliSendOptions): Promise<CallOutcome<DaliBusTransaction, DaliBusExceptionKind>>;
+}
+
+// @public
+export interface DaliControllerFactory<Config> extends Configurable<Config> {
+    // (undocumented)
+    readonly acceptsTransport: readonly ('line' | 'modbus')[];
+    create(transport: LineTransport | ModbusTransport, config: Config, deps: {
+        clock: Clock;
+        log: Logger;
+    }): ReadonlyMap<number, DaliController>;
+    readonly ctrlKind: string;
+}
+
+// @public
+export const daliControllerKind: KindDefinition<DaliControllerFactory<unknown>>;
+
+// @public
+export interface DaliDeps {
+    // (undocumented)
+    readonly createLineTransport?: typeof createLineTransport;
+    // (undocumented)
+    readonly createModbusTransport?: typeof createModbusTransport;
+}
+
+// @public
+export interface DaliFrame {
+    // (undocumented)
+    readonly addressByte: number;
+    // (undocumented)
+    readonly dataByte: number;
+    readonly sendTwice: boolean;
+}
+
+// @public
+export const DaliFrameCodec: ValueType<DaliFrame>;
+
+// @public
+export const DaliFrames: {
+    dapc(t: DaliAddress, level: number): DaliFrame;
+    off(t: DaliAddress, opts?: {
+        readonly fade?: boolean;
+    }): DaliFrame;
+    up(t: DaliAddress): DaliFrame;
+    down(t: DaliAddress): DaliFrame;
+    stepUp(t: DaliAddress): DaliFrame;
+    stepDown(t: DaliAddress): DaliFrame;
+    recallMaxLevel(t: DaliAddress): DaliFrame;
+    recallMinLevel(t: DaliAddress): DaliFrame;
+    enableDapcSequence(t: DaliAddress): DaliFrame;
+    goToScene(t: DaliAddress, scene: number): DaliFrame;
+    reset(t: DaliAddress): DaliFrame;
+    storeDtrAsFadeTime(t: DaliAddress): DaliFrame;
+    storeDtrAsFadeRate(t: DaliAddress): DaliFrame;
+    storeDtrAsMinLevel(t: DaliAddress): DaliFrame;
+    storeDtrAsMaxLevel(t: DaliAddress): DaliFrame;
+    storeDtrAsPowerOnLevel(t: DaliAddress): DaliFrame;
+    storeDtrAsSystemFailureLevel(t: DaliAddress): DaliFrame;
+    storeDtrAsShortAddress(t: DaliAddress): DaliFrame;
+    storeDtrAsScene(t: DaliAddress, scene: number): DaliFrame;
+    removeFromScene(t: DaliAddress, scene: number): DaliFrame;
+    addToGroup(t: DaliAddress, group: number): DaliFrame;
+    removeFromGroup(t: DaliAddress, group: number): DaliFrame;
+    setDtr(value: number): DaliFrame;
+    initialise(scope: "unaddressed" | "all" | {
+        readonly shortAddress: number;
+    }): DaliFrame;
+    randomise(): DaliFrame;
+    compare(): DaliFrame;
+    withdraw(): DaliFrame;
+    terminate(): DaliFrame;
+    searchAddrH(byte: number): DaliFrame;
+    searchAddrM(byte: number): DaliFrame;
+    searchAddrL(byte: number): DaliFrame;
+    programShortAddress(addr: number): DaliFrame;
+    verifyShortAddress(addr: number): DaliFrame;
+    queryShortAddress(): DaliFrame;
+};
+
+// @public
+export type DaliGear = DeviceType<{
+    readonly '@': ChannelType<{
+        readonly intensity: number;
+    }, DaliLevelSet, DaliBusExceptionKind>;
+    readonly fadeTime: ChannelType<number, number, DaliBusExceptionKind>;
+    readonly fadeRate: ChannelType<number, number, DaliBusExceptionKind>;
+    readonly minLevel: ChannelType<number, number, DaliBusExceptionKind>;
+    readonly maxLevel: ChannelType<number, number, DaliBusExceptionKind>;
+    readonly powerOnLevel: ChannelType<number, number, DaliBusExceptionKind>;
+    readonly systemFailureLevel: ChannelType<number, number, DaliBusExceptionKind>;
+    readonly groups: ChannelType<readonly number[], readonly number[], DaliBusExceptionKind>;
+    readonly status: ReadingType<DaliStatusBits>;
+    readonly dimming: ReadingType<string>;
+    readonly up: MethodType<void>;
+    readonly down: MethodType<void>;
+    readonly stop: MethodType<void>;
+}>;
+
+// @public
+export const DaliGear: DaliGear;
+
+// @public
+export type DaliGroup = DeviceType<{
+    readonly '@': ChannelType<{
+        readonly intensity: number;
+    }, DaliLevelSet, DaliBusExceptionKind>;
+    readonly fadeTime: ChannelType<number, number, DaliBusExceptionKind>;
+    readonly fadeRate: ChannelType<number, number, DaliBusExceptionKind>;
+    readonly minLevel: ReadingType<number>;
+    readonly maxLevel: ReadingType<number>;
+    readonly powerOnLevel: ChannelType<number, number, DaliBusExceptionKind>;
+    readonly systemFailureLevel: ChannelType<number, number, DaliBusExceptionKind>;
+    readonly dimming: ReadingType<string>;
+    readonly up: MethodType<void>;
+    readonly down: MethodType<void>;
+    readonly stop: MethodType<void>;
+}>;
+
+// @public
+export const DaliGroup: DaliGroup;
+
+// @public
+export interface DaliLevelSet {
+    readonly instant: boolean;
+    readonly intensity: number;
+}
+
+// @public
+export const DaliLevelSetCodec: ValueType<DaliLevelSet>;
+
+// @public
+export const daliPlugin: Plugin<ModuleDescriptor<DaliConfig>>;
+
+// @public
+export type DaliPriority = 'commissioning' | 'set' | 'poll';
+
+// @public
+export interface DaliQuery<T> {
+    // (undocumented)
+    decode(a: DaliAnswer | undefined): T;
+    // (undocumented)
+    readonly frame: DaliFrame;
+}
+
+// @public
+export type DaliRaw = DeviceType<{
+    readonly send: MethodType<DaliBusTransaction, DaliFrame, DaliBusExceptionKind>;
+    readonly traffic: ReadingType<DaliBusTransaction>;
+    readonly health: ReadingType<DaliBusHealth>;
+}>;
+
+// @public
+export interface DaliSendOptions {
+    // (undocumented)
+    readonly deadline?: Deadline;
+    readonly more?: boolean;
+    readonly priority?: DaliPriority;
+}
+
+// @public
+export type DaliStatusBits = Infer<typeof DaliStatusBitsCodec>;
+
+// @public
+export const DaliStatusBitsCodec: ValueType<{
+    readonly controlGearFailure: boolean;
+    readonly lampFailure: boolean;
+    readonly lampPowerOn: boolean;
+    readonly limitError: boolean;
+    readonly fadeRunning: boolean;
+    readonly resetState: boolean;
+    readonly missingShortAddress: boolean;
+    readonly powerCycleSeen: boolean;
+}>;
+
+// @public
+export type DaliTransportConfig = {
+    readonly kind: 'line';
+    readonly line: LineTransportConfig;
+} | {
+    readonly kind: 'modbus';
+    readonly modbus: ModbusTransportConfig;
+};
+
+// @public
+export type DiscoverResult =
+/** `randomAddress` has 24 bits and tells two found devices apart. */
+    {
+    readonly outcome: 'found';
+    readonly randomAddress: number;
+}
+/** No device is left to find. */
+| {
+    readonly outcome: 'none';
+};
+
+// @public
+export const DiscoverResultCodec: ValueType<DiscoverResult>;
+
+// @public
+export const foxtronAsciiPlugin: Plugin<DaliControllerFactory<object>>;
+
+// @public
+export function isDaliControllerFactory(mod: unknown, id: string): mod is DaliControllerFactory<unknown>;
+
 // @public
 export const packageName: string;
+
+// @public
+export function queryActualLevel(t: DaliAddress): DaliQuery<{
+    level: number;
+} | {
+    unknown: true;
+}>;
+
+// @public
+export function queryGroups0to7(t: DaliAddress): DaliQuery<{
+    groups: readonly number[];
+} | {
+    unknown: true;
+}>;
+
+// @public
+export function queryGroups8to15(t: DaliAddress): DaliQuery<{
+    groups: readonly number[];
+} | {
+    unknown: true;
+}>;
+
+// @public
+export function queryStatus(t: DaliAddress): DaliQuery<DaliStatusBits | {
+    unknown: true;
+}>;
 
 // (No @packageDocumentation comment for this package)
 

@@ -44,6 +44,8 @@ const reserved = [
   'rainwater',
   'airgenio',
   'dyp',
+  'dallas',
+  'maxim',
 ];
 
 describe('[04 §4] assembly: namespaces', () => {

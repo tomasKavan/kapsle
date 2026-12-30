@@ -1,0 +1,51 @@
+# Installs the npm tarball and the Debian packages as a user does: docs/dev/design/basics/07-CI.md §1,
+# 03-Testing.md §1.2.9. Not a required check.
+# `npm run test:packages` builds what it installs; KAPSLE_PACKAGES_TARGET says which target to test.
+name: packages
+
+on:
+  pull_request:
+    paths:
+      - tests/e2e/packages/**
+      - packages/main/**
+      - packages/unipi/**
+      - packages/driver-onboard/src/** # ships in @kapsle/unipi
+      - packages/*/package.json
+      - package-lock.json
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  packages:
+    name: ${{ matrix.target }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: debian-12, os: ubuntu-latest }
+          - { target: debian-13, os: ubuntu-latest }
+          - { target: npm-linux, os: ubuntu-latest }
+          - { target: npm-macos, os: macos-latest }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      # The setup action installs socat with apt-get, which macOS lacks.
+      - if: runner.os == 'macOS'
+        run: brew install socat
+      - uses: ./.github/actions/setup
+      - run: npm run build
+      # Without the directory there is nothing to test yet. With it, a missing script fails.
+      - name: Package tests
+        env:
+          KAPSLE_PACKAGES_TARGET: ${{ matrix.target }}
+        run: |
+          if [ -d tests/e2e/packages ]; then
+            npm run test:packages
+          else
+            echo "::notice::no package tests yet"
+          fi

@@ -268,7 +268,7 @@ A role names a source by its `DeviceType` alone, never a driver kind: a kind alr
 A role with `max` above 1 takes several sources that together make **one** physical device — a chandelier on two relays, one temperature averaged from three probes. Separate lights stay separate devices, tied together by a rule (20). With several sources:
 
 - `reachable` needs every one (§5.2).
-- A `SET` goes to each. If any throws `SourceUnreachable`, the answer is `unreachable` and nothing is rolled back — the same as rules (20 §5.3).
+- A `SET` goes to each. When all fail in the same way, that is the answer (below); when only some fail, or they fail in different ways, it is `timeout`, because a part may have been applied. Nothing is rolled back — the same as rules (20 §5.3).
 - How the sources combine into one value — on only when both relays are, an average — is the template's, and it states it.
 
 A template may declare no roles: its device is virtual, assembled from nothing — the built-in `timer` template for `TimerRelay` (21-05 §3) — and is always `reachable` (§5.2).
@@ -281,7 +281,13 @@ A template may declare no roles: its device is virtual, assembled from nothing �
 
 Handlers answer from memory, the way every driver does (01): `assemble()` subscribes to the source fields it needs and emits on its own bound fields as they change, so `onGet` reads the last known value, never a round trip. A `switch-from-di` template turns `input`'s edges into `switch` values using its own settings (21-03 §3); a `dimmable-from-dali` template's `level` reads `gear`'s own `intensity` (18 §9.1) and its `onSet` forwards a write to it (21-01 §3.4).
 
-A `SET` forwarded to a source that can't take it — not up, not answering — throws `SourceUnreachable` (09 §3.6) and is answered `unreachable`. It is never queued and replayed later.
+A forwarded `SET` that fails throws one of the errors of 09 §3.6. It is never queued and replayed later.
+
+| The source | The handler throws | `SET` answers |
+|---|---|---|
+| is not up, or answers `unreachable` | `SourceUnreachable` | `unreachable`: the write was not sent |
+| answers `timeout`, does not answer before the deadline, or its link drops while the write waits | `SourceTimeout` | `timeout`: it may have been applied |
+| answers `bad-payload` | `RejectedPayload` | `bad-payload`: the source refused it |
 
 Each built-in `DeviceType` (§2) ships with the templates its own built-in source drivers warrant — listed per type in the 21 index — and a template is itself a `home-template` plugin (04 §5.2; `{ "kind": "home-template", "id": "dimmable-from-dali", … }`), so a driver plugin for hardware this driver doesn't know about yet can ship its own template for an existing `DeviceType` without touching this package — the rainwater driver ships `valve-from-rainwater-supply` for `WaterValve` (21-11 §3). It gets that `DeviceType` from `home.deviceType`; it never rebuilds one under the same kind (09 §3.6).
 
@@ -442,7 +448,7 @@ This driver runs one Matter controller, on its own fabric, built on matter.js. I
 
 - Values come from the node's matter.js subscription; `onGet` answers the last value reported.
 - A `SET` or call sends the mapped command and answers once the device acks it. A `SET` stores and emits the requested value at once — the target, not the values on the way there, the same as a DALI gear (18 §10). Only a field that moves on its own (`move` on a light) changes step by step.
-- No session, or no ack before the deadline → `SourceUnreachable` (`unreachable`). A Matter status error → `RejectedPayload` (`bad-payload`), the status in `detail`.
+- No session → `SourceUnreachable` (`unreachable`). No ack before the deadline → `SourceTimeout` (`timeout`): the device may have applied it. A Matter status error → `RejectedPayload` (`bad-payload`), the status in `detail`.
 - A value reported `null` — a sensor with no measurement yet — makes the device not `reachable` (§5.2); the field keeps its last value.
 - `identify` is bound when the endpoint has the Identify cluster.
 - At commissioning, `name` is copied from `NodeLabel` (else `ProductName`), `fixedLabels` from FixedLabel, `product` from (Bridged)BasicInformation. From then on they are this driver's — never written back to the device, never refreshed from it.
@@ -471,7 +477,7 @@ interface RemoteOverrides {        // this PLC's own, written through updateDevi
 - This driver is a client of the remote's WS API and owns that connection (01 §7).
 - **Version.** The WS API's hello carries the remote's `kapsleVersion` (33, 17 §3). This driver supports one range of it, `{ min, max }`, fixed in code. Out of range, the link stays down and `listRemotes` reports `incompatible`; nothing is imported. In range, a device whose kind is unknown here, or fails `matchesDeviceType` (09 §5), is not imported.
 - **Import.** It follows the remote driver's introspection (09 §6) and imports every device that is `exposed` there, of any origin — automatically, no picking. Loops and duplicates are the admin's to avoid, with `exposed`: two PLCs importing each other's imports, or one device bridged to Matter by two PLCs.
-- **Binding.** An imported device binds the `DeviceType` the remote reports. Values come from one `SUBSCRIBE` on the remote device's tail, plus one `getAll` each time the link comes up (§2.2); `onGet` answers the last value the link delivered. A `SET` or call — `name` and `userLabels` included — is forwarded and the remote's answer passed through; one that can't reach the remote answers `unreachable` (§3). `identify` is bound when the remote device has it.
+- **Binding.** An imported device binds the `DeviceType` the remote reports. Values come from one `SUBSCRIBE` on the remote device's tail, plus one `getAll` each time the link comes up (§2.2); `onGet` answers the last value the link delivered. A `SET` or call — `name` and `userLabels` included — is forwarded and the remote's answer passed through; one that can't reach the remote answers `unreachable`, one whose link drops before the answer `timeout` (§3). `identify` is bound when the remote device has it.
 - **Mirrored, except overrides.** Values, `name`, `userLabels` and `info` are the remote's. `exposed` and `controllable` are the remote's, changed by `overrides`:
 
   ```
@@ -667,7 +673,7 @@ Tier 1, against fixture drivers (no hardware) that each expose a handful of `bin
 - `updateDevice` changing `sources` or `settings` re-binds under the same tail and kind; changing only `name`/labels/tags never re-binds.
 - `removeDevice` unbinds the device and deletes its `DeviceRecord`; a later `configure()` never re-creates it.
 - Hierarchy: `listDevices()` reports a device's own `groupId` unchanged by anything except `updateDevice`; removing a `Group` a device still references is rejected, never silently orphaning the reference.
-- `SET` on a `local` device whose source is down answers `unreachable`, never `internal-error`; once the source returns, the write is not replayed.
+- `SET` on a `local` device whose source is down answers `unreachable`, never `internal-error`; once the source returns, the write is not replayed. A source that answers `timeout` or `bad-payload` gives the same answer; one that does not answer before the deadline gives `timeout`.
 - `origin`, `exposed` and `controllable` reflect the record; `updateDevice` changing either flag persists before it emits.
 - Hierarchy: `createZone` with a known id answers `duplicate-zone`; a `parentId` making a cycle answers `zone-cycle`; removing a zone a room or zone still points to answers `in-use`; `hierarchyRev` grows on every node change, on a device's `groupId` change and on an attached node following its remote; an attached room under a local zone other than its remote zone is listed in `warnings`.
 - Tails: a removed device's number is never reused; tails are unchanged after a restart and after `updateDevice`.
@@ -677,7 +683,7 @@ Tier 1, against fixture drivers (no hardware) that each expose a handful of `bin
 - Forms: `listTemplates` answers a `form` whose `sources` hold one ref array per role, kinds taken from `types`, and whose `settings` carry the template's defaults; `createDevice` without `settings` stores every default; a 0–1 role may be omitted.
 - Bundles: `createBundle` on a fixture `iaq-unipi` anchor creates one device per non-null member, each with `bundle` set, in one KV `batch`; a member failing its form creates nothing; an anchor the bundle refuses answers `invalid-anchor`; removing the last member removes the bundle; `removeBundle` with `keep` clears `bundle` on every member.
 - `$refs`: `home.device` lists only devices of the filtered kinds, with `name` and hierarchy path; `home.source` lists only devices of `config.local` drivers, plus this driver's own for a `home.*` kind.
-- Several sources: a 1–4 role accepts 1–4 addresses and answers `invalid-sources` for 0 or 5; `reachable` is false while any source is down; a `SET` with one source unreachable answers `unreachable`, and the other source keeps the write.
+- Several sources: a 1–4 role accepts 1–4 addresses and answers `invalid-sources` for 0 or 5; `reachable` is false while any source is down; a `SET` with one source unreachable answers `timeout`, and the other source keeps the write; with every source unreachable it answers `unreachable`.
 - `manage` is one bound device of kind `home.Manage`; each method answers at `home:manage.<method>` and takes one args struct.
 
 **Tier 2/3 (E2E)** — cases that join modules or touch a transport:
@@ -686,7 +692,7 @@ Tier 1, against fixture drivers (no hardware) that each expose a handful of `bin
 
 - Matter: commissioning a node with N mapped endpoints creates N bound devices, plus an unbound record per unknown endpoint; an endpoint leaving the PartsList becomes `missing` and keeps its record; a bridged endpoint returning under a new number with the same `uniqueId` returns to `ok` on its old tail; `unpair` of an unreachable node answers `decommissioned: false` and removes its records.
 - Matter, restart: the controller's storage restores from KV and the paired nodes reconnect without pairing again.
-- Matter binding: a `SET` answers after the ack with the requested value and emits it at once; with no session it answers `unreachable`; a Matter status error answers `bad-payload`; a `null` report makes the device not `reachable`; `identify` is bound exactly when the endpoint has Identify; a `name` set here is never written to the device.
+- Matter binding: a `SET` answers after the ack with the requested value and emits it at once; with no session it answers `unreachable`, with no ack before the deadline `timeout`; a Matter status error answers `bad-payload`; a `null` report makes the device not `reachable`; `identify` is bound exactly when the endpoint has Identify; a `name` set here is never written to the device.
 - Remote: only `exposed` devices are imported, of any origin; a device the remote drops or stops exposing becomes `missing`; `updateDevice` on an imported device answers `read-only` for anything but `overrides`; `overrides.exposed` replaces the remote's value, `overrides.controllable: false` disables control and `true` answers `bad-payload`; `SET name` reaches the remote; with the link down, `reachable` is false and `SET` answers `unreachable`.
 - Remote, version: a remote whose `kapsleVersion` is out of range is `incompatible` and nothing is imported; a device whose kind fails `matchesDeviceType` is skipped.
 - Remote, hierarchy: an attached room and its groups answer `read-only` to any change; an imported device in an attached group is listed there, otherwise under its `overrides.groupId`.

@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+import type { FileOnly } from './checked-file.js';
+import { hexByte } from './hex-byte.js';
 import { localizedText } from './localized-text.js';
 import type { UnresolvedDefinition } from './unresolved-definition.js';
 
@@ -8,7 +10,7 @@ const positive = z.int().positive();
 
 const identifies = z.strictObject({
   models: z.exactOptional(z.array(z.string())),
-  boardCodes: z.exactOptional(z.array(z.string().regex(/^[0-9A-Fa-f]{2}$/))),
+  boardCodes: z.exactOptional(z.array(hexByte)),
   hardwareId: z.exactOptional(natural),
   minFirmware: z.exactOptional(natural),
 });
@@ -41,9 +43,6 @@ const feature = z
     labels: z.exactOptional(z.array(z.string())),
   })
   .catchall(z.json());
-
-// The keys of the file that are no part of the result.
-type FileOnly = { schema?: 1; provenance?: unknown };
 
 /** The shape of a definition file (38 §3). */
 export const definitionSchema: z.ZodType<UnresolvedDefinition & FileOnly> = z.strictObject({
