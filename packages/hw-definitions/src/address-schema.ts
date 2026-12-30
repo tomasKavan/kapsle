@@ -1,6 +1,12 @@
 import { z } from 'zod';
 
-import type { WrittenAddresses, WrittenTag, WrittenValue } from './written-value.js';
+import type {
+  WrittenAddresses,
+  WrittenDerivedTag,
+  WrittenFixedTag,
+  WrittenTag,
+  WrittenValue,
+} from './written-value.js';
 
 const natural = z.int().nonnegative();
 const positive = z.int().positive();
@@ -48,6 +54,15 @@ export const valueSchema: z.ZodType<WrittenValue> = z.strictObject({
 export const tagSchema: z.ZodType<WrittenTag> = z.strictObject({
   ...spaces,
   options: z.array(option),
+});
+
+/** The tag of a union without a tag register, as written (38 §4). */
+export const fixedTagSchema: z.ZodType<WrittenFixedTag> = z.strictObject({ fixed: z.string() });
+
+/** The tag of a union that follows a value, as written (38 §4). */
+export const derivedTagSchema: z.ZodType<WrittenDerivedTag> = z.strictObject({
+  zero: z.string(),
+  nonZero: z.string(),
 });
 
 /** The one address of a `method` field (38 §4). */

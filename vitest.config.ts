@@ -43,15 +43,17 @@ const COVERAGE_FLOORS = {
 
 const ENFORCED_FLOORS: readonly (keyof typeof COVERAGE_FLOORS)[] = [
   '**/packages/hw-definitions/src/**',
+  '**/packages/modbus-kit/src/**',
   '**/packages/module-sdk/src/**',
   '**/packages/driver-kit/src/**',
+  '**/packages/driver-modbus-io/src/**',
   '**/packages/main/src/**',
 ];
 
 export default defineConfig({
   test: {
     // One project per package (each packages/*/vitest.config.ts names its tiers), and the E2E
-    // simulator tests, which `npm test` and `npm run coverage` leave out.
+    // simulator and package tests, which `npm test` and `npm run coverage` leave out.
     projects: [
       ...readdirSync(PACKAGES_DIR, { withFileTypes: true })
         .filter((entry) => entry.isDirectory())
@@ -64,6 +66,11 @@ export default defineConfig({
         extends: './tests/e2e/vitest.config.ts',
         root: './tests/e2e',
         resolve: { alias: SOURCE_ALIAS },
+      },
+      // No source alias: the package tests install built tarballs.
+      {
+        extends: './tests/e2e/packages/vitest.config.ts',
+        root: './tests/e2e/packages',
       },
     ],
     passWithNoTests: true,

@@ -257,7 +257,7 @@ bypass on ── bypassLeadS ──► mains open ── … ──► mains clo
 ```
 
 - Without `bypass` configured the mains valve opens at once.
-- **Bypass unreachable** — the link down, the endpoint not matching (09 §3.12), a `SET` answering `unreachable` — ⇒ no mains refill, no exception: `refillFromMains` doesn't start; a running one closes the mains valve and ends. `alarm.bypass` is true while unreachable. A refill starts again when it comes back (§5.1).
+- **Bypass unreachable** — the link down, the endpoint not matching (09 §3.12), a `SET` answering `unreachable` or `timeout` — ⇒ no mains refill, no exception: `refillFromMains` doesn't start; a running one closes the mains valve and ends. `alarm.bypass` is true while unreachable. A refill starts again when it comes back (§5.1).
 - **`mainsMaxS`**, counted from the mains valve opening: the valve closes, `alarm.refillFailed` turns true, and no mains refill starts until `ack`. The lock is saved in KV (§8).
 - The bypass goes off after `bypassLagS` whenever the mains valve closes, for any reason.
 

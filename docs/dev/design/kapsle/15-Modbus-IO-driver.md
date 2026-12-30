@@ -68,9 +68,34 @@ Each unit is a level-1 group (12 §4, 09 §3.8) labelled `Unit <unit> · <defini
 
 ## 5. Serial timing and the shared-bus budget
 
-Wire time dominates here in a way it never does for `14`'s Modbus-TCP-to-loopback case, and that difference is this driver's own to manage, not `11`'s or `12`'s. Per research/08: a 10-register block at the Unipi default of 19200 baud, 8N1 costs ~17 ms of wire time plus t3.5's own ~2 ms of mandatory inter-frame silence — already handled by `11`'s `ModbusTransport`, never reimplemented here. What `11`'s per-line mutex does *not* do is add up: with M units sharing one line, `cycle time ≈ Σ (transaction + t3.5)` over every scanned block on that line — four `xS11`s at 19200 baud round-robin to ~77 ms; eight to ~154 ms.
+Wire time dominates here in a way it never does for `14`'s Modbus-TCP-to-loopback case, and that difference is this driver's own to manage, not `11`'s or `12`'s. Per research/08: a 10-register block at the Unipi default of 19200 baud, 8N1 costs ~17 ms of wire time plus t3.5's own ~2 ms of mandatory inter-frame silence — already handled by `11`'s `ModbusTransport`, never reimplemented here. What `11`'s per-line mutex does *not* do is add up what the units of one line cost together. This driver does, because it sees every unit configured on its line.
 
-That sum is this driver's own responsibility to compute and report, because only it can see every unit configured on its own line at once. At `configure()`, once every configured unit's `definition` has resolved (§2) — before any handshake, since block layout is a static fact of the resolved definition, never something that needs a live read — this driver sums each bound block's per-rate transaction cost across every unit on the line, and reports the resulting per-line cycle time at startup. The reason this matters beyond a diagnostic number: the factory-default section master watchdog timeout is 2500 ms (research/06 §2.8), and a bus saturated by scanning starves a healthy unit's own MWD refresh into firing — issue #123's own failure, quantified. Following research/08 §6's target, this driver warns when the computed cycle time exceeds 25% of the shortest MWD timeout, and also warns when the bus load (wire time ÷ cycle time) exceeds 50%. The master watchdog stays off: nothing in 12/14/15 refreshes it, so enabling it is a site decision outside this driver. The 25% check uses the shortest MWD timeout assumed across the line's configured units — "assumed" because the driver knows only each definition's factory-default `timeoutMs`, never a live device's currently-configured one; a value changed at runtime through `unipi.sectionWatchdog.timeoutMs` (12 §11.2) can invalidate this check silently, and that residual gap is left as an operational note, the same tier `14 §7` leaves its own single-client question at.
+At `configure()`, once every `definition` has resolved (§2) and before any handshake, it computes two figures and logs them:
+
+```text
+cost(block) = nominal time of its read (11 §4) + t3.5 (11 §2)
+cycle time  = Σ cost(block)                          every block of every configured unit, once
+bus load    = Σ cost(block) ÷ period of its rate     the share of time the line is busy with scans
+```
+
+```text
+one unit, one 10-register block at fast (200 ms), one at slow (5000 ms), 19200 baud, 8N1
+cost       = 17.2 + 2.0              = 19.2 ms
+cycle time = 2 × 19.2                = 38.4 ms
+bus load   = 19.2/200 + 19.2/5000    = 10 %
+```
+
+It logs a warning, and never refuses to start, when:
+
+- **the cycle time is over 625 ms** and a unit of the line binds `unipi.sectionWatchdog` (12 §11.2). That is 25 % (research/08 §6) of 2500 ms, the factory default of the master watchdog timeout (research/02 §4.8). A line saturated by scans can starve the refresh of a healthy unit's watchdog until it fires (issue #123 of EVOK).
+- **the bus load is over 50 %.**
+
+Rules:
+
+- Both figures are computed once and count every configured unit: they describe the line with all units up. A unit whose handshake fails later (§9) does not change them.
+- Only `modbus-rtu` has them. The other transports give no baud rate, so nothing is computed and nothing warns.
+- 2500 ms is a constant of this driver; a definition has no key for it. A timeout changed on the unit, for example through `unipi.sectionWatchdog.timeoutMs`, is not seen.
+- The master watchdog stays off: nothing in 12/14/15 refreshes it, so enabling it is a site decision outside this driver.
 
 Raising the baud rate past 19200 is the single biggest lever available (research/08 §3: up to 4.2× at 115200) but is a site decision, never something this driver negotiates or auto-tunes — `transport.baudRate` is a plain config value, and the KB's own advice (lowest baud adequate for the EMC environment) is the installer's call, not this file's to second-guess.
 
@@ -120,11 +145,11 @@ Same two-class split `14 §6` already establishes, restated at the level a share
 
 **Startup-fatal: a `definition`, `handshake`, or custom `kind`/binder that doesn't resolve.** Checked at `configure()`, before any transport opens — a broken install, a typo'd id, or a plugin package genuinely missing. This instance never starts; no partial bind, no degraded unit.
 
-**Runtime-degraded, never fatal: a handshake that fails against live hardware.** A census/hardware-ID mismatch, or the unit simply not answering — either way the unit's device(s) stay registered and answer the generic `unreachable` kind (05 §8), and this driver retries the handshake every 5 s, forever, exactly as `14 §6` states for onboard. The consequence specific to a shared line: the unit's scan loop does not start until `markReady()`, so a degraded unit consumes no cycle-time budget on the bus at all (§5) while it's down. This falls out of the existing mechanism for free; it isn't a separate quarantine this file has to implement.
+**Runtime-degraded, never fatal: a handshake that fails against live hardware.** A census/hardware-ID mismatch, or the unit simply not answering — either way the unit's device(s) stay registered and answer the generic `unreachable` kind (05 §8), and this driver retries the handshake every 5 s, forever, exactly as `14 §6` states for onboard. The consequence specific to a shared line: the unit's scan loop does not start until `markReady()`, so a degraded unit costs the line no scans while it's down; the figures of §5 still count it. This falls out of the existing mechanism for free; it isn't a separate quarantine this file has to implement.
 
 ## 10. Binding and rates
 
-Delegated entirely to `hw-modbus-kit`, identically to `14 §8`: this driver opens one `ModbusTransport` per instance, calls `resolveDefinition(def)` and `bindDefinition(unit, resolved, rates, unitLabel, onChange)` once per unit, runs the handshake loop (§9), calls `markReady()` on success, and holds whatever `BoundDefinition` comes back until `stop()`. The built-in `RateTable` defaults are §5's `{ fast: 200, slow: 5000 }`; config's `rates:` (§2) overrides only the names it names.
+Delegated entirely to `hw-modbus-kit`, identically to `14 §8`: this driver opens one `ModbusTransport` per instance, calls `resolveDefinition(def)` and `bindDefinition(unit, resolved, rates, unitLabel)` once per unit, runs the handshake loop (§9), calls `markReady()` on success, and holds whatever `BoundDefinition` comes back until `stop()`. The built-in `RateTable` defaults are §5's `{ fast: 200, slow: 5000 }`; config's `rates:` (§2) overrides only the names it names.
 
 ## 11. Testing
 
@@ -132,8 +157,8 @@ Tier 1 (`design/basics/03-Testing.md`), against a `FakeModbusTransport` — no s
 
 - Config parse: two `devices:` entries sharing one `unit` on the same line is rejected, naming both; `devices: []` is accepted; an `autogen` key anywhere on a `type: modbus-io` instance is rejected as a parse error, not silently ignored.
 - Definition-resolution fatal: an unresolvable `definition`, `handshake` name, or custom `kind`/binder is rejected at `configure()`, before any transport call, naming which one.
-- Cycle-time budget: a fixture line with several units' worth of fixture blocks computes the expected cycle time; a fixture whose sum exceeds 25% of the shortest fixture unit's factory-default MWD timeout warns at `configure()`, before any handshake runs, and never refuses.
-- Runtime-degraded isolation: one fixture unit whose handshake fails never starts a scan loop and never contributes to the line's cycle time, while a sibling unit on the same line handshakes and binds normally, unaffected.
+- Bus budget (§5): a fixture line of several units, with register and bit blocks at two rates, logs the expected cycle time and bus load at `configure()`, before any handshake runs. A cycle time over 625 ms warns when a unit binds `unipi.sectionWatchdog` and does not when none does; a bus load over 50 % warns in both cases; neither refuses. A `modbus-tcp` and a `modbus-relay` line log no figure and no warning.
+- Runtime-degraded isolation: one fixture unit whose handshake fails never starts a scan loop, while a sibling unit on the same line handshakes and binds normally, unaffected.
 - Extensions vs accessories: a fixture accessory-shaped definition (sensor kinds only) binds with no `unipi.sectionWatchdog` present; a fixture `xG18`-shaped definition (extension unit, accessory kinds) binds identically to any other accessory.
 - Tails: two units of the same fixture definition on one line bind without a duplicate-tail fatal, each under its own `<unit>.` prefix; `<unit>.typeInfo` answers the configured definition while its unit's handshake is still failing.
 

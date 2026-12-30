@@ -4,6 +4,7 @@ import type { CalendarClock, Logger } from '@kapsle/module-sdk';
 import { tryLock } from '@kapsle/plugin-stage';
 
 import { checkGeneration } from './check-generation.js';
+import { isMissing } from './state-files.js';
 
 /** A `.building-*` older than this is left over (04 §9.2: a day). */
 const BUILDING_MAX_AGE_MS = 24 * 60 * 60 * 1000;
@@ -17,9 +18,6 @@ export interface PromoteGenerationInput {
   /** Tells the age of a `.building-*`. */
   readonly calendar: CalendarClock;
 }
-
-const isMissing = (error: unknown): boolean =>
-  error instanceof Error && 'code' in error && error.code === 'ENOENT';
 
 /** `undefined` when there is no such link. */
 async function linkTarget(path: string): Promise<string | undefined> {

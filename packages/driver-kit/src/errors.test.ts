@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { DomainRefusal } from './domain-refusal.js';
 import { RejectedPayload } from './rejected-payload.js';
+import { SourceTimeout } from './source-timeout.js';
 import { SourceUnreachable } from './source-unreachable.js';
 
 describe('the errors a handler throws', () => {
@@ -19,5 +20,16 @@ describe('the errors a handler throws', () => {
       expect(error).toBeInstanceOf(Error);
       expect(classes.map((type) => error instanceof type)).toEqual(classes.map((_, j) => i === j));
     });
+  });
+
+  it('[09 §3.6] SourceTimeout is an Error class of its own that keeps its detail', () => {
+    const timeout = new SourceTimeout('no reply to the write');
+
+    expect(timeout.detail).toBe('no reply to the write');
+    expect(timeout).toBeInstanceOf(Error);
+    for (const other of [RejectedPayload, SourceUnreachable, DomainRefusal]) {
+      expect(timeout).not.toBeInstanceOf(other);
+      expect(new other('locked')).not.toBeInstanceOf(SourceTimeout);
+    }
   });
 });

@@ -27,6 +27,7 @@ import { DomainRefusal } from './domain-refusal.js';
 import type { DriverKit } from './driver-kit.js';
 import { getReturnFields } from './get-return-fields.js';
 import { RejectedPayload } from './rejected-payload.js';
+import { SourceTimeout } from './source-timeout.js';
 import { SourceUnreachable } from './source-unreachable.js';
 
 /** The `driverKit` namespace of the driver kit: all a plugin calls or throws (09 §2). */
@@ -36,6 +37,7 @@ export interface DriverKitLib {
   // errors a handler throws (09 §3.6)
   readonly RejectedPayload: typeof RejectedPayload;
   readonly SourceUnreachable: typeof SourceUnreachable;
+  readonly SourceTimeout: typeof SourceTimeout;
   readonly DomainRefusal: typeof DomainRefusal;
 
   readonly getReturnFields: typeof getReturnFields;
@@ -71,6 +73,7 @@ export const driverKit: DriverKitLib = Object.freeze({
   create: createDriverKit,
   RejectedPayload,
   SourceUnreachable,
+  SourceTimeout,
   DomainRefusal,
   getReturnFields,
   isDriverKitIntrospection,

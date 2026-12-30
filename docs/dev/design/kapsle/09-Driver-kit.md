@@ -18,6 +18,7 @@ interface DriverKitLib {
   // errors a handler throws (§3.6)
   RejectedPayload: typeof RejectedPayload;
   SourceUnreachable: typeof SourceUnreachable;
+  SourceTimeout: typeof SourceTimeout;
   DomainRefusal: typeof DomainRefusal;
 
   getReturnFields: typeof getReturnFields;                                    // §3.7
@@ -198,26 +199,21 @@ A `Device` is mandatory, not an opt-in convenience: there is no separate way to 
 
 ### 3.5. One endpoint, several mutually exclusive shapes — `union`
 
-Some devices genuinely change datatype depending on runtime state — an analog output wired for voltage or current but never both, a digital output that's either a plain bit or a PWM triple. The tail stays fixed either way — `ao1`, `do1` — because the physical channel is one thing regardless of mode; what varies is which arm of a `Values.union` is populated. Introspection (§4) is unaffected by a mode change: it always describes the *whole* union, every variant it could ever take, because that is a static property of the `DeviceType`'s own field — never a per-instance, per-moment thing that would need re-announcing every time the mode flips. What a mode change actually changes is the *value* — plain `GET`/`subscribe` data, exactly the mechanism 05 §7.1 already has for anything else that changes.
+Some devices genuinely change datatype depending on runtime state — an analog output wired for voltage or current but never both, a digital output that's either a plain bit or a PWM duty. The tail stays fixed either way — `ao1`, `do1` — because the physical channel is one thing regardless of mode; what varies is which arm of a `Values.union` is populated. Introspection (§4) is unaffected by a mode change: it always describes the *whole* union, every variant it could ever take, because that is a static property of the `DeviceType`'s own field — never a per-instance, per-moment thing that would need re-announcing every time the mode flips. What a mode change actually changes is the *value* — plain `GET`/`subscribe` data, exactly the mechanism 05 §7.1 already has for anything else that changes.
 
 ```ts
 // AO — one channel, three mutually exclusive value shapes
 const AOValue = Values.union('mode', {
-  voltage10:  Values.struct({ value: Values.uint16({ unit: 'mV', min: 0, max: 10_000, scaler: 1 }) }),
-  voltage2_5: Values.struct({ value: Values.uint16({ unit: 'mV', min: 0, max: 2_500,  scaler: 1 }) }),
-  current20:  Values.struct({ value: Values.uint16({ unit: 'uA', min: 4_000, max: 20_000, scaler: 1 }) }),
+  voltage10:  Values.struct({ value: Values.float32({ unit: 'V',  min: 0, max: 10 }) }),
+  voltage2_5: Values.struct({ value: Values.float32({ unit: 'V',  min: 0, max: 2.5 }) }),
+  current20:  Values.struct({ value: Values.float32({ unit: 'mA', min: 0, max: 20 }) }),
 });
 const AO = channel(AOValue, { subscribe: true });
 
-// DO — bool, or a PWM triple written as one unit (duty/prescaler/cycle are computed together — never three separate writes)
-const PwmValue = Values.struct({
-  duty:      Values.uint16({ min: 0, max: 65_535 }),
-  prescaler: Values.uint16({ min: 0, max: 65_535 }),
-  cycle:     Values.uint16({ min: 0, max: 65_535 }),
-});
+// DO — bool, or a PWM duty; prescaler and cycle are shared by the section, so they are a kind of their own (12 §3)
 const DOValue = Values.union('mode', {
   bool: Values.struct({ value: Values.bool() }),
-  pwm:  Values.struct({ value: PwmValue }),
+  pwm:  Values.struct({ value: Values.uint16() }),
 });
 const DO = channel(DOValue, { subscribe: true });
 ```
@@ -228,7 +224,7 @@ Binding is one `bindDevice()` call, same as any other `channel` wrapped as a sin
 const AODevice = device('AO', { '@': AO });
 kit.bindDevice(tail, AODevice, {
   '@': {
-    onGet: () => this.readCurrentModeAndValue(),                 // { mode: 'voltage10', value: 3200 }
+    onGet: () => this.readCurrentModeAndValue(),                 // { mode: 'voltage10', value: 3.2 }
     onSet: (v) => {
       if (v.mode !== this.hwMode) throw new RejectedPayload(`AO is in ${this.hwMode} mode`);   // §3.6
       this.writeHw(v.value);
@@ -249,9 +245,9 @@ kit.bindDevice(tail, AODevice, {
       "schema": {
         "type": "union", "tag": "mode",
         "variants": {
-          "voltage10":  { "type": "struct", "fields": { "value": { "type": "primitive", "format": "uint16", "unit": "mV", "min": 0, "max": 10000, "scaler": 1 } } },
-          "voltage2_5": { "type": "struct", "fields": { "value": { "type": "primitive", "format": "uint16", "unit": "mV", "min": 0, "max": 2500,  "scaler": 1 } } },
-          "current20":  { "type": "struct", "fields": { "value": { "type": "primitive", "format": "uint16", "unit": "uA", "min": 4000, "max": 20000, "scaler": 1 } } }
+          "voltage10":  { "type": "struct", "fields": { "value": { "type": "primitive", "format": "float32", "unit": "V",  "min": 0, "max": 10 } } },
+          "voltage2_5": { "type": "struct", "fields": { "value": { "type": "primitive", "format": "float32", "unit": "V",  "min": 0, "max": 2.5 } } },
+          "current20":  { "type": "struct", "fields": { "value": { "type": "primitive", "format": "float32", "unit": "mA", "min": 0, "max": 20 } } }
         }
       }
     }
@@ -259,7 +255,7 @@ kit.bindDevice(tail, AODevice, {
 }
 ```
 
-A live `GET`/`subscribe` value tells a client which arm is populated right now — reading `mode` off the decoded value is the only way to check it, since there's no field-level address (§4); a consumer that only cares which mode is active still gets the whole value back and reads `mode` out of it itself. Mode itself is never settable independently of a value in this shape — SET always names both `mode` and the fields that mode needs, atomically, the same discipline §3.1's `channel` SET always had (return exactly `TSet`, never something narrower). A device whose mode change needs its own action distinct from writing a value — one with real switching latency, say — exposes that as a `method` instead (§3.1), never by making `mode` independently settable.
+A live `GET`/`subscribe` value tells a client which arm is populated right now — reading `mode` off the decoded value is the only way to check it, since there's no field-level address (§4); a consumer that only cares which mode is active still gets the whole value back and reads `mode` out of it itself. Mode itself is never settable independently of a value in this shape — SET always names both `mode` and the fields that mode needs, atomically, the same discipline §3.1's `channel` SET always had (return exactly `TSet`, never something narrower). A device whose mode change needs its own action distinct from writing a value — one with real switching latency, say — exposes that as a `method` instead (§3.1), never by making `mode` independently settable. A `reading` has no `SET`, so there is no value to pair with the mode: its mode is a sibling `channel` whose variants have no fields, as `inputMode` of `unipi.ai` (12 §11.1).
 
 ### 3.6. `bindDevice`, `unbindDevice`, and the fatal duplicate
 
@@ -327,7 +323,10 @@ interface DriverKit {
   registerRefType(type: string, ref: RefType): void;                                          // §3.13 — a duplicate type is fatal
   checkRefs(schema: ValueSchema, value: Value): Promise<readonly RefFailure[]>;               // §3.13 — empty ⇒ every ref resolves
   setReachable(tails: readonly Tail[], reachable: boolean): void;                             // §3.15
+  setHealth(state: HealthState, detail?: string): void;                                       // §3.16
 }
+
+type HealthState = 'ok' | 'degraded' | 'offline';   // 05 §3
 ```
 
 `bindDevice` itself stays synchronous, and takes an already-resolved `DeviceType` — resolving one from a `kind` is always a separate, earlier step, never something `bindDevice` does on a caller's behalf. A driver resolves its types in `configure()` — `const DI = await kit.resolveDeviceKind<DI>('DI')`, with `DI` the type the device's package exports by `import type` — and binds afterwards. `12`'s generic walk, resolving a YAML feature's `kind`, is the same call without a type. `resolveDeviceKind` is a thin wrapper over `ctx.plugins.resolve('device', kind)` (04 §6.2, 05 §10). `isDeviceType` is the guard of the `device` kind, which `module-sdk` defines (04 §5.2):
@@ -378,15 +377,27 @@ Every handler's final argument is the `Request` it's answering — `origin`, `de
 
 `handlers` on `bindDevice()` is sugar for the three `on*` calls below it, per field, nothing more — wiring at bind time is convenient when nothing else is going on, but `onGet`/`onSet`/`onCall` still exist on their own for wiring a field after the fact, or from a driver's own `configure()` rather than at the `bindDevice()` call site itself. A handler that doesn't match its field's own shape — `onSet` against a `reading` field, say — is a driver bug driver-kit rejects at `bindDevice()` time, the same `reportFatal` path as a duplicate `tail`, not a silent no-op.
 
-One narrow exception to `onGet`/`onSet` never throwing (§2): a handler may throw `RejectedPayload(detail)` (from `driver-kit`; a plugin takes it and the two below from its kit, §2) specifically to answer `bad-payload` for a structurally valid write its own business state can't accept right now. A `union`-shaped channel's SET naming a mode the device isn't currently in (§3.5) is the motivating case — `Codec.validate` is stateless and can check the payload is *some* known variant but never which one this particular binding currently allows, so that check can only happen inside the handler. Driver-kit's dispatcher answers it `bad-payload`, never `internal-error`.
+One narrow exception to `onGet`/`onSet` never throwing (§2): a handler may throw `RejectedPayload(detail)` (from `driver-kit`; a plugin takes it and the three below from its kit, §2) specifically to answer `bad-payload` for a structurally valid write its own business state can't accept right now. A `union`-shaped channel's SET naming a mode the device isn't currently in (§3.5) is the motivating case — `Codec.validate` is stateless and can check the payload is *some* known variant but never which one this particular binding currently allows, so that check can only happen inside the handler. Driver-kit's dispatcher answers it `bad-payload`, never `internal-error`. An `onCall` may throw it too, for arguments its codec accepts and the method can't: a read of 126 registers (11 §4), a value over the store's limit (10 §3); or when the device refuses the call (12 §8).
 
 A second exception, just as narrow: an `onSet` that forwards the write to a source it doesn't own — another driver's device (§3.11), a networked device — throws `SourceUnreachable(detail)` (from `driver-kit`) when that source can't take the write now. The dispatcher answers `unreachable` (05 §8), never `internal-error`. The write is never queued for later: replaying it once the source returns could act on a state someone has changed meanwhile. A third, for a `channel` that declares `errorKinds` (§3.1): an `onSet` may throw `DomainRefusal(kind)` to refuse a write for a named, business reason — a lock that is already locked, a mode that forbids it. The dispatcher answers `domain-error` with `domainErrorKind: kind`; a `kind` outside the channel's `errorKinds` is a driver bug and answers `internal-error`.
 
+A fourth, from an `onSet` only: `SourceTimeout(detail)` (from `driver-kit`), when the write was sent and nobody can say whether it was applied. The dispatcher answers `timeout` (05 §8). `SourceUnreachable` says that the write was not sent:
+
+```ts
+onSet: async (value) => {
+  const r = await tx.writeSingleCoil({ unitId, address, value });
+  if (r.ok) return value;
+  if (r.kind === 'timeout') throw new SourceTimeout(r.detail);          // SET → timeout
+  if (r.kind === 'unreachable') throw new SourceUnreachable(r.detail);  // SET → unreachable
+  throw new RejectedPayload(r.detail);                                  // the device refused — SET → bad-payload
+}
+```
+
 A read of a device whose source is down answers `unreachable` (05 §8).
 
-These three are the only thrown types the dispatcher recognizes; anything else thrown from `onGet`/`onSet` is still a bug, unchanged from §2.
+These four are the only thrown types the dispatcher recognizes, and from `onCall` only `RejectedPayload`; anything else thrown is still a bug, unchanged from §2.
 
-`onCall`'s three `CallOutcome` shapes are the entire expected-failure channel for a `method` endpoint (§2's "never throws," restated at this layer): resolving `{ok:true, result}` answers a success `Response`; resolving `{ok:false, kind:'domain-error', domainErrorKind, ...}` answers `Response.ok:false, kind:'domain-error'` with that same `domainErrorKind` — driver-kit checks it against the endpoint's own declared `errorKinds` (§3.1) first, and a value outside that set is treated exactly like a handler-shape mismatch above: a driver bug, reported as `internal-error` rather than trusted, since it's data-dependent and can't be caught at `bindDevice()` time the way a shape mismatch can; resolving `{ok:false, kind:'unreachable'|'timeout', ...}` answers that `Response` kind directly, with no `domainErrorKind` — the one place a handler picks a built-in, non-`domain-error` kind itself, because whether the device answered *this* call is exactly the handler's own, synchronous knowledge (05 §8). A handler that actually throws is unchanged from §2: driver-kit's dispatcher catches it, answers `internal-error`, and logs and counts it — nothing above is something the handler opts into, it's the only way any of these three outcomes reach the wire.
+Besides `RejectedPayload`, `onCall`'s three `CallOutcome` shapes are the entire expected-failure channel for a `method` endpoint (§2's "never throws," restated at this layer): resolving `{ok:true, result}` answers a success `Response`; resolving `{ok:false, kind:'domain-error', domainErrorKind, ...}` answers `Response.ok:false, kind:'domain-error'` with that same `domainErrorKind` — driver-kit checks it against the endpoint's own declared `errorKinds` (§3.1) first, and a value outside that set is treated exactly like a handler-shape mismatch above: a driver bug, reported as `internal-error` rather than trusted, since it's data-dependent and can't be caught at `bindDevice()` time the way a shape mismatch can; resolving `{ok:false, kind:'unreachable'|'timeout', ...}` answers that `Response` kind directly, with no `domainErrorKind` — the one place a handler picks a built-in, non-`domain-error` kind itself, because whether the device answered *this* call is exactly the handler's own, synchronous knowledge (05 §8). A handler that throws anything else is unchanged from §2: driver-kit's dispatcher catches it, answers `internal-error`, and logs and counts it — nothing above is something the handler opts into, it's the only way any of these three outcomes reach the wire.
 
 `list`/`find` work per device, never per field — a field handle is reached through its device, `kit.find(tail, DIDevice)?.fields.debounce?.emit(50)`; a field's own tail is `` key === '@' ? tail : `${tail}.${key}` ``. `find` on a field tail answers `undefined`. The typed `find(tail, type)` checks the bound device's `kind` against `type.kind`; a mismatch is a driver bug and throws, never a silent cast. `list`/`find` are driver-kit's own registry, already necessary internally for `$introspect` and for `unbindDevice`'s teardown — exposed so a driver doesn't keep a second, parallel map of what it's already told `bindDevice` about. What `list`/`find` can't replace is a driver's own business data attached to a tail (a DALI ballast's label, say) that was never part of the endpoint table to begin with.
 
@@ -556,7 +567,7 @@ drivers:
 | Version check fails | The link stays down, an error is logged |
 | A handle's check fails | That handle answers `unreachable`, an error is logged; other handles work |
 | Introspection there changes | Followed over the link (§6); each handle is checked again |
-| Write in flight when the link drops | Answers `unreachable`; never re-sent after a reconnect |
+| Write in flight when the link drops | Answers `timeout` — `SourceTimeout` (§3.6): the other PLC may have applied it; never re-sent after a reconnect |
 
 - **The instance owns the connection** (01 §7): one link per `url` per instance, shared by all its handles. Two instances on one PLC have two links.
 - **Not fatal at `configure()`.** The other PLC may be off when this one starts; the link retries in the background, forever.
@@ -597,10 +608,10 @@ await kit.checkRefs(schema, { sources: { button: ['ext1:DI.01', 'ext1:DI.99'] } 
 - A stored id whose object later disappears is the consumer's business (20 §8's `device-removed`), never the schema's.
 
 ```
-UI   → CALL ow1:$refs { type: 'onewire.candidate' }   → [ { id: '28-0316a2794bff', label: 'DS18B20 · new' } ]
-UI   → CALL ow1:store { romId: '28-0316a2794bff' }
+UI   → CALL ow1:$refs { type: 'onewire.candidate' }   → [ { id: '2867C6697351FF', label: 'DS18B20 · new' } ]
+UI   → CALL ow1:store { romId: '2867C6697351FF' }
 ow1  → codec ✓ → checkRefs → has ✓ → adopt
-UI   → CALL ow1:store { romId: '28-ffff' }             → bad-payload "romId: unknown onewire.candidate '28-ffff'"
+UI   → CALL ow1:store { romId: '28FFFF' }              → bad-payload "romId: unknown onewire.candidate '28FFFF'"
 ```
 
 A filter that depends on another field of the same form — a DALI gear on the bus picked above it — is not designed: nothing needs it yet.
@@ -639,6 +650,23 @@ kit.setReachable(['2.ro.01', '2.ai.01'], true);    // the list is [], current va
 - While a device is listed, a `GET` of its `channel` field answers `unreachable` without calling `onGet`, and `emit` on that field sends nothing. A `reading` answers as the driver answers it. `SET` and `CALL` reach the handler as always.
 - On `setReachable(…, true)` the current value of each subscribeable field is emitted, as for a new binding (§7).
 - Following the list is optional. A consumer that doesn't keeps a channel's last value.
+
+### 3.16. Health — the driver as a whole
+
+A driver tells driver-kit its state. Driver-kit serves it on `$health` (05 §3) and keeps `since`.
+
+```ts
+kit.setHealth('ok');                                        // in configure() or start(), before attach()
+// GET OW:$health  → { state: 'ok', since: … }
+kit.setHealth('degraded', 'owserver does not answer');      // emits { state: 'degraded', since: <now>, detail: 'owserver does not answer' }
+kit.setHealth('degraded', 'owserver refuses the connection');   // emits the new detail, `since` stays
+kit.setHealth('ok');                                        // emits { state: 'ok', since: <now> }
+```
+
+- Each call gives the whole value: without `detail` there is none.
+- A call that changes neither `state` nor `detail` emits nothing.
+- Until the first call, a `GET` of `$health` answers `unknown-address`: driver-kit never says `ok` for a driver that did not.
+- What each state means, and combining several sources into one, is the driver's. Example: 18 §7.2.
 
 ## 4. Introspection payload
 
@@ -830,7 +858,7 @@ Tier 1 (unit; `basics/03-Testing.md`), against `driver-kit`'s own fixtures — a
 - Introspection payload (§4): `$introspect` on a fixture driver returns `{driverId, driverTypeName, type: 'driver-kit', form: 'full', generation, kinds, devices}`; each kind appears once in `kinds` however many devices use it; each `KindEntry` lists every declared field, `optional()` ones included; each `FieldEntry` is exactly `shape`/`subscribe`/`effect?`/`schema`/`setSchema?`/`argsSchema?`/`access?`; a device that leaves an `optional()` field unbound lists it in `unbound`; a fixture device with a single `'@'` field still appears as an ordinary `DeviceRef` — assert `codec`/`setCodec`/`argsCodec`/`resultCodec` themselves never leak onto the wire, only their serializable counterparts do.
 - Access marks (§3.2): a field whose type declares no `access` has no `access` in its `FieldEntry`; one that declares marks carries exactly those keys, defaults never filled in — `inClients` included; a fixture driver answers the same call the same way with and without marks.
 - Change log (§3.10): each `bindDevice`/`unbindDevice` raises `n` by one and emits a `DriverKitChange` whose `from` is the previous generation; `GET` with `since` inside the last 16 changes answers one merged `change` (bind then unbind of one tail → `null`); `since` 17 changes back, or with another epoch, answers `full`; a `change` carries a `KindEntry` only for a kind first bound after `from`; `options.since` on another address or method, or malformed, is `bad-payload`.
-- `RejectedPayload` (§3.6): a fixture `onSet` throwing it answers `bad-payload`, never `internal-error`; a fixture `onSet` throwing `SourceUnreachable` answers `unreachable`; any other thrown error from `onGet`/`onSet` still answers `internal-error`, unchanged.
+- `RejectedPayload` (§3.6): a fixture `onSet` or `onCall` throwing it answers `bad-payload`, never `internal-error`; a fixture `onSet` throwing `SourceUnreachable` answers `unreachable`, one throwing `SourceTimeout` answers `timeout`; `SourceTimeout` from `onGet` or `onCall` answers `internal-error`; any other thrown error from `onGet`/`onSet` still answers `internal-error`, unchanged.
 - `DeviceType`/`bindDevice` (§3.4/§3.6): a `primitive`/`array`-shaped `@` declared alongside any sibling field is rejected when the `DeviceType` is built, before any driver binds it; a required field missing from `bindDevice`'s `handlers` is fatal, while the same `DeviceType` binds successfully with only some `optional()` fields supplied; a second `bindDevice()` whose tail falls inside an already-bound device's namespace, outside its declared fields, is fatal; every field handle in one `bindDevice()` call's `BoundDevice` is independently addressable, and `unbindDevice`ing the device's own tail doesn't silently leave a sibling field bound.
 - `list`/`find` (§3.6): `list()` returns one `BoundDevice` per bound device, with only bound fields in `fields`; `find()` on a field tail returns `undefined`; typed `find(tail, type)` with a `type` whose `kind` differs from the bound device's throws.
 - Label (§3.6, §4): a `label` given to `bindDevice` appears on that device's `DeviceRef` in both `full` and `change`; a device bound without one has no `label` key.
@@ -839,10 +867,11 @@ Tier 1 (unit; `basics/03-Testing.md`), against `driver-kit`'s own fixtures — a
 - `returnFields` (§3.7): a strict array naming an unknown field, or a `CALL`-only field, is `bad-payload`; `'*'` on a device with a mixed `GET`/`CALL` sibling set returns every GET-able field and silently skips the `CALL`-only one; `options.returnFields` on `CALL`/`SUBSCRIBE`/`UNSUBSCRIBE` is `bad-payload`; a `SET` naming a sibling echoes its current value in the response without the sibling's own handler ever firing; a sibling read that fails after the write answers `timeout`. On a fixture device with no `'@'`: `GET` with `returnFields` returns only the named fields; `GET` without it, and any `SET`, answer `unknown-address`.
 - `RemoteEndpoint`/`RemoteDevice` (§3.11): `remote`/`remoteDevice` against a fixture driver's own bound device round-trips `get`/`set`/`call` through `field`'s `codec`, never a cast; a `RemoteMethod`'s `call` surfaces a fixture `onCall`'s `domain-error`/`unreachable`/`timeout` arms unchanged; `getFields`/`getAll` issue exactly one request each, via `returnFields`, never one per field, and `getAll`'s result omits a method-shaped field entirely rather than typing it `never`. Compile-time only, never run: a `RemoteDevice<F>` fixture whose `F` has no `'@'` key fails to typecheck on `.get()`, asserted the same way `basics/03-Testing.md` asserts any other type-level contract.
 - `isDriverKitIntrospection`/`isDriverKitChange`/`isDeviceRef`/`isFieldEntry`/`matchesDeviceType` (§5): each guard rejects a malformed or foreign-shaped body without throwing; `isDriverKitIntrospection` rejects a `DeviceRef` whose `kind` is missing from `kinds`; `matchesDeviceType` flags a ref whose `kind` matches but whose kind's field `schema` doesn't, one whose `kind` disagrees outright, and one listing a field the type requires in `unbound`; it matches a schema that differs only in the texts for people and rejects another `unit`, a struct member named `label` included in the comparison; an `optional()` field that is missing or `unbound` matches, one with another schema does not; our `subscribe` without the other side's does not match, the reverse does.
-- The `driverKit` namespace (§2): a fixture plugin that imports no `@kapsle/*` at runtime throws each of the three errors from its kit, and the dispatcher answers as for a built-in.
+- The `driverKit` namespace (§2): a fixture plugin that imports no `@kapsle/*` at runtime throws each of the four errors from its kit, and the dispatcher answers as for a built-in.
 - `followIntrospection` (§6): delivers a `full` first, then each `change` in order; against a fixture source that drops a change, it calls `get(since)` and delivers the merged `change`; after a fixture restart (new epoch), it delivers a `full`.
 - `watchDevice` (§6): calls `onResult` once, immediately; again exactly once when a later answer flips `check`'s result; never re-runs `check` for a `change` that doesn't name its tail; `false` while its tail is in `$unreachable`.
 - Reachability (§3.15): `$unreachable` answers and emits the whole list; a repeated call emits nothing; `unbindDevice` removes the tail; a listed device's channel `GET` answers `unreachable` without calling `onGet`, its reading still answers, a `SET` reaches the handler; back to reachable emits the current values.
+- Health (§3.16): `GET $health` is `unknown-address` before the first `setHealth`, then answers the last value, one set before `attach()` too; a new `state` emits with a new `since`; a new `detail` alone emits with the old `since`; a repeated call emits nothing; a call without `detail` removes it.
 - Refs (§3.13): `$refs` answers `list(filter)`; an unknown type is `bad-payload`; `checkRefs` reports every unresolved ref inside nested structs and arrays, each with its `path`, and nothing for a valid value; with `has` omitted it falls back to `list`, called once per type and filter; registering one type twice is fatal.
 
 ### 8.1. Fakes
@@ -892,7 +921,7 @@ expect(valve.sets).toEqual([{ field: '@', value: true }])
 class FakeRemoteLink implements RemoteLink {
   constructor(opts?: { url?: string; up?: boolean })
   driver(id: DriverId): FixtureDriver                            // the other PLC's driver; created on first use
-  drop(): void                                                   // `up` is false, `onUp` fires; every call answers `unreachable`; a write in flight answers `unreachable` and is not sent again
+  drop(): void                                                   // `up` is false, `onUp` fires; every call answers `unreachable`; a write in flight answers `timeout` and is not sent again
   restore(): void                                                // back up: subscriptions are made again, each subscribed field is read once
   rejectHandle(address: Address): void                           // that handle's check fails: it answers `unreachable`, the others work
 }

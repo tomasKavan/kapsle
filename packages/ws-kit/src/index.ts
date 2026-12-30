@@ -17,6 +17,7 @@ export type { ExtensionContextsOptions } from './extension-contexts-options.js';
 export type { Subscription } from './subscription.js';
 export type { WsExtensionDescriptor } from './ws-extension-descriptor.js';
 export type { WsExtensionPlugin } from './ws-extension-plugin.js';
+export { wsExtensionKind } from './ws-extension-kind.js';
 export { createSessionHost } from './create-session-host.js';
 export { createWsListener } from './create-ws-listener.js';
 export type { HostedExtension } from './hosted-extension.js';

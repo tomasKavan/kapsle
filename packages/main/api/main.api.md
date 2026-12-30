@@ -11,10 +11,12 @@ import type { Clock } from '@kapsle/module-sdk';
 import type { DriverId } from '@kapsle/module-sdk';
 import type { Event as Event_2 } from '@kapsle/module-sdk';
 import type { HostKits } from '@kapsle/module-sdk';
+import type { InstanceKey as InstanceKey_2 } from '@kapsle/module-sdk';
 import type { InstanceKind } from '@kapsle/module-sdk';
 import { Issue } from '@kapsle/module-sdk';
 import type { Level } from '@kapsle/module-sdk';
 import type { Logger } from '@kapsle/module-sdk';
+import type { MainControl } from '@kapsle/module-sdk';
 import type { Manifest } from '@kapsle/module-sdk';
 import type { MessagingHandle } from '@kapsle/module-sdk';
 import type { Millis } from '@kapsle/module-sdk';
@@ -79,10 +81,17 @@ export interface CheckInstancesInput {
     }>;
     readonly log: Logger;
     readonly registry: PluginRegistry;
+    readonly secrets?: Secrets;
 }
 
 // @public
+export function checkNodeVersion(version: string): NodeVersionCheck;
+
+// @public
 export function checkSkeleton(content: Value, source: ConfigSource): Skeleton;
+
+// @public
+export function chooseDirectories(input: DirectoriesInput, fs?: DirectoriesFs): Promise<Directories>;
 
 // @public
 export function computeReloadPlan(oldConfig: ReloadConfig, newConfig: ReloadConfig, registry: PluginRegistry, failed: ReadonlySet<InstanceKey>): ReloadPlan;
@@ -135,7 +144,9 @@ export interface Daemon {
 
 // @public
 export interface DaemonDeps extends LogSinksDeps {
+    readonly calendar?: CalendarClock;
     readonly createRunnerFactory?: (options: RunnerFactoryOptions) => RunnerFactory;
+    readonly exit?: () => void;
 }
 
 // @public
@@ -143,6 +154,7 @@ export interface DaemonOptions extends AssemblePluginsInput {
     readonly configDir: string;
     // (undocumented)
     readonly runtime: RuntimeDirOptions;
+    readonly staticDefault?: Value;
 }
 
 // @public
@@ -173,6 +185,39 @@ export type DaemonStart = {
 };
 
 // @public
+export interface Directories {
+    readonly builtInRoot: string;
+    // (undocumented)
+    readonly configDir: string;
+    // (undocumented)
+    readonly mode: RuntimeMode;
+    // (undocumented)
+    readonly stateDir: string;
+    readonly systemRoot?: string;
+}
+
+// @public
+export interface DirectoriesFs {
+    look(path: string): Promise<'present' | 'missing' | 'denied'>;
+}
+
+// @public
+export interface DirectoriesInput {
+    readonly env: Environment;
+    readonly homeDir: string;
+    readonly packageRoot: string;
+    readonly platform: NodeJS.Platform;
+}
+
+// @public
+export interface DirectoryOwner {
+    // (undocumented)
+    readonly gid: number;
+    // (undocumented)
+    readonly uid: number;
+}
+
+// @public
 export interface Dispatcher {
     close(): Promise<void>;
     readonly messaging: MessagingHandle;
@@ -195,6 +240,7 @@ export interface DriverEntry {
     readonly body: Readonly<Record<string, Value>>;
     // (undocumented)
     readonly run: Placement;
+    readonly runLeftOut?: boolean;
     // (undocumented)
     readonly type: string;
 }
@@ -216,6 +262,9 @@ export type DynamicContent =
 
 // @public
 export type EntrySource = 'static' | 'dynamic' | 'builtin';
+
+// @public
+export type Environment = Readonly<Record<string, string | undefined>>;
 
 // @public
 export const hostKits: HostKits;
@@ -490,6 +539,14 @@ export type MergedConfig = {
 };
 
 // @public
+export type NodeVersionCheck = {
+    readonly ok: true;
+} | {
+    readonly ok: false;
+    readonly message: string;
+};
+
+// @public
 export const packageName: string;
 
 // @public
@@ -562,6 +619,31 @@ export interface ReloadPlan {
 export function resolveUserRoot(stateDir: string): Promise<string>;
 
 // @public
+export function runCommand(input: RunCommandInput, deps?: RunCommandDeps): Promise<number>;
+
+// @public
+export interface RunCommandDeps extends DaemonDeps {
+    readonly directoriesFs?: DirectoriesFs;
+    // (undocumented)
+    readonly runUser?: RunUserDeps;
+    readonly signals?: SignalSource;
+    readonly startDaemon?: (options: DaemonOptions, deps: DaemonDeps) => Promise<DaemonStart>;
+    readonly stderr?: Writable;
+}
+
+// @public
+export interface RunCommandInput {
+    readonly env: Environment;
+    // (undocumented)
+    readonly homeDir: string;
+    readonly kapsleVersion: string;
+    readonly nodeVersion: string;
+    readonly packageRoot: string;
+    // (undocumented)
+    readonly platform: NodeJS.Platform;
+}
+
+// @public
 export interface Runner<Config> {
     commitReload(config: Config, links: readonly DriverId[]): Promise<void>;
     configure(config: Config): Promise<void>;
@@ -569,6 +651,9 @@ export interface Runner<Config> {
     readonly id: string;
     // (undocumented)
     readonly kind: InstanceKind;
+    readonly lastError: string | undefined;
+    onStateChange(cb: () => void): void;
+    readonly pid: number | undefined;
     // (undocumented)
     readonly placement: Placement;
     prepareReload(config: Config, links: readonly DriverId[]): Promise<void>;
@@ -579,6 +664,7 @@ export interface Runner<Config> {
     // (undocumented)
     readonly state: RunnerState;
     stop(): Promise<void>;
+    readonly threadId: number | undefined;
 }
 
 // @public
@@ -594,8 +680,11 @@ export interface RunnerFactory {
 // @public
 export interface RunnerFactoryOptions {
     readonly clock: Clock;
+    readonly configDir: string;
+    readonly mainControl?: MainControl;
     readonly runtimeDir: string;
     readonly sinks: Pick<LogSinks, 'log' | 'write'>;
+    readonly stateDir: string;
 }
 
 // @public
@@ -634,6 +723,57 @@ export type RuntimeDirResult = {
 export type RuntimeMode = 'service' | 'user';
 
 // @public
+export interface RunUserDeps {
+    readonly fs?: RunUserFs;
+    readonly process?: RunUserProcess;
+}
+
+// @public
+export interface RunUserFs {
+    directoryOwner(path: string): Promise<DirectoryOwner | undefined>;
+}
+
+// @public
+export interface RunUserProcess {
+    initgroups(uid: number, gid: number): void;
+    // (undocumented)
+    setgid(gid: number): void;
+    // (undocumented)
+    setuid(uid: number): void;
+    readonly uid: number;
+}
+
+// @public
+export type RunUserResult = {
+    readonly ok: true;
+    readonly uid: number;
+} | {
+    readonly ok: false;
+    readonly kind: 'no-state-dir';
+    readonly path: string;
+} | {
+    readonly ok: false;
+    readonly kind: 'other-user';
+    readonly path: string;
+    readonly owner: number;
+};
+
+// @public
+export interface Secret {
+    readonly owner: InstanceKey_2;
+    readonly value: string;
+}
+
+// @public
+export type Secrets = Readonly<Record<string, Secret>>;
+
+// @public
+export interface SignalSource {
+    // (undocumented)
+    on(signal: 'SIGHUP' | 'SIGINT' | 'SIGTERM', listener: () => void): unknown;
+}
+
+// @public
 export interface Skeleton {
     // (undocumented)
     readonly apis: Readonly<Record<string, ApiEntry>>;
@@ -645,6 +785,12 @@ export interface Skeleton {
 
 // @public
 export function startDaemon(options: DaemonOptions, deps?: DaemonDeps): Promise<DaemonStart>;
+
+// @public
+export function takeRunUser(options: {
+    readonly mode: RuntimeMode;
+    readonly stateDir: string;
+}, deps?: RunUserDeps): Promise<RunUserResult>;
 
 // @public
 export type WireRequest = Omit<Request_2, 'deadline'> & {
@@ -659,10 +805,12 @@ export interface WorkerHandle {
     onExit(cb: (code: number) => void): void;
     // (undocumented)
     onMessage(cb: (msg: Value) => void): void;
+    readonly pid?: number;
     // (undocumented)
     postMessage(msg: Value): void;
     // (undocumented)
     terminate(): Promise<void>;
+    readonly threadId?: number;
 }
 
 // (No @packageDocumentation comment for this package)

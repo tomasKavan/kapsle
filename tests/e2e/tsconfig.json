@@ -5,11 +5,21 @@
     "outDir": "dist",
     "tsBuildInfoFile": "dist/tsconfig.tsbuildinfo"
   },
-  "include": ["harness/**/*.ts", "sim/**/*.ts"],
+  "include": ["harness/**/*.ts", "packages/**/*.ts", "sim/**/*.ts"],
   "references": [
+    { "path": "../../packages/api-ws" },
+    { "path": "../../packages/client" },
+    { "path": "../../packages/client/tsconfig.contract.json" },
     { "path": "../../packages/module-sdk" },
     { "path": "../../packages/driver-kit" },
+    { "path": "../../packages/driver-modbus-io" },
+    { "path": "../../packages/driver-onboard" },
+    { "path": "../../packages/hw-definitions" },
+    { "path": "../../packages/line-kit" },
     { "path": "../../packages/main" },
+    { "path": "../../packages/modbus-kit" },
+    { "path": "../../packages/simulator" },
+    { "path": "../../packages/unipi" },
     { "path": "../../packages/ws-kit" }
   ]
 }

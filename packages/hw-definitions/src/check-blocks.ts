@@ -12,6 +12,9 @@ const LIMITS: Readonly<Record<Space, number>> = {
   discreteInput: 2000,
 };
 
+// Addresses are 0–65535 in each space (38 §3.2, 11 §4).
+const ADDRESS_SPACE = 65_536;
+
 // Each key on its own: a fault in one leaves the checks of the others. `NaN` compares false.
 const lenientBlock = z
   .object({
@@ -24,7 +27,7 @@ const lenientBlock = z
 
 type LenientBlock = z.infer<typeof lenientBlock>;
 
-/** `hw.block` (38 §3.2): a repeated id, a count over the limit, an overlap. */
+/** `hw.block` (38 §3.2): a repeated id, a count over the limit, an end past the space, an overlap. */
 export function checkBlocks(blocks: readonly unknown[]): readonly Issue[] {
   const parsed = blocks.map((block) => lenientBlock.parse(block));
   return parsed.flatMap((block, index) => {
@@ -39,6 +42,9 @@ export function checkBlocks(blocks: readonly unknown[]): readonly Issue[] {
     }
     if (type !== undefined && count > LIMITS[type]) {
       report(`A ${type} block holds at most ${String(LIMITS[type])}`, 'count');
+    }
+    if (block.start + count > ADDRESS_SPACE) {
+      report(`A block ends at address ${String(ADDRESS_SPACE - 1)} at the latest`);
     }
     if (earlier.some((other) => overlap(block, other))) {
       report('Overlaps an earlier block of the same type');

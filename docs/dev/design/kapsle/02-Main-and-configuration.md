@@ -18,7 +18,7 @@ The one property at this level that is not a driver or an api is `main:` — mai
 
 `drivers:` and `apis:` are maps keyed by id. The key is the instance's **identity** — the thing reload compares old and new config on (§7). An id is not a device address and not a display name; renaming one is deletion plus creation, not a rename, and anything keyed on that id (its KV namespace, 10 §2) goes with it. `main` and `bootstrap` are reserved (03): an entry with either as its id or its `type` is a configuration error. `kv` is reserved too, but as an optional entry (§5).
 
-Every instance, driver or api, carries one property `main` itself understands beyond its id: `run`, the placement (01 §3) — `worker_thread` or `child_process`, defaulting to `worker_thread`. An api carries one more: `drivers`, the driver ids it links to (05 §9) — standardized at this level because 01 §9 states it as a rule for every api, not a per-api convention. `drivers` is a list; `'*'` in it stands for every driver in the merged config except `main`, which is linked only by name (05 §9). A driver's equivalent is never a generic key here; it comes from that driver's own descriptor (§6, 05 §9), because what it needs to say alongside a peer's id is the driver's own business. Everything else under an instance's key is that module's own schema, validated by that module's own rules (§7), never `main`'s.
+Every instance, driver or api, carries one property `main` itself understands beyond its id: `run`, the placement (01 §3) — `worker_thread` or `child_process`, defaulting to `worker_thread`, and to `child_process` for an instance with a serial line (§9). An api carries one more: `drivers`, the driver ids it links to (05 §9) — standardized at this level because 01 §9 states it as a rule for every api, not a per-api convention. `drivers` is a list; `'*'` in it stands for every driver in the merged config except `main`, which is linked only by name (05 §9). A driver's equivalent is never a generic key here; it comes from that driver's own descriptor (§6, 05 §9), because what it needs to say alongside a peer's id is the driver's own business. Everything else under an instance's key is that module's own schema, validated by that module's own rules (§7), never `main`'s.
 
 ```yaml
 # /etc/kapsle/config.yaml
@@ -191,14 +191,14 @@ Startup is one sequence, run once, in order:
 
 1. **Assemble the plugin manifest** (04 §6.1) — built-ins and plugins alike, one mechanism. Before it, a staged plugin generation becomes current (04 §9.2).
 2. **Read** `/etc/kapsle/config.yaml` — with `main.dynamicConfig`, also the dynamic file and the secrets file (03). A missing dynamic file is an empty one.
-3. **Check the skeleton** — `main`'s own value types, checked binding (06 §5.1). The top level holds `main:`, `drivers:` and `apis:` only; `drivers:`/`apis:` are maps keyed by id. Each entry splits into its **head** — `type`, `run` and, for an api, `drivers` — and its **body**, everything else. Only the head is `main`'s; the body is the module's (step 4). `main.bootstrap` splits the same way: `enabled` is `main`'s, the rest is api-bootstrap's (03).
+3. **Check the skeleton** — `main`'s own value types, checked binding (06 §5.1). The top level holds `main:`, `drivers:` and `apis:` only; `drivers:`/`apis:` are maps keyed by id. Each entry splits into its **head** — `type`, `run` and, for an api, `drivers` — and its **body**, everything else. Only the head is `main`'s; the body is the module's (step 4). `main.bootstrap` splits the same way: `enabled` is `main`'s, the rest is api-bootstrap's. Unlike a head, `enabled` is also passed on: while it is not `off`, `main` checks and hands over the two together as the config of the bootstrap api (03 §6.1).
 
    ```ts
    const ID = '^[A-Za-z0-9_-]+$';                    // every key under drivers:/apis: — 'main' and 'bootstrap' are reserved (03)
 
    const InstanceHead = Values.struct({
      type: Values.string(),
-     run: Values.string({ enumValues: ['worker_thread', 'child_process'], default: 'worker_thread' }),
+     run: Values.string({ enumValues: ['worker_thread', 'child_process'], default: 'worker_thread' }),   // left out with a serial line: 'child_process', set in step 4 — §9
      drivers: Values.optional(Values.array(Values.string({ pattern: '^([A-Za-z0-9_-]+|\\*)$' }))),   // apis only; '*' — 05 §9
    });
 
@@ -238,7 +238,7 @@ Startup is one sequence, run once, in order:
 
    **What the check covers:** everything that needs only the config itself — types, ranges (a port 1–65535), required fields, `rules`. `configure()` rejects only what needs the world: a file that must exist, a port that must be free, a peer that must answer. Example: `port: 70000` is an issue of `kapsle config check`; `port: 502` already in use is a `configure()` failure.
 
-   Two value types, each owning exactly its own keys — the head `main`'s, the body the module's — never one merged one. `main` never sees what is inside `body` beyond its issues. In a dynamic entry, a `sensitive` member holds a secret ref; `main` puts the stored value in its place before this step (03). For a driver, its declared links come from that parsed `config` itself — `module.declaredLinks?.(config)` (05 §9) — never from a key `main` reads directly, the way an api's `drivers` list already was; a nested plugin's `declaredLinks` join them (04 §8). Two checks are `main`'s, because a module's `rules` never sees its id (§5): an entry `kv` with a `type` other than `kv-store`, and a `kv-store` under another id without `path`.
+   Two value types, each owning exactly its own keys — the head `main`'s, the body the module's — never one merged one. `main` never sees what is inside `body` beyond its issues. In a dynamic entry, a `sensitive` member holds a secret ref; `main` puts the stored value in its place before this step (03). For a driver, its declared links come from that parsed `config` itself — `module.declaredLinks?.(config)` (05 §9) — never from a key `main` reads directly, the way an api's `drivers` list already was; a nested plugin's `declaredLinks` join them (04 §8). Two checks are `main`'s, because a module's `rules` never sees its id (§5): an entry `kv` with a `type` other than `kv-store`, and a `kv-store` under another id without `path`. A third is the placement of a serial line (§9), because `rules` never sees `run`.
 
 5. **Resolve cross-instance concerns** no single module can see on its own (§9) — merging the two files (§4), where an id in both is an issue on the dynamic entry; expanding every api's `'*'` (05 §9); adding the `kv` default and its implicit links (§5); assembling the full `instanceId → DriverId[]` link topology from every api's `drivers` and every driver's `declaredLinks`, and validating it (05 §9): every referenced id exists in `drivers:` or is `main` (03), and a cycle is fatal.
 6. **Spawn, configure, start — three passes, not one.** For every instance: `runnerFactory.spawn(module, kind, id, type, run, links, manifest)` — `manifest` is the whole plugin manifest from step 1, identical for every instance (04 §6.1, §6). Once every instance is spawned: `runner.configure(config)` for every instance, awaiting all of them. Only once every instance is configured: `runner.start()` for every instance (§8, 05 §10). The `main` driver is always one of them, and the bootstrap api one more when `main.bootstrap.enabled` is not `off`; neither is an entry in either file (03). `kv` is always one too (§5), and its `configure` resolves before any other instance's begins.
@@ -262,14 +262,14 @@ A left-out entry stays in its file, and `main:config` shows it with its issues (
 
 ### 7.1. Reload
 
-**Reload repeats steps 2 through 5 against the files as they are now.** It is triggered by `systemctl reload` (basics/01 §3.3.1), or by an apply through the `main` driver, right after `main` wrote the dynamic file (03 §3.1). A failure anywhere in those steps — a file no longer parses, an instance's body no longer fits its module's schema — rejects the reload outright: a caught, handled decision, not a thrown exception that could take `main` down. Every running instance is left exactly as it was; reload either replaces the whole config or changes nothing, never partially. **One exception: an entry already left out (§7) and not changed by this reload stays left out** and does not reject it; every entry the reload adds or changes must be valid.
+**Reload repeats steps 2 through 5 against the files as they are now.** It is triggered by `systemctl reload` (basics/01 §3.3.1), or by an apply through the `main` driver, right after `main` wrote the dynamic file (03 §3.1). A failure anywhere in those steps — a file no longer parses, an instance's body no longer fits its module's schema — rejects the reload outright: a caught, handled decision, not a thrown exception that could take `main` down. Every running instance is left exactly as it was; reload either replaces the whole config or changes nothing, never partially. `main:config` still shows the files as read, with the issues (03 §2.3). **One exception: an entry that the last start or successful reload left out (§7), and that is written as it was then, stays left out while it has an issue** and does not reject it. Every other entry must be valid, also one that an earlier, rejected reload has read already.
 
 Once steps 2 through 5 succeed, the new config **is** current — from here on `main` compares against it, whatever happens next to any individual instance. Applying it to the running instances is two rounds, not one, run as a barrier: every id's prepare completes before any id's commit begins. This is what keeps two drivers exchanging a shared transport safe — whichever one is giving it up has released it in prepare, before the one gaining it can acquire anything in commit, and `main` never has to know the two are related to get that ordering right.
 
 **Prepare**, for every id:
 
 - **absent from the new config** (removed) → `runner.stop()`. Its resources are gone; nothing about it survives into commit.
-- **present in both, `run` or `type` changed, or `runner.state` is `failed`** (replaced) → `runner.stop()`, whatever else changed or did not. A new instance is spawned in commit; dependents reconnect (05 §11). So every reload retries what has failed, and a failed instance is never reloaded in place. The next three cases are for an instance that is not `failed`, with the same `run` and `type`.
+- **present in both, `run` or `type` changed, or `runner.state` is `failed`** (replaced) → `runner.stop()`, whatever else changed or did not. A new instance is spawned in commit; dependents reconnect (05 §11). So every reload retries what has failed, and a failed instance is never reloaded in place. `run` is compared as §9 resolves it: with no `run` in the entry, a transport changed from TCP to serial replaces the instance. The next three cases are for an instance that is not `failed`, with the same `run` and `type`.
 - **present in both, `isConfigEqual` true, same resolved links** → untouched. Not part of this reload at all.
 - **present in both, `isConfigEqual` true, resolved links changed** (links-only: an api with `'*'`, a driver added or removed) → `runner.relink(links, 'prepare')` closes the links no longer needed; the instance itself is untouched.
 - **present in both, `isConfigEqual` false** → `runner.prepareReload(newConfig, links)` (§8). What that actually does is the runner's decision, not `main`'s: call the instance's own `prepareReload` if it has one, do nothing yet if it only has `reload`, or stop it outright if it has neither — three different outcomes behind one call.
@@ -338,7 +338,7 @@ interface RunnerFactory {
 
 What `spawn` actually does is the one place placement matters — and now that only two placements exist, both share one description with a single difference at the bottom. `config` reaches an instance only through `configure`, never through `spawn` — `createInstance` takes just `ctx` (02 §6), so `ctx` (including its messaging handle, wired from `links`, and the plugin manifest above) has to exist before construction, not after.
 
-`spawn` starts the hosting environment — a `worker_threads.Worker` for `worker_thread`, a forked process for `child_process` — running a small bootstrap, code living in `main`'s own package, never the module's, and attaches an `'error'`/`'exit'` listener to it (05 §12 — this is how `main` finds out about a crash it didn't ask for). The bootstrap receives `{ kind, type, id, links, manifest, stateDir }` over `postMessage` (worker) or the fork's IPC channel (child process) — the module still a manifest entry, not yet resolved — resolves `(kind, type)` to its `ModuleDescriptor` through its own `PluginRegistry` (04 §6.2, the same mechanism, running inside the worker/child, built from `manifest`), wires its own `ctx` — `ctx.id`, `ctx.type` and `ctx.stateDir` as received, `ctx.plugins`, that same `PluginRegistry` (05 §10) — from `links` and `manifest` (a driver's bootstrap binds its listening socket, 05 §11), and constructs the `ModuleInstance` there. `stateDir` is the same for every instance, so the factory is created with it and `spawn` does not take it. Every subsequent `Runner` method but `setDaemonLogFile` and `setPrivateLinks` sends a message and awaits the matching reply. The checked body and the lifecycle results cross as plain data (§6), first at `configure`, never at `spawn`; the bootstrap decodes the body to `Config` before calling the instance. Only the underlying transport differs between the two — `postMessage` versus the fork's IPC — the bootstrap and resolution step are otherwise identical.
+`spawn` starts the hosting environment — a `worker_threads.Worker` for `worker_thread`, a forked process for `child_process` — running a small bootstrap, code living in `main`'s own package, never the module's, and attaches an `'error'`/`'exit'` listener to it (05 §12 — this is how `main` finds out about a crash it didn't ask for). The bootstrap receives `{ kind, type, id, links, manifest, stateDir, configDir }` over `postMessage` (worker) or the fork's IPC channel (child process) — the module still a manifest entry, not yet resolved — resolves `(kind, type)` to its `ModuleDescriptor` through its own `PluginRegistry` (04 §6.2, the same mechanism, running inside the worker/child, built from `manifest`), wires its own `ctx` — `ctx.id`, `ctx.type`, `ctx.stateDir` and `ctx.configDir` as received, `ctx.plugins`, that same `PluginRegistry` (05 §10) — from `links` and `manifest` (a driver's bootstrap binds its listening socket, 05 §11), and constructs the `ModuleInstance` there. `stateDir` and `configDir` are the same for every instance, so the factory is created with them and `spawn` does not take them. Every subsequent `Runner` method but `setDaemonLogFile` and `setPrivateLinks` sends a message and awaits the matching reply. The checked body and the lifecycle results cross as plain data (§6), first at `configure`, never at `spawn`; the bootstrap decodes the body to `Config` before calling the instance. Only the underlying transport differs between the two — `postMessage` versus the fork's IPC — the bootstrap and resolution step are otherwise identical.
 
 **The daemon's log file.** `main` calls `setDaemonLogFile` right after a spawn, when `main.logging.file` is set, and on every runner when a reload changes it (§7.1). Messages arrive in order, so the path is there before `configure` makes the instance. The runner keeps the last path and gives it to a thread or process that `commitReload` starts. On a stopped or lost instance the call does nothing.
 
@@ -359,7 +359,7 @@ The runner tracks its own state per instance (`RunnerState`), which is what make
 
 A `Runner`'s calls to its instance, and everything the instance sends onward to other drivers or apis once running, all travel as the same kind of envelope, whatever carries it underneath — an in-process call, `postMessage`, IPC. What that envelope actually contains — a request, a response, an event — is 05's; this file only needs that a `Runner`'s methods cross *some* channel, and that the channel is opaque to `main`.
 
-The `main` driver's runner carries one channel more, to `main` itself (03). It is the only instance with one.
+The `main` driver's runner carries one channel more, to `main` itself: `ctx.mainControl` (03 §2.2). It is the only instance with one.
 
 ## 9. Resource reservation
 
@@ -369,12 +369,26 @@ What `main` does do: at parse time, at startup and on reload, warn when two inst
 
 ```ts
 declaredResources?(config: Config): readonly string[];   // absent ⇒ none
-// 'serial:/dev/ttyUSB0'   'tcp:10.0.0.5:502'   'file:/var/lib/kapsle/kv/kv.db'
+// 'serial:/dev/ttyUSB0'   'tcp:10.0.0.5:502'   'file:kv/kv.db'
 ```
 
 - A driver that opens a serial line, a TCP endpoint or a file of its own declares it; so does the `kv-store` driver for its `path`. An api need not: a port clash reports itself (29 §9).
-- The strings are compared as they are: a symlink and its target differ.
+- The strings are compared as they are: a symlink and its target differ, and so do a relative path (10 §6) and the absolute one of the same file.
 - The warning goes to the log only, level `warn`, and names the resource and the instances. It is not an `Issue` and not a gate; an administrator who wants two drivers on one port anyway gets to have it.
+
+**A serial line decides the placement.** It works only in a process of its own (13 §3), so step 4 of §7 looks for a `serial:` resource, one of a nested plugin included:
+
+| `run` in the entry | With a `serial:` resource | Without |
+|---|---|---|
+| left out | `child_process` | `worker_thread` |
+| `child_process` | `child_process` | `child_process` |
+| `worker_thread` | an issue on the entry | `worker_thread` |
+
+```ts
+{ path: ['drivers', 'LINE1', 'run'], code: 'rule', rule: 'serial-needs-process', message: 'A serial line needs `run: child_process`' }
+```
+
+A driver that shares the line through a relay (11 §4) has no `serial:` resource and stays in a `worker_thread`.
 
 ## 10. Testing
 
@@ -393,7 +407,7 @@ Backing every test below that needs a real, resolvable module: fixture "packages
 
 `module-ok`'s `configure` takes config knobs a test can set: `failAt: 'configure' | 'start' | null`, `delayMs`, and a path to append lifecycle events to — the only way to observe call order across a `worker_thread`/`child_process` boundary. `createInstance` itself takes no config (§6) and is never given anything to fail on.
 
-Manifest-root injection: `assembleManifest(rootDir?)` takes the fixture directory directly instead of real `node_modules`. For `worker_thread`/`child_process`, `rootDir` rides along in the same `{ kind, type, id, links, manifest, stateDir }` message the bootstrap already receives (§8) — no environment variable needed.
+Manifest-root injection: `assembleManifest(rootDir?)` takes the fixture directory directly instead of real `node_modules`. For `worker_thread`/`child_process`, `rootDir` rides along in the same `{ kind, type, id, links, manifest, stateDir, configDir }` message the bootstrap already receives (§8) — no environment variable needed.
 
 ### 10.3. Module loading
 
@@ -401,6 +415,7 @@ Manifest-root injection: `assembleManifest(rootDir?)` takes the fixture director
 - `isModuleDescriptor` rejects an export without `meta.label`, without `config.codec.decode`, or without `config.schema`.
 - `module-nested`: a bad nested `config` is an issue at `[<ref path>, 'config', …]`; the nested plugin's `declaredLinks` are in the instance's links.
 - Resources (§9): two instances declaring one string, a nested plugin's included, log one `warn` naming both; the config is accepted.
+- Placement (§9): each cell of the table, with a `serial:` resource of the module and of a nested plugin; the issue is at `['drivers', id, 'run']`.
 - A staged `next` generation becomes `current` before assembly (04 §9.2).
 - `config check`: with a staged `next`, a type only `next` has passes; `next` stays staged and nothing is spawned; an issue exits 1.
 
@@ -414,7 +429,7 @@ Static and dynamic, each a pair of files (§4): `dynamic-valid` (merged as expec
 
 ### 10.5. Config equality and the reload plan
 
-Worth naming §7.1's removed/replaced/unchanged/changed/links-only/added logic as its own pure function — `computeReloadPlan(oldConfig, newConfig, registry, failed)`, where `failed` holds the ids whose runner is `failed` — testable with no `Runner` involved. One test per bucket — replaced by a changed `run`, by a changed `type` and by an unchanged entry in `failed`, links-only by adding a driver under an api with `'*'` — using `module-ok`'s `isConfigEqual` driven by a `marker` field.
+Worth naming §7.1's removed/replaced/unchanged/changed/links-only/added logic as its own pure function — `computeReloadPlan(oldConfig, newConfig, registry, failed)`, where `failed` holds the ids whose runner is `failed` — testable with no `Runner` involved. One test per bucket — replaced by a changed `run`, by a changed `type`, by a resource that became `serial:` with no `run` in the entry, and by an unchanged entry in `failed`, links-only by adding a driver under an api with `'*'` — using `module-ok`'s `isConfigEqual` driven by a `marker` field.
 
 ### 10.6. The runner
 

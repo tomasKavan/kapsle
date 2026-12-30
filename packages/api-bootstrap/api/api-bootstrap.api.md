@@ -4,6 +4,63 @@
 
 ```ts
 
+import type { ModuleDescriptor } from '@kapsle/module-sdk';
+import type { Plugin } from '@kapsle/module-sdk';
+
+// @public
+export interface BootstrapConfig {
+    readonly enabled: string;
+    // (undocumented)
+    readonly listen: {
+        readonly host: string;
+        readonly port: number;
+    };
+}
+
+// @public
+export interface BootstrapDeps {
+    // (undocumented)
+    readonly createServer?: CreateHttpServer;
+}
+
+// @public
+export const bootstrapPlugin: Plugin<ModuleDescriptor<BootstrapConfig>>;
+
+// @public
+export function createBootstrapPlugin(deps?: BootstrapDeps): Plugin<ModuleDescriptor<BootstrapConfig>>;
+
+// @public
+export type CreateHttpServer = (handler: HttpHandler) => HttpServer;
+
+// @public
+export type HttpHandler = (request: HttpRequest) => Promise<HttpResponse>;
+
+// @public
+export interface HttpRequest {
+    // (undocumented)
+    readonly body: string;
+    readonly headers: Readonly<Record<string, string>>;
+    // (undocumented)
+    readonly method: string;
+    readonly path: string;
+}
+
+// @public
+export interface HttpResponse {
+    // (undocumented)
+    readonly body: string;
+    // (undocumented)
+    readonly headers: Readonly<Record<string, string>>;
+    // (undocumented)
+    readonly status: number;
+}
+
+// @public
+export interface HttpServer {
+    close(): Promise<void>;
+    listen(host: string, port: number): Promise<void>;
+}
+
 // @public
 export const packageName: string;
 

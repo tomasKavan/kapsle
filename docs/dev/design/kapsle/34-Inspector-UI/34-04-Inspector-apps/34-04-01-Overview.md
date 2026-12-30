@@ -38,7 +38,9 @@ Computed from §2's state — not a copy of the notification center — so it is
 | a driver `failed` or `stopped`, or down in `$links` | error | "acme-hp is down" · `lastError` · since | the driver |
 | a driver's `$health` degraded | warning | "dali1 is degraded" · its health detail | the driver |
 | an api `failed` | error | "ws is down" · `lastError` | its Config entry |
-| a left-out entry | error | "irrigation is left out" · its first issue | its Config entry |
+| a left-out entry with an issue | error | "irrigation is left out" · its first issue | its Config entry |
+| a left-out entry without one: a hand edit not loaded yet (03 §2.3) | info | "irrigation is not loaded yet" · "loads with the next apply or reload" | its Config entry |
+| an active entry with an issue: a rejected hand edit (03 §2.3) | error | "The change of dali1 is not loaded" · its first issue | its Config entry |
 | a config issue outside any entry | warning | the issue's message | Config |
 | a package not `active` (04 §7) | error | "@acme/x is incompatible" · `detail` | Plugins |
 | `packages.pending` | info | "2 package changes wait for a restart" · what | Plugins |

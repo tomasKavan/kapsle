@@ -296,3 +296,83 @@ describe('checkInstances: resources', () => {
     ).toEqual([]);
   });
 });
+
+describe('checkInstances: a serial line decides the placement', () => {
+  const resource = 'serial:/dev/ttyUSB0';
+  const message = { en: 'A serial line needs `run: child_process`' };
+  const needsProcess = (section: 'drivers' | 'apis', id: string) => ({
+    path: [section, id, 'run'],
+    code: 'rule',
+    rule: 'serial-needs-process',
+    message,
+  });
+
+  type With = (run: Readonly<Record<string, Value>>) => Readonly<Record<string, Value>>;
+  const sources: readonly (readonly [string, With])[] = [
+    ['the module', (run) => ok({ resource, ...run })],
+    ['a nested plugin', (run) => nested({ part: part({ resource }), ...run })],
+    [
+      'a plugin nested twice',
+      (run) => nested({ part: part({ child: part({ resource }) }), ...run }),
+    ],
+  ];
+
+  const runOf = async (driver: Value) => {
+    const checked = passed(await checkDriver(driver));
+    expect(checked.issues).toEqual([]);
+    return checked.drivers['A']?.run;
+  };
+
+  describe.each(sources)('a `serial:` resource of %s', (_whose, entry) => {
+    it('[02 §10.3] with no `run`: `child_process`', async () => {
+      expect(await runOf(entry({}))).toBe('child_process');
+    });
+
+    it('[02 §10.3] with `run: child_process`: `child_process`', async () => {
+      expect(await runOf(entry({ run: 'child_process' }))).toBe('child_process');
+    });
+
+    it('[02 §10.3] with `run: worker_thread`: the issue at `run`, fatal in a static entry', async () => {
+      const { result } = await checkDriver(entry({ run: 'worker_thread' }));
+
+      expect(result.ok).toBe(false);
+      expect(result.issues).toEqual([needsProcess('drivers', 'A')]);
+    });
+  });
+
+  it.each<[string, Readonly<Record<string, Value>>]>([
+    ['no resource', {}],
+    ['a `tcp:` resource', { resource: 'tcp:10.0.0.5:502' }],
+    ['a `file:` resource', { resource: 'file:/var/lib/kapsle/x.db' }],
+  ])('[02 §10.3] no serial line, %s: `run` as written, else `worker_thread`', async (_, more) => {
+    expect(await runOf(ok(more))).toBe('worker_thread');
+    expect(await runOf(ok({ ...more, run: 'worker_thread' }))).toBe('worker_thread');
+    expect(await runOf(ok({ ...more, run: 'child_process' }))).toBe('child_process');
+  });
+
+  it('[02 §9] a dynamic entry with the issue is left out, the others start', async () => {
+    const checked = passed(
+      await checkValues({}, { drivers: { A: ok({ resource, run: 'worker_thread' }), B: ok() } }),
+    );
+
+    expect(checked.issues).toEqual([needsProcess('drivers', 'A')]);
+    expect(ids(checked.drivers)).toEqual(['B', 'kv']);
+    expect(checked.leftOutDrivers).toEqual(['A']);
+  });
+
+  it('[02 §9] an entry under `apis:` with no `run` is placed in `child_process`', async () => {
+    const checked = passed(await checkValues({ apis: { ws: ok({ resource }) } }));
+
+    expect(checked.issues).toEqual([]);
+    expect(checked.apis['ws']?.run).toBe('child_process');
+  });
+
+  it('[02 §9] an entry under `apis:` with `run: worker_thread` has the issue at its `run`', async () => {
+    const { result } = await checkValues({
+      apis: { ws: ok({ resource, run: 'worker_thread' }) },
+    });
+
+    expect(result.ok).toBe(false);
+    expect(result.issues).toEqual([needsProcess('apis', 'ws')]);
+  });
+});

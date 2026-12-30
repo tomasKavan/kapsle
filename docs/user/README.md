@@ -22,7 +22,7 @@ Minimal on purpose: the basics and what is not obvious. The Inspector UI explain
 | [06 Plugin development](06-Plugin-development.md) | write, test, ship, debug, new kinds |
 | [07 User interfaces](07-User-interfaces.md) | Inspector UI, Shell app |
 | [08 Access and security](08-Access-and-security.md) | pluggable auth, the built-in auth |
-| [09 Built-in drivers](09-Built-in-drivers.md) | Modbus I/O, 1-Wire, System, Unipi onboard |
+| [09 Built-in drivers](09-Built-in-drivers.md) | Modbus I/O, 1-Wire, System, Unipi onboard, Modbus line |
 | [10 Driver development](10-Driver-development.md) | the kit, write your own driver, services |
 | [11 API development](11-Api-development.md) | write your own API module |
 | [12 Tools and reference](12-Tools-and-reference.md) | CLI, config keys, ports, issue codes |

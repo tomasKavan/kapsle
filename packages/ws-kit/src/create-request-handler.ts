@@ -8,6 +8,7 @@ import { emptyResponse } from './empty-response.js';
 import type { HttpRoute } from './http-route.js';
 import { readBody } from './read-body.js';
 import { receiveUpload } from './receive-upload.js';
+import type { RequestsInFlight } from './requests-in-flight.js';
 import type { Routes } from './routes.js';
 
 /** Our choice: a client waits for a route's answer, so a handler that hangs becomes a 500. */
@@ -20,6 +21,8 @@ export interface RequestHandlerOptions {
   /** Absent: `/upload` is 404. */
   readonly uploads: Uploads | undefined;
   readonly maxBodyBytes: number;
+  /** Tracks every request; from its `drain` on a new one is 503. */
+  readonly requests: RequestsInFlight;
   readonly clock: Clock;
   readonly log: Logger;
 }
@@ -49,7 +52,7 @@ async function prepare(res: ServerResponse, response: Response): Promise<() => v
 export function createRequestHandler(
   options: RequestHandlerOptions,
 ): (req: IncomingMessage, res: ServerResponse) => void {
-  const { publicUrl, routes, uploads, clock, log } = options;
+  const { publicUrl, routes, uploads, requests, clock, log } = options;
   const base = `${publicUrl.origin}${publicUrl.pathname.replace(/\/+$/, '')}`;
 
   const run = async (
@@ -121,10 +124,16 @@ export function createRequestHandler(
   };
 
   return (req, res) => {
-    handle(req, res).catch((error: unknown) => {
+    if (requests.draining) {
+      req.resume();
+      emptyResponse(res, 503);
+      return;
+    }
+    const handled = handle(req, res).catch((error: unknown) => {
       log.error('HTTP request failed', error, { method: req.method, url: req.url });
       if (res.headersSent) res.destroy();
       else emptyResponse(res, 500);
     });
+    void requests.track(handled);
   };
 }

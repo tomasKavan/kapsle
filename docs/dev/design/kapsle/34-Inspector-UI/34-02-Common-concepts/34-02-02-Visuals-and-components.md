@@ -115,7 +115,7 @@ One vocabulary, the same word for the same state everywhere — Overview, Driver
 | stale | warning | a value older than it should be |
 | missing | error | named, but its type or plugin is not there (19 §5.2) |
 | disabled | neutral | turned off on purpose |
-| staged | info | a change waiting for apply or restart |
+| staged | info | a change waiting for apply, reload or restart |
 
 A plugin with a state not in the list shows it as a `neutral` badge in its own words.
 

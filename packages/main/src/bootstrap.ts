@@ -17,6 +17,8 @@ import type {
   Value,
 } from '@kapsle/module-sdk';
 
+import { createControlPort, type ControlPort } from './control-port.js';
+import { controlSnapshot } from './control-snapshot-schema.js';
 import { createSuspendableDispatcher, type SuspendableDispatcher } from './dispatcher.js';
 import { hostKits } from './host-kits.js';
 import { createInstanceLogger } from './instance-logger.js';
@@ -25,6 +27,7 @@ import {
   hostMessage,
   spawnMessage,
   value,
+  type ControlCall,
   type PlainEntry,
   type SpawnMessage,
 } from './runner-messages.js';
@@ -87,6 +90,8 @@ function host(spawned: SpawnMessage, port: BootstrapPort, deps: BootstrapDeps): 
   let module: Module | undefined;
   let closed = false;
   let daemonLogFile: string | undefined;
+  /** Of the `main` driver only: made by its first snapshot. */
+  let control: ControlPort | undefined;
   /** The declared links; a reload replaces them. */
   let links: readonly DriverId[] = spawned.links.map((name) => driverId(name));
   /** Those of `links()` with `private: true`. */
@@ -142,6 +147,7 @@ function host(spawned: SpawnMessage, port: BootstrapPort, deps: BootstrapDeps): 
 
   const close = (): Promise<void> => {
     closed = true;
+    control?.close();
     return wire(async () => dispatcher?.close());
   };
 
@@ -156,6 +162,9 @@ function host(spawned: SpawnMessage, port: BootstrapPort, deps: BootstrapDeps): 
       calendar,
       messaging,
       plugins,
+      ...(control === undefined ? {} : { mainControl: control.control }),
+      stateDir: spawned.stateDir,
+      configDir: spawned.configDir,
       daemonLogFile: () => daemonLogFile,
       reportFatal: (detail: string) => {
         port.postMessage({ op: 'fatal', detail });
@@ -274,6 +283,20 @@ function host(spawned: SpawnMessage, port: BootstrapPort, deps: BootstrapDeps): 
         case 'privateLinks':
           privateLinks = message.links.map((name) => driverId(name));
           dispatcher?.setPrivateLinks(privateLinks);
+          break;
+        case 'control': {
+          const snapshot = controlSnapshot.parse(message.snapshot);
+          if (control !== undefined) control.update(snapshot);
+          else {
+            const send = (request: ControlCall): void => {
+              port.postMessage(value.parse(request));
+            };
+            control = createControlPort(snapshot, send, log);
+          }
+          break;
+        }
+        case 'controlResult':
+          control?.settle(message.id, message.error, message.result);
           break;
       }
     },

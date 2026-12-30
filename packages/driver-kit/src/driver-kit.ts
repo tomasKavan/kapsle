@@ -18,6 +18,7 @@ import type {
 
 import type { DeviceFields } from './device-fields.js';
 import type { DeviceHandlers } from './device-handlers.js';
+import type { HealthState } from './health-state.js';
 import type { RefFailure } from './ref-failure.js';
 import type { RefType } from './ref-type.js';
 
@@ -83,6 +84,11 @@ export interface DriverKit {
    * A tail that is no bound device is ignored.
    */
   setReachable(tails: readonly Tail[], reachable: boolean): void;
+  /**
+   * Sets the state of the driver, served on `$health` (09 §3.16). Each call gives the whole value:
+   * without `detail` there is none. Until the first call, `$health` is `unknown-address`.
+   */
+  setHealth(state: HealthState, detail?: string): void;
   /** Adds a ref type, which `CALL $refs` then lists; a duplicate `type` is fatal (09 §3.13). */
   registerRefType(type: string, ref: RefType): void;
   /**

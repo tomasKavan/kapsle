@@ -132,7 +132,7 @@ One light on one or more relays or digital outputs — a chandelier on two circu
 |---|---|
 | `startUp` | `previous` |
 
-- `onOff` is `true` when every output is on. A SET writes every output; if one throws `SourceUnreachable`, the answer is `unreachable`, nothing rolled back (19 §3).
+- `onOff` is `true` when every output is on. A SET writes every output; a failure answers as 19 §3 says, nothing rolled back.
 - A `unipi.do` in `pwm` mode marks the device stale (19 §5.2) until it is back in `bool` mode.
 - `onFor` switches on and starts a one-shot timer on the `Clock`.
 - `behavior`: `transitionMs: 0`, `moveRate: 1` — fixed, not settings.
@@ -282,5 +282,6 @@ Part of the mapping table (37, `driver-home/matter-map`). Values per research/ma
 |---|---|
 | any SET, `moveTo…`, `onOff` | the target at once, whatever the fade (19 §6) |
 | `move`, `moveColorTemp` | each step as it happens; 37 reports at most once a second |
+| `move` through a gear's own `up()`/`down()` (§3.4) | the level once, after the movement ends (18 §9.3); with a group whose members end at different levels, the level before it (18 §9.4) |
 | a source changed elsewhere, fading on its own | each value the source reports |
 | `onFor` | `onOff` true at once; `onForRemaining` counts down |

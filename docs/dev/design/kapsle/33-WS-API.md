@@ -85,7 +85,7 @@ The one list of close codes — an extension uses codes from it and adds none of
 
 | Code | When |
 |---|---|
-| 1001 | the api drains or stops (29 §3) |
+| 1001 | the api drains or stops (§2.1) |
 | 1003 | a binary frame |
 | 1009 | a message above `maxMessageBytes` |
 | 4400 | not JSON; not a message of §3; no hello first; a request before the server hello |
@@ -95,6 +95,27 @@ The one list of close codes — an extension uses codes from it and adds none of
 | 4403 | the session was revoked or the principal disabled (30 §9.1) |
 | 4410 | the access token expired and was not renewed (30 §9.1) |
 | 4429 | the client does not read its events (§6.3) |
+
+### 2.1. Drain and stop
+
+What ws-kit does in the two steps of 29 §3:
+
+| | `drain` | `stop` |
+|---|---|---|
+| listener | closes the port and withdraws mDNS (§8) | — |
+| connection before the server hello | closed with 1001 | — |
+| open session | stays; its events and control messages go on | closed with 1001 |
+| new request on it | `not-ready`; no hook runs, no driver sees it | — |
+| new HTTP request on a connection still open | 503 with an empty body | connection closed |
+| request in flight, WebSocket or HTTP | waited for, 2 s for all together | dropped: the client sees `connection-lost` (§3.1) |
+| extensions | nothing: a request in flight may need them | cleaned up (§7), after the sessions are closed |
+
+```text
+drain at 0 s; request 7 in flight, timeoutMs 10 000
+0.5 s  → request 8                         ← 8: not-ready
+1.2 s  ← 7: ok; nothing in flight          → drain resolves, stop closes with 1001
+or 7 is not answered                       → drain resolves at 2 s, stop closes with 1001
+```
 
 ## 3. Messages
 
@@ -420,7 +441,7 @@ const res = await ctx.call(address(home, tail('manage', 'listHierarchy')));   //
 
 - **Private links** (`declaredLinks`, 04 §8) join the api's links. A driver that is not in `drivers:` too is not relayed (§5) and not in `$links`. `ctx.private(id)` reaches it in both cases, `inClients: 'forbidden'` fields included. It serves that driver's addresses only; another driver's → `unknown-address`.
 - **A hook that throws:** in `onConnection` (not a `WsRefusal`) → close 1011; in `beforeRequest`/`afterRequest` → the request answers `internal-error` with a ref (29 §8); in `onPush` → the event is dropped; in a route's `handle` (§8) → 500 with an empty body. Each is logged.
-- **Cleanup by ws-kit:** on drain and stop it drops every subscription and callback of an extension, then calls its `stop()`. An api has no reload (29 §3), so an extension has none either.
+- **Cleanup by ws-kit:** in the api's `stop`, not in `drain` (§2.1), it drops every subscription and callback of an extension, then calls its `stop()`. An api has no reload (29 §3), so an extension has none either.
 - **In config:** `extensions: Values.array(Values.plugin('ws-extension'))` — list order is the onion order. `main` checks each one's config and adds its `declaredLinks` to the api's links (04 §8). The WS API takes its list from config (§1); the Home API fixes auth and acl (35).
 
 ## 8. HTTP
@@ -551,6 +572,7 @@ Tier 1 (basics/03), with fixture drivers (09 §8.1), a fixture extension and a `
 - **Wire types** (in `client`, data only): every message of §2 and §3 round-trips through JSON unchanged, optional fields set and absent (property test).
 - **`createClient`** (in `client`, §3.1): a request while not `open` rejects and is not sent after the hello; an event of a pattern and of a device tail reaches its handler; a refused `SUBSCRIBE` reaches its handler and is sent again after a reconnect; 4426 → `closed`, 4401 → reconnects; a second `proofNeeded` rejects.
 - **Connection:** no hello in 10 s → 4408 (`FakeClock`); wrong `v` → `unsupported`, 4426; a request before the server hello → 4400; extensions run in list order and a `WsRefusal` stops the next ones.
+- **Drain** (§2.1, `FakeClock`): a new request → `not-ready`, and neither a hook nor the driver sees it; one in flight is answered, through `afterRequest`, before drain resolves; one never answered → drain resolves at 2 s; a connection before the server hello → 1001; an extension keeps its subscriptions until `stop`, which closes the sessions with 1001 and then calls its `stop()`.
 - **`onClose`** (§7): once per extension when an open session ends; after a refusal, only the extensions reached, the refusing one included; a client that drops while an `onConnection` runs → that extension gets it after its `onConnection` settles, the next ones never.
 - **Relay:** `timeoutMs` clamped; `kv`, a private link, a driver outside driver-kit (absent from `$links` too) and an `inClients: 'forbidden'` field → `unknown-address`; a private link that `drivers:` holds too is relayed and in `$links`, its forbidden fields are not; a duplicate `id` refused; a `CALL` with a key in `options` → `bad-payload`, and the driver never sees it; `origin.client` is the session id on `GET`, `SET` and `CALL`; call progress by the client's id, and `unknown-address` for a call of another session; each reserved tail of §5 with its methods, `$subscriptions` and another method → `unknown-address`.
 - **Actor:** a client's `actor` member never reaches the driver, also with no extension; a hook finds it in `ctx.sent`, and what the hook writes reaches the driver; a `CALL` before the driver's introspection → `not-ready`.
@@ -564,6 +586,7 @@ Tier 1 (basics/03), with fixture drivers (09 §8.1), a fixture extension and a `
 With fixture drivers (09 §8.1), a fixture extension and a real WS client:
 
 - **Connection:** a foreign `Origin` → 403; a hello, a request and its response over a real socket.
+- **Drain** (§2.1): with a request in flight a new connection is refused and mDNS is withdrawn, while the open session gets its answer, then 1001; an HTTP request in flight is answered.
 - **Routes:** the longest path wins; a body above `maxMessageBytes` → 413; `X-Forwarded-Proto: https` makes `req.url` `https:` only from a trusted proxy; a throwing `handle` → 500 with an empty body.
 - **Subscriptions:** two sessions on one address → one internal subscription, gone after both leave; `SUBSCRIBE` → a read without `seq`; a read older than a driver's event is dropped.
 - **Loss and return:** kill the fixture → `$links` down; respawn → `$links` up and a fresh read per subscription (29 §7).

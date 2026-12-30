@@ -11,4 +11,5 @@ How to work with repository and package, coding rules and principles.
 - [`05-Planning.md`](./05-Planning.md) - How work is planned in GitHub issues: types, hierarchy, blocking, fields and labels, states.
 - [`06-Pipeline.md`](./06-Pipeline.md) - How agents turn a design into merged code: stages of a step, limits, review, the Decider.
 - [`07-CI.md`](./07-CI.md) - Workflows, gates, the agent runner, repository setup.
+- [`08-Release.md`](./08-Release.md) - From `main` to npm and the apt repository.
 

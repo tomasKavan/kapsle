@@ -34,7 +34,7 @@ type OnewireConfig = Infer<typeof OnewireConfig>;
 drivers:
   OW1:
     type: onewire
-    source: autogen               # this driver reads /etc/kapsle/autogen-onewire.yaml at configure() — §3
+    source: autogen               # this driver reads <config dir>/autogen-onewire.yaml at configure() — §3
 
   OW2:
     type: onewire
@@ -60,16 +60,33 @@ Rules, checked at config-parse time, same class as 14 §2's:
 schema: 1
 generatedAt: 2026-09-24T10:03:00Z
 generatedBy: run.d
-fingerprint: "sha256:9c2a..."   # independent of autogen-onboard.yaml's own fingerprint — unrelated facts
 transport:
   kind: owserver
   host: 127.0.0.1
   port: 4304
 ```
 
-Same three callers as 14 §3 (`run.d`, `postinst`, this driver's own `configure()`), same single `autogen` (14 §4) — it now writes two files per run instead of one, each fingerprinted separately, because the facts behind them are unrelated: onboard's fingerprint hashes product id and `CARDS`; this one hashes whether `owserver` is installed and whether the controller supports bus power control. One shared fingerprint would go stale for the wrong reason.
+The same `autogen` (14 §4) writes it in the same run, always with this `transport`. The one fact behind it is that `/usr/bin/owserver` exists, the program of the Debian package `owserver`:
 
-Scope stays bus-level only — host, port, power control — never a device list, exactly what classic EVOK's own `OWFS` autogen section ever emitted (research/03 §2). Autogen never described a 1-Wire sensor there either; that isn't something this design drops, it's something classic EVOK never had.
+| `owserver` | `autogen` |
+|---|---|
+| installed | writes the file, on every controller 14 §4 accepts |
+| not installed | does not write it, which is no error; an older file stays |
+
+- After installing `owserver` later, the administrator runs `autogen` again (14 §4): no hardware changed, so `run.d` does not.
+- An `owserver` on another port or host needs `source: manual`.
+- `kapsle-unipi` sets up `owserver` itself (basics/01 §3.3.2).
+
+**This driver only reads the file**, from `ctx.configDir` (05 §10). It never runs `autogen`:
+
+- It is built into `kapsle` and knows no Unipi package, while `autogen` is in `kapsle-unipi`. The daemon could not write the file either (basics/01 §3.5).
+- After a hardware change `run.d` writes a new file and restarts the daemon (basics/01 §3.3.2).
+- A file that is missing or does not have the form above rejects `configure()`, naming its path and `kapsle-unipi`, which writes it. That is a configuration problem, not a bus that does not answer (§8).
+
+The file has the endpoint only:
+
+- **No device list.** Classic EVOK's autogen never described a 1-Wire sensor either (research/03 §2).
+- **No power control.** The bus is switched by coil 1001 of section 1, which belongs to the onboard driver (14 §1), not to `owserver`.
 
 ## 4. The chip catalog
 
@@ -145,21 +162,36 @@ packages/hw-definitions/definitions/onewire/dallas/ds18b20.yaml   # this repo; a
 
 The chips ship in `kapsle`, the same `custom/` escape hatch applies — nothing new. A vendor's package may also ship a chip as a `hw-definition` plugin, id `onewire/<vendor>/<chip>` (04 §5.2, 15 §8).
 
-**The familyCode index is this driver's own responsibility, not a new `hw-definitions` capability.** Every other resolution path in this catalogue is a point lookup: config names an exact id, one file loads. `driver-onewire` has no id to look up — only a family code read off a live ROM address — so at `configure()` it walks its own `onewire/` catalog root, plus every `hw-definition` plugin whose id starts with `onewire/` (`ctx.plugins.list`, 04 §6.2), and builds a `familyCode → definition` index in memory. Two definitions claiming one family code fail `configure()`, naming both. `hw-definitions` keeps doing per-file parse and validation exactly as it does for Modbus; it never gains a "resolve by field" API of its own.
+**The familyCode index is this driver's own responsibility, not a new `hw-definitions` capability.** Every other resolution path in this catalogue is a point lookup: config names an exact id, one file loads. `driver-onewire` has no id to look up — only a family code read off a live ROM address — so at `configure()` it loads every chip and builds a `familyCode → definition` index in memory. `hw-definitions` parses and checks one file (`loadChipDefinition`, 38 §5); it never gains a "resolve by field" API of its own. The chips are:
+
+- every `hw-definition` plugin whose id starts with `onewire/` (`ctx.plugins.list`, 04 §6.2);
+- every file `hw_definitions/custom/onewire/<vendor>/<device>.yaml` in `ctx.configDir` (05 §10), with the id `custom/onewire/<vendor>/<device>`. The driver lists the directory itself. No directory means no custom chip; a file whose path gives no valid id (38 §2) is skipped with a warning.
+
+| Definitions with one family code | Used |
+|---|---|
+| one custom chip, any number of plugins | the custom chip; the log names what it replaces |
+| no custom chip, one plugin | the plugin |
+| two custom chips, or two plugins and no custom chip | none: `configure()` fails, naming both |
+
+So a shipped chip is changed like any shipped definition, by a copy (38 §2). Example: every DS2438 of a site has an HIH4000 humidity sensor. Copy `ds2438.yaml` to `custom/onewire/acme/ds2438-hih4000.yaml`, set its `id`, `vendor` and `device`, and remove `disabled` from `HIH4000/humidity`.
+
+A chip with a load issue fails `configure()` too (38 §6), whether a device uses it or not.
 
 ## 5. Discovery and adoption
 
-Three actions, all `method`-shaped (`effect: 'mutates'` for the first and third):
+**A ROM id** is 14 upper-case hex digits, the family code and the serial number, without the CRC byte: `2867C6697351FF`. It is `owserver`'s `28.67C6697351FF` without the dot, because a dot separates the segments of a tail (05 §3). Tails, groups, methods, refs and KV keys all use this form; only `OwserverClient` (§10.1) uses `owserver`'s.
+
+Three actions, all `method`-shaped with `effect: 'mutates'`:
 
 | Method | Effect | Does |
 |---|---|---|
-| `discover` | mutates | Scans the bus now (also runs on `discovery.intervalMs`, default 60 s). Refreshes the live candidate list: ROM id, resolved family/kind if a definition matches, adopted-or-not. |
+| `discover` | mutates | Scans the bus now (also runs on `discovery.intervalMs`, default 60 s). Refreshes the candidate list and answers it (§5.1). |
 | `store` | mutates | `{ romId, label?, endpoints? }` — adopts or updates a device. Binds one device per feature the current `endpoints` config leaves enabled; persists the record to `driver-kv-store`'s namespace for this instance (09 §3.9, 10). |
 | `remove` | mutates | `{ romId }` — unbinds every tail bound for it and deletes its KV record. The only way a device leaves for good. |
 
 Nothing is bound, and nothing is addressable, until `store` is called. `discover` only ever reports — it never binds anything itself. This is deliberate: `label` and per-endpoint `enabled`/`scanFactor` have nowhere to live before a device has actually been looked at, so adoption is the one moment that config is set, not a side effect of a chip merely being present on the bus.
 
-The KV record `store` writes, one per adopted ROM id:
+The KV record `store` writes, one per adopted ROM id, under the key `adopted.<ROM id>`:
 
 ```ts
 interface AdoptedOnewireDevice {
@@ -172,11 +204,61 @@ An attribute absent from `endpoints` takes its feature's own default — enabled
 
 A `romId` discovered whose family code matches no catalog entry appears in the candidate list as unresolved — visible, but not `store`-able until a definition exists for it (the `custom/` root, §4, is exactly how a third-party chip gets one).
 
+An adopted device whose family code has no definition any more, because its custom file was deleted, is not bound after the restart. Its record stays, it is listed as unresolved, and `remove` works.
+
+### 5.1. Arguments and answers
+
+```ts
+const Candidate = Values.struct({
+  romId:      Values.string(),
+  familyCode: Values.string(),
+  present:    Values.bool(),                    // the last scan saw it; false only for an adopted device
+  adopted:    Values.bool(),
+  definition: Values.optional(Values.struct({   // absent: unresolved
+    id:       Values.string(),
+    name:     Values.string(),
+    features: Values.array(Values.struct({ attribute: Values.string(), kind: Values.string(), enabled: Values.bool() })),
+  })),                                          // enabled: as `store` left it, else the feature's default (§4)
+});
+const romId = (filter: { resolved?: true; adopted?: true }) =>
+  Values.string({ label: 'Sensor', ref: { type: 'onewire.candidate', filter } });
+
+discover: method('mutates', Values.array(Candidate)),
+store:    method('mutates', Values.void, Values.struct({
+  romId:     romId({ resolved: true }),
+  label:     Values.optional(Values.string({ label: 'Label' })),
+  endpoints: Values.optional(Values.record(Values.struct({
+    enabled:    Values.optional(Values.bool()),
+    scanFactor: Values.optional(Values.uint16({ min: 1 })),
+  }))),
+})),
+remove:   method('mutates', Values.void, Values.struct({ romId: romId({ adopted: true }) })),
+```
+
+```
+CALL OW1:discover → [
+  { romId: '2867C6697351FF', familyCode: '28', present: true, adopted: false,
+    definition: { id: 'onewire/dallas/ds18b20', name: 'Dallas DS18B20 digital thermometer',
+                  features: [ { attribute: 'temperature', kind: 'sensor.temp', enabled: true } ] } },
+  { romId: '3A1122334455FF', familyCode: '3A', present: true, adopted: false } ]      # unresolved
+```
+
+- **The candidate list** holds every device the last scan saw and every adopted one, so a device that left the bus can still be changed and removed.
+- **To read it without a scan**, a client calls `$refs { type: 'onewire.candidate', filter? }` (09 §3.13). `resolved: true` leaves out the unresolved ones, `adopted: true` those not adopted.
+- `store` and `remove` use the list and the record only, so they work while `owserver` is down.
+
+| Call | Answer |
+|---|---|
+| `store` with a `romId` that is not in the list or is unresolved | `bad-payload`, from `checkRefs` (09 §3.13) |
+| `remove` with a `romId` that is not adopted | the same |
+| `store` with an attribute in `endpoints` that the chip does not have | `bad-payload` |
+| `discover` while `owserver` does not answer | `unreachable`; the list stays as it was |
+
 ## 6. Binding
 
-Per adopted device, per enabled feature: resolve `feature.kind` as a `device` plugin (04 §5.2, 09 §3.6) to a real `DeviceType`, then `bindDevice()` it under a tail derived from the ROM id and the feature's own `attribute` — `2895DCD509000035.VDD` alongside `2895DCD509000035.VAD`, `.vis`, and so on; a chip with one feature binds a bare `2895DCD509000035`. `unbindDevice()` on `remove` tears all of a device's tails down together.
+Per adopted device, per enabled feature: resolve `feature.kind` as a `device` plugin (04 §5.2, 09 §3.6) to a real `DeviceType`, then `bindDevice()` it under a tail derived from the ROM id and the feature's own `attribute` — `2649A3F1000000.VDD` alongside `2649A3F1000000.VAD`, `.vis`, and so on; a chip with one feature binds a bare `2867C6697351FF`. `unbindDevice()` on `remove` tears all of a device's tails down together.
 
-**Groups** (09 §3.8): each adopted chip is a level-1 group, id its ROM id, labelled by its record's `label`, else `<chip family> · <ROM id>` — "Boiler room", "DS2438 · 2895DCD509000035". There is no level 2. `discover`, `store` and `remove` are in the `driver` group. A chip with one feature is a group of one device; the UI shows it as a plain row (34-03-01).
+**Groups** (09 §3.8): each adopted chip is a level-1 group, id its ROM id, labelled by its record's `label`, else `<chip family> · <ROM id>` — "Boiler room", "DS2438 · 2649A3F1000000". There is no level 2. `discover`, `store` and `remove` are in the `driver` group. A chip with one feature is a group of one device; the UI shows it as a plain row (34-03-01).
 
 Because `owserver` already decoded the value, there is no per-chip driver code and no register-block walk to write, the way 12 §7 needs for Modbus. One generic handler covers every feature of every chip: `onGet` is `ctx.tx.readAttribute(romId, feature.attribute)`, full stop. An escape hatch mirroring 12 §8's `ModbusKindBinder` stays reserved for a chip that genuinely needs more than "read one named attribute" — neither shipped chip family does, since `owserver` already does the hard part for both.
 
@@ -198,16 +280,19 @@ Because `owserver` already decoded the value, there is no per-chip driver code a
 
 ## 9. Packaging
 
-Covered by basics/01 §3.3: the chip definitions ship in `kapsle`; `autogen`, in `kapsle-unipi`, writes the second `autogen-*.yaml` file with the same `run.d`/`postinst` mechanics as 14 §9 already narrates for onboard. Nothing about 1-Wire changes the packaging story — only the catalog subtree and that file are new (§3, §4).
+Covered by basics/01 §3.3: the chip definitions ship in `kapsle`; `autogen`, in `kapsle-unipi`, writes the second `autogen-*.yaml` file with the same `run.d`/`postinst` mechanics as 14 §9 already narrates for onboard. `kapsle-unipi` also ships the configuration of `owserver` (basics/01 §3.3.2).
 
 ## 10. Testing
 
 Tier 1 (`design/basics/03-Testing.md`), against a `FakeOwserver` (§10.1) — no simulator, no hardware:
 
 - Config parse: `source: autogen` with `transport:` is rejected (`unknown-field`); `source: manual` without `transport:` is rejected (`required`).
-- Catalog index: a fixture `onewire/` root with two definitions builds a correct `familyCode → id` index at `configure()`; a `familyCode` claimed by two definitions is a load-time error.
-- Discovery: `discover()` against a fixture bus reports a known-family ROM id with its resolved kind and an unresolved one as unresolved; a ROM id already adopted is reported as such, not as new.
-- Adoption: `store` binds exactly the features left enabled by its `endpoints` (defaults from `disabled`, §4, when omitted); a later `store` on the same `romId` merges rather than replaces; `remove` unbinds every tail and deletes the KV record — a subsequent `discover` reports it as unadopted again, not as gone.
+- Autogen file (§3), in a temp `configDir` (05 §13): its `host` and `port` reach the `owserver` factory; a missing file and one without `transport` reject `configure()`, naming the path, before the factory is called.
+- Catalog index (§4): fixture plugins and a custom file build a correct `familyCode → id` index at `configure()`; a custom chip replaces one plugin, and two, with its family code; two plugins alone, and two custom chips, reject `configure()`, naming both; a missing `custom/onewire/` directory is no error; a file with an invalid name is skipped with a warning; a chip with a load issue rejects.
+- Discovery: `discover()` against a fixture bus reports a known-family ROM id with its definition and features and an unresolved one without; a ROM id already adopted is reported as such, not as new, and with `present: false` after it left the bus. With `owserver` down it answers `unreachable` and `$refs` still lists the same devices.
+- ROM ids (§5): `28.67C6697351FF` on the bus is `2867C6697351FF` in the answer, the tail, the group and the KV key, and `28.67C6697351FF` in `FakeOwserver.reads`.
+- Refusals (§5.1): each `bad-payload` row of the table, with nothing bound and nothing stored; `store` and `remove` of an adopted device succeed with `owserver` down; `$refs` honours both filters.
+- Adoption: `store` binds exactly the features left enabled by its `endpoints` (defaults from `disabled`, §4, when omitted); a later `store` on the same `romId` merges rather than replaces; `remove` unbinds every tail and deletes the KV record — a subsequent `discover` reports it as unadopted again, not as gone. An adopted device whose definition is gone after a restart is not bound, keeps its record and can be removed.
 - Reachability, never fatal: a fixture ROM id whose `FakeOwserver` read fails answers `unreachable` on every enabled endpoint, stays listed, and recovers without a restart once the fixture read succeeds again — the #101 case, asserted with at least two adopted devices so the failing one is shown not to affect the other.
 - Scan throttling: enough fixture-adopted endpoints to exceed the configured interval triggers the effective-interval warning exactly once per change of value, never once per tick.
 - `scanFactor`: an endpoint with `scanFactor: 10` is read on the tenth tick and not before.

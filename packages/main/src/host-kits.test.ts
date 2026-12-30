@@ -1,6 +1,9 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { driverKit } from '@kapsle/driver-kit';
+import { loadDefinition } from '@kapsle/hw-definitions';
+import { createLineTransport } from '@kapsle/line-kit';
+import { createHwModbusKit, createModbusTransport, type ModbusLib } from '@kapsle/modbus-kit';
 import { FakeLogger } from '@kapsle/module-sdk/testing';
 import { ws } from '@kapsle/ws-kit';
 import { describe, expect, it } from 'vitest';
@@ -30,14 +33,37 @@ describe('hostKits', () => {
     expect(ws.refusal(4401, 'no auth')).toMatchObject({ code: 4401, reason: 'no auth' });
   });
 
-  it.each([
-    ['modbus', 'driver'],
-    ['line', 'driver'],
-  ] as const)('[04 §5.1a] %s, which has no code yet, is an empty namespace', (name, kind) => {
-    const namespace = new Map<string, unknown>(Object.entries(hostKits[kind])).get(name);
+  it('[04 §5.1a] `driver.line` gives createLineTransport', () => {
+    const namespaces = new Map<string, unknown>(Object.entries(hostKits.driver));
 
-    expect(namespace).toBeTypeOf('object');
-    expect(Object.keys(namespace ?? {})).toEqual([]);
+    expect(namespaces.get('line')).toHaveProperty('createLineTransport', createLineTransport);
+  });
+
+  it('[04 §5.1a] `driver.modbus` gives createModbusTransport and createHwModbusKit', () => {
+    const namespace = new Map<string, unknown>(Object.entries(hostKits.driver)).get('modbus');
+
+    expect(namespace).toHaveProperty('createModbusTransport', createModbusTransport);
+    expect(namespace).toHaveProperty('createHwModbusKit', createHwModbusKit);
+  });
+
+  it('[12 §14] `driver.modbus` has every member of ModbusLib', () => {
+    const namespace = new Map<string, unknown>(Object.entries(hostKits.driver)).get('modbus');
+    // the type makes this list follow ModbusLib
+    const members: Record<keyof ModbusLib, true> = {
+      createModbusTransport: true,
+      createHwModbusKit: true,
+      loadDefinition: true,
+    };
+
+    expect(Object.keys(namespace ?? {}).sort()).toEqual(Object.keys(members).sort());
+    expect(namespace).toHaveProperty('createModbusTransport', createModbusTransport);
+    expect(namespace).toHaveProperty('createHwModbusKit', createHwModbusKit);
+  });
+
+  it('[12 §14] `driver.modbus.loadDefinition` is the function of hw-definitions', () => {
+    const namespace = new Map<string, unknown>(Object.entries(hostKits.driver)).get('modbus');
+
+    expect(namespace).toHaveProperty('loadDefinition', loadDefinition);
   });
 
   it('[04 §5.1a] a module that `main` resolves gets those namespaces in its factory', async () => {

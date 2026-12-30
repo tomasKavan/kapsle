@@ -1,4 +1,4 @@
-import { checkValue } from '@kapsle/module-sdk';
+import { checkValue, schemaMembers } from '@kapsle/module-sdk';
 import type {
   Configurable,
   DriverId,
@@ -29,22 +29,24 @@ function add(to: Found, more: Found): void {
 
 /**
  * Checks `body` against `plugin.config`, nested `Values.plugin` included, then decodes it and runs
- * `rules` (02 §7 step 4, 04 §8). `config` is decoded only without an issue.
+ * `rules` (02 §7 step 4, 04 §8). `config` is decoded only without an issue and with `decodable`.
  *
  * @param path where `body` is, the start of every issue's path
+ * @param decodable false when a ref in `body` has no value, which no codec can decode (03 §4)
  */
 export async function checkPlugin(
   plugin: Configurable<unknown>,
   body: Value,
   path: Issue['path'],
   registry: PluginRegistry,
+  decodable = true,
 ): Promise<Found & { readonly config: unknown }> {
   const found = nothing();
   const under = (issue: Issue): Issue => ({ ...issue, path: [...path, ...issue.path] });
   const { schema, codec } = plugin.config;
   found.issues.push(...checkValue(schema, body, { limits: 'binding' }).map(under));
-  add(found, await checkRefs(schema, body, path, registry));
-  if (found.issues.length > 0) return { ...found, config: undefined };
+  add(found, await checkRefs(schema, body, path, registry, decodable));
+  if (found.issues.length > 0 || !decodable) return { ...found, config: undefined };
 
   const config = deepFreeze(codec.decode(body));
   found.issues.push(...(plugin.rules?.(config) ?? []).map(under));
@@ -80,57 +82,20 @@ export async function loadPlugin(
   }
 }
 
-type Member = readonly [string | number, ValueSchema, Value];
-
-/** The members of `value` with their schemas; a shape that does not fit is `checkValue`'s issue. */
-function membersOf(schema: ValueSchema, value: Value): readonly Member[] {
-  switch (schema.type) {
-    case 'primitive':
-    case 'void':
-      return [];
-    case 'array':
-      return Array.isArray(value)
-        ? value.map((item: Value, index): Member => [index, schema.items, item])
-        : [];
-    case 'record':
-      return isMapping(value)
-        ? Object.entries(value).map(([key, member]): Member => [key, schema.values, member])
-        : [];
-    case 'struct':
-      if (!isMapping(value)) return [];
-      return Object.entries(schema.fields).flatMap(([name, field]): Member[] => {
-        const sent = Object.hasOwn(value, name) ? value[name] : undefined;
-        // a default is decoded like a sent value, so a ref in it is checked too
-        const fallback = field.type === 'void' ? undefined : field.default;
-        const member = sent === undefined ? fallback : sent;
-        return member === undefined ? [] : [[name, field, member]];
-      });
-    case 'union': {
-      if (!isMapping(value)) return [];
-      const tag = value[schema.tag];
-      const variant =
-        typeof tag === 'string' && Object.hasOwn(schema.variants, tag)
-          ? schema.variants[tag]
-          : undefined;
-      // the variant's members sit beside the tag, at the union's own path
-      return variant === undefined ? [] : membersOf(variant, value);
-    }
-  }
-}
-
 /** Every `Values.plugin` inside `value`. */
 async function checkRefs(
   schema: ValueSchema,
   value: Value,
   path: Issue['path'],
   registry: PluginRegistry,
+  decodable: boolean,
 ): Promise<Found> {
   if (schema.type === 'struct' && schema.plugin !== undefined) {
-    return checkRef(schema.plugin.kind, value, path, registry);
+    return checkRef(schema.plugin.kind, value, path, registry, decodable);
   }
   const found = nothing();
-  for (const [key, member, inner] of membersOf(schema, value)) {
-    add(found, await checkRefs(member, inner, [...path, key], registry));
+  for (const [key, member, inner] of schemaMembers(schema, value)) {
+    add(found, await checkRefs(member, inner, [...path, key], registry, decodable));
   }
   return found;
 }
@@ -140,6 +105,7 @@ async function checkRef(
   ref: Value,
   path: Issue['path'],
   registry: PluginRegistry,
+  decodable: boolean,
 ): Promise<Found> {
   if (!isMapping(ref)) return nothing();
   const { use, config } = ref;
@@ -148,5 +114,5 @@ async function checkRef(
   if (!loaded.ok) return { ...nothing(), issues: [loaded.issue] };
   // left out is `{}` (04 §8)
   const body = config === undefined ? {} : config;
-  return checkPlugin(loaded.plugin, body, [...path, 'config'], registry);
+  return checkPlugin(loaded.plugin, body, [...path, 'config'], registry, decodable);
 }
