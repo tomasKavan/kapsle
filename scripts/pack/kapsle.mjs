@@ -132,6 +132,8 @@ try {
     for (const { name, version } of inside) dependencies.set(name, version);
     manifest.dependencies = Object.fromEntries([...dependencies].sort());
     manifest.bundleDependencies = [...BUILT_IN_NAMES];
+    // npm adds the license by itself, but not the notice
+    manifest.files = [...manifest.files, 'NOTICE'];
   });
   // `tsc` does not set the mode, and `npm pack` keeps it
   chmodSync(path.join(stage, bin.kapsle), 0o755);
@@ -143,7 +145,9 @@ try {
       );
     });
   }
-  copyFileSync(path.join(REPO, 'LICENSE.md'), path.join(stage, 'LICENSE.md'));
+  for (const file of ['LICENSE.md', 'NOTICE']) {
+    copyFileSync(path.join(REPO, file), path.join(stage, file));
+  }
 
   const out = path.join(REPO, 'dist');
   mkdirSync(out, { recursive: true });
