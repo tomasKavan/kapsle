@@ -22,6 +22,8 @@ export interface KapsleBlock {
     readonly path: string;
     readonly export?: string;
     readonly namespaceSegment?: number;
+    /** Equals the `KindDefinition`'s (04 §5.1). */
+    readonly keptOutside?: true;
   }[];
   readonly contributes?: readonly {
     readonly kind: string;
@@ -43,6 +45,7 @@ export const kapsleBlock: z.ZodType<KapsleBlock> = z.object({
         path: packagePath,
         export: z.exactOptional(name),
         namespaceSegment: z.exactOptional(z.int().positive()),
+        keptOutside: z.exactOptional(z.literal(true)),
       }),
     ),
   ),

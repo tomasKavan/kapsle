@@ -661,6 +661,7 @@ export interface MainControl {
 export interface Manifest {
     readonly kinds: ReadonlyMap<string, ManifestEntry & {
         readonly namespaceSegment?: number;
+        readonly keptOutside?: true;
     }>;
     readonly plugins: ReadonlyMap<string, ReadonlyMap<string, ManifestEntry>>;
 }
