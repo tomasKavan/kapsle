@@ -109,7 +109,7 @@ A page action opens the install slideover, in two steps.
 ### 6.2. Discard and roll back
 
 - **Discard** (`discardStaged`) removes `next`; the action bar goes.
-- **Roll back packages** (`rollbackPackages`) stages the previous generation as `next`; it is offered only when `packages.hasPrevious`. After it the action bar offers the restart. It answers with the report of what the restart would change; a confirm shows it first.
+- **Roll back packages** (`rollbackPackages`) stages the previous generation as `next`; it is offered only when `packages.hasPrevious`. It answers with what the restart would change, `changes` and `usedBy` (03 §2.5); a confirm shows them and offers the restart, as the action bar does. `in-use`: the previous generation lacks a plugin a static entry uses; nothing is staged.
 
 ### 6.3. Did it work
 
