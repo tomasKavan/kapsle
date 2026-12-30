@@ -4,6 +4,85 @@
 
 ```ts
 
+import { Clock } from '@kapsle/module-sdk';
+
+// @public
+export function createNpmRunner(deps?: NpmRunnerDeps): NpmRunner;
+
+// @public
+export interface InstalledPackage {
+    readonly integrity: string;
+    // (undocumented)
+    readonly name: string;
+    readonly publisher?: string;
+    // (undocumented)
+    readonly version: string;
+}
+
+// @public
+export interface NpmChild {
+    readonly ended: Promise<NpmExit>;
+    kill(): void;
+}
+
+// @public
+export interface NpmCommand {
+    readonly args: readonly string[];
+    // (undocumented)
+    readonly cwd: string;
+    readonly env: Readonly<Record<string, string>>;
+    readonly file: string;
+}
+
+// @public
+export class NpmError extends Error {
+    constructor(kind: NpmErrorKind, message: string);
+    // (undocumented)
+    readonly kind: NpmErrorKind;
+}
+
+// @public
+export type NpmErrorKind = 'npm-failed' | 'timeout';
+
+// @public
+export type NpmExit = {
+    readonly kind: 'exited';
+    readonly code: number | null;
+    readonly stdout: string;
+    readonly stderr: string;
+} | {
+    readonly kind: 'not-started';
+    readonly message: string;
+};
+
+// @public
+export interface NpmHost {
+    readonly env: Readonly<Record<string, string | undefined>>;
+    readonly execPath: string;
+    // (undocumented)
+    start(command: NpmCommand): NpmChild;
+}
+
+// @public
+export interface NpmRunner {
+    install(spec: string, dir: string, opts: NpmRunOptions): Promise<InstalledPackage>;
+    remove(name: string, dir: string, opts: NpmRunOptions): Promise<void>;
+}
+
+// @public
+export interface NpmRunnerDeps {
+    readonly clock?: Clock;
+    // (undocumented)
+    readonly host?: NpmHost;
+}
+
+// @public
+export interface NpmRunOptions {
+    readonly deadlineMs: number;
+    // (undocumented)
+    readonly registry: string;
+}
+
 // @public
 export const packageName: string;
 

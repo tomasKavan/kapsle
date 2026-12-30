@@ -18,6 +18,7 @@
     { "path": "../../packages/line-kit" },
     { "path": "../../packages/main" },
     { "path": "../../packages/modbus-kit" },
+    { "path": "../../packages/plugin-stage" },
     { "path": "../../packages/simulator" },
     { "path": "../../packages/unipi" },
     { "path": "../../packages/ws-kit" }
