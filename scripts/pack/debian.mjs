@@ -1,16 +1,27 @@
-// Builds the Debian package `kapsle`: docs/dev/design/basics/01-Package.md §3.3.1.
+// Builds the Debian packages `kapsle` and `kapsle-unipi`: docs/dev/design/basics/01-Package.md §3.3.
 //
-//   npm run pack:debian     from a checkout after `npm ci`; builds the npm tarball (`pack:kapsle`)
-//                           and from it dist/kapsle_<Debian version>_all.deb
+//   npm run pack:debian     from a checkout after `npm ci`; builds the npm tarballs
+//                             dist/kapsle-<version>.tgz (`pack:kapsle`)
+//                             dist/kapsle-unipi-<version>.tgz
+//                           and from them
+//                             dist/kapsle_<Debian version>_all.deb
+//                             dist/kapsle-unipi_<Debian version>_all.deb
 //   node scripts/pack/debian.mjs --debian-version <version>
 //                           prints the Debian version of an npm version and builds nothing:
 //                           0.1.0-next.1 → 0.1.0~next.1 (basics/08 §3)
 //
-// It needs `dpkg-deb`. The sources of the package are in packages/main/debian/:
+// It needs `dpkg-deb`. The sources of `kapsle` are in packages/main/debian/:
 //   postinst, prerm, postrm     the package scripts
 //   kapsle.service              the unit (basics/01 §3.5)
 //   kapsle.logrotate            /etc/logrotate.d/kapsle
 //   config.yaml                 the conffile /etc/kapsle/config.yaml
+//
+// The sources of `kapsle-unipi` are in packages/unipi/debian/:
+//   postinst, postrm            the package scripts
+//   owserver.conf               the conffile /etc/kapsle/owserver.conf
+//   owserver.service.conf       /usr/lib/systemd/system/owserver.service.d/kapsle.conf
+//   owserver.socket.conf        /usr/lib/systemd/system/owserver.socket.d/kapsle.conf
+// `postinst` installs the `run.d` script from the npm package (kapsle/14 §4).
 import { execFileSync } from 'node:child_process';
 import {
   chmodSync,
@@ -78,7 +89,7 @@ Description: plugin platform for drivers, devices and services
  plugins.
 `;
 
-function build(version) {
+function buildKapsle(version) {
   const work = mkdtempSync(path.join(tmpdir(), 'kapsle-debian-'));
   try {
     const root = path.join(work, 'root');
@@ -120,9 +131,15 @@ function build(version) {
   }
 }
 
+/** Builds `kapsle-unipi`: `@kapsle/unipi` and what it depends on, in the system root. */
+function buildKapsleUnipi() {
+  throw new Error('NotImplemented: pack-debian-unipi');
+}
+
 const { values } = parseArgs({ options: { 'debian-version': { type: 'string' } } });
 if (values['debian-version'] === undefined) {
-  build(readJson(path.join(REPO, 'packages/main/package.json')).version);
+  buildKapsle(readJson(path.join(REPO, 'packages/main/package.json')).version);
+  buildKapsleUnipi();
 } else {
   process.stdout.write(`${debianVersion(values['debian-version'])}\n`);
 }
