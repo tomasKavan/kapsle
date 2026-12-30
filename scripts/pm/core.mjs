@@ -117,6 +117,8 @@ export function ready(t, ix) {
     !hasLabel(t, 'needs-spec') &&
     !hasLabel(t, 'needs-planning') &&
     !hasLabel(t, 'planning') &&
+    // Its Feature or Bug is being planned: new blockers may still come (05-Planning §6).
+    !hasLabel(chain(t, ix.byNumber).at(-1), 'needs-planning') &&
     !blocked(t, ix.byNumber)
   );
 }
