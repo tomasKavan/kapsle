@@ -117,7 +117,7 @@ const AuthConfig = Values.struct({
     apiToken: Values.string({ sensitive: true }),                                  // the node's service account, for sync (03 §4)
     syncS:    Values.uint32({ unit: 's', default: 300 }),
   })),
-  file:   Values.string({ default: '/var/lib/kapsle/auth.sqlite' }),
+  file:   Values.string({ default: 'auth.sqlite' }),                               // a relative path is taken from `ctx.stateDir`, as in 10 §6
 });
 ```
 

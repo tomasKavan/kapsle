@@ -369,11 +369,11 @@ What `main` does do: at parse time, at startup and on reload, warn when two inst
 
 ```ts
 declaredResources?(config: Config): readonly string[];   // absent ⇒ none
-// 'serial:/dev/ttyUSB0'   'tcp:10.0.0.5:502'   'file:/var/lib/kapsle/kv/kv.db'
+// 'serial:/dev/ttyUSB0'   'tcp:10.0.0.5:502'   'file:kv/kv.db'
 ```
 
 - A driver that opens a serial line, a TCP endpoint or a file of its own declares it; so does the `kv-store` driver for its `path`. An api need not: a port clash reports itself (29 §9).
-- The strings are compared as they are: a symlink and its target differ.
+- The strings are compared as they are: a symlink and its target differ, and so do a relative path (10 §6) and the absolute one of the same file.
 - The warning goes to the log only, level `warn`, and names the resource and the instances. It is not an `Issue` and not a gate; an administrator who wants two drivers on one port anyway gets to have it.
 
 **A serial line decides the placement.** It works only in a process of its own (13 §3), so step 4 of §7 looks for a `serial:` resource, one of a nested plugin included:
