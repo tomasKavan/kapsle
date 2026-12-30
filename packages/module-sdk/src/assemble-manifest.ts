@@ -189,7 +189,10 @@ function settle(
 }
 
 function buildManifest(active: readonly Candidate[]): Pick<Assembly, 'manifest' | 'unknownKinds'> {
-  const kinds = new Map<string, ManifestEntry & { readonly namespaceSegment?: number }>();
+  const kinds = new Map<
+    string,
+    ManifestEntry & { readonly namespaceSegment?: number; readonly keptOutside?: true }
+  >();
   for (const { name, version, root, block } of active) {
     for (const { kind, ...where } of block.defines ?? []) {
       kinds.set(kind, Object.freeze({ ...where, package: name, version, root }));

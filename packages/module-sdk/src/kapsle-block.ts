@@ -45,6 +45,7 @@ export const kapsleBlock: z.ZodType<KapsleBlock> = z.object({
         path: packagePath,
         export: z.exactOptional(name),
         namespaceSegment: z.exactOptional(z.int().positive()),
+        keptOutside: z.exactOptional(z.literal(true)),
       }),
     ),
   ),

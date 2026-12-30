@@ -59,6 +59,11 @@ export function createPluginRegistry(manifest: Manifest, hostKits: HostKits): Pl
         if (!isKindDefinition(definition) || definition.kind !== kind) {
           throw new Error(`${entry.package}: not a KindDefinition of the kind \`${kind}\``);
         }
+        if (definition.keptOutside !== entry.keptOutside) {
+          throw new Error(
+            `${entry.package}: \`keptOutside\` of the kind \`${kind}\` differs from its \`defines\` entry`,
+          );
+        }
         return { definition, ownerKit: ownerKitOf(kind, plugins, definition, hostKits) };
       })();
       kinds.set(kind, loaded);
