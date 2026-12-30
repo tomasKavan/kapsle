@@ -1,0 +1,21 @@
+#!/bin/sh
+# docs/dev/design/basics/01-Package.md §3.3.2
+set -e
+
+if [ "$1" = remove ]; then
+  # `postinst` copied it, so dpkg does not know it
+  rm -f /opt/unipi/os-configurator/run.d/61-kapsle-autogen.sh \
+    /usr/lib/unipi/run.d/61-kapsle-autogen.sh
+
+  # `owserver` goes on with the config of its own package; the order is explained in `postinst`
+  if [ -d /run/systemd/system ]; then
+    systemctl --system daemon-reload >/dev/null || true
+    service=
+    socket=
+    if systemctl --quiet is-active owserver.service; then service=yes; fi
+    if systemctl --quiet is-active owserver.socket; then socket=yes; fi
+    if [ -n "$service" ]; then systemctl stop owserver.service || true; fi
+    if [ -n "$socket" ]; then systemctl restart owserver.socket || true; fi
+    if [ -n "$service" ]; then systemctl start owserver.service || true; fi
+  fi
+fi
