@@ -102,6 +102,7 @@ jobs:
           token: ${{ steps.controller.outputs.token }}
           app-slug: ${{ steps.controller.outputs.app-slug }}
           oauth-token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          model: ${{ vars.AGENT_MODEL || 'claude-opus-5-6' }}
           max-turns: '80'
       - name: Merge once CI is green, when the Controller approved
         # also when the agent's step failed after it approved, for example at the turn limit
