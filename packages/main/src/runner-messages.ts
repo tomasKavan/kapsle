@@ -121,16 +121,25 @@ export type RunnerMessage =
 
 const record = z.record(z.string(), value);
 
-const manifestEntry = z.object({
+/** One schema per key of `Entry`. zod drops unknown keys, so a forgotten one must not compile. */
+type ShapeOf<Entry> = { readonly [Key in keyof Entry]-?: z.ZodType<Entry[Key]> };
+
+const manifestEntry = {
   package: z.string(),
   path: z.string(),
   export: z.string().exactOptional(),
   version: z.string(),
   root: z.string(),
-  namespaceSegment: z.number().exactOptional(),
-});
+} satisfies ShapeOf<ManifestEntry>;
 
-const entries = z.array(z.tuple([z.string(), manifestEntry]));
+const kindEntry = {
+  ...manifestEntry,
+  namespaceSegment: z.number().exactOptional(),
+  keptOutside: z.literal(true).exactOptional(),
+} satisfies ShapeOf<KindEntry>;
+
+const kinds = z.array(z.tuple([z.string(), z.object(kindEntry)]));
+const plugins = z.array(z.tuple([z.string(), z.object(manifestEntry)]));
 
 export const spawnMessage: z.ZodType<SpawnMessage> = z.object({
   kind: z.enum(['driver', 'api']),
@@ -138,8 +147,8 @@ export const spawnMessage: z.ZodType<SpawnMessage> = z.object({
   id: z.string(),
   links: z.array(z.string()),
   manifest: z.object({
-    kinds: entries,
-    plugins: z.array(z.tuple([z.string(), entries])),
+    kinds,
+    plugins: z.array(z.tuple([z.string(), plugins])),
   }),
   runtimeDir: z.string(),
   stateDir: z.string(),
