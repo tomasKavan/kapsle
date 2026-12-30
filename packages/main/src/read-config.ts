@@ -53,12 +53,16 @@ export function readConfig(files: ConfigFiles): Promise<ReadConfig> {
   return readConfigFiles(files);
 }
 
-/** `readConfig`, with `dynamicConfig` in place of the static file's key: a reload keeps startup's. */
+/**
+ * `readConfig`, with `dynamicConfig` in place of the static file's key: a reload keeps startup's.
+ * A missing static file reads as `staticDefault`; without it, that is an issue.
+ */
 export async function readConfigFiles(
   files: ConfigFiles,
   dynamicConfig?: boolean,
+  staticDefault?: Value,
 ): Promise<ReadConfig> {
-  const file = await readContent(files.staticFile, 'static');
+  const file = await readContent(files.staticFile, 'static', staticDefault);
   if (!file.ok) return Object.freeze({ ok: false, issues: Object.freeze([file.issue]) });
 
   const wanted = dynamicConfig ?? withDynamicConfig.safeParse(file.content).success;

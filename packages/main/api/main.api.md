@@ -85,7 +85,13 @@ export interface CheckInstancesInput {
 }
 
 // @public
+export function checkNodeVersion(version: string): NodeVersionCheck;
+
+// @public
 export function checkSkeleton(content: Value, source: ConfigSource): Skeleton;
+
+// @public
+export function chooseDirectories(input: DirectoriesInput, fs?: DirectoriesFs): Promise<Directories>;
 
 // @public
 export function computeReloadPlan(oldConfig: ReloadConfig, newConfig: ReloadConfig, registry: PluginRegistry, failed: ReadonlySet<InstanceKey>): ReloadPlan;
@@ -148,6 +154,7 @@ export interface DaemonOptions extends AssemblePluginsInput {
     readonly configDir: string;
     // (undocumented)
     readonly runtime: RuntimeDirOptions;
+    readonly staticDefault?: Value;
 }
 
 // @public
@@ -176,6 +183,39 @@ export type DaemonStart = {
         ok: false;
     }>['kind'];
 };
+
+// @public
+export interface Directories {
+    readonly builtInRoot: string;
+    // (undocumented)
+    readonly configDir: string;
+    // (undocumented)
+    readonly mode: RuntimeMode;
+    // (undocumented)
+    readonly stateDir: string;
+    readonly systemRoot?: string;
+}
+
+// @public
+export interface DirectoriesFs {
+    look(path: string): Promise<'present' | 'missing' | 'denied'>;
+}
+
+// @public
+export interface DirectoriesInput {
+    readonly env: Environment;
+    readonly homeDir: string;
+    readonly packageRoot: string;
+    readonly platform: NodeJS.Platform;
+}
+
+// @public
+export interface DirectoryOwner {
+    // (undocumented)
+    readonly gid: number;
+    // (undocumented)
+    readonly uid: number;
+}
 
 // @public
 export interface Dispatcher {
@@ -222,6 +262,9 @@ export type DynamicContent =
 
 // @public
 export type EntrySource = 'static' | 'dynamic' | 'builtin';
+
+// @public
+export type Environment = Readonly<Record<string, string | undefined>>;
 
 // @public
 export const hostKits: HostKits;
@@ -496,6 +539,14 @@ export type MergedConfig = {
 };
 
 // @public
+export type NodeVersionCheck = {
+    readonly ok: true;
+} | {
+    readonly ok: false;
+    readonly message: string;
+};
+
+// @public
 export const packageName: string;
 
 // @public
@@ -566,6 +617,31 @@ export interface ReloadPlan {
 
 // @public
 export function resolveUserRoot(stateDir: string): Promise<string>;
+
+// @public
+export function runCommand(input: RunCommandInput, deps?: RunCommandDeps): Promise<number>;
+
+// @public
+export interface RunCommandDeps extends DaemonDeps {
+    readonly directoriesFs?: DirectoriesFs;
+    // (undocumented)
+    readonly runUser?: RunUserDeps;
+    readonly signals?: SignalSource;
+    readonly startDaemon?: (options: DaemonOptions, deps: DaemonDeps) => Promise<DaemonStart>;
+    readonly stderr?: Writable;
+}
+
+// @public
+export interface RunCommandInput {
+    readonly env: Environment;
+    // (undocumented)
+    readonly homeDir: string;
+    readonly kapsleVersion: string;
+    readonly nodeVersion: string;
+    readonly packageRoot: string;
+    // (undocumented)
+    readonly platform: NodeJS.Platform;
+}
 
 // @public
 export interface Runner<Config> {
@@ -647,6 +723,42 @@ export type RuntimeDirResult = {
 export type RuntimeMode = 'service' | 'user';
 
 // @public
+export interface RunUserDeps {
+    readonly fs?: RunUserFs;
+    readonly process?: RunUserProcess;
+}
+
+// @public
+export interface RunUserFs {
+    directoryOwner(path: string): Promise<DirectoryOwner | undefined>;
+}
+
+// @public
+export interface RunUserProcess {
+    initgroups(uid: number, gid: number): void;
+    // (undocumented)
+    setgid(gid: number): void;
+    // (undocumented)
+    setuid(uid: number): void;
+    readonly uid: number;
+}
+
+// @public
+export type RunUserResult = {
+    readonly ok: true;
+    readonly uid: number;
+} | {
+    readonly ok: false;
+    readonly kind: 'no-state-dir';
+    readonly path: string;
+} | {
+    readonly ok: false;
+    readonly kind: 'other-user';
+    readonly path: string;
+    readonly owner: number;
+};
+
+// @public
 export interface Secret {
     readonly owner: InstanceKey_2;
     readonly value: string;
@@ -654,6 +766,12 @@ export interface Secret {
 
 // @public
 export type Secrets = Readonly<Record<string, Secret>>;
+
+// @public
+export interface SignalSource {
+    // (undocumented)
+    on(signal: 'SIGHUP' | 'SIGINT' | 'SIGTERM', listener: () => void): unknown;
+}
 
 // @public
 export interface Skeleton {
@@ -667,6 +785,12 @@ export interface Skeleton {
 
 // @public
 export function startDaemon(options: DaemonOptions, deps?: DaemonDeps): Promise<DaemonStart>;
+
+// @public
+export function takeRunUser(options: {
+    readonly mode: RuntimeMode;
+    readonly stateDir: string;
+}, deps?: RunUserDeps): Promise<RunUserResult>;
 
 // @public
 export type WireRequest = Omit<Request_2, 'deadline'> & {

@@ -90,9 +90,10 @@ const writeStatic = (text: string): Promise<void> =>
 const writeDynamic = (text: string): Promise<void> =>
   writeFile(join(stateDir, 'config.dynamic.yaml'), text);
 
-async function start(): Promise<DaemonStart> {
+async function start(staticDefault?: Value): Promise<DaemonStart> {
   const result = await startDaemon(
     {
+      ...(staticDefault === undefined ? {} : { staticDefault }),
       builtInRoot,
       stateDir,
       configDir,
@@ -732,6 +733,40 @@ describe('stop', () => {
     await stop(daemon);
 
     await expect(readFile(file, 'utf8')).resolves.toContain('kv has stopped');
+  });
+});
+
+describe('a missing static file', () => {
+  const DEFAULT: Value = { drivers: { PLC: { type: 'module-ok', name: 'default' } } };
+
+  it('[basics/01 §3.2] reads as the default the daemon was started with', async () => {
+    const result = await start(DEFAULT);
+
+    expect(result.ok).toBe(true);
+    expect(spawned()).toEqual(['driver PLC', 'driver kv', 'driver main']);
+    expect(fake.runner('driver', 'PLC').calls[0]?.args[0]).toMatchObject({ name: 'default' });
+  });
+
+  it('[basics/01 §3.2] without a default it fails the start and nothing is spawned', async () => {
+    const result = await start();
+
+    expect(result).toMatchObject({ ok: false, kind: 'config' });
+    expect(fake.spawned).toEqual([]);
+  });
+
+  it('[basics/01 §3.2] a static file that exists is read instead of the default', async () => {
+    await writeStatic('drivers: { EXT: { type: module-ok, name: ext } }\n');
+
+    await start(DEFAULT);
+
+    expect(spawned()).toEqual(['driver EXT', 'driver kv', 'driver main']);
+  });
+
+  it('[basics/01 §3.2] a reload reads it as the default again', async () => {
+    const result = await start(DEFAULT);
+    if (!result.ok) throw new Error(`not started: ${JSON.stringify(result)}`);
+
+    await expect(result.daemon.reload()).resolves.toMatchObject({ ok: true });
   });
 });
 

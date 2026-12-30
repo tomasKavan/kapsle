@@ -20,6 +20,9 @@
     "!dist/**/*.test.*",
     "!dist/testing/**"
   ],
+  "bin": {
+    "kapsle": "./dist/cli.js"
+  },
   "scripts": {
     "build": "tsc -b",
     "clean": "tsc -b --clean"

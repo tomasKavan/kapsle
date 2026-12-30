@@ -103,3 +103,25 @@ export {
   type DaemonStart,
 } from './daemon.js';
 export type { DaemonReload } from './daemon-reload.js';
+export type { Environment } from './environment.js';
+export { checkNodeVersion, type NodeVersionCheck } from './node-version.js';
+export {
+  chooseDirectories,
+  type Directories,
+  type DirectoriesFs,
+  type DirectoriesInput,
+} from './directories.js';
+export {
+  takeRunUser,
+  type DirectoryOwner,
+  type RunUserDeps,
+  type RunUserFs,
+  type RunUserProcess,
+  type RunUserResult,
+} from './run-user.js';
+export {
+  runCommand,
+  type RunCommandDeps,
+  type RunCommandInput,
+  type SignalSource,
+} from './run-command.js';

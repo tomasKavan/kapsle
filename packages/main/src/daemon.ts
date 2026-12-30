@@ -51,6 +51,8 @@ export interface DaemonOptions extends AssemblePluginsInput {
   /** Holds `config.yaml`. */
   readonly configDir: string;
   readonly runtime: RuntimeDirOptions;
+  /** What a missing `config.yaml` reads as (basics/01 §3.2). Left out: it is an issue. */
+  readonly staticDefault?: Value;
 }
 
 /** What `startDaemon` needs from outside; the defaults are the real ones (basics/03 §1.1.6). */
@@ -425,7 +427,7 @@ function serialized(ready: Promise<void>) {
  * the checks then say; `onChecked` runs after step 4.
  */
 async function checkFiles(
-  { stateDir, configDir }: DaemonOptions,
+  { stateDir, configDir, staticDefault }: DaemonOptions,
   registry: PluginRegistry,
   log: Logger,
   {
@@ -454,7 +456,7 @@ async function checkFiles(
     staticFile: join(configDir, 'config.yaml'),
     dynamicFile: dynamicPath(stateDir),
   };
-  const read = await readConfigFiles(files, dynamicConfig);
+  const read = await readConfigFiles(files, dynamicConfig, staticDefault);
   if (!read.ok) return failed(read.issues);
   let { contents } = read;
   const noteRead = (): void => {
