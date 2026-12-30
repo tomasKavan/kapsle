@@ -194,6 +194,33 @@ describe('[04] registry: failures', () => {
     await expectLoadFailed(fixture, 'acme.thing', 'acme.one');
   });
 
+  const inDefinition: KindSpec = { name: 'acme.thing', members: `keptOutside: true,` };
+  const inEntry: KindSpec = { name: 'acme.thing', keptOutside: true };
+
+  it.each([
+    ['definition has `keptOutside` and its `defines` entry has not', inDefinition],
+    ['`defines` entry has `keptOutside` and its definition has not', inEntry],
+  ])('[04 §11] every plugin of a kind whose %s is rejected', async (_name, spec) => {
+    const { registry } = await make(
+      [
+        { kind: 'acme.thing', id: 'acme.one' },
+        { kind: 'acme.thing', id: 'acme.two' },
+      ],
+      [spec],
+    );
+
+    await rejectionOf(registry, 'acme.thing', 'acme.one');
+    await rejectionOf(registry, 'acme.thing', 'acme.two');
+  });
+
+  it('[04 §6.2] a `keptOutside` mismatch is memoized, calls no factory and stops no other kind', async () => {
+    const fixture = await make([{ kind: 'acme.thing', id: 'acme.one' }, good], [inDefinition]);
+
+    await expectLoadFailed(fixture, 'acme.thing', 'acme.one');
+
+    expect(fixture.log.factories).toEqual(['device acme.good']);
+  });
+
   it('[04 §6.2] an unknown kind rejects, and a plugin of an `unknown-kind` is not there', async () => {
     const { registry, log } = await make([{ kind: 'acme.orphaned', id: 'acme.one' }, good]);
 

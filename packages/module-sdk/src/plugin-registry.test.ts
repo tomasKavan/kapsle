@@ -145,6 +145,17 @@ describe('[04] registry: resolve', () => {
     ]);
   });
 
+  it('[04 §6.2] a kind with `keptOutside` in its definition and its `defines` entry resolves', async () => {
+    const { registry } = await make(
+      [{ kind: 'acme.thing', id: 'acme.one' }],
+      [{ name: 'acme.thing', keptOutside: true, members: `keptOutside: true,` }],
+    );
+
+    await expect(registry.resolve('acme.thing', 'acme.one')).resolves.toEqual({
+      meta: { label: { en: 'acme.one' } },
+    });
+  });
+
   it('[04 §6.2] the module’s `export` is used; left out, `default`', async () => {
     const source = `const meta = (en) => ({ meta: { label: { en } } });
 export const Named = () => meta('named');

@@ -40,6 +40,11 @@ const malformed: readonly (readonly [string, unknown])[] = [
   ['has a `requires` that is not an object', block({ requires: '>=1' })],
 ];
 
+/** Keys of a block that is well-formed but for the `keptOutside` of its `defines` entry. */
+const definesKeptOutside = (name: string, keptOutside: unknown) => ({
+  defines: [{ ...kind(name), keptOutside }],
+});
+
 const otherFormats: readonly (readonly [string, object])[] = [
   ['1', { manifest: 1 }],
   ['3', { manifest: 3 }],
@@ -114,6 +119,53 @@ describe('[04] assembly: shape and discovery', () => {
     expect(manifest.kinds.get('hw-definition')).not.toHaveProperty('export');
     expect(manifest.kinds.get('hw-definition')?.namespaceSegment).toBe(2);
     expect(manifest.kinds.get('driver')).not.toHaveProperty('namespaceSegment');
+  });
+
+  it('[04 §3] `keptOutside: true` of a `defines` entry is on the kind entry', async () => {
+    await fx.add('builtin', '@kapsle/home', {
+      kapsle: block(definesKeptOutside('home-template', true)),
+    });
+
+    const { manifest } = await assemble();
+
+    expect(manifest.kinds.get('home-template')?.keptOutside).toBe(true);
+  });
+
+  it('[04 §3] a kind whose `defines` entry has no `keptOutside` has no such key', async () => {
+    const { manifest } = await assemble();
+
+    expect(manifest.kinds.get('driver')).toBeDefined();
+    expect(manifest.kinds.get('driver')).not.toHaveProperty('keptOutside');
+  });
+
+  it.each([[false], ['true'], [1], [null]])(
+    '[04 §11] a plugin package with `keptOutside: %j` is `invalid` and the rest are `active`',
+    async (value) => {
+      await addGood();
+      await fx.add('user', '@acme/kapsle-bad', {
+        kapsle: block({ namespaces: ['acme'], ...definesKeptOutside('acme.thing', value) }),
+      });
+
+      const result = await assemble();
+
+      expect(statusOf(result, '@acme/kapsle-bad')).toEqual(['invalid']);
+      expect(detailOf(result, '@acme/kapsle-bad')).not.toBe('');
+      expect(result.manifest.kinds.has('acme.thing')).toBe(false);
+      expect(statusOf(result, '@good/kapsle-good')).toEqual(['active']);
+      expect(idsOf(result, 'driver')).toEqual(['good.one']);
+    },
+  );
+
+  it('[04 §11] a built-in package with `keptOutside: false` fails assembly', async () => {
+    const addHome = (value: boolean) =>
+      fx.add('builtin', '@kapsle/home', {
+        kapsle: block(definesKeptOutside('home-template', value)),
+      });
+    await addHome(true);
+    await expect(assemble()).resolves.toBeDefined();
+
+    await addHome(false);
+    await expect(assemble()).rejects.toThrow();
   });
 
   it('[04 §6.1] top-level and `@scope/` packages are found, nothing deeper', async () => {
@@ -198,6 +250,27 @@ export default () => ({});
     expect(loads()).toBe(0);
     // the counter does count
     await import(/* @vite-ignore */ pathToFileURL(join(root, 'dist/index.js')).href);
+    expect(loads()).toBe(1);
+  });
+
+  it('[04 §11] assembly of a kind with `keptOutside: true` imports nothing', async () => {
+    const counter = `kapsleKeptOutsideLoads:${fx.rootPath('user')}`;
+    const loads = (): unknown => Reflect.get(globalThis, counter) ?? 0;
+    const source = `const k = ${JSON.stringify(counter)};
+globalThis[k] = (globalThis[k] ?? 0) + 1;
+export default {};
+`;
+    const root = await fx.add('user', '@acme/kapsle-lazy', {
+      kapsle: block({ namespaces: ['acme'], ...definesKeptOutside('acme.thing', true) }),
+      files: { 'dist/kinds.js': source },
+    });
+
+    const { manifest } = await assemble();
+
+    expect(manifest.kinds.has('acme.thing')).toBe(true);
+    expect(loads()).toBe(0);
+    // the counter does count
+    await import(/* @vite-ignore */ pathToFileURL(join(root, 'dist/kinds.js')).href);
     expect(loads()).toBe(1);
   });
 });

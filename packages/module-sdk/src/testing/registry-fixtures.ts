@@ -22,6 +22,8 @@ export interface KindSpec {
   readonly export?: string;
   /** The `path` of the `defines` entry, for a module that is not written. */
   readonly path?: string;
+  /** The `keptOutside` of the `defines` entry only; the definition's is set in `members`. */
+  readonly keptOutside?: true;
 }
 
 export interface PluginSpec {
@@ -144,6 +146,7 @@ async function addPackages(
       kind: spec.name,
       path: spec.path ?? `./dist/kind-${String(i)}.js`,
       ...optionalExport(spec.export),
+      ...(spec.keptOutside === undefined ? {} : { keptOutside: spec.keptOutside }),
     })),
     files: Object.fromEntries(
       specs.flatMap((spec, i) =>
