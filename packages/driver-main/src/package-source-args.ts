@@ -1,3 +1,4 @@
+import { RejectedPayload } from '@kapsle/driver-kit';
 import type { PackageSource } from '@kapsle/plugin-stage';
 
 /** The decoded arguments of `inspectPackage` and `installPackage` (03 §2.4). */
@@ -14,6 +15,8 @@ export interface PackageSourceArgs {
 }
 
 /** Throws `RejectedPayload` when the source has neither `npm` nor `tarball`, or both. */
-export function toPackageSource({ source }: PackageSourceArgs): PackageSource {
-  throw new Error(`NotImplemented: toPackageSource of ${Object.keys(source).join(', ')}`);
+export function toPackageSource({ source: { npm, tarball } }: PackageSourceArgs): PackageSource {
+  if (npm !== undefined && tarball === undefined) return { npm };
+  if (tarball !== undefined && npm === undefined) return { tarball };
+  throw new RejectedPayload('source: expected either `npm` or `tarball`');
 }

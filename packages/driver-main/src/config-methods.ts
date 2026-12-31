@@ -13,17 +13,12 @@ import type { Changeset } from './changeset.js';
 import type { KeptFile } from './kept-file.js';
 import type { Packages } from './open-packages.js';
 import { probe } from './probe.js';
+import { refused } from './refused.js';
 import { listRevisions, readRevision } from './revision-copies.js';
 import type { RevisionInfo } from './revision-info.js';
 
 export type Validation = Awaited<ReturnType<MainControl['validate']>>;
 export type WriteError = 'static-config' | 'conflict' | 'busy';
-
-type Refused<E extends string> = Extract<CallOutcome<never, E>, { readonly ok: false }>;
-
-function refused<E extends string>(kind: E, detail: string): Refused<E> {
-  return { ok: false, kind: 'domain-error', domainErrorKind: kind, detail };
-}
 
 const staticConfig = () => refused('static-config', 'the config is static');
 
