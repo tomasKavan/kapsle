@@ -454,7 +454,7 @@ A built-in package cannot be disabled.
   { "packages": [{ "name": "@acme/kapsle-wm3f", "version": "1.4.2", "integrity": "sha512-…" }] }
   ```
 
-  The generation is **refused** when the names are not exactly the root `dependencies` of its `package-lock.json`, a `version` or `integrity` differs from the lock's `node_modules/<name>`, or one of the two files is missing or unreadable. Transitive dependencies are not compared. A lock without a root entry has no root `dependencies`: npm leaves it out when the only package is removed and the `package.json` has no `name`.
+  The generation is **refused** when the names are not exactly the root `dependencies` of its `package-lock.json`, a `version` or `integrity` differs from the lock's `node_modules/<name>`, or one of the two files is missing or unreadable. Transitive dependencies are not compared. A lock without a root entry has no root `dependencies`: npm leaves it out when the only package is removed and the `package.json` has no `name`. `sync` adds a `spec` to each package (§9.5); this check ignores it.
 - **`plugins.json`** is read at assembly; a change takes effect at the next start too. A missing file disables nothing.
 - **A broken `plugins.json`** (does not parse, is not `{ "disabled": string[] }`, or cannot be read) is not fatal: the daemon starts and loads **no** system or user package, so disabled code never runs. Each of them is `disabled`, with a `detail` naming the file. The issue `plugins-json-invalid` is in `main:config` (03 §2.3). A static entry that uses such a package is still fatal (02 §7).
 - **`kapsle plugins rollback`** (basics/01 §3.4) stages `previous` as `next` and needs no daemon: stop it, run the command as the daemon's user, start it. Changes made on the machine (a system package, a locked deployment, the CLI) are the admin's responsibility, including keeping the static config in step with them.
@@ -532,16 +532,41 @@ main:
 ```
 
 - **`locked`** freezes the user root and `plugins.json` for the `main` driver: every package write answers `plugins-locked` (03 §2.5). It is independent of `dynamicConfig` — a static config may still leave packages to the Inspector, for home templates and rules, which live in KV, not in config.
-- **`packages`** is the user root's whole content. It needs `locked: true` — without it, the issue `packages-need-lock`, fatal like any static-file issue (02 §7). Exact versions keep every PLC of a fleet identical; a range is allowed.
+- **`packages`** is the user root's whole content. `{}` declares that there are no user packages; only a missing `packages` declares nothing. It needs `locked: true` — without it, the issue `packages-need-lock`, fatal like any static-file issue (02 §7). Exact versions keep every PLC of a fleet identical; a range is allowed.
 - **`kapsle plugins sync`** (basics/01 §3.4) builds a generation with exactly `packages` (§9.2, the npm flags and checks of §9.3) and stages it as `next`. It runs as the daemon's user, as every `kapsle` subcommand does; started as root — Ansible's `become` — it switches to that user, so the user root never holds a file the daemon cannot write. The daemon need not run; it never installs anything itself, so a boot never needs the network.
+  - It starts from an empty generation, not from a copy. So when one spec changes, another package with a range may get a newer version too.
+  - A tarball whose package has another name than its key in `packages` is refused.
+  - For `{}` no npm runs; the generation gets the lock npm leaves when the only package is removed (§9.2).
+- **Built from `packages`** is one rule, for `sync` and for drift. `sync` writes each spec, as declared, into `staged.json` (§9.2), because npm saves another one (§11); install, update and remove write none:
+
+  ```json
+  { "packages": [{ "name": "@acme/kapsle-wm3f", "version": "1.4.2", "integrity": "sha512-…", "spec": "^1.4.0" }] }
+  ```
+
+  A generation is built from `packages` when it passes the check of §9.2, has exactly the declared names, each `spec` is the declared text, and the `integrity` of each `file:` package is the sha512 of the file as it is now:
+
+  ```text
+  declared                     generation
+  ^1.4.2                       spec ^1.4.0, version 1.4.2          → differs
+  1.4.2                        version 1.4.2, no spec              → differs: `sync` did not build it
+  file:/opt/pkgs/x-1.0.0.tgz   the same spec, but the file has
+                               other bytes or cannot be read       → differs
+  {}                           no packages, or no generation yet   → the same
+  ```
+- **`sync` compares with what the daemon will start with**: `next` when one is staged and would be accepted (§9.2), else `current`.
+
+  ```text
+  current = A, sync B → staged; sync B again before the restart    → unchanged
+  current = A, next = B, the config goes back to A, sync           → staged: A is built again and replaces B
+  ```
 - **One staging at a time.** `plugins sync`, `plugins rollback` and the `main` driver's package writes and `inspectPackage` (03 §2.5) take the lock (§9.3); a second one waits for it — the `main` driver answers `busy` instead.
 
 ```
 kapsle plugins sync [--config file] [--update]
   packages read from file — by default the static config
-  current built from the same packages (same specs; a file: spec also the same sha512) → prints "unchanged", exit 0
+  what the daemon will start with is built from these packages               → prints "unchanged", exit 0
   otherwise → builds and checks a generation, stages it as next              → prints "staged", exit 0
-  a package that would not be active, npm fails, no packages declared       → the reason, exit 1, nothing staged
+  a package that would not be active, npm fails, `packages` is missing      → the reason, exit 1, nothing staged
   --update: rebuild even when unchanged — picks up newer versions in a range
 ```
 
@@ -559,9 +584,9 @@ kapsle plugins sync [--config file] [--update]
   notify: restart kapsle
 ```
 
-A config that fails the check is never written, the play fails, and the restart handler does not run: the staged generation waits, unused, for the next run.
+A config that fails the check is never written, the play fails, and the restart handler does not run: the staged generation waits, unused, for the next run. There `sync` prints `unchanged`, and the restart comes from the task that writes the config.
 
-- **Drift.** At startup, a `current` not built from the declared `packages` — a hand change, a sync not run — is the issue `plugins-drift` in `main:config` (03 §2.3), naming the packages that differ. It is not fatal; a static entry whose plugin is then missing is (02 §7).
+- **Drift.** At startup, after promotion, a `current` not built from the declared `packages` — a hand change, a sync not run, a tarball that is gone — is the issue `plugins-drift` in `main:config` (03 §2.3), naming the packages that differ; all of them when `staged.json` or the lock cannot be read. Without `packages` there is no drift. It is not fatal; a static entry whose plugin is then missing is (02 §7).
 
 ## 10. Security
 
@@ -594,7 +619,7 @@ Tier 1 (unit; `basics/03-Testing.md`) — `module-sdk` and `main`, fixture packa
 - `Values.plugin` (§8): any kind builds; resolving a plugin whose `config` refers to a non-nestable or unknown kind is `load-failed`; an unknown `use`, and a nested `config` issue at its prefixed path, are issues of the module's body; nested `declaredLinks` join the module's; a nested ref inside a nested config is checked.
 - Generations (§9.2): a refused `next` (an extra or missing direct dependency, another `version` or `integrity`, no `staged.json` or lock) is removed and deleted, `current` and `previous` stay; a different transitive dependency is accepted, and so is a lock without a root entry when `staged.json` names no package; unused `gen-*` are deleted at every start, with or without a `next`, and kept while the lock is held; a second `tryLock` gets nothing, also from another process, and succeeds once the holder is killed; `plugins rollback` stages `previous` and fails when there is none; a `name` outside the npm grammar is `bad-source`; `next` becomes `current` at start and `previous` is kept; an install never writes into `current`; rollback stages `previous`; an `@kapsle/*` plugin package installed by name is staged; a package that names `kapsle` or `@kapsle/*` in `dependencies` or `peerDependencies`, itself or through a dependency, is `invalid`, also with that package installed; `kapsle`, and a package without a `kapsle` key, are `invalid`; a fixture install script never runs.
 - `plugins.json` (§9.2): a missing file disables nothing; a file that does not parse, has another shape or cannot be read loads no system or user package, keeps the built-ins, and gives `plugins-json-invalid`.
-- Provisioned (§9.5), against `FakeNpm` (§11): a `sync` while the `main` driver stages waits for the lock; `plugins sync` stages a generation with exactly `packages`; a second run prints `unchanged` and stages nothing; a changed spec, a `file:` tarball with a new sha512, and `--update` stage again; a would-be `conflict` exits 1 and stages nothing; `packages` without `locked` is `packages-need-lock`; a `current` that differs from `packages` gives `plugins-drift` and the daemon starts.
+- Provisioned (§9.5), against `FakeNpm` (§11): a `sync` while the `main` driver stages waits for the lock; `plugins sync` stages a generation with exactly `packages`; a second run prints `unchanged` and stages nothing, before and after the restart; a changed spec that the installed version fits, a `file:` tarball with a new sha512, a generation without `spec`, and `--update` stage again; so does a config that goes back to `current` while another generation is staged; with a `next` that would be refused, `current` is compared; `{}` stages a generation without packages that the next start accepts, and is `unchanged` when there is no generation; a missing `packages`, a would-be `conflict` and a tarball with another name than its key exit 1 and stage nothing; `packages` without `locked` is `packages-need-lock`; a `current` that differs from `packages`, by its specs, its lock or a tarball that cannot be read, gives `plugins-drift` and the daemon starts; no `packages` gives no drift.
 
 **Fakes** (`module-sdk/testing`, `basics/03-Testing.md` §1.1.6). `ctx.plugins` for a module under test:
 
