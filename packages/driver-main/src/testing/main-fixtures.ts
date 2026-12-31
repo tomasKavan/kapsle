@@ -22,7 +22,8 @@ import {
 import { fakeContext, FakePluginRegistry, type FakeContext } from '@kapsle/module-sdk/testing';
 
 import type { MainConfig } from '../main-config.js';
-import { mainPlugin } from '../main-plugin.js';
+import type { MainDriverDeps } from '../main-driver.js';
+import { createMainPlugin } from '../main-plugin.js';
 import { FakeMainControl } from './fake-main-control.js';
 
 /** The body of a response; `driver-main` may not import `client`, which names the type. */
@@ -70,12 +71,13 @@ export async function deviceRegistry(): Promise<FakePluginRegistry> {
 /** The descriptor `main` gets from the plugin of the driver. */
 export async function describePlugin(
   plugins: FakePluginRegistry,
+  deps?: MainDriverDeps,
 ): Promise<ModuleDescriptor<MainConfig>> {
   const kit = createKit<{ readonly driverKit: typeof driverKit }>('driver', {
     hostKits: { driver: { driverKit, modbus: {}, line: {} }, api: { ws: {} } },
     plugins,
   });
-  return mainPlugin(kit);
+  return createMainPlugin(deps)(kit);
 }
 
 export interface Booted {
@@ -91,6 +93,7 @@ export async function boot(
   initial: Partial<ControlSnapshot> = {},
   plugins?: FakePluginRegistry,
   stateDir?: string,
+  deps?: MainDriverDeps,
 ): Promise<Booted> {
   const registry = plugins ?? (await deviceRegistry());
   const control = new FakeMainControl(initial);
@@ -107,7 +110,7 @@ export async function boot(
     handler = given;
     register(given);
   };
-  const instance = (await describePlugin(registry)).createInstance(ctx);
+  const instance = (await describePlugin(registry, deps)).createInstance(ctx);
   await instance.configure({});
   await instance.start();
   await settle();
