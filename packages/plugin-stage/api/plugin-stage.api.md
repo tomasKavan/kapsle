@@ -71,6 +71,16 @@ export type Decide<B extends BuiltGeneration> = (built: B) => StageDecision | Pr
 export type DeclaredPackages = Readonly<Record<string, string>>;
 
 // @public
+export interface DependencyLists {
+    // (undocumented)
+    readonly dependencies?: Ranges | undefined;
+    // (undocumented)
+    readonly optionalDependencies?: Ranges | undefined;
+    // (undocumented)
+    readonly peerDependencies?: Ranges | undefined;
+}
+
+// @public
 export function discardNext(stateDir: string): Promise<{
     readonly ok: true;
 } | StageBusy>;
@@ -103,6 +113,21 @@ export interface InstalledPackage {
     // (undocumented)
     readonly version: string;
 }
+
+// @public
+export interface LockEntry extends DependencyLists {
+    // (undocumented)
+    readonly integrity?: string | undefined;
+    readonly link?: boolean | undefined;
+    readonly name?: string | undefined;
+    // (undocumented)
+    readonly resolved?: string | undefined;
+    // (undocumented)
+    readonly version?: string | undefined;
+}
+
+// @public
+export type LockPackages = Readonly<Record<string, LockEntry>>;
 
 // @public
 export interface NpmChild {
@@ -192,6 +217,9 @@ export type PluginsJson = {
     readonly ok: false;
     readonly reason: string;
 };
+
+// @public
+export function readPackageLock(dir: string): Promise<LockPackages>;
 
 // @public
 export function readPluginsJson(stateDir: string): Promise<PluginsJson>;

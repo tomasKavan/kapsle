@@ -9,6 +9,8 @@ import {
 } from './config-method-values.js';
 import { configReadingValue } from './config-reading-value.js';
 import { instancesValue } from './instances-value.js';
+import { packageReportValue, packageSourceValue } from './package-method-values.js';
+import type { InspectError, InstallError } from './package-methods.js';
 import { packagesValue } from './packages-value.js';
 import { pluginDescriptionValue } from './plugin-description-value.js';
 
@@ -43,6 +45,8 @@ export type RollbackMethod = MainMethod<
   { readonly revision: number; readonly baseRevision: number },
   'static-config' | 'unknown-revision' | 'conflict' | 'busy'
 >;
+export type InspectPackageMethod = MainMethod<unknown, unknown, InspectError>;
+export type InstallPackageMethod = MainMethod<unknown, unknown, InstallError>;
 
 export const validateDevice: DevicePlugin<ValidateMethod['fields']> = ({ device, method }) =>
   device('main.validate', {
@@ -95,6 +99,36 @@ export const rollbackDevice: DevicePlugin<RollbackMethod['fields']> = ({
         access: { call: 'administer', proof: true },
       },
     ),
+  });
+
+export const inspectPackageDevice: DevicePlugin<InspectPackageMethod['fields']> = ({
+  device,
+  method,
+}) =>
+  device('main.inspectPackage', {
+    '@': method('none', packageReportValue, packageSourceValue, {
+      errorKinds: ['bad-source', 'npm-failed', 'busy'],
+      access: { call: 'administer' },
+    }),
+  });
+
+export const installPackageDevice: DevicePlugin<InstallPackageMethod['fields']> = ({
+  device,
+  method,
+}) =>
+  device('main.installPackage', {
+    '@': method('mutates', packageReportValue, packageSourceValue, {
+      errorKinds: [
+        'plugins-locked',
+        'bad-source',
+        'not-active',
+        'in-use',
+        'integrity-mismatch',
+        'npm-failed',
+        'busy',
+      ],
+      access: { call: 'administer', proof: true },
+    }),
   });
 
 export const configDevice: DevicePlugin<MainReading<unknown>['fields']> = ({ device, reading }) =>

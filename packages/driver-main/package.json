@@ -116,6 +116,18 @@
         "id": "main.rollback",
         "path": "./dist/main-devices.js",
         "export": "rollbackDevice"
+      },
+      {
+        "kind": "device",
+        "id": "main.inspectPackage",
+        "path": "./dist/main-devices.js",
+        "export": "inspectPackageDevice"
+      },
+      {
+        "kind": "device",
+        "id": "main.installPackage",
+        "path": "./dist/main-devices.js",
+        "export": "installPackageDevice"
       }
     ]
   }

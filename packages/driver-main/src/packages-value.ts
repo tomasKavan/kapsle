@@ -1,10 +1,12 @@
 import { Values, type ValueType } from '@kapsle/module-sdk';
 
+import { packageStatusValue, pluginStatusValue } from './package-status-values.js';
+
 const pluginInfo = Values.struct({
   kind: Values.string(),
   id: Values.string(),
   label: Values.optional(Values.text()),
-  status: Values.string({ enumValues: ['unresolved', 'ok', 'load-failed', 'unknown-kind'] }),
+  status: pluginStatusValue,
   detail: Values.optional(Values.string()),
   keptOutside: Values.optional(Values.bool()),
 });
@@ -13,9 +15,7 @@ const packageInfo = Values.struct({
   name: Values.string(),
   version: Values.string(),
   source: Values.string({ enumValues: ['builtin', 'system', 'user'] }),
-  status: Values.string({
-    enumValues: ['active', 'disabled', 'invalid', 'conflict', 'incompatible'],
-  }),
+  status: packageStatusValue,
   detail: Values.optional(Values.string()),
   pending: Values.optional(
     Values.string({ enumValues: ['install', 'update', 'remove', 'enable', 'disable'] }),
