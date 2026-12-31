@@ -1,3 +1,8 @@
+import { stat } from 'node:fs/promises';
+
+import { isTarballSpec, readDeclaredTarball } from './declared-tarball.js';
+import { readGenerationRecord, unlikeLock } from './generation-record.js';
+
 /** Name → npm spec: `main.plugins.packages`, as declared (04 §9.5). */
 export type DeclaredPackages = Readonly<Record<string, string>>;
 
@@ -25,11 +30,43 @@ export type BuiltFromPackages =
  * @param generation - its directory, or a link to it. When it does not exist, there is no generation
  * yet: every declared package differs, and `{}` is built.
  */
-export function builtFromPackages(
+export async function builtFromPackages(
   generation: string,
   packages: DeclaredPackages,
 ): Promise<BuiltFromPackages> {
-  return Promise.reject(
-    new Error(`NotImplemented: ${generation}, ${String(Object.keys(packages).length)} packages`),
-  );
+  const declared = new Map(Object.entries(packages));
+  const all = [...declared.keys()].sort();
+  if (!(await exists(generation))) return differing(all);
+
+  const read = await readGenerationRecord(generation);
+  if (!read.ok) return { built: false, kind: 'unreadable', names: all, reason: read.reason };
+
+  const names = new Set(unlikeLock(read.record));
+  const staged = new Map(read.record.staged.map((pkg) => [pkg.name, pkg]));
+  for (const name of staged.keys()) if (!declared.has(name)) names.add(name);
+  for (const [name, spec] of declared) {
+    const pkg = staged.get(name);
+    if (pkg?.spec !== spec || !(await isAsInstalled(spec, pkg.integrity))) names.add(name);
+  }
+  return differing([...names].sort());
+}
+
+const differing = (names: readonly string[]): BuiltFromPackages =>
+  names.length === 0 ? { built: true } : { built: false, kind: 'differs', names };
+
+/** Whether a tarball still has the installed bytes; a package of the registry always does. */
+async function isAsInstalled(spec: string, integrity: string): Promise<boolean> {
+  if (!isTarballSpec(spec)) return true;
+  const tarball = await readDeclaredTarball(spec);
+  return tarball.ok && tarball.integrity === integrity;
+}
+
+/** Only `ENOENT` is no generation; with another error, reading its files tells why. */
+async function exists(path: string): Promise<boolean> {
+  try {
+    await stat(path);
+    return true;
+  } catch (error) {
+    return !(error instanceof Error && 'code' in error && error.code === 'ENOENT');
+  }
 }

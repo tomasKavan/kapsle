@@ -52,7 +52,7 @@ export async function assembleGeneration(
 
 function pluginsJsonIssue(problem: string): Issue {
   return Object.freeze({
-    path: Object.freeze([]),
+    path: Object.freeze(['main', 'plugins']),
     code: 'rule',
     rule: 'plugins-json-invalid',
     message: Object.freeze({ en: problem }),

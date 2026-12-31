@@ -35,6 +35,8 @@ export interface ControlStateOptions {
   readonly runners: ReadonlyMap<InstanceKey, Runner<unknown>>;
   /** The `unmoved` of the snapshot, as it is at each call (03 §2.2). */
   readonly unmoved: () => readonly number[];
+  /** Of the plugin packages (04 §9.2, §9.5): they hold until a restart, whatever a reload finds. */
+  readonly pluginIssues: readonly Issue[];
 }
 
 /** What is remembered of a runner: its instance may already be out of the config. */
@@ -190,8 +192,9 @@ export class ControlState {
     if (current === undefined) throw new Error('no config is published');
     const { main } = current.files;
     const unmoved = this.#options.unmoved();
+    const issues = [...this.#options.pluginIssues, ...current.reading.issues];
     return {
-      config: current.reading,
+      config: { ...current.reading, issues },
       instances: this.#instances(current.files),
       plugins: this.#plugins(main),
       nested: current.nested,
