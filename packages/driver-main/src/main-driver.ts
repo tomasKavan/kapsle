@@ -11,6 +11,7 @@ import {
   type PluginDescription,
   type Request,
 } from '@kapsle/module-sdk';
+import type { NpmRunner } from '@kapsle/plugin-stage';
 
 import type { Changeset } from './changeset.js';
 import { coalesced } from './coalesced.js';
@@ -19,6 +20,9 @@ import type { KeptFile } from './kept-file.js';
 import type { MainConfig } from './main-config.js';
 import type { MainMethod, MainReading } from './main-devices.js';
 import { openPackages, type Packages } from './open-packages.js';
+import { PackageMethods, type InspectError, type InstallError } from './package-methods.js';
+import type { PackageReport } from './package-report.js';
+import { toPackageSource, type PackageSourceArgs } from './package-source-args.js';
 import type { RevisionInfo } from './revision-info.js';
 import { withinDeadline } from './within-deadline.js';
 
@@ -27,18 +31,25 @@ const TOO_LATE = { ok: false, kind: 'timeout', detail: 'not done by the deadline
 type Described = CallOutcome<PluginDescription, 'unknown-plugin' | 'load-failed'>;
 type Restarted = CallOutcome<void, 'unknown-instance'>;
 
+/** What a test replaces (basics/03 §1.1.6); absent means the real one. */
+export interface MainDriverDeps {
+  readonly npm?: NpmRunner;
+}
+
 /** The `main` driver (03 §2): an adapter over `ctx.mainControl`. */
 export class MainDriver implements ModuleInstance<MainConfig> {
   readonly #ctx: InstanceContext;
   readonly #kit: DriverKit;
+  readonly #deps: MainDriverDeps;
   #control: MainControl | undefined;
   #snapshot: ControlSnapshot | undefined;
   #readings: readonly (() => void)[] = [];
   #emitPackages: (() => void) | undefined;
   #drained = false;
 
-  constructor(ctx: InstanceContext) {
+  constructor(ctx: InstanceContext, deps: MainDriverDeps = {}) {
     this.#ctx = ctx;
+    this.#deps = deps;
     this.#kit = driverKit.create(ctx);
   }
 
@@ -74,6 +85,7 @@ export class MainDriver implements ModuleInstance<MainConfig> {
     };
     await this.#bindMethods(control, resolved);
     await this.#bindConfigMethods(control, resolved);
+    await this.#bindPackageMethods(packages, emitPackages);
   }
 
   start(): Promise<void> {
@@ -157,15 +169,42 @@ export class MainDriver implements ModuleInstance<MainConfig> {
       await this.#bindMethod('rollback');
 
     const config = new ConfigMethods(this.#ctx, control, () => this.#current(), resolved);
-    const byDeadline = <T>(req: Request, call: Promise<T>) =>
-      withinDeadline<T | typeof TOO_LATE>(this.#ctx.clock, req.deadline, call, TOO_LATE);
-    this.#kit.onCall(validate, (args: Changeset, req) => byDeadline(req, config.validate(args)));
-    this.#kit.onCall(apply, (args: Changeset, req) => byDeadline(req, config.apply(args)));
+    this.#kit.onCall(validate, (args: Changeset, req) =>
+      this.#byDeadline(req, config.validate(args)),
+    );
+    this.#kit.onCall(apply, (args: Changeset, req) => this.#byDeadline(req, config.apply(args)));
     this.#kit.onCall(revisions, () => config.revisions());
     this.#kit.onCall(revision, (args: { revision: number }) => config.revision(args.revision));
     this.#kit.onCall(rollback, (args: { revision: number; baseRevision: number }, req) =>
-      byDeadline(req, config.rollback(args.revision, args.baseRevision)),
+      this.#byDeadline(req, config.rollback(args.revision, args.baseRevision)),
     );
+  }
+
+  /** Binds the package methods of 03 §2.4. `staged` emits the reading. */
+  async #bindPackageMethods({ running }: Packages, staged: () => void): Promise<void> {
+    const inspect: BoundEndpoint<PackageReport, InspectError> =
+      await this.#bindMethod('inspectPackage');
+    const install: BoundEndpoint<PackageReport, InstallError> =
+      await this.#bindMethod('installPackage');
+
+    const methods = new PackageMethods({
+      ...this.#deps,
+      stateDir: this.#ctx.stateDir,
+      snapshot: () => this.#current(),
+      running,
+      staged,
+    });
+    this.#kit.onCall(inspect, (args: PackageSourceArgs, req) =>
+      this.#byDeadline(req, methods.inspect(toPackageSource(args))),
+    );
+    this.#kit.onCall(install, (args: PackageSourceArgs, req) =>
+      this.#byDeadline(req, methods.install(toPackageSource(args))),
+    );
+  }
+
+  /** The answer of `call`, or `timeout` at the caller's deadline. The call itself goes on. */
+  #byDeadline<T>(req: Request, call: Promise<T>): Promise<T | typeof TOO_LATE> {
+    return withinDeadline<T | typeof TOO_LATE>(this.#ctx.clock, req.deadline, call, TOO_LATE);
   }
 
   /** The last snapshot `main` pushed. */

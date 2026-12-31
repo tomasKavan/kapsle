@@ -6,18 +6,14 @@ import type {
   LocalizedText,
 } from '@kapsle/module-sdk';
 
-import { SECTIONS } from './candidate.js';
+import { holdsPlugin } from './holds-plugin.js';
 import type { PackageInfo, PluginInfo } from './packages-reading.js';
+import { usedPlugins, type PluginName } from './used-plugins.js';
 
 /** How a plugin was last resolved in this worker (04 §7). */
 export type Resolution =
   | { readonly status: 'ok'; readonly label: LocalizedText }
   | { readonly status: 'load-failed'; readonly detail: string };
-
-interface PluginName {
-  readonly kind: string;
-  readonly id: string;
-}
 
 /** What the items of one assembly are made from. */
 export interface PackageInfoDeps {
@@ -27,28 +23,18 @@ export interface PackageInfoDeps {
   readonly resolutionOf: (kind: string, id: string) => Resolution | undefined;
 }
 
-/** Whether `pkg` has the plugin. The active package wins; without one, each that names it has it. */
-function holds({ manifest }: Assembly, pkg: AssembledPackage, { kind, id }: PluginName): boolean {
-  const active = manifest.plugins.get(kind)?.get(id);
-  if (active !== undefined) return active.root === pkg.root;
-  return pkg.contributes.some((plugin) => plugin.kind === kind && plugin.id === id);
-}
-
 /** The entries whose type or nested plugin is in `pkg` (03 §2.5). */
 function usedBy({ assembly, snapshot }: PackageInfoDeps, pkg: AssembledPackage): InstanceKey[] {
-  const { config, nested } = snapshot;
-  return SECTIONS.flatMap((section) =>
-    Object.entries(config[section]).flatMap(([id, { entry }]) => {
-      const key: InstanceKey = `${section}.${id}`;
-      const type = { kind: section === 'apis' ? 'api' : 'driver', id: entry.type };
-      const used = [type, ...(nested[key] ?? [])];
-      return used.some((plugin) => holds(assembly, pkg, plugin)) ? [key] : [];
-    }),
-  );
+  return usedPlugins(snapshot)
+    .filter(({ type, nested }) =>
+      [type, ...nested].some((plugin) => holdsPlugin(assembly, pkg, plugin)),
+    )
+    .map(({ key }) => key);
 }
 
-function pluginState(
-  { assembly, resolutionOf }: PackageInfoDeps,
+/** The status of a plugin of `pkg` (04 §7). */
+export function pluginState(
+  { assembly, resolutionOf }: Pick<PackageInfoDeps, 'assembly' | 'resolutionOf'>,
   pkg: AssembledPackage,
   { kind, id }: PluginName,
 ): Pick<PluginInfo, 'status' | 'detail' | 'label'> {

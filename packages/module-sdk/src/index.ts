@@ -120,6 +120,7 @@ export {
   type PluginSource,
   type UnknownKindPlugin,
 } from './assemble-manifest.js';
+export { unmetRequirement } from './unmet-requirement.js';
 export type { Manifest, ManifestEntry } from './manifest.js';
 export type { PackageStatus } from './package-status.js';
 export type { PluginStatus } from './plugin-status.js';

@@ -1096,6 +1096,10 @@ export interface UnknownKindPlugin {
 }
 
 // @public
+export function unmetRequirement(requires: Readonly<Record<string, string>>, kapsleVersion: string,
+versions: ReadonlyMap<string, string>): string | undefined;
+
+// @public
 export type Unwrap<T> = T extends OptionalEndpointType<infer U> ? U : T extends EndpointType<unknown, unknown, string> ? T : never;
 
 export { Value }

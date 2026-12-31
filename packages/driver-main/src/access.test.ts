@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { boot, member, read } from './testing/main-fixtures.js';
+import { boot, deviceRegistry, member, read } from './testing/main-fixtures.js';
 
 /** The `'@'` field of the device kind `main.<name>`, as `$introspect` shows it. */
 async function field(name: string): Promise<unknown> {
@@ -32,6 +32,38 @@ describe('access', () => {
       call: 'administer',
       proof: true,
     });
+  });
+
+  it.each([
+    ['inspectPackage', { call: 'administer' }],
+    ['installPackage', { call: 'administer', proof: true }],
+  ])('[03 §2.5] %s is marked %o', async (name, access) => {
+    expect(member(await field(name), 'access')).toEqual(access);
+  });
+
+  it.each([
+    ['inspectPackage', 'none', ['bad-source', 'busy', 'npm-failed']],
+    [
+      'installPackage',
+      'mutates',
+      [
+        'bad-source',
+        'busy',
+        'in-use',
+        'integrity-mismatch',
+        'not-active',
+        'npm-failed',
+        'plugins-locked',
+      ],
+    ],
+  ])('[03 §2.4] %s has the effect %s and its error kinds', async (name, effect, kinds) => {
+    // introspection does not show the error kinds, so this is the device type itself
+    const device = await (await deviceRegistry()).resolve('device', `main.${name}`);
+    const method = member(member(device, 'fields'), '@');
+
+    expect(member(method, 'effect')).toBe(effect);
+    const errorKinds = member(method, 'errorKinds');
+    expect(Array.isArray(errorKinds) ? errorKinds.map(String).sort() : errorKinds).toEqual(kinds);
   });
 
   it.each(['config', 'instances', 'packages'])(

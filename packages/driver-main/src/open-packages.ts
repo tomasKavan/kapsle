@@ -13,8 +13,16 @@ export interface PackagesDeps {
   readonly snapshot: () => ControlSnapshot;
 }
 
+/** The packages this daemon started with. */
+export interface RunningPackages {
+  readonly assembly: RootsAssembly;
+  /** The directory of their generation; it need not exist. */
+  readonly generation: string;
+}
+
 /** Where the `packages` reading comes from (03 §2.3, §2.5). Imports no plugin. */
 export interface Packages {
+  readonly running: RunningPackages;
   /** What runs, and what is staged on disk now: `kapsle plugins sync` stages without the driver. */
   read(): Promise<PackagesReading>;
   /** Keeps how `describe` or the probe resolved a plugin; the next `read` shows it. */
@@ -53,6 +61,7 @@ export async function openPackages({ stateDir, snapshot }: PackagesDeps): Promis
   const keyOf = (kind: string, id: string): string => JSON.stringify([kind, id]);
 
   return {
+    running: { assembly: running, generation: current },
     read: async () => {
       const next = await readPointer(pluginsDir, 'next');
       const previous = await readPointer(pluginsDir, 'previous');
