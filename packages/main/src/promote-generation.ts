@@ -1,9 +1,8 @@
 import { open, readdir, readlink, rename, rm, stat, symlink } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import type { CalendarClock, Logger } from '@kapsle/module-sdk';
-import { tryLock } from '@kapsle/plugin-stage';
+import { checkGeneration, tryLock } from '@kapsle/plugin-stage';
 
-import { checkGeneration } from './check-generation.js';
 import { isMissing } from './state-files.js';
 
 /** A `.building-*` older than this is left over (04 §9.2: a day). */

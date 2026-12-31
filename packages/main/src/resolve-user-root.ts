@@ -1,6 +1,5 @@
 import { join } from 'node:path';
-
-import { checkGeneration } from './check-generation.js';
+import { checkGeneration } from '@kapsle/plugin-stage';
 
 /**
  * The user root the daemon will start with: that of `next` when one is staged and would be

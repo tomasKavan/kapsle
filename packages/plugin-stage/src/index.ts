@@ -6,6 +6,11 @@
 export const packageName: string = '@kapsle/plugin-stage';
 
 export { assembleRoots, type AssembleRootsInput, type RootsAssembly } from './assemble-roots.js';
+export {
+  builtFromPackages,
+  type BuiltFromPackages,
+  type DeclaredPackages,
+} from './built-from-packages.js';
 export type {
   BuiltGeneration,
   BuiltInstall,
@@ -15,6 +20,7 @@ export type {
   StageDecision,
   StageDone,
 } from './built-generation.js';
+export { checkGeneration, type GenerationCheck } from './check-generation.js';
 export { createNpmRunner, type NpmRunnerDeps } from './create-npm-runner.js';
 export { discardNext } from './discard-next.js';
 export { readPointer, type GenerationPointer } from './generation-pointer.js';
@@ -31,4 +37,10 @@ export {
   type StageRollbackInput,
   type StageRollbackResult,
 } from './stage-rollback.js';
+export {
+  stageSync,
+  type StageSyncDeps,
+  type StageSyncInput,
+  type StageSyncResult,
+} from './stage-sync.js';
 export type { StageDeps, StageTarget } from './stage-target.js';
