@@ -13,10 +13,12 @@ import {
 } from '@kapsle/module-sdk';
 
 import type { Changeset } from './changeset.js';
+import { coalesced } from './coalesced.js';
 import { ConfigMethods, isReloading, type Validation, type WriteError } from './config-methods.js';
 import type { KeptFile } from './kept-file.js';
 import type { MainConfig } from './main-config.js';
 import type { MainMethod, MainReading } from './main-devices.js';
+import { openPackages, type Packages } from './open-packages.js';
 import type { RevisionInfo } from './revision-info.js';
 import { withinDeadline } from './within-deadline.js';
 
@@ -32,6 +34,7 @@ export class MainDriver implements ModuleInstance<MainConfig> {
   #control: MainControl | undefined;
   #snapshot: ControlSnapshot | undefined;
   #readings: readonly (() => void)[] = [];
+  #emitPackages: (() => void) | undefined;
   #drained = false;
 
   constructor(ctx: InstanceContext) {
@@ -48,12 +51,29 @@ export class MainDriver implements ModuleInstance<MainConfig> {
     }
     this.#control = control;
     this.#snapshot = control.snapshot();
+    const config = await this.#bindReading('config', () => this.#current().config);
+    const instances = await this.#bindReading('instances', () => this.#current().instances);
+    const packages = await openPackages({
+      stateDir: this.#ctx.stateDir,
+      snapshot: () => this.#current(),
+    });
+    const emitPackages = await this.#bindPackages(packages);
+    this.#emitPackages = emitPackages;
     this.#readings = [
-      await this.#bindReading('config', (snapshot) => snapshot.config),
-      await this.#bindReading('instances', (snapshot) => snapshot.instances),
+      () => {
+        config.emit(this.#current().config);
+      },
+      () => {
+        instances.emit(this.#current().instances);
+      },
+      emitPackages,
     ];
-    await this.#bindMethods(control);
-    await this.#bindConfigMethods(control);
+    const resolved: Packages['resolved'] = (kind, id, resolution) => {
+      packages.resolved(kind, id, resolution);
+      emitPackages();
+    };
+    await this.#bindMethods(control, resolved);
+    await this.#bindConfigMethods(control, resolved);
   }
 
   start(): Promise<void> {
@@ -67,6 +87,8 @@ export class MainDriver implements ModuleInstance<MainConfig> {
     // A change between `configure` and here is not lost.
     this.#snapshot = control.snapshot();
     this.#kit.attach();
+    // Read from disk, so a subscriber does not wait for the next change to see what is staged.
+    this.#emitPackages?.();
     return Promise.resolve();
   }
 
@@ -79,26 +101,31 @@ export class MainDriver implements ModuleInstance<MainConfig> {
     return this.drain();
   }
 
-  /** Binds the reading of 03 §2.3 at `name`; returns what emits its current value. */
-  async #bindReading(
-    name: string,
-    pick: (snapshot: ControlSnapshot) => unknown,
-  ): Promise<() => void> {
+  /** Binds the reading of 03 §2.3 at `name`; `get` gives its current value. */
+  async #bindReading(name: string, get: () => unknown): Promise<BoundEndpoint<unknown>> {
     const type = await this.#kit.resolveDeviceKind<MainReading<unknown>>(`main.${name}`);
     const handle = this.#kit.bindDevice(tail(name), type, { '@': {} }).fields['@'];
     if (handle === undefined) throw new Error(`tail ${name}: the field @ is not bound`);
-    const current = (): unknown => {
-      if (this.#snapshot === undefined) throw new Error(`no snapshot for ${name}`);
-      return pick(this.#snapshot);
-    };
-    this.#kit.onGet(handle, current);
-    return () => {
-      handle.emit(current());
-    };
+    this.#kit.onGet(handle, get);
+    return handle;
+  }
+
+  /** Binds the reading `packages`; returns what emits its current value once it is read. */
+  async #bindPackages(packages: Packages): Promise<() => void> {
+    const handle = await this.#bindReading('packages', () => packages.read());
+    return coalesced(
+      async () => {
+        const value = await packages.read();
+        if (!this.#drained) handle.emit(value);
+      },
+      (error) => {
+        this.#ctx.log.error('the packages cannot be read', error);
+      },
+    );
   }
 
   /** Binds the methods of 03 §2.4. */
-  async #bindMethods(control: MainControl): Promise<void> {
+  async #bindMethods(control: MainControl, resolved: Packages['resolved']): Promise<void> {
     const describe: BoundEndpoint<PluginDescription, 'unknown-plugin' | 'load-failed'> =
       await this.#bindMethod('describe');
     const restart: BoundEndpoint<void, 'unknown-instance'> = await this.#bindMethod('restart');
@@ -106,7 +133,7 @@ export class MainDriver implements ModuleInstance<MainConfig> {
     const restartDaemon: BoundEndpoint<void> = await this.#bindMethod('restartDaemon');
 
     this.#kit.onCall(describe, (args: { kind: string; id: string }, req) =>
-      this.#describe(args.kind, args.id, req),
+      this.#describe(args.kind, args.id, req, resolved),
     );
     this.#kit.onCall(restart, (args: { key: string }, req) =>
       this.#restart(control, args.key, req),
@@ -119,7 +146,7 @@ export class MainDriver implements ModuleInstance<MainConfig> {
   }
 
   /** Binds the config methods of 03 §2.4. */
-  async #bindConfigMethods(control: MainControl): Promise<void> {
+  async #bindConfigMethods(control: MainControl, resolved: Packages['resolved']): Promise<void> {
     const validate: BoundEndpoint<Validation, 'static-config'> = await this.#bindMethod('validate');
     const apply: BoundEndpoint<ApplyResult, WriteError> = await this.#bindMethod('apply');
     const revisions: BoundEndpoint<readonly RevisionInfo[], 'static-config'> =
@@ -129,7 +156,7 @@ export class MainDriver implements ModuleInstance<MainConfig> {
     const rollback: BoundEndpoint<ApplyResult, WriteError | 'unknown-revision'> =
       await this.#bindMethod('rollback');
 
-    const config = new ConfigMethods(this.#ctx, control, () => this.#current());
+    const config = new ConfigMethods(this.#ctx, control, () => this.#current(), resolved);
     const byDeadline = <T>(req: Request, call: Promise<T>) =>
       withinDeadline<T | typeof TOO_LATE>(this.#ctx.clock, req.deadline, call, TOO_LATE);
     this.#kit.onCall(validate, (args: Changeset, req) => byDeadline(req, config.validate(args)));
@@ -156,7 +183,12 @@ export class MainDriver implements ModuleInstance<MainConfig> {
     return handle;
   }
 
-  async #describe(kind: string, id: string, req: Request): Promise<Described> {
+  async #describe(
+    kind: string,
+    id: string,
+    req: Request,
+    resolved: Packages['resolved'],
+  ): Promise<Described> {
     const { plugins, clock, log } = this.#ctx;
     if (!plugins.has(kind, id)) {
       return {
@@ -167,15 +199,15 @@ export class MainDriver implements ModuleInstance<MainConfig> {
       };
     }
     const described = plugins.describe(kind, id).then(
-      (result): Described => ({ ok: true, result }),
+      (result): Described => {
+        resolved(kind, id, { status: 'ok', label: result.meta.label });
+        return { ok: true, result };
+      },
       (error: unknown): Described => {
         log.warn('a plugin does not load', { kind, id, error: String(error) });
-        return {
-          ok: false,
-          kind: 'domain-error',
-          domainErrorKind: 'load-failed',
-          detail: `the ${kind} plugin ${id} does not load`,
-        };
+        const detail = `the ${kind} plugin ${id} does not load`;
+        resolved(kind, id, { status: 'load-failed', detail: `${detail}: ${String(error)}` });
+        return { ok: false, kind: 'domain-error', domainErrorKind: 'load-failed', detail };
       },
     );
     return withinDeadline<Described>(clock, req.deadline, described, TOO_LATE);

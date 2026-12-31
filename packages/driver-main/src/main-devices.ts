@@ -9,6 +9,7 @@ import {
 } from './config-method-values.js';
 import { configReadingValue } from './config-reading-value.js';
 import { instancesValue } from './instances-value.js';
+import { packagesValue } from './packages-value.js';
 import { pluginDescriptionValue } from './plugin-description-value.js';
 
 // The `device` plugins of 03 §2.3 and §2.4: the manifest names each by its export.
@@ -103,6 +104,9 @@ export const instancesDevice: DevicePlugin<MainReading<unknown>['fields']> = ({
   device,
   reading,
 }) => device('main.instances', { '@': reading(instancesValue, { subscribe: true }) });
+
+export const packagesDevice: DevicePlugin<MainReading<unknown>['fields']> = ({ device, reading }) =>
+  device('main.packages', { '@': reading(packagesValue, { subscribe: true }) });
 
 export const describeDevice: DevicePlugin<DescribeMethod['fields']> = ({
   device,

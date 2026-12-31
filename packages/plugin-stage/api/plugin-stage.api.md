@@ -46,6 +46,9 @@ export function discardNext(stateDir: string): Promise<{
 } | StageBusy>;
 
 // @public
+export type GenerationPointer = 'current' | 'next' | 'previous';
+
+// @public
 export type InstallCheck = {
     readonly status: 'active';
 } | {
@@ -154,6 +157,9 @@ export type PluginsJson = {
 
 // @public
 export function readPluginsJson(stateDir: string): Promise<PluginsJson>;
+
+// @public
+export function readPointer(pluginsDir: string, pointer: GenerationPointer): Promise<string | undefined>;
 
 // @public
 export interface RootsAssembly extends Assembly {

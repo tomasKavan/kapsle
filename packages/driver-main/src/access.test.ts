@@ -34,10 +34,13 @@ describe('access', () => {
     });
   });
 
-  it.each(['config', 'instances'])('[03 §2.4] the reading %s carries no mark', async (name) => {
-    const reading = await field(name);
+  it.each(['config', 'instances', 'packages'])(
+    '[03 §2.4] the reading %s carries no mark',
+    async (name) => {
+      const reading = await field(name);
 
-    expect(reading).toMatchObject({ shape: 'reading' });
-    expect(reading).not.toHaveProperty('access');
-  });
+      expect(reading).toMatchObject({ shape: 'reading' });
+      expect(reading).not.toHaveProperty('access');
+    },
+  );
 });

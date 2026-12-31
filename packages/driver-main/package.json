@@ -59,6 +59,12 @@
       },
       {
         "kind": "device",
+        "id": "main.packages",
+        "path": "./dist/main-devices.js",
+        "export": "packagesDevice"
+      },
+      {
+        "kind": "device",
         "id": "main.describe",
         "path": "./dist/main-devices.js",
         "export": "describeDevice"

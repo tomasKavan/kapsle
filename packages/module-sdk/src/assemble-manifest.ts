@@ -36,6 +36,12 @@ export type AssembledPackage = {
   /** The package's directory. */
   readonly root: string;
   readonly source: PluginSource;
+  /** Package name → semver range. Like the two below, empty when the `kapsle` block is malformed. */
+  readonly requires: Readonly<Record<string, string>>;
+  /** The kinds it owns, also when it is not `active`. */
+  readonly defines: readonly { readonly kind: string; readonly keptOutside?: true }[];
+  /** Its plugins, also when it is not `active`. */
+  readonly contributes: readonly { readonly kind: string; readonly id: string }[];
 } & (
   | { readonly status: 'active' }
   | { readonly status: Exclude<PackageStatus, 'active'>; readonly detail: string }
@@ -97,7 +103,7 @@ export async function assembleManifest(input: AssemblyInput): Promise<Assembly> 
   const packages = found.map((pkg): AssembledPackage => {
     const { name, version, root, source } = pkg;
     const outcome = dropped.get(pkg) ?? { status: 'active' };
-    return Object.freeze({ name, version, root, source, ...outcome });
+    return Object.freeze({ name, version, root, source, ...declaredBy(pkg), ...outcome });
   });
   return Object.freeze({ manifest, packages: Object.freeze(packages), unknownKinds });
 }
@@ -109,6 +115,19 @@ interface Dropped {
   readonly detail: string;
 }
 type Drop = (pkg: Found, status: Dropped['status'], detail: string) => void;
+
+function declaredBy(pkg: Found): Pick<AssembledPackage, 'requires' | 'defines' | 'contributes'> {
+  if (!pkg.ok) return { requires: {}, defines: [], contributes: [] };
+  const { requires = {}, defines = [], contributes = [] } = pkg.block;
+  return {
+    requires,
+    defines: defines.map(({ kind, keptOutside }) => ({
+      kind,
+      ...(keptOutside !== undefined && { keptOutside }),
+    })),
+    contributes: contributes.map(({ kind, id }) => ({ kind, id })),
+  };
+}
 
 const builtInError = (pkg: Found, detail: string): Error =>
   new Error(`Built-in package \`${pkg.name}\`: ${detail}`);

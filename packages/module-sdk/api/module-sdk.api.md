@@ -71,6 +71,15 @@ export type AssembledPackage = {
     readonly version: string;
     readonly root: string;
     readonly source: PluginSource;
+    readonly requires: Readonly<Record<string, string>>;
+    readonly defines: readonly {
+        readonly kind: string;
+        readonly keptOutside?: true;
+    }[];
+    readonly contributes: readonly {
+        readonly kind: string;
+        readonly id: string;
+    }[];
 } & ({
     readonly status: 'active';
 } | {
