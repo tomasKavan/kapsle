@@ -9,7 +9,7 @@ export type PluginsJson =
   | { readonly ok: true; readonly disabled: readonly string[] }
   | { readonly ok: false; readonly reason: string };
 
-/** A missing file disables nothing (04 §9.2). */
+/** Reads `<stateDir>/plugins/plugins.json`. A missing file disables nothing (04 §9.2). */
 export async function readPluginsJson(stateDir: string): Promise<PluginsJson> {
   try {
     const text = await readFile(join(stateDir, 'plugins', 'plugins.json'), 'utf8');

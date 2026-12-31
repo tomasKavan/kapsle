@@ -4,10 +4,54 @@
 
 ```ts
 
+import { Assembly } from '@kapsle/module-sdk';
 import { Clock } from '@kapsle/module-sdk';
+import type { PackageStatus } from '@kapsle/module-sdk';
+import { PluginSettings } from '@kapsle/module-sdk';
+
+// @public
+export function assembleRoots(input: AssembleRootsInput): Promise<RootsAssembly>;
+
+// @public
+export interface AssembleRootsInput {
+    readonly generation: string;
+    readonly kapsleVersion: string;
+    // (undocumented)
+    readonly roots: Readonly<PluginSettings['roots']>;
+    readonly stateDir: string;
+}
+
+// @public
+export interface BuiltGeneration {
+    readonly assembly: RootsAssembly;
+    readonly dir: string;
+}
+
+// @public
+export interface BuiltInstall extends BuiltGeneration {
+    readonly check: InstallCheck;
+    // (undocumented)
+    readonly installed: InstalledPackage;
+}
 
 // @public
 export function createNpmRunner(deps?: NpmRunnerDeps): NpmRunner;
+
+// @public
+export type Decide<B extends BuiltGeneration> = (built: B) => StageDecision | Promise<StageDecision>;
+
+// @public
+export function discardNext(stateDir: string): Promise<{
+    readonly ok: true;
+} | StageBusy>;
+
+// @public
+export type InstallCheck = {
+    readonly status: 'active';
+} | {
+    readonly status: Exclude<PackageStatus, 'active'>;
+    readonly detail: string;
+};
 
 // @public
 export interface InstalledPackage {
@@ -85,6 +129,130 @@ export interface NpmRunOptions {
 
 // @public
 export const packageName: string;
+
+// @public
+export type PackageSource = {
+    readonly npm: {
+        readonly name: string;
+        readonly version?: string;
+        readonly integrity?: string;
+    };
+}
+/** The bytes of an uploaded `.tgz`. */
+| {
+    readonly tarball: Uint8Array;
+};
+
+// @public
+export type PluginsJson = {
+    readonly ok: true;
+    readonly disabled: readonly string[];
+} | {
+    readonly ok: false;
+    readonly reason: string;
+};
+
+// @public
+export function readPluginsJson(stateDir: string): Promise<PluginsJson>;
+
+// @public
+export interface RootsAssembly extends Assembly {
+    readonly pluginsJsonProblem?: string;
+}
+
+// @public
+export interface StageBusy {
+    // (undocumented)
+    readonly kind: 'busy';
+    // (undocumented)
+    readonly ok: false;
+}
+
+// @public
+export type StageDecision = 'stage' | 'discard';
+
+// @public
+export interface StageDeps {
+    // (undocumented)
+    readonly npm?: NpmRunner;
+}
+
+// @public
+export interface StageDone<B extends BuiltGeneration> {
+    // (undocumented)
+    readonly built: B;
+    // (undocumented)
+    readonly ok: true;
+    // (undocumented)
+    readonly outcome: 'staged' | 'discarded';
+}
+
+// @public
+export function stageInstall(input: StageInstallInput, deps?: StageDeps): Promise<StageInstallResult>;
+
+// @public
+export interface StageInstallInput extends StageTarget {
+    readonly decide?: Decide<BuiltInstall>;
+    // (undocumented)
+    readonly registry: string;
+    // (undocumented)
+    readonly source: PackageSource;
+}
+
+// @public
+export type StageInstallResult = StageDone<BuiltInstall> | StageBusy | {
+    readonly ok: false;
+    readonly kind: 'bad-source' | 'integrity-mismatch' | NpmErrorKind;
+    readonly message: string;
+}
+/** `built.check` says why. */
+| {
+    readonly ok: false;
+    readonly kind: 'not-active';
+    readonly built: BuiltInstall;
+};
+
+// @public
+export function stageRemoval(input: StageRemovalInput, deps?: StageDeps): Promise<StageRemovalResult>;
+
+// @public
+export interface StageRemovalInput extends StageTarget {
+    readonly decide?: Decide<BuiltGeneration>;
+    // (undocumented)
+    readonly name: string;
+    // (undocumented)
+    readonly registry: string;
+}
+
+// @public
+export type StageRemovalResult = StageDone<BuiltGeneration> | StageBusy
+/** `unknown-package`: the generation to change has no such direct package; npm was not run. */
+| {
+    readonly ok: false;
+    readonly kind: 'unknown-package' | NpmErrorKind;
+    readonly message: string;
+};
+
+// @public
+export function stageRollback(input: StageRollbackInput): Promise<StageRollbackResult>;
+
+// @public
+export interface StageRollbackInput extends StageTarget {
+    readonly decide?: Decide<BuiltGeneration>;
+}
+
+// @public
+export type StageRollbackResult = StageDone<BuiltGeneration> | StageBusy | {
+    readonly ok: false;
+    readonly kind: 'no-previous';
+};
+
+// @public
+export interface StageTarget {
+    readonly kapsleVersion: string;
+    readonly roots: Readonly<PluginSettings['roots']>;
+    readonly stateDir: string;
+}
 
 // @public
 export function tryLock(pluginsDir: string): {
