@@ -25,13 +25,18 @@ export interface PinnedPackage {
   readonly integrity: string;
 }
 
+/** With the `spec` that only `sync` writes (04 §9.5). */
+export interface StagedPackage extends PinnedPackage {
+  readonly spec?: string;
+}
+
 export interface GenerationContent {
   /** The root `dependencies` of the generation, with their `node_modules/<name>` lock entries. */
   readonly packages: readonly PinnedPackage[];
   /** Lock entries that are no root dependency. */
   readonly transitive?: readonly PinnedPackage[];
   /** The packages of `staged.json`; `packages` when left out, no file when `null`. */
-  readonly staged?: readonly PinnedPackage[] | null;
+  readonly staged?: readonly StagedPackage[] | null;
   /** `false` leaves the root entry `""` out of the lock, as npm does without user packages. */
   readonly rootEntry?: false;
 }
