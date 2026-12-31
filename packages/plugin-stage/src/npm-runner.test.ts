@@ -318,6 +318,19 @@ describe('[04 §9.3] what an install answers', () => {
     });
   });
 
+  it('[04 §9.2] the package of a `.tgz`, when the lock before it has no root entry', async () => {
+    // What npm leaves after the removal of the only package.
+    writeFileSync(join(dir, 'package.json'), '{"private":true}');
+    writeFileSync(join(dir, 'package-lock.json'), '{"lockfileVersion":3,"packages":{}}');
+    host.installs({ ...WM3F, saved: 'file:upload.tgz' });
+
+    expect(await runner.install(join(dir, 'upload.tgz'), dir, OPTS)).toEqual({
+      name: '@acme/kapsle-wm3f',
+      version: '1.4.2',
+      integrity: 'sha512-wm3f',
+    });
+  });
+
   it('[04 §9.3] the package of this `.tgz`, when an earlier upload had the same file name', async () => {
     const earlier = { ...WM3F, saved: 'file:upload.tgz' };
     const added = { ...SOLAR, saved: 'file:upload.tgz' };

@@ -1,13 +1,11 @@
-import { createHash } from 'node:crypto';
-import { access, cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
-import { createServer } from 'node:http';
-import type { AddressInfo } from 'node:net';
+import { access, cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
 import { createNpmRunner, NpmError } from '@kapsle/plugin-stage';
 import { expect, onTestFinished, vi } from 'vitest';
 
 import { e2e, makeConfig } from '../harness/define.js';
+import { integrityOf, pack, startRegistry } from '../harness/npm-registry.js';
 import { sh } from '../harness/shell.js';
 
 const config = makeConfig({
@@ -20,115 +18,11 @@ const config = makeConfig({
 const TIMEOUT = { timeout: 60_000 };
 const DEADLINE_MS = 50_000;
 
-interface Manifest {
-  readonly name: string;
-  readonly version: string;
-  readonly dependencies?: Readonly<Record<string, string>>;
-  readonly scripts?: Readonly<Record<string, string>>;
-}
-
 const exists = (file: string): Promise<boolean> =>
   access(file).then(
     () => true,
     () => false,
   );
-
-/** Packs a package that is only its manifest into the file `to`. */
-async function pack(dir: string, manifest: Manifest, to: string): Promise<void> {
-  const work = await mkdtemp(path.join(dir, 'pack-'));
-  await mkdir(path.join(work, 'package'));
-  await writeFile(path.join(work, 'package', 'package.json'), JSON.stringify(manifest));
-  await sh('tar', ['-czf', to, '-C', work, 'package'], work);
-}
-
-const integrityOf = (bytes: Buffer): string =>
-  `sha512-${createHash('sha512').update(bytes).digest('base64')}`;
-
-/** A registry with one version of each package, stopped when the test ends. */
-async function startRegistry(dir: string) {
-  const known = new Map<string, { manifest: Manifest; bytes: Buffer; publisher?: string }>();
-  const refusing = new Set<string>();
-  const refused = new Set<string>();
-  let silent = false;
-  let asked = 0;
-  let open = 0;
-
-  const server = createServer((request, response) => {
-    asked += 1;
-    if (silent) return;
-    const url = decodeURIComponent((request.url ?? '/').slice(1));
-    const isTarball = url.startsWith('tarballs/');
-    const name = isTarball ? url.slice('tarballs/'.length) : url;
-    const found = known.get(name);
-    if (found === undefined || (!isTarball && refused.has(name))) {
-      response.writeHead(found === undefined ? 404 : 403).end('{"error":"refused"}');
-      return;
-    }
-    const { manifest, bytes, publisher } = found;
-    if (isTarball) {
-      if (refusing.has(name)) refused.add(name);
-      response.end(bytes);
-      return;
-    }
-    const version = {
-      ...manifest,
-      dist: {
-        tarball: `${registry.url}/tarballs/${encodeURIComponent(name)}`,
-        integrity: integrityOf(bytes),
-      },
-      ...(publisher === undefined ? {} : { _npmUser: { name: publisher, email: 'a@acme.test' } }),
-    };
-    response.setHeader('content-type', 'application/json');
-    response.end(
-      JSON.stringify({
-        name,
-        'dist-tags': { latest: manifest.version },
-        versions: { [manifest.version]: version },
-      }),
-    );
-  });
-  server.on('connection', (socket) => {
-    open += 1;
-    socket.once('close', () => (open -= 1));
-  });
-  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
-  onTestFinished(async () => {
-    const closed = new Promise((resolve) => server.close(resolve));
-    server.closeAllConnections();
-    await closed;
-  });
-  const address: AddressInfo | string | null = server.address();
-  if (address === null || typeof address === 'string') throw new Error('no TCP address');
-
-  const registry = {
-    url: `http://127.0.0.1:${String(address.port)}`,
-    async publish(manifest: Manifest, publisher?: string): Promise<void> {
-      const file = path.join(await mkdtemp(path.join(dir, 'published-')), 'package.tgz');
-      await pack(dir, manifest, file);
-      const bytes = await readFile(file);
-      known.set(manifest.name, {
-        manifest,
-        bytes,
-        ...(publisher === undefined ? {} : { publisher }),
-      });
-    },
-    /** Once the tarball of `name` was fetched, its metadata is answered with 403. */
-    refuseAfterTarball: (name: string): void => {
-      refusing.add(name);
-    },
-    /** From now on requests get no answer. */
-    silence: (): void => {
-      silent = true;
-    },
-    get asked(): number {
-      return asked;
-    },
-    get open(): number {
-      return open;
-    },
-  };
-  return registry;
-}
 
 /** A user root with an empty generation, and a registry. */
 async function setUp(dir: string) {

@@ -9,6 +9,7 @@ export class FakeNpm implements NpmRunner {
     fail(kind: NpmErrorKind, times?: number): void;
     // (undocumented)
     install(spec: string, dir: string, opts: NpmRunOptions): Promise<InstalledPackage>;
+    pack(pkg: Pick<FakeNpmPackage, 'name' | 'version' | 'files'>): Uint8Array;
     publish(pkg: FakeNpmPackage): void;
     // (undocumented)
     remove(name: string, dir: string, opts: NpmRunOptions): Promise<void>;
