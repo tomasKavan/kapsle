@@ -15,15 +15,18 @@ export interface Building {
 /**
  * Lets `use` build the next generation (04 §9.2), and deletes what it did not stage. Only for the
  * holder of the lock.
+ *
+ * @param from - `empty`: an empty npm project, also when there is a generation to copy (04 §9.5)
  */
 export async function withBuilding<T>(
   pluginsDir: string,
   use: (building: Building) => Promise<T>,
+  from: 'staged' | 'empty' = 'staged',
 ): Promise<T> {
   const number = await freeNumber(pluginsDir);
   const dir = join(pluginsDir, `.building-${number}`);
   try {
-    await fill(pluginsDir, dir);
+    await (from === 'empty' ? createProject(dir) : fill(pluginsDir, dir));
     return await use({
       dir,
       stage: async () => {
@@ -50,11 +53,15 @@ async function fill(pluginsDir: string, dir: string): Promise<void> {
   const base =
     (await readPointer(pluginsDir, 'next')) ?? (await readPointer(pluginsDir, 'current'));
   if (base === undefined) {
-    await mkdir(dir);
-    // without one, npm looks for a project in the directories above
-    await writeFile(join(dir, 'package.json'), '{}\n');
+    await createProject(dir);
     return;
   }
   // `verbatimSymlinks`: else the links in `node_modules/.bin` would point into `base`
   await cp(base, dir, { recursive: true, verbatimSymlinks: true });
+}
+
+async function createProject(dir: string): Promise<void> {
+  await mkdir(dir);
+  // without one, npm looks for a project in the directories above
+  await writeFile(join(dir, 'package.json'), '{}\n');
 }

@@ -104,8 +104,8 @@ export interface StageFixture {
   cache(): Promise<readonly string[]>;
   /** Each path in `plugins/`, or in one entry of it, with its content or link and its write time. */
   snapshot(entry?: string): Promise<readonly string[]>;
-  /** Holds the lock as another staging would, until the end of the test. */
-  holdLock(): Promise<void>;
+  /** Holds the lock as another staging would, until the returned release or the end of the test. */
+  holdLock(): Promise<() => void>;
   /** Whether nobody holds the lock. */
   isLockFree(): boolean;
 
@@ -316,6 +316,10 @@ export async function createStageFixture(): Promise<StageFixture> {
       await mkdir(pluginsDir, { recursive: true });
       held = tryLock(pluginsDir);
       if (held === undefined) throw new Error('the lock is held already');
+      return () => {
+        held?.release();
+        held = undefined;
+      };
     },
     isLockFree: () => {
       const lock = tryLock(pluginsDir);

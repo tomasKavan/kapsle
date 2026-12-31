@@ -33,6 +33,7 @@ import type { LoggingConfig, MainConfig } from './main-config.js';
 import { createMainControl } from './main-control.js';
 import { mergeConfig } from './merge-config.js';
 import { moveSensitive, type MoveSensitive } from './move-sensitive.js';
+import { pluginsDrift } from './plugins-drift.js';
 import { promoteGeneration } from './promote-generation.js';
 import { readHandEdit } from './read-hand-edit.js';
 import { readConfigFiles, type ConfigContents } from './read-config.js';
@@ -161,6 +162,9 @@ async function boot(
   if (!config.ok) return { ok: false, kind: 'config', issues: config.issues };
   // what is left out of the dynamic file (02 §7)
   logIssues(config.issues, warn);
+  const drift = await pluginsDrift(options.stateDir, config.main.plugins);
+  const driftIssues = drift === undefined ? [] : [drift];
+  logIssues(driftIssues, warn);
 
   const runtime = await prepareRuntimeDir(options.runtime);
   if (!runtime.ok) {
@@ -186,6 +190,7 @@ async function boot(
     log,
     runners: running.runners,
     unmoved: () => failedMove?.unmoved ?? [],
+    pluginIssues: [...assembly.issues, ...driftIssues],
   });
   await state.publish(config, config.issues);
 

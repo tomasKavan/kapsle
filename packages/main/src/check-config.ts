@@ -1,10 +1,10 @@
 import { join } from 'node:path';
 import { createPluginRegistry } from '@kapsle/module-sdk';
 import type { Issue, Logger } from '@kapsle/module-sdk';
+import { checkGeneration } from '@kapsle/plugin-stage';
 
 import { assembleGeneration, type AssemblePluginsInput } from './assemble-plugins.js';
 import { checkBuiltins } from './check-builtins.js';
-import { checkGeneration } from './check-generation.js';
 import { checkInstances } from './check-instances.js';
 import { hostKits } from './host-kits.js';
 import { linkInstances } from './link-instances.js';

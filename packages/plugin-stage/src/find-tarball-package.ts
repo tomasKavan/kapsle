@@ -1,7 +1,5 @@
-import { createHash } from 'node:crypto';
-import { readFile } from 'node:fs/promises';
-
 import type { DirectPackage } from './direct-packages.js';
+import { tarballIntegrity } from './tarball-integrity.js';
 
 /**
  * The package an install of the tarball `file` put into a generation. The lock does not say it:
@@ -15,10 +13,8 @@ export async function findTarballPackage(
   const changed = after.filter((now) => !before.some((old) => isSame(old, now)));
   if (changed.length === 1) return changed[0];
   // The same tarball again changes nothing, but its content still names its package.
-  const digest = createHash('sha512')
-    .update(await readFile(file))
-    .digest('base64');
-  return after.find(({ integrity }) => integrity === `sha512-${digest}`);
+  const expected = await tarballIntegrity(file);
+  return after.find(({ integrity }) => integrity === expected);
 }
 
 function isSame(a: DirectPackage, b: DirectPackage): boolean {

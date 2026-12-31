@@ -22,6 +22,30 @@ export interface AssembleRootsInput {
 }
 
 // @public
+export type BuiltFromPackages = {
+    readonly built: true;
+}
+/** `names`, sorted: each package that is missing, not declared, or not as declared. */
+| {
+    readonly built: false;
+    readonly kind: 'differs';
+    readonly names: readonly string[];
+}
+/**
+* `staged.json` or the lock is missing or unreadable. `names`, sorted: every declared package, so
+* none for `{}`; `reason` names the file.
+*/
+| {
+    readonly built: false;
+    readonly kind: 'unreadable';
+    readonly names: readonly string[];
+    readonly reason: string;
+};
+
+// @public
+export function builtFromPackages(generation: string, packages: DeclaredPackages): Promise<BuiltFromPackages>;
+
+// @public
 export interface BuiltGeneration {
     readonly assembly: RootsAssembly;
     readonly dir: string;
@@ -35,15 +59,29 @@ export interface BuiltInstall extends BuiltGeneration {
 }
 
 // @public
+export function checkGeneration(dir: string): Promise<GenerationCheck>;
+
+// @public
 export function createNpmRunner(deps?: NpmRunnerDeps): NpmRunner;
 
 // @public
 export type Decide<B extends BuiltGeneration> = (built: B) => StageDecision | Promise<StageDecision>;
 
 // @public
+export type DeclaredPackages = Readonly<Record<string, string>>;
+
+// @public
 export function discardNext(stateDir: string): Promise<{
     readonly ok: true;
 } | StageBusy>;
+
+// @public
+export type GenerationCheck = {
+    readonly ok: true;
+} | {
+    readonly ok: false;
+    readonly reason: string;
+};
 
 // @public
 export type GenerationPointer = 'current' | 'next' | 'previous';
@@ -251,6 +289,34 @@ export interface StageRollbackInput extends StageTarget {
 export type StageRollbackResult = StageDone<BuiltGeneration> | StageBusy | {
     readonly ok: false;
     readonly kind: 'no-previous';
+};
+
+// @public
+export function stageSync(input: StageSyncInput, deps?: StageSyncDeps): Promise<StageSyncResult>;
+
+// @public
+export interface StageSyncDeps extends StageDeps {
+    readonly clock?: Clock;
+}
+
+// @public
+export interface StageSyncInput extends StageTarget {
+    readonly packages: DeclaredPackages | undefined;
+    // (undocumented)
+    readonly registry: string;
+    readonly update?: boolean;
+}
+
+// @public
+export type StageSyncResult = {
+    readonly ok: true;
+    readonly outcome: 'staged' | 'unchanged';
+}
+/** Someone else held the lock for the whole wait. */
+| StageBusy | {
+    readonly ok: false;
+    readonly kind: 'not-declared' | 'bad-source' | 'wrong-name' | 'wrong-version' | 'not-active' | NpmErrorKind;
+    readonly message: string;
 };
 
 // @public

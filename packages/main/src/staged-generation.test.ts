@@ -1,6 +1,6 @@
 import { join } from 'node:path';
 import { FakeCalendarClock, FakeLogger } from '@kapsle/module-sdk/testing';
-import { stageInstall, stageRemoval, stageRollback } from '@kapsle/plugin-stage';
+import { stageInstall, stageRemoval, stageRollback, stageSync } from '@kapsle/plugin-stage';
 import { FakeNpm } from '@kapsle/plugin-stage/testing';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
@@ -44,6 +44,8 @@ const target = () => ({
 const install = (name: string, version: string) =>
   stageInstall({ ...target(), source: { npm: { name, version } } }, { npm });
 const remove = (name: string) => stageRemoval({ ...target(), name }, { npm });
+const sync = (packages: Readonly<Record<string, string>>) =>
+  stageSync({ ...target(), packages }, { npm });
 
 /** Stages with `change`, then starts the daemon; returns the generation that was staged. */
 async function restartAfter(change: () => Promise<unknown>): Promise<string> {
@@ -76,6 +78,8 @@ describe('[04 §9.2] the start accepts what was staged', () => {
     ['an install', () => install(B, '1.0.0')],
     ['an update', () => install(A, '2.0.0')],
     ['the removal of the only package', () => remove(A)],
+    ['a `sync`, with its `spec`,', () => sync({ [A]: '^1.0.0', [B]: '1.0.0' })],
+    ['a `sync` of `{}`', () => sync({})],
   ])('[04 §9.2] %s becomes `current`, and `previous` is kept', async (_what, change) => {
     const before = await restartAfter(() => install(A, '1.0.0'));
 
