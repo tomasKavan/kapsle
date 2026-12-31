@@ -214,9 +214,62 @@ describe('[04] assembly: shape and discovery', () => {
       export: 'Fronius',
     });
     expect(copiesOf(result, '@acme/kapsle-solar')).toEqual([
-      { name: '@acme/kapsle-solar', version: '2.3.4', root, source: 'system', status: 'active' },
+      {
+        name: '@acme/kapsle-solar',
+        version: '2.3.4',
+        root,
+        source: 'system',
+        status: 'active',
+        requires: {},
+        defines: [{ kind: 'acme.profile' }],
+        contributes: [{ kind: 'acme.profile', id: 'acme.fronius' }],
+      },
     ]);
   });
+
+  it('[04 §6.1] a package gives what its block declares, also when it is not active', async () => {
+    const declares = (ns: string, requires: object) => ({
+      kapsle: block({
+        namespaces: [ns],
+        requires,
+        defines: [{ ...kind(`${ns}.kept`), keptOutside: true }, kind(`${ns}.thing`)],
+        contributes: [plugin('driver', `${ns}.wm`), plugin(`${ns}.thing`, `${ns}.one`)],
+      }),
+    });
+    await fx.add('user', '@on/kapsle-on', declares('on', { kapsle: '^1' }));
+    await fx.add('user', '@off/kapsle-off', declares('off', { kapsle: '^1' }));
+    await fx.add('user', '@old/kapsle-old', declares('old', { kapsle: '^9' }));
+
+    const result = await assemble(['@off/kapsle-off']);
+
+    for (const [ns, status, range] of [
+      ['on', 'active', '^1'],
+      ['off', 'disabled', '^1'],
+      ['old', 'incompatible', '^9'],
+    ] as const) {
+      const [pkg] = copiesOf(result, `@${ns}/kapsle-${ns}`);
+      expect(pkg).toMatchObject({ status, requires: { kapsle: range } });
+      expect(pkg?.defines).toEqual([
+        { kind: `${ns}.kept`, keptOutside: true },
+        { kind: `${ns}.thing` },
+      ]);
+      expect(pkg?.contributes).toEqual([
+        { kind: 'driver', id: `${ns}.wm` },
+        { kind: `${ns}.thing`, id: `${ns}.one` },
+      ]);
+    }
+  });
+
+  it.each(malformed)(
+    '[04 §6.1] a package whose block %s declares nothing',
+    async (_name, kapsle) => {
+      await fx.add('user', '@acme/kapsle-bad', { kapsle });
+
+      const [pkg] = copiesOf(await assemble(), '@acme/kapsle-bad');
+
+      expect(pkg).toMatchObject({ status: 'invalid', requires: {}, defines: [], contributes: [] });
+    },
+  );
 
   it('[04 §9.3] assembly is exported by the public entry of `module-sdk`', async () => {
     await addGood();
