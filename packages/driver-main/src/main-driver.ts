@@ -17,6 +17,7 @@ import { ConfigMethods, isReloading, type Validation, type WriteError } from './
 import type { KeptFile } from './kept-file.js';
 import type { MainConfig } from './main-config.js';
 import type { MainMethod, MainReading } from './main-devices.js';
+import { openPackages } from './open-packages.js';
 import type { RevisionInfo } from './revision-info.js';
 import { withinDeadline } from './within-deadline.js';
 
@@ -52,6 +53,11 @@ export class MainDriver implements ModuleInstance<MainConfig> {
       await this.#bindReading('config', (snapshot) => snapshot.config),
       await this.#bindReading('instances', (snapshot) => snapshot.instances),
     ];
+    const packages = await openPackages({
+      stateDir: this.#ctx.stateDir,
+      snapshot: () => this.#current(),
+    });
+    await this.#bindReading('packages', () => packages.read());
     await this.#bindMethods(control);
     await this.#bindConfigMethods(control);
   }

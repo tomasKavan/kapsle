@@ -17,6 +17,7 @@ export type {
 } from './built-generation.js';
 export { createNpmRunner, type NpmRunnerDeps } from './create-npm-runner.js';
 export { discardNext } from './discard-next.js';
+export { readPointer, type GenerationPointer } from './generation-pointer.js';
 export { tryLock } from './lock.js';
 export { NpmError, type NpmErrorKind } from './npm-error.js';
 export type { NpmChild, NpmCommand, NpmExit, NpmHost } from './npm-host.js';

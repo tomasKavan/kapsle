@@ -36,6 +36,12 @@ export type AssembledPackage = {
   /** The package's directory. */
   readonly root: string;
   readonly source: PluginSource;
+  /** Package name → semver range. Like the two below, empty when the `kapsle` block is malformed. */
+  readonly requires: Readonly<Record<string, string>>;
+  /** The kinds it owns, also when it is not `active`. */
+  readonly defines: readonly { readonly kind: string; readonly keptOutside?: true }[];
+  /** Its plugins, also when it is not `active`. */
+  readonly contributes: readonly { readonly kind: string; readonly id: string }[];
 } & (
   | { readonly status: 'active' }
   | { readonly status: Exclude<PackageStatus, 'active'>; readonly detail: string }
@@ -97,7 +103,9 @@ export async function assembleManifest(input: AssemblyInput): Promise<Assembly> 
   const packages = found.map((pkg): AssembledPackage => {
     const { name, version, root, source } = pkg;
     const outcome = dropped.get(pkg) ?? { status: 'active' };
-    return Object.freeze({ name, version, root, source, ...outcome });
+    // TODO(#631): from the block of the package
+    const declared = { requires: {}, defines: [], contributes: [] };
+    return Object.freeze({ name, version, root, source, ...declared, ...outcome });
   });
   return Object.freeze({ manifest, packages: Object.freeze(packages), unknownKinds });
 }
