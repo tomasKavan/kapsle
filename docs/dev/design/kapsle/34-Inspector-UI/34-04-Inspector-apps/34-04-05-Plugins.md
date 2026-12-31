@@ -122,7 +122,7 @@ A restart does not resolve any plugin — `resolve` is lazy (04 §6.2). So statu
 
 ## 7. Locked and provisioned
 
-With `packages.locked` (04 §9.5) every write is disabled and the list says why in an alert: "Packages are set by the static config; changes go through `kapsle plugins sync`". The `declared` set is shown as a note in the package's facts — "declared 1.4.2" — and a package whose version differs from it, or an undeclared one, shows the `plugins-drift` issue from `main:config` in a warning alert at the top of the list. The readings, Check plugins and Restart still work.
+With `packages.locked` (04 §9.5) every write is disabled and the list says why in an alert: "Packages are set by the static config; changes go through `kapsle plugins sync`". The `declared` set is shown as a note in the package's facts — "declared 1.4.2". The issue `plugins-drift` of `main:config`, which names the packages that differ, is a warning alert at the top of the list. The readings, Check plugins and Restart still work.
 
 ## 8. Access
 
