@@ -13,12 +13,13 @@ export async function checkInstalled(
 ): Promise<InstallCheck> {
   if (name === 'kapsle') return invalid('`kapsle` is the daemon itself, not a plugin package');
 
-  const host = findHostDependency(await readPackageLock(dir), name);
+  const host = await findHostDependency(dir, await readPackageLock(dir), name);
   if (host !== undefined) {
     const owner =
       host.owner === name ? `\`${name}\`` : `\`${host.owner}\`, which \`${name}\` depends on,`;
+    const alias = host.key === host.name ? '' : ` as \`${host.key}\``;
     return invalid(
-      `${owner} names \`${host.name}\` in \`${host.list}\`; only \`devDependencies\` may name it`,
+      `${owner} names \`${host.name}\`${alias} in \`${host.list}\`; only \`devDependencies\` may name it`,
     );
   }
 
