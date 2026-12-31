@@ -188,6 +188,42 @@ describe('[04 §9.2] a refused staged generation', () => {
       await expectRefused();
     },
   );
+
+  it.each<[string, GenerationContent]>([
+    ['no entry at all', { packages: [], staged: [WM3F], rootEntry: false }],
+    [
+      'only its `node_modules/<name>`',
+      { packages: [], transitive: [WM3F], staged: [WM3F], rootEntry: false },
+    ],
+  ])(
+    '[04 §9.2] a lock without a root entry is refused when `staged.json` names a package and the lock has %s',
+    async (_, content) => {
+      await stage(content);
+
+      await expectRefused();
+    },
+  );
+
+  // `staged.json` names no package, so a broken lock read as "no dependencies" would pass
+  it('[04 §11] a missing lock is refused when `staged.json` names no package', async () => {
+    await stage({ packages: [] });
+    await rm(join(fx.pluginsDir, 'gen-0008', LOCK_FILE));
+
+    await expectRefused();
+  });
+
+  it.each([
+    ['does not parse', '{ "packages": ['],
+    ['has no `packages`', '{ "lockfileVersion": 3 }'],
+  ])(
+    '[04 §9.2] a lock that %s is refused when `staged.json` names no package',
+    async (_, content) => {
+      await stage({ packages: [] });
+      await writeFile(join(fx.pluginsDir, 'gen-0008', LOCK_FILE), content);
+
+      await expectRefused();
+    },
+  );
 });
 
 describe('[04 §9.2] an accepted staged generation', () => {
@@ -195,6 +231,14 @@ describe('[04 §9.2] an accepted staged generation', () => {
 
   it('[04 §9.2] no packages in `staged.json` and no root `dependencies` is accepted', async () => {
     await stage({ packages: [] });
+
+    await promote();
+
+    expect(await pointers()).toEqual(PROMOTED);
+  });
+
+  it('[04 §11] a lock without a root entry is accepted when `staged.json` names no package', async () => {
+    await stage({ packages: [], rootEntry: false });
 
     await promote();
 
@@ -273,6 +317,13 @@ describe('[02 §10.3] `config check`: the user root the daemon will start with',
   it('[02 §10.3] is that of an accepted `next`', async () => {
     await installed();
     await stage();
+
+    expect(await resolveUserRoot(fx.stateDir)).toBe(rootOf('next'));
+  });
+
+  it('[02 §10.3] is that of a `next` without packages whose lock has no root entry', async () => {
+    await installed();
+    await stage({ packages: [], rootEntry: false });
 
     expect(await resolveUserRoot(fx.stateDir)).toBe(rootOf('next'));
   });
