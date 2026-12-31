@@ -1,6 +1,6 @@
 # 06.01 — Writing a plugin
 
-> Not implemented yet, except the package and its types below. `kapsle` is not released on npm yet.
+> Not implemented yet, except the package, its types and the install below. `kapsle` is not released on npm yet.
 
 A plugin is an npm package with a manifest and a **factory**: a function that gets a **kit** from kapsle and returns the plugin. This one is a driver that writes one line to the log.
 
@@ -102,6 +102,8 @@ Build it with `npm run build`, then [test it](06-02-Testing.md).
 | `ws-extension` | `WsExtensionPlugin<Config>` | `ws` |
 | `hw-definition` | `HwDefinitionPlugin` | nothing |
 
-**Will cover:** installing the plugin on a node.
+## 4. Install it on a node
+
+Run `npm pack` in your package, then [install the `.tgz`](../05-Plugins.md#2-install-or-update).
 
 **Source:** [04](../../dev/design/kapsle/04-Plugins.md), [09](../../dev/design/kapsle/09-Driver-kit.md)
