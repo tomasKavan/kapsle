@@ -15,6 +15,7 @@ import {
 import { z } from 'zod';
 
 import { SECTIONS, shownEntry, type Candidate } from './candidate.js';
+import type { Packages } from './open-packages.js';
 import { withinDeadline } from './within-deadline.js';
 
 /** 04 §6.2: the pre-check of a candidate is limited to 3 s per import. */
@@ -23,6 +24,8 @@ const IMPORT_LIMIT = millis(3000);
 export interface ProbeDeps {
   readonly plugins: PluginRegistry;
   readonly clock: Clock;
+  /** Told how each plugin resolved (04 §7). */
+  readonly resolved: Packages['resolved'];
 }
 
 const isMapping = (value: Value): value is Readonly<Record<string, Value>> =>
@@ -33,7 +36,7 @@ type Loaded =
   | { readonly ok: false; readonly issue: Issue };
 
 async function load(
-  { plugins, clock }: ProbeDeps,
+  { plugins, clock, resolved }: ProbeDeps,
   kind: string,
   id: string,
   path: Issue['path'],
@@ -45,11 +48,22 @@ async function load(
   if (!plugins.has(kind, id)) return failed('unknown-type', `There is no ${kind} plugin \`${id}\``);
   const unusable = `The ${kind} plugin \`${id}\` cannot be used`;
   const loaded = plugins.resolve<Configurable<unknown>>(kind, id).then(
-    (plugin): Loaded => ({ ok: true, plugin }),
-    (error: unknown) => failed('load-failed', `${unusable}: ${String(error)}`),
+    (plugin): Loaded => {
+      resolved(kind, id, { status: 'ok', label: plugin.meta.label });
+      return { ok: true, plugin };
+    },
+    (error: unknown) => {
+      const detail = `${unusable}: ${String(error)}`;
+      resolved(kind, id, { status: 'load-failed', detail });
+      return failed('load-failed', detail);
+    },
   );
-  const tooLate = failed('load-failed', `${unusable}: it does not load in time`);
-  return withinDeadline(clock, deadlineFrom(clock, IMPORT_LIMIT), loaded, tooLate);
+  const lateDetail = `${unusable}: it does not load in time`;
+  const tooLate = failed('load-failed', lateDetail);
+  const result = await withinDeadline(clock, deadlineFrom(clock, IMPORT_LIMIT), loaded, tooLate);
+  // an import that still ends replaces this
+  if (result === tooLate) resolved(kind, id, { status: 'load-failed', detail: lateDetail });
+  return result;
 }
 
 /** Resolves every plugin nested in `value` (04 §8). */

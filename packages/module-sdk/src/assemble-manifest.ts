@@ -103,9 +103,7 @@ export async function assembleManifest(input: AssemblyInput): Promise<Assembly> 
   const packages = found.map((pkg): AssembledPackage => {
     const { name, version, root, source } = pkg;
     const outcome = dropped.get(pkg) ?? { status: 'active' };
-    // TODO(#631): from the block of the package
-    const declared = { requires: {}, defines: [], contributes: [] };
-    return Object.freeze({ name, version, root, source, ...declared, ...outcome });
+    return Object.freeze({ name, version, root, source, ...declaredBy(pkg), ...outcome });
   });
   return Object.freeze({ manifest, packages: Object.freeze(packages), unknownKinds });
 }
@@ -117,6 +115,19 @@ interface Dropped {
   readonly detail: string;
 }
 type Drop = (pkg: Found, status: Dropped['status'], detail: string) => void;
+
+function declaredBy(pkg: Found): Pick<AssembledPackage, 'requires' | 'defines' | 'contributes'> {
+  if (!pkg.ok) return { requires: {}, defines: [], contributes: [] };
+  const { requires = {}, defines = [], contributes = [] } = pkg.block;
+  return {
+    requires,
+    defines: defines.map(({ kind, keptOutside }) => ({
+      kind,
+      ...(keptOutside !== undefined && { keptOutside }),
+    })),
+    contributes: contributes.map(({ kind, id }) => ({ kind, id })),
+  };
+}
 
 const builtInError = (pkg: Found, detail: string): Error =>
   new Error(`Built-in package \`${pkg.name}\`: ${detail}`);

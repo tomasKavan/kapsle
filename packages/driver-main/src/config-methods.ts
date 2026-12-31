@@ -11,6 +11,7 @@ import type {
 import { changedCandidate, keptCandidate, type Candidate } from './candidate.js';
 import type { Changeset } from './changeset.js';
 import type { KeptFile } from './kept-file.js';
+import type { Packages } from './open-packages.js';
 import { probe } from './probe.js';
 import { listRevisions, readRevision } from './revision-copies.js';
 import type { RevisionInfo } from './revision-info.js';
@@ -50,12 +51,19 @@ export class ConfigMethods {
   readonly #ctx: InstanceContext;
   readonly #control: MainControl;
   readonly #snapshot: () => ControlSnapshot;
+  readonly #resolved: Packages['resolved'];
   #applying = false;
 
-  constructor(ctx: InstanceContext, control: MainControl, snapshot: () => ControlSnapshot) {
+  constructor(
+    ctx: InstanceContext,
+    control: MainControl,
+    snapshot: () => ControlSnapshot,
+    resolved: Packages['resolved'],
+  ) {
     this.#ctx = ctx;
     this.#control = control;
     this.#snapshot = snapshot;
+    this.#resolved = resolved;
   }
 
   async validate(changes: Changeset): Promise<CallOutcome<Validation, 'static-config'>> {
@@ -107,7 +115,8 @@ export class ConfigMethods {
   }
 
   async #probed(reading: ConfigReading, { candidate, issues }: Prepared): Promise<Prepared> {
-    const found = await probe(this.#ctx, reading, candidate);
+    const { plugins, clock } = this.#ctx;
+    const found = await probe({ plugins, clock, resolved: this.#resolved }, reading, candidate);
     return { candidate, issues: [...issues, ...found] };
   }
 
