@@ -487,7 +487,14 @@ npm view <name>@<version> _npmUser.name --json <registry and cache as above>   #
 - **`<spec>`** is `name@version` from the registry — the exact version the preview showed, checked against its `integrity` (03 §2.5) — an uploaded `.tgz` (03 §2.5), or a `file:` tarball on the PLC (§9.5). A `name` or `version` outside the npm grammar is `bad-source`; the spec always follows `--`.
 - **An uploaded `.tgz` is not kept.** It is a file in the `.building-NNNN/` during its own npm run and is deleted after it. Later runs do not need it: the copy of the generation holds the unpacked package in `node_modules`, and its version and `integrity` in the lock.
 - **`publisher`** is the npm account that published the version. It is absent for a `.tgz` and when the registry does not name one. A lookup that fails is `npm-failed`, so an absent publisher is never a network error.
-- **No install scripts.** Native code comes prebuilt for the PLC's `cpu` and `os` (e.g. `prebuildify`). A package without a build for this machine is `incompatible`.
+- **No install scripts.** Native code comes prebuilt (e.g. `prebuildify`). A package that does not have a build for every machine declares `cpu` and `os` in its `package.json`, and npm refuses it elsewhere. Nothing else looks for a build:
+
+  ```text
+  on an arm64 PLC
+  "cpu": ["x64"], in the package or in one it depends on   → npm-failed, npm's message names both cpus; nothing staged
+  no "cpu", only prebuilds/linux-x64/                      → staged; load-failed where it is used (§7)
+  "cpu": ["x64"], in an optional dependency                → left out by npm, staged; load-failed if the plugin cannot load without it
+  ```
 - **Bounded.** One install at a time (`.lock`, §9.5), at most 5 minutes, then the child is killed and nothing is staged. It runs in the daemon's cgroup (basics/01 §3.5), so its memory counts against `MemoryMax`.
 - **The cache** is `<state dir>/plugins/.cache`, emptied after every install, so it never holds flash.
 - **No `npm ci`.** A generation is a directory and rollback only moves a pointer, so nothing is installed from a lock again. The lock of a generation is its record (§9.2).
