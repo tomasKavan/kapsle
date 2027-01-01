@@ -63,6 +63,7 @@ A slideover (34-02-01 §6):
 | `builtin` | — | — | — — the facts only |
 | `system` | — | — | yes |
 | `user` | yes | yes | yes |
+| `user`, a copy of a built-in or system package (`conflict`, 04 §7) | — | yes | — |
 
 Every write is disabled when locked (§8), below `administer`, or while another staging runs (`busy`). A disabled control says why (34-02-02 §9.1).
 
@@ -84,7 +85,7 @@ A page action opens the install slideover, in two steps.
 ```
 
 - **Inspect** stages nothing. The report shows what 03 §2.5's `PackageReport` holds: resolved version, publisher, sha512 `integrity`, `requires` met or not, status after the restart, the plugins it adds, `changes` — every package the restart adds, changes or removes, dependencies too — and `usedBy` when it is an update.
-- **A package that would not be `active`** shows its status and `detail` in an error alert, and Install is not offered; nothing can be staged (03 §2.5 `not-active`).
+- **A package that would not be `active`** shows its status and `detail` in an error alert, and Install is not offered; nothing can be staged (03 §2.5 `not-active`). When the status is `disabled`, the alert offers **Enable** (`enablePackage`, with `proof`), then inspects again: an update of a disabled package needs it, and so does a package that was removed while disabled.
 - **An update is an install** of the same name: Install stages the new version as `next`.
 - **Install and stage** is `installPackage` — `administer` with `proof` (34 §4.4). The same source is sent again; for a file, the same `$upload` ref, so the bytes inspected are the bytes installed. Answers:
 
@@ -109,7 +110,7 @@ A page action opens the install slideover, in two steps.
 
 ### 6.2. Discard and roll back
 
-- **Discard** (`discardStaged`) removes `next`; the action bar goes.
+- **Discard** (`discardStaged`) removes `next`. The action bar goes, unless an enable or a disable is pending: those are in `plugins.json` (04 §9.2), and only the opposite action takes them back.
 - **Roll back packages** (`rollbackPackages`) stages the previous generation as `next`; it is offered only when `packages.hasPrevious`. It answers with what the restart would change, `changes` and `usedBy` (03 §2.5); a confirm shows them and offers the restart, as the action bar does. `in-use`: the previous generation lacks a plugin a static entry uses; nothing is staged.
 
 ### 6.3. Did it work
@@ -143,9 +144,9 @@ Tier 1 (basics/03), logic only — no DOM — against a `FakeKapsleClient` (33 �
 
 - **List:** status words per §3; a staged update shows `1.4.0 → 1.4.2`; problems sort first; `show=problems` and `show=staged` filter.
 - **Package:** controls follow §4.1; `usedBy` entries link to Config; the notice appears for a package with a `keptOutside` plugin and for none other.
-- **Install:** a non-`active` report offers no Install; `not-active`, `in-use`, `bad-source`, `npm-failed` and `busy` each show their message; the upload ref is the same in Inspect and Install; a `.tgz` above `upload.maxBytes` is refused before upload.
+- **Install:** a non-`active` report offers no Install; a `disabled` one offers Enable, which inspects again; `not-active`, `in-use`, `bad-source`, `npm-failed` and `busy` each show their message; the upload ref is the same in Inspect and Install; a `.tgz` above `upload.maxBytes` is refused before upload.
 - **Confirms:** Remove and Disable name the config entries, and the packages whose `requires` names this one, with theirs; a static one is refused with `in-use`; Restart lists every staged change and goes through proof.
-- **After:** Check plugins sets `ok` and `load-failed` from fixture `describe`; Roll back packages is hidden without `hasPrevious`; Discard removes the bar.
+- **After:** Check plugins sets `ok` and `load-failed` from fixture `describe`; Roll back packages is hidden without `hasPrevious`; Discard removes the bar, but not while an enable or a disable is pending.
 - **Locked:** every write is disabled with its reason; drift shows its alert; Check plugins and Restart work.
 - **Access:** below `administer` the writes are disabled; the list stays.
 
