@@ -75,8 +75,7 @@ function filesOf({ map, section = 1 }: MapRef): readonly (readonly [Space, strin
     ['holding', file('Registers', `-${part}-${String(section)}`)],
   ];
 
-  if (family === 'patron') return numbered('section');
-  if (family === 'neuron') throw new Error('NotImplemented: the maps of the Neuron');
+  if (family === 'patron' || family === 'neuron') return numbered('section');
   if (family === 'extensions') return numbered('group');
   if (family === 'accessories' && section === 1) {
     return [
