@@ -69,7 +69,7 @@ export default defineConfig({
   test: {
     sequence: { sequencer: RigFilesByName },
     // One project per package (each packages/*/vitest.config.ts names its tiers), and the E2E
-    // simulator, rig and package tests, which `npm test` and `npm run coverage` leave out.
+    // simulator, rig, browser and package tests, which `npm test` and `npm run coverage` leave out.
     projects: [
       ...readdirSync(PACKAGES_DIR, { withFileTypes: true })
         .filter((entry) => entry.isDirectory())
@@ -86,6 +86,11 @@ export default defineConfig({
       {
         extends: './tests/e2e/rig/vitest.config.ts',
         root: './tests/e2e/rig',
+        resolve: { alias: SOURCE_ALIAS },
+      },
+      {
+        extends: './tests/e2e/ui/vitest.config.ts',
+        root: './tests/e2e/ui',
         resolve: { alias: SOURCE_ALIAS },
       },
       // No source alias: the package tests install built tarballs.

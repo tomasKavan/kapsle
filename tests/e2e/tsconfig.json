@@ -5,7 +5,7 @@
     "outDir": "dist",
     "tsBuildInfoFile": "dist/tsconfig.tsbuildinfo"
   },
-  "include": ["harness/**/*.ts", "packages/**/*.ts", "rig/**/*.ts", "sim/**/*.ts"],
+  "include": ["harness/**/*.ts", "packages/**/*.ts", "rig/**/*.ts", "sim/**/*.ts", "ui/**/*.ts"],
   "references": [
     { "path": "../../packages/api-ws" },
     { "path": "../../packages/client" },
