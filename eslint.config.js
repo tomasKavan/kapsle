@@ -149,6 +149,21 @@ export default tseslint.config(
     },
   })),
 
+  // Code outside the tsconfig.json of its package: the preset of ui-sdk runs in Node, the SPA of ui
+  // in a browser.
+  ...[
+    { name: 'ui-sdk', dir: 'vite' },
+    { name: 'ui', dir: 'spa' },
+  ].map(({ name, dir }) => ({
+    files: [`packages/${name}/src/${dir}/**/*.ts`],
+    languageOptions: {
+      parserOptions: {
+        projectService: false,
+        project: `./packages/${name}/tsconfig.typecheck.json`,
+      },
+    },
+  })),
+
   // The runner of `node:test` itself waits for what these calls return.
   {
     files: ['scripts/rig/*.test.ts'],
@@ -164,11 +179,12 @@ export default tseslint.config(
     },
   },
 
-  // A package entrypoint is the one legitimate barrel. The `testing` subpaths are entrypoints too
-  // (basics/03 §1.1.6, §1.1.7).
+  // A package entrypoint is the one legitimate barrel. The `testing` subpaths (basics/03 §1.1.6,
+  // §1.1.7) and `/vite` of ui-sdk (34-02-03 §6.5) are entrypoints too.
   {
     files: [
       'packages/*/src/index.ts',
+      'packages/ui-sdk/src/vite/index.ts',
       'packages/*/src/testing/index.ts',
       'packages/*/src/testing/contract/index.ts',
     ],

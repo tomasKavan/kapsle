@@ -1,0 +1,16 @@
+{
+  // The browser code. Vite builds it, so this only checks types, with `vue-tsc` for `.vue` files.
+  // A use of a Node API must not typecheck.
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "composite": false,
+    "incremental": false,
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "types": []
+  },
+  "include": ["src/spa/**/*.ts", "src/spa/**/*.vue"],
+  "exclude": ["src/**/*.test.ts"]
+}

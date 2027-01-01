@@ -6,6 +6,8 @@
     "tsBuildInfoFile": ".tsbuildinfo"
   },
   "include": ["src/**/*.ts"],
+  // Browser code: tsconfig.spa.json.
+  "exclude": ["src/spa/**"],
   "references": [
     {
       "path": "../module-sdk"
