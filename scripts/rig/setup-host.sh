@@ -20,8 +20,36 @@ BOOT_CONFIG=$ROOT/boot/firmware/config.txt
 
 say() { printf '\n== %s\n' "$*"; }
 die() { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
-# A stub. 70, so that it does not pass for a refusal, which is 1.
-todo() { printf 'NotImplemented: %s\n' "$*" >&2; exit 70; }
+
+# The first three numbers of a private /24. The same function is in setup-dut.sh, which is copied
+# to the DUT alone.
+private_net() {
+  [[ $1 =~ ^(10|172|192)\.(0|[1-9][0-9]{0,2})\.(0|[1-9][0-9]{0,2})$ ]] || return 1
+  local a=${BASH_REMATCH[1]} b=${BASH_REMATCH[2]} c=${BASH_REMATCH[3]}
+  ((b <= 255 && c <= 255)) || return 1
+  case "$a" in 172) ((b >= 16 && b <= 31)) ;; 192) ((b == 168)) ;; esac
+}
+
+ip_number() {
+  local a b c d
+  IFS=. read -r a b c d <<< "$1"
+  echo "$(((a << 24) + (b << 16) + (c << 8) + d))"
+}
+
+# Is there a route, not over the adapter of the rig, that shares addresses with <net>.0/24?
+# A LAN may be wider than a /24.
+net_in_use() { # net_in_use <net> <adapter>
+  local routes to rest bits shift
+  routes=$(ip -4 route show)
+  while read -r to rest; do
+    [[ $to =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+(/[0-9]+)?$ && " $rest " != *" dev $2 "* ]] || continue
+    bits=24
+    if [[ $to == */* ]] && ((${to#*/} < 24)); then bits=${to#*/}; fi
+    shift=$((32 - bits))
+    (($(ip_number "${to%/*}") >> shift != $(ip_number "$1.0") >> shift)) || return 0
+  done <<< "$routes"
+  return 1
+}
 
 require_host() {
   [ "$(id -u)" = 0 ] || die 'run with sudo'
@@ -80,8 +108,9 @@ boot_config() {
   say 'Unipi 1.1 chips'
   [ -e "$BOOT_CONFIG.before-rig" ] || cp "$BOOT_CONFIG" "$BOOT_CONFIG.before-rig"
   sed -i '/^# BEGIN rig$/,/^# END rig$/d' "$BOOT_CONFIG"
-  # noints: the relay chip would otherwise take GPIO 4, which is input I01.
-  # SPI off: inputs I07-I12 use its pins. Audio off: it shares the PWM of the analog output.
+  # Relay chips: MC.01 0x20, IE.01 0x21, IE.05 0x25.
+  # noints: a relay chip would otherwise take GPIO 4, which is MC.01.DI.01.
+  # SPI off: MC.01.DI.07-.12 use its pins. Audio off: it shares the PWM of the analog output.
   cat >> "$BOOT_CONFIG" <<'EOF'
 # BEGIN rig
 [all]
@@ -89,22 +118,21 @@ dtparam=i2c_arm=on
 dtparam=spi=off
 dtparam=audio=off
 dtoverlay=mcp23017,mcp23008,addr=0x20,noints
+dtoverlay=mcp23017,mcp23008,addr=0x21,noints
+dtoverlay=mcp23017,mcp23008,addr=0x25,noints
 dtoverlay=mcp342x,mcp3422
 dtoverlay=pwm,pin=18,func=2
 # END rig
 EOF
   if grep -qE '^dtoverlay=w1-gpio' "$BOOT_CONFIG"; then
-    die "remove the w1-gpio overlay from $BOOT_CONFIG: it takes the pin of input I01"
+    die "remove the w1-gpio overlay from $BOOT_CONFIG: it takes the pin of MC.01.DI.01"
   fi
 }
 
 network() {
-  local net=$1 nic mac routes
-  say "Network rig0: host $net.1, DUT $net.2"
-  nic=$(usb_nic)
+  local net=$1 nic=$2 mac
+  say "Network rig0: host $net.1, MC.02 $net.2, MC.03 $net.3"
   mac=$(cat "$ROOT/sys/class/net/$nic/address")
-  routes=$(ip -4 route show | grep -v "dev $nic" || true)
-  [[ $routes != *"$net."* ]] || die "$net.0/24 is already in use on this host"
 
   printf '[Match]\nMACAddress=%s\n\n[Link]\nName=rig0\n' "$mac" > "$ROOT/etc/systemd/network/10-rig0.link"
   if command -v update-initramfs >/dev/null; then update-initramfs -u; fi
@@ -123,7 +151,7 @@ network() {
   printf 'RIG_NET=%s\n' "$net" > "$CONF/net"
 }
 
-# The DUT runs code under test: internet yes, LAN and host no.
+# A DUT runs code under test: internet yes, LAN and host no.
 firewall() {
   cat <<EOF
 #!/usr/sbin/nft -f
@@ -151,27 +179,29 @@ EOF
 
 ssh_key() {
   local net=$1 home
-  say 'SSH key for the DUT'
+  say 'SSH key for the DUTs'
   home=$(getent passwd "$RIG_USER" | cut -d: -f6)
   install -d -m 0700 -o "$RIG_USER" -g "$RIG_USER" "$home/.ssh"
   [ -f "$home/.ssh/id_ed25519" ] ||
     sudo -u "$RIG_USER" ssh-keygen -q -t ed25519 -N '' -C rig-host -f "$home/.ssh/id_ed25519"
-  printf 'Host dut\n  HostName %s.2\n  User root\n  StrictHostKeyChecking accept-new\n  ConnectTimeout 5\n' "$net" > "$home/.ssh/config"
+  printf 'Host %s.2 %s.3\n  User root\n  StrictHostKeyChecking accept-new\n  ConnectTimeout 5\n' "$net" "$net" > "$home/.ssh/config"
   chown "$RIG_USER:$RIG_USER" "$home/.ssh/config"
   cp "$home/.ssh/id_ed25519.pub" "$CONF/dut-key.pub"
 }
 
 setup() {
-  local net=${1:-}
-  [[ $net =~ ^(10|172|192)\.[0-9]{1,3}\.[0-9]{1,3}$ ]] || die 'usage: setup <net>, the first three numbers of a private /24'
-  usb_nic >/dev/null
+  local net=${1:-} nic key name
+  private_net "$net" || die 'usage: setup <net>, the first three numbers of a private /24'
+  nic=$(usb_nic)
+  if net_in_use "$net" "$nic"; then die "$net.0/24 is already in use on this host"; fi
   packages
   user_and_folders
   boot_config
-  network "$net"
+  network "$net" "$nic"
   ssh_key "$net"
-  say 'Done. For setup-dut.sh:'
-  echo "  sudo ./setup-dut.sh $net '$(cat "$CONF/dut-key.pub")'"
+  say 'Done. On each DUT, its line:'
+  key=$(cat "$CONF/dut-key.pub")
+  for name in MC.02 MC.03; do echo "  sudo ./setup-dut.sh $name $net '$key'"; done
   echo
   echo 'Now: sudo reboot, then: sudo ./setup-host.sh check'
 }
@@ -183,9 +213,11 @@ ok() { # ok <text> <command…>
   local text=$1; shift
   if "$@" >/dev/null 2>&1; then printf '  ok    %s\n' "$text"; else printf '  FAIL  %s\n' "$text"; FAILED=1; fi
 }
-dut() { sudo -u "$RIG_USER" ssh -o BatchMode=yes dut "$@"; }
+dut() { sudo -u "$RIG_USER" ssh -o BatchMode=yes "$@"; } # dut <address> <command>
+# The driver adds the gpiochip only when the chip answers.
+relay_chip() { compgen -G "$ROOT/sys/bus/i2c/devices/1-00$1/gpiochip*"; }
 iio_has() { grep -qx "$1" "$ROOT"/sys/bus/iio/devices/iio:device*/name; }
-two_sensors() { [ "$(dut owdir | grep -cE '^/28\.')" -ge 2 ]; }
+two_sensors() { [ "$(dut "$1" owdir | grep -cE '^/28\.')" -ge 2 ]; }
 node_24() { [ "$(node -p 'process.versions.node.split(".")[0]')" -ge 24 ]; }
 
 check() {
@@ -195,7 +227,9 @@ check() {
   gw=$(ip -4 route show default | awk '{print $3; exit}')
 
   say 'Host'
-  ok 'relay chip (MCP23008)' bash -c 'gpiodetect | grep -q mcp23008'
+  ok 'relay chip of MC.01 (0x20)' relay_chip 20
+  ok 'relay chip of IE.01 (0x21)' relay_chip 21
+  ok 'relay chip of IE.05 (0x25)' relay_chip 25
   ok 'analog inputs (MCP3422)' iio_has mcp3422
   ok 'analog output (PWM)' test -d "$ROOT/sys/class/pwm/pwmchip0"
   ok "rig0 has $net.1" bash -c "ip -4 addr show rig0 | grep -q '$net\\.1/24'"
@@ -205,18 +239,25 @@ check() {
   ok 'work folder is not the SD card' mountpoint -q "$WORK"
   ok 'runner service' bash -c 'systemctl is-active --quiet "actions.runner.*"'
 
-  say 'DUT'
-  ok 'answers over SSH' dut true
-  ok 'reaches the internet' dut 'curl -fsS -m 10 -o /dev/null https://deb.debian.org'
-  # The "!" runs on the DUT: without SSH these must fail, not pass.
-  ok 'does not reach the LAN' dut "! ping -c1 -W2 $gw"
-  ok 'does not reach the host' dut "! ping -c1 -W2 $net.1"
-  # shellcheck disable=SC2016
-  ok 'node 24 or newer' dut 'test "$(node -p "process.versions.node.split(\".\")[0]")" -ge 24'
-  ok 'evok is not installed' dut '! dpkg -s evok'
-  ok 'Modbus TCP server of the board, port 502' dut 'ss -ltn | grep -q ":502 "'
-  ok 'owserver sees two DS18B20' two_sensors
+  check_dut MC.02 "$net.2" "$net.1" "$gw"
+  ok 'owserver sees two DS18B20' two_sensors "$net.2"
+  ok 'mbpoll is installed' dut "$net.2" 'command -v mbpoll'
+  check_dut MC.03 "$net.3" "$net.1" "$gw"
   exit "$FAILED"
+}
+
+check_dut() { # check_dut <name> <address> <host> <gateway of the LAN>
+  local to=$2
+  say "$1"
+  ok 'answers over SSH' dut "$to" true
+  ok 'reaches the internet' dut "$to" 'curl -fsS -m 10 -o /dev/null https://deb.debian.org'
+  # The "!" runs on the DUT: without SSH these must fail, not pass.
+  ok 'does not reach the LAN' dut "$to" "! ping -c1 -W2 $4"
+  ok 'does not reach the host' dut "$to" "! ping -c1 -W2 $3"
+  # shellcheck disable=SC2016
+  ok 'node 24 or newer' dut "$to" 'test "$(node -p "process.versions.node.split(\".\")[0]")" -ge 24'
+  ok 'evok is not installed' dut "$to" '! dpkg -s evok'
+  ok 'Modbus TCP server of the board, port 502' dut "$to" 'ss -ltn | grep -q ":502 "'
 }
 
 # ---------------------------------------------------------------- runner
@@ -251,7 +292,8 @@ runner() {
 
 require_host
 case "${1:-}" in
-  setup | check) todo "$1" ;;
+  setup) setup "${2:-}" ;;
+  check) check ;;
   runner) runner ;;
   *) die 'usage: setup <net> | check | runner' ;;
 esac
