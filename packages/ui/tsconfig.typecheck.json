@@ -1,0 +1,8 @@
+{
+  // For eslint: the browser code with its tests, which use the Node types.
+  "extends": "./tsconfig.spa.json",
+  "compilerOptions": {
+    "types": ["node"]
+  },
+  "exclude": []
+}

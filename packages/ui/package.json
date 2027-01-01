@@ -18,7 +18,8 @@
     "!dist/**/*.test.*"
   ],
   "scripts": {
-    "build": "tsc -b",
+    "build": "tsc -b && npm run build:spa",
+    "build:spa": "vue-tsc -p tsconfig.spa.json && vite build",
     "clean": "tsc -b --clean"
   },
   "dependencies": {
@@ -55,5 +56,13 @@
         "export": "inspectorExtensionKind"
       }
     ]
+  },
+  "devDependencies": {
+    "@iconify/vue": "^5.0.6",
+    "@nuxt/ui": "^4.13.3",
+    "vite": "^8.4.6",
+    "vue": "^3.5.49",
+    "vue-router": "^5.7.7",
+    "vue-tsc": "^3.4.5"
   }
 }

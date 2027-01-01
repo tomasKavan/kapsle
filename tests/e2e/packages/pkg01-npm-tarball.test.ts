@@ -293,6 +293,32 @@ describe('the tarball', () => {
     );
   });
 
+  test('[basics/01 §3.1] the built SPA is inside: `index.html` and every file it names', async () => {
+    const spa = path.join(builtIn('ui'), 'dist/spa');
+    const html = await readFile(path.join(spa, 'index.html'), 'utf8');
+    // its scripts, its styles and the import map, all served at `/ui/`
+    const urls = [...html.matchAll(/["'](\/ui\/[^"']+)["']/g)].map(([, url = '']) => url);
+
+    expect(urls.filter((url) => url.endsWith('.js'))).not.toEqual([]);
+    expect(urls.filter((url) => url.endsWith('.css'))).not.toEqual([]);
+    expect(urls.filter((url) => !existsSync(path.join(spa, url.slice('/ui/'.length))))).toEqual([]);
+  });
+
+  test('[basics/01 §3.1] no manifest inside names a browser library, so npm fetches none', async () => {
+    const named: string[] = [];
+    for (const dir of [root, ...BUILT_INS.map(builtIn)]) {
+      const pkg = await readJson(path.join(dir, 'package.json'));
+      for (const field of ['dependencies', 'optionalDependencies', 'peerDependencies']) {
+        named.push(...keys(pkg[field]));
+      }
+    }
+    const browser =
+      /^(vue|vue-router|vite|tailwindcss|@kapsle\/ui-sdk|@(nuxt|vue|vitejs|tailwindcss|iconify)\/.*)$/;
+
+    expect(named).toContain('@kapsle/client');
+    expect(named.filter((name) => browser.test(name))).toEqual([]);
+  });
+
   describe.skipIf(!NPM_TARGET)('installed with npm', () => {
     /**
      * Starts `kapsle run` by `command`, in user mode with its own directories, waits for the answer
