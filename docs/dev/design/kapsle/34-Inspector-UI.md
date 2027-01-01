@@ -50,6 +50,7 @@ apis:
 
 | Hook | Does |
 |---|---|
+| `configure` | builds the list of the browser plugins (34-02-03 §7) |
 | `httpRoutes` | `/` → 302 `/ui/` · `/ui/*` the SPA, any other path `index.html` · `/ui/plugins.json` the browser plugins (§4.3) · `/ui/plugins/<package>@<version>-<key>/<path>` their files |
 | `onConnection` | sends `{ type: 'inspector', build }` (§3) |
 | `apiAddresses` | `$ext.inspector.user`, `$ext.inspector.shared` and the keys under them (§5) |

@@ -112,6 +112,7 @@ Each kind has an alias, `Plugin<descriptor>` (04 §5.1a): `InspectorDriverPlugin
 
 **The guard** (`ui`'s `KindDefinition`s) refuses:
 - `module` or a `styles` entry absolute, with `..`, or not ending in `.js` / `.css`;
+- `module` or a `styles` entry directly in the package root, as `./entry.js`: its whole directory is served (§7);
 - `for` missing on a kind that needs it, or present on `inspector-app`;
 - `forKind` missing on `inspector-config` or not one of its four values, or present on another kind;
 - `app.config` present with `fixed`, or absent with `single` / `multi`.
@@ -367,7 +368,7 @@ One Vue, one router, one WS session. `@kapsle/ui`'s version is the contract: the
 
 ## 7. Serving
 
-`inspector` builds `/ui/plugins.json` at the api's configure (34 §2):
+`inspector` builds `/ui/plugins.json` in its `configure` (33 §7), so it is ready before the api listens:
 
 ```
 for kind of inspector-driver | -app | -config | -extension
@@ -399,10 +400,10 @@ two plugins for one target → `conflicts`                 below
   |---|---|
   | one of a built-in package, any number of others | the built-in package's |
   | two or more, none of a built-in package | none |
-  | two of built-in packages | our bug (04 §7): the api's `configure` fails, naming both |
+  | two of built-in packages | our bug (04 §7): `configure` rejects, naming both, and the api's fails with it |
 
   What is not used is in `conflicts`, and the log names the target and every plugin for it. The status of the packages does not change, so a driver in the same package still runs. A package is built in when its `root` is in the same `node_modules` as the one of `@kapsle/ui`.
-- **Only the directories of `module` and `styles`** are served, never the rest of the package root.
+- **Only the directories of `module` and `styles`** are served, never the rest of the package root. The guard keeps them below the root (§3).
 - **Built-in plugins are plugins.** The Overview, Drivers, Logs, Config, Plugins and Console apps and the `generic` driver view are listed in `plugins.json` and served under `/ui/plugins/@kapsle/ui@<version>-<key>/` like any other; the SPA has no second path for them. Only the shared libraries of §6.2 are `/ui/assets`.
 - **The version and a content key are in the URL,** so every plugin file is cached as immutable and a changed package never serves old files; `plugins.json` is not cached. The key is a hash of the package's served files, their paths and contents, so it works for a package from any root (04 §9.1). A path under `/ui/plugins/` that is no served file, an old key included, → 404.
 - **`build`** is a hash of `plugins` and `conflicts`. The keys are in it, so it changes when a plugin is added or removed, and when a used one changes. The page compares it with the one sent on each connection (34 §3).
