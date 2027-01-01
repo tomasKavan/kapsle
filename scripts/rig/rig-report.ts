@@ -1,5 +1,12 @@
-import type { LastGreen } from './last-green.ts';
-import type { ReportGitHub } from './report-github.ts';
+import { findLastGreen, STATUS_CONTEXT, type LastGreen } from './last-green.ts';
+import { messageOf } from './message-of.ts';
+import { readJournals } from './read-journals.ts';
+import { readResults } from './read-results.ts';
+import type { CommitStatus, ReportGitHub } from './report-github.ts';
+import { readAnalysis } from './rig-analysis.ts';
+import { reportBugs } from './rig-bug.ts';
+import type { RigResults } from './rig-results.ts';
+import { markVerified } from './rig-verified.ts';
 
 export type ReportPlan =
   /** The run asks for no Bug, so the Analyst has nothing to do. */
@@ -20,10 +27,12 @@ export type ReportPlan =
  *
  * @param dir the archive of the job `rig`, unpacked
  */
-export function planReport(dir: string, github: ReportGitHub): Promise<ReportPlan> {
-  return Promise.reject(
-    new Error(`NotImplemented: planReport of ${dir} with ${typeof github.stateOf}`),
-  );
+export async function planReport(dir: string, github: ReportGitHub): Promise<ReportPlan> {
+  const read = await readResults(dir);
+  if (!read.ok) return read;
+  if (!needsBug(read.results)) return { ok: true, bug: false };
+  const { sha } = read.results.commit;
+  return { ok: true, bug: true, sha, lastGreen: await findLastGreen(sha, github) };
 }
 
 export interface ReportOptions {
@@ -51,8 +60,59 @@ export type ReportResult =
  * · files <checksum>`, with all 64 digits (basics/08 §3). Without a readable `results.json` nothing
  * is written.
  */
-export function runReport(options: ReportOptions, github: ReportGitHub): Promise<ReportResult> {
-  return Promise.reject(
-    new Error(`NotImplemented: runReport of ${options.dir} with ${typeof github.setStatus}`),
-  );
+export async function runReport(
+  options: ReportOptions,
+  github: ReportGitHub,
+): Promise<ReportResult> {
+  const read = await readResults(options.dir);
+  if (!read.ok) return { ok: false, problems: [read.message] };
+  const { results } = read;
+
+  const problems: string[] = [];
+  if (setsStatus(results)) {
+    problems.push(...(await setStatus(results, github)));
+    if (results.result === 'green') {
+      problems.push(...(await markVerified(results.commit.sha, github)));
+    }
+  }
+  if (needsBug(results)) problems.push(...(await openBugs(results, options, github)));
+  return problems.length === 0 ? { ok: true } : { ok: false, problems };
+}
+
+const needsBug = ({ commit, result }: RigResults): boolean => commit.onMain && result === 'red';
+
+const setsStatus = ({ commit, suite, duts, result }: RigResults): boolean =>
+  commit.onMain &&
+  suite === 'full' &&
+  duts.includes('MC.02') &&
+  duts.includes('MC.03') &&
+  result !== 'rig broken';
+
+async function setStatus(
+  { commit, result, checksum }: RigResults,
+  github: ReportGitHub,
+): Promise<readonly string[]> {
+  const status: CommitStatus = {
+    context: STATUS_CONTEXT,
+    state: result === 'green' ? 'success' : 'failure',
+    description: `full run ${result} · files ${checksum}`,
+  };
+  try {
+    await github.setStatus(commit.sha, status);
+    return [];
+  } catch (error) {
+    return [`commit status: ${messageOf(error)}`];
+  }
+}
+
+async function openBugs(
+  results: RigResults,
+  { dir, analysisFile }: ReportOptions,
+  github: ReportGitHub,
+): Promise<readonly string[]> {
+  const lastGreen = await findLastGreen(results.commit.sha, github);
+  const analysis = analysisFile === undefined ? undefined : await readAnalysis(analysisFile);
+  const journals = await readJournals(dir, results);
+  const problems = await reportBugs({ results, journals, lastGreen, analysis }, github);
+  return lastGreen.kind === 'unknown' ? [lastGreen.message, ...problems] : problems;
 }

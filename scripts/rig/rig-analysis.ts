@@ -1,4 +1,9 @@
+import { readFile } from 'node:fs/promises';
+
 import type { DutName } from '@kapsle/rig';
+import { z } from 'zod';
+
+import { messageOf } from './message-of.ts';
 
 /** What failed: a file on a DUT, or the DUT itself, which could not be used or cleaned. */
 export interface Failure {
@@ -27,10 +32,28 @@ export interface Analysis {
   readonly causes: readonly AnalysedCause[];
 }
 
+const AnalysisFile = z.object({
+  causes: z.array(
+    z.object({
+      title: z.string(),
+      failures: z.array(z.object({ dut: z.enum(['MC.02', 'MC.03']), file: z.string().nullable() })),
+      evidence: z.string(),
+      analysis: z.string(),
+      recommendation: z.string(),
+      openBug: z.number().int().positive().nullable(),
+    }),
+  ),
+});
+
 /**
  * Reads the text of the Analyst. `undefined` when the file is missing, empty or malformed: the Bugs
- * then have their first two sections only.
+ * then have their first two sections only. The reason goes to stderr, the private log.
  */
-export function readAnalysis(file: string): Promise<Analysis | undefined> {
-  return Promise.reject(new Error(`NotImplemented: readAnalysis of ${file}`));
+export async function readAnalysis(file: string): Promise<Analysis | undefined> {
+  try {
+    return AnalysisFile.parse(JSON.parse(await readFile(file, 'utf8')));
+  } catch (error) {
+    process.stderr.write(`no text of the Analyst: ${messageOf(error)}\n`);
+    return undefined;
+  }
 }
