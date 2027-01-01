@@ -19,7 +19,7 @@ Wireframes: [Console](34-04-06-Console.html), [confirm](34-04-06-Console-confirm
 
 ## 3. Access
 
-The app needs `manage` on the node, asked as `can('main:validate', 'call')`, which needs the same (03 §2.4). Below it, the menu item stays and the page says "You need manage on this node to use the Console." What each send may do is then decided as for every client: acl and the access marks (34 §6), never by Console.
+The app needs `manage` on the node, asked as `can('main:validate', 'call')` (34-02-03 §5), which needs the same (03 §2.4). Below it, also with no grant on the node, the menu item stays and the page says "You need manage on this node to use the Console." On an api that does not relay `main` the Inspector cannot know this, and the app opens. What each send may do is then decided as for every client: acl and the access marks (34 §6), never by Console.
 
 ## 4. The composer
 
@@ -42,7 +42,7 @@ The app needs `manage` on the node, asked as `can('main:validate', 'call')`, whi
 
 | Case | Result |
 |---|---|
-| the session has no access for this address and method | Send disabled, with what it needs (`can`, 34-02-03 §5) |
+| an introspection lists the address, and the session has no access for this method | Send disabled, with what it needs (`can`, 34-02-03 §5) |
 | CALL of a method with `effect: 'mutates'`, or SET or CALL on an address no introspection lists | the host's confirm: address, payload and effect (34 §6) |
 | the field or method has `proof` | the auth extension's proof, before the send |
 | anything else | sent at once |
@@ -96,12 +96,12 @@ Tier 1 (basics/03), logic only — no DOM — against a `FakeKapsleClient` (33 �
 
 - **Link:** `address`, `method` and `payload` fill the composer; nothing is sent; an unknown method is ignored.
 - **Composer:** completion follows `$links` and the introspection; a known method shows its arguments, `effect` and access; an invalid payload is marked but Send works; invalid JSON blocks Send; GET and SUBSCRIBE disable Payload.
-- **Send:** a `mutates` method, and a SET on an unlisted address, ask for confirm; a SET on a listed channel does not; a field with `proof` calls the extension; no access disables Send with its reason.
+- **Send:** a `mutates` method, and a SET on an unlisted address, ask for confirm; a SET on a listed channel does not; a field with `proof` calls the extension; no access to a listed address disables Send with its reason, an unlisted address does not.
 - **Transcript:** Pause holds lines and Clear empties them; 500 lines are kept; Export writes NDJSON.
 - **Progress:** a `CALL` over 1 s updates its line from `$getCallProgress`.
 - **Subscriptions:** Stop sends `UNSUBSCRIBE`; a driver down marks its subscriptions frozen.
 - **Recent:** 50 kept in `localStorage`, none on the server; Clear removes them.
-- **Access:** below `manage` the app shows the notice and sends nothing.
+- **Access:** below `manage`, and with no grant on the node (the introspection of `main` has no device), the app shows the notice and sends nothing; without `acl`, or without a relayed `main`, it opens.
 
 **Tier 2/3 (E2E)** — rendering, routing and DOM behaviour in a browser:
 

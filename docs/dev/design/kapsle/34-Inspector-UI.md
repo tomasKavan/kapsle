@@ -169,7 +169,7 @@ The Inspector's own data — not config, not readings — through the `inspector
 
 ## 6. Safety
 
-- **The UI computes no grants.** It shows what its filtered introspection contains (30 §5.3); a call the server refuses answers `forbidden` and the UI shows that. Where a field's `write` or `call` mark is above the `privilege` the introspection carries for its device (30 §5.3), the control is disabled and says what it needs. Without `acl` there is no `privilege`, and no control is disabled for access.
+- **The UI computes no grants.** It shows what its filtered introspection contains (30 §5.3); a call the server refuses answers `forbidden` and the UI shows that. Where a field's `write` or `call` mark is above the `privilege` the introspection carries for its device (30 §5.3), the control is disabled and says what it needs; so is a control for a method the introspection leaves out (`can`, 34-02-03 §5). Without `acl` there is no `privilege` and nothing is left out, so no control is disabled for access.
 - **Every write is explicit** — a button, a switch, Enter. Never on blur, hover or scroll.
 - **A method with `effect: 'mutates'` confirms**, showing the address and the arguments. A `proof` call goes through the auth extension's `proof` (§4.4); the prompt for it is a host component the Inspector draws itself, never one a plugin supplies; the extension opens it with `askProof` (34-02-03 §5).
 - **A `SET` of a channel does not confirm**, although it mutates too (09 §3.1): the control itself is the explicit act. Only Console confirms a `SET`, on an address no introspection lists (34-04-06 §4.1).

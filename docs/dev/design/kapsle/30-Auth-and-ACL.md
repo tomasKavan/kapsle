@@ -250,8 +250,8 @@ allowed = privilege(session, address) >= markOrDefault(element)        // 09 §3
 | Hook | Checks |
 |---|---|
 | `beforeRequest` | every GET, SET, SUBSCRIBE, CALL; refused ⇒ `{ kind: 'auth', code: 'forbidden' }` (a refusal, 33 §3), the driver never sees it. ws-kit's api addresses (`$links`, `$upload` — 33 §4) and an extension's `self` addresses need only an open session; its other addresses (`$ext.<id>.…`, 33 §7) need the privilege the declaration names for the method, from a `site` or `node:<this node>` grant |
-| `afterIntrospect` | drops devices below `view`, and fields below their `read`; sets `privilege` on each device it keeps (09 §4), in a change too |
-| `onPush` | drops values and introspection changes for what the session may no longer see |
+| `afterIntrospect` | drops devices below `view`, and fields below their `read`; sets `privilege` on each device it keeps (09 §4) |
+| `onPush` | drops values and introspection changes for what the session may no longer see; sets `privilege` on each device it keeps in a change |
 
 - **`privilege` of a device** is `privilege(session, address)` above, so a client can disable a control without knowing grants or zones. It is for display only: `beforeRequest` decides. It is as old as its payload; when grants grow, the client sees it as 33 §5 says.
 
