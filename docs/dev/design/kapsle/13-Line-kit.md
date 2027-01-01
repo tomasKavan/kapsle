@@ -82,7 +82,7 @@ Against the simulator's serial and TCP endpoints (`design/simulator`):
 - `health().consecutiveFailures` resets to 0 on a successful reconnect, and climbs on repeated failures — asserted against a fixture that fails N times before succeeding.
 - No framing behaviour leaks in: a consumer's own multi-write sequence arrives at the fixture's other end as the same bytes, unsegmented by this package into anything message-shaped.
 
-DTR has no simulator case, since a virtual serial pair has no control lines. Only the rig can show it, with the DALI232 (`design/test-rig/01-Hardware.md` §4).
+DTR has neither a simulator nor a rig case: a virtual serial pair has no control lines, and the RS232 port of the M527 has no DTR. The rig shows that such a port opens the same.
 
 ### 7.1. Fakes
 

@@ -19,14 +19,14 @@ By the maintainer only. No schedule, no trigger from `kapsle`.
 
 ```bash
 gh workflow run rig.yml -R tomasKavan/kapsle-rig -f ref=main -f suite=full
-gh workflow run rig.yml -R tomasKavan/kapsle-rig -f ref=fix/87-stale-frame -f suite=rig05,rig06
+gh workflow run rig.yml -R tomasKavan/kapsle-rig -f ref=fix/87-stale-frame -f suite=rig05,rig06 -f dut=MC.02
 ```
 
-`ref` is a commit or a branch of `kapsle`. One run at a time.
+`ref` is a commit or a branch of `kapsle`. `dut` is `MC.02`, `MC.03` or, by default, both. One run at a time.
 
 | `suite` | Runs |
 |---|---|
-| `full` | `rig01`–`rig15` |
+| `full` | every file of each DUT ([`02-Library`](02-Library.md) §4) |
 | `soak` | the long run ([`02-Library`](02-Library.md) §4.4); the job needs a time limit of its own, the default is 6 hours |
 | file names | these files, after `rig01` |
 
@@ -35,7 +35,7 @@ gh workflow run rig.yml -R tomasKavan/kapsle-rig -f ref=fix/87-stale-frame -f su
 ```text
 build    GitHub-hosted   takes the release files of the commit from the workflow `main`;
                          packs the rig tests with their node_modules, as one archive
-rig      host            reset → self-check → clean the DUT → tests → reset
+rig      host            reset → self-check → for each DUT: use, clean, tests → reset
 report   GitHub-hosted   §4
 ```
 
@@ -43,22 +43,23 @@ report   GitHub-hosted   §4
 - The host builds nothing and runs no `npm`: it unpacks the archive.
 - The status holds the checksum of the files ([`08-Release`](../basics/08-Release.md) §3).
 - The job `rig` gets no secret of an App and no Claude token. The code it runs cannot reach them.
-- Cleaning the DUT:
+- Cleaning a DUT:
   ```bash
   apt-get purge -y kapsle kapsle-unipi
   rm -rf /etc/kapsle /var/lib/kapsle /usr/lib/kapsle
   ```
+- A failure on one DUT does not stop the tests of the other.
 - `rig01` then installs the two packages with `apt-get install ./*.deb`.
-- The archive for `report`: test results, the journal of `kapsle`, `kapsle config check`, versions, self-check.
+- The archive for `report`: test results, self-check, and for each DUT the journal of `kapsle`, `kapsle config check` and the versions.
 - The last step is `reset`, also after a failure. A run that died is cleaned by the reset of the next one.
 
 ## 4. Results
 
 | Result | Commit status `rig` | `needs-rig` | Bug |
 |---|---|---|---|
-| full run of a commit on `main`, green | `success` | removed, §5 | no |
-| full run of a commit on `main`, red | `failure` | stays | yes, §6 |
-| part of the suite, `soak`, or another branch | none | stays | only when the commit is on `main` |
+| full run of both DUTs, a commit on `main`, green | `success` | removed, §5 | no |
+| the same, red | `failure` | stays | yes, §6 |
+| part of the suite, one DUT, `soak`, or another branch | none | stays | only when the commit is on `main` |
 | rig broken | none | stays | no; the run is red |
 
 ## 5. `needs-rig`
@@ -70,7 +71,7 @@ set       by the Planner or the maintainer, when the Task touches
           driver-onboard, unipi, driver-modbus-io, modbus-kit, line-kit,
           driver-onewire, driver-dali or the Debian packages
 kept      after the Task is closed
-removed   by a green full run on `main` that contains the Task's merge commit,
+removed   by a green full run of both DUTs on `main` that contains the Task's merge commit,
           with the comment "Verified on the rig, <sha>"
 ```
 
@@ -84,9 +85,9 @@ The **Analyst** ([`AGENTS.md`](/AGENTS.md)) reads the archive, the design and th
 
 ```markdown
 ## Failed
-`rig06-extension-lost` — always (2 of 2)
+`rig06-extension-lost` on MC.02 — always (2 of 2)
 Commit abc1234 · last green def5678
-Expected: `$unreachable` holds the xS51 · Got: empty after 30 s
+Expected: `$unreachable` holds IE.02 · Got: empty after 30 s
 
 ## Evidence
 the log lines that matter

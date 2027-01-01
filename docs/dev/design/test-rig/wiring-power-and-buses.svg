@@ -1,135 +1,203 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1140 730" width="1140" height="730" font-family="Helvetica, Arial, sans-serif" font-size="13" role="img" xmlns:c2pa="http://c2pa.org/manifest">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1460 740" width="1460" height="740" font-family="Helvetica, Arial, sans-serif" font-size="13" role="img">
 <title>Rig wiring: power and buses</title>
-<rect width="1140" height="730" fill="#ffffff"/>
-<text x="40" y="28" text-anchor="start" fill="#1f2933" font-size="17" font-weight="700">Power and buses</text>
-<text x="200" y="28" text-anchor="start" fill="#5f6c7b" font-size="13">Contacts are drawn idle: all four relays off = everything powered and connected</text>
-<rect x="40" y="60" width="110" height="130" rx="5" fill="#fff1e8" stroke="#c2410c" stroke-width="1.4"/>
-<text x="95.0" y="112.5" text-anchor="middle" fill="#1f2933" font-size="13" font-weight="700">24 V DC</text>
-<text x="95.0" y="129.5" text-anchor="middle" fill="#5f6c7b" font-size="12">Mean Well HDR</text>
-<text x="95.0" y="146.5" text-anchor="middle" fill="#5f6c7b" font-size="12">~100 W</text>
-<polyline points="150,125 190,125" fill="none" stroke="#c2410c" stroke-width="2.5"/>
-<polyline points="190,62 190,170" fill="none" stroke="#c2410c" stroke-width="2.5"/>
-<circle cx="190" cy="125" r="3.5" fill="#c2410c"/>
-<polyline points="190,62 1110,62 1110,262 1080,262" fill="none" stroke="#c2410c" stroke-width="2"/>
-<rect x="212" y="56" width="30" height="12" fill="#fff" stroke="#c2410c" stroke-width="1.6"/>
-<polyline points="212,62 242,62" fill="none" stroke="#c2410c" stroke-width="1.2"/>
-<text x="227" y="51" text-anchor="middle" fill="#c2410c" font-size="12">F3</text>
-<polyline points="190,100 950,100 950,130" fill="none" stroke="#c2410c" stroke-width="2"/>
-<circle cx="190" cy="100" r="3.5" fill="#c2410c"/>
-<rect x="212" y="94" width="30" height="12" fill="#fff" stroke="#c2410c" stroke-width="1.6"/>
-<polyline points="212,100 242,100" fill="none" stroke="#c2410c" stroke-width="1.2"/>
-<text x="227" y="89" text-anchor="middle" fill="#c2410c" font-size="12">F2</text>
-<rect x="286" y="87" width="68" height="21" fill="#fff7ed" stroke="#b45309" stroke-width="1" stroke-dasharray="3 2"/>
-<polyline points="286,100 304,100" fill="none" stroke="#c2410c" stroke-width="2"/>
-<polyline points="336,100 354,100" fill="none" stroke="#c2410c" stroke-width="2"/>
-<polyline points="336,100 336,93" fill="none" stroke="#c2410c" stroke-width="2"/>
-<polyline points="304,100 340,94" fill="none" stroke="#c2410c" stroke-width="2.2"/>
-<circle cx="304" cy="100" r="3" fill="#c2410c"/>
-<text x="320" y="82" text-anchor="middle" fill="#b45309" font-size="12" font-weight="700">RO2 NC</text>
-<polyline points="190,170 430,170" fill="none" stroke="#c2410c" stroke-width="2"/>
-<rect x="212" y="164" width="30" height="12" fill="#fff" stroke="#c2410c" stroke-width="1.6"/>
-<polyline points="212,170 242,170" fill="none" stroke="#c2410c" stroke-width="1.2"/>
-<text x="227" y="159" text-anchor="middle" fill="#c2410c" font-size="12">F1</text>
-<polyline points="190,170 190,246 290,246" fill="none" stroke="#c2410c" stroke-width="2"/>
-<polyline points="190,208 290,208" fill="none" stroke="#c2410c" stroke-width="2"/>
-<circle cx="190" cy="170" r="3.5" fill="#c2410c"/>
-<circle cx="190" cy="208" r="3.5" fill="#c2410c"/>
-<rect x="212" y="240" width="30" height="12" fill="#fff" stroke="#c2410c" stroke-width="1.6"/>
-<polyline points="212,246 242,246" fill="none" stroke="#c2410c" stroke-width="1.2"/>
-<text x="227" y="235" text-anchor="middle" fill="#c2410c" font-size="12">F5</text>
-<text x="298" y="250" text-anchor="start" fill="#c2410c" font-size="12">LED strip dimmer</text>
-<rect x="212" y="202" width="30" height="12" fill="#fff" stroke="#c2410c" stroke-width="1.6"/>
-<polyline points="212,208 242,208" fill="none" stroke="#c2410c" stroke-width="1.2"/>
-<text x="227" y="197" text-anchor="middle" fill="#c2410c" font-size="12">F4</text>
-<text x="298" y="212" text-anchor="start" fill="#c2410c" font-size="12">signal +24 V</text>
-<rect x="286" y="157" width="68" height="21" fill="#fff7ed" stroke="#b45309" stroke-width="1" stroke-dasharray="3 2"/>
-<polyline points="286,170 304,170" fill="none" stroke="#c2410c" stroke-width="2"/>
-<polyline points="336,170 354,170" fill="none" stroke="#c2410c" stroke-width="2"/>
-<polyline points="336,170 336,163" fill="none" stroke="#c2410c" stroke-width="2"/>
-<polyline points="304,170 340,164" fill="none" stroke="#c2410c" stroke-width="2.2"/>
-<circle cx="304" cy="170" r="3" fill="#c2410c"/>
-<text x="320" y="152" text-anchor="middle" fill="#b45309" font-size="12" font-weight="700">RO1 NC</text>
-<rect x="430" y="130" width="200" height="390" rx="5" fill="#eef4ff" stroke="#1d4ed8" stroke-width="1.4"/>
-<text x="530" y="155" text-anchor="middle" fill="#1f2933" font-size="13" font-weight="700">DUT: Patron M527</text>
-<text x="438" y="175" text-anchor="start" fill="#c2410c" font-size="12">24 V in</text>
-<text x="622" y="184" text-anchor="end" fill="#0f766e" font-size="12">RS485 1.1</text>
-<text x="622" y="349" text-anchor="end" fill="#0f766e" font-size="12">1-Wire</text>
-<text x="622" y="474" text-anchor="end" fill="#0f766e" font-size="12">RS232 1.2</text>
-<text x="438" y="442" text-anchor="start" fill="#5f6c7b" font-size="12">Ethernet</text>
-<rect x="820" y="130" width="260" height="64" rx="5" fill="#f5f7fa" stroke="#1f2933" stroke-width="1.4"/>
-<text x="950.0" y="158.0" text-anchor="middle" fill="#1f2933" font-size="13" font-weight="700">xS51</text>
-<text x="950.0" y="175.0" text-anchor="middle" fill="#5f6c7b" font-size="12">unit 1 · 24 V switched</text>
-<rect x="820" y="230" width="260" height="64" rx="5" fill="#f5f7fa" stroke="#1f2933" stroke-width="1.4"/>
-<text x="950.0" y="258.0" text-anchor="middle" fill="#1f2933" font-size="13" font-weight="700">xG18</text>
-<text x="950.0" y="275.0" text-anchor="middle" fill="#5f6c7b" font-size="12">unit 2 · 24 V fixed · 2 × DS18B20</text>
-<polyline points="630,180 820,180" fill="none" stroke="#0f766e" stroke-width="2.5"/>
-<polyline points="790,180 790,262 820,262" fill="none" stroke="#0f766e" stroke-width="2.5"/>
-<circle cx="790" cy="180" r="3.5" fill="#0f766e"/>
-<text x="650" y="172" text-anchor="start" fill="#0f766e" font-size="12">A, B, GND</text>
-<text x="645" y="284" text-anchor="start" fill="#5f6c7b" font-size="12">120 Ω at the DUT and at xG18</text>
-<rect x="820" y="325" width="260" height="40" rx="5" fill="#f5f7fa" stroke="#1f2933" stroke-width="1.4"/>
-<text x="950.0" y="349.5" text-anchor="middle" fill="#1f2933" font-size="13" font-weight="700">DS18B20 A — always connected</text>
-<rect x="820" y="385" width="260" height="40" rx="5" fill="#f5f7fa" stroke="#1f2933" stroke-width="1.4"/>
-<text x="950.0" y="409.5" text-anchor="middle" fill="#1f2933" font-size="13" font-weight="700">DS18B20 B — switched</text>
-<polyline points="630,345 820,345" fill="none" stroke="#0f766e" stroke-width="2.5"/>
-<polyline points="680,345 680,405 820,405" fill="none" stroke="#0f766e" stroke-width="2.5"/>
-<circle cx="680" cy="345" r="3.5" fill="#0f766e"/>
-<rect x="718" y="392" width="68" height="21" fill="#fff7ed" stroke="#b45309" stroke-width="1" stroke-dasharray="3 2"/>
-<polyline points="718,405 736,405" fill="none" stroke="#0f766e" stroke-width="2"/>
-<polyline points="768,405 786,405" fill="none" stroke="#0f766e" stroke-width="2"/>
-<polyline points="768,405 768,398" fill="none" stroke="#0f766e" stroke-width="2"/>
-<polyline points="736,405 772,399" fill="none" stroke="#0f766e" stroke-width="2.2"/>
-<circle cx="736" cy="405" r="3" fill="#0f766e"/>
-<text x="752" y="387" text-anchor="middle" fill="#b45309" font-size="12" font-weight="700">RO3 NC</text>
-<text x="690" y="424" text-anchor="start" fill="#5f6c7b" font-size="12">cuts the data wire</text>
-<rect x="710" y="445" width="130" height="50" rx="5" fill="#f5f7fa" stroke="#1f2933" stroke-width="1.4"/>
-<text x="775.0" y="466.0" text-anchor="middle" fill="#1f2933" font-size="13" font-weight="700">Foxtron</text>
-<text x="775.0" y="483.0" text-anchor="middle" fill="#5f6c7b" font-size="12">DALI232</text>
-<polyline points="630,470 710,470" fill="none" stroke="#0f766e" stroke-width="2.5"/>
-<polyline points="840,470 930,470" fill="none" stroke="#0f766e" stroke-width="2.5"/>
-<text x="848" y="462" text-anchor="start" fill="#0f766e" font-size="12">DALI</text>
-<polyline points="890,470 890,650" fill="none" stroke="#0f766e" stroke-width="2.5"/>
-<circle cx="890" cy="470" r="3.5" fill="#0f766e"/>
-<polyline points="890,560 930,560" fill="none" stroke="#0f766e" stroke-width="2.5"/>
-<circle cx="890" cy="560" r="3.5" fill="#0f766e"/>
-<rect x="930" y="440" width="180" height="60" rx="5" fill="#f5f7fa" stroke="#1f2933" stroke-width="1.4"/>
-<text x="1020.0" y="457.5" text-anchor="middle" fill="#1f2933" font-size="13" font-weight="700">SR-2304DIN</text>
-<text x="1020.0" y="474.5" text-anchor="middle" fill="#5f6c7b" font-size="12">CCT strip · 24 V from F5</text>
-<text x="1020.0" y="491.5" text-anchor="middle" fill="#5f6c7b" font-size="12">ch 1 warm · ch 2 cold</text>
-<rect x="930" y="530" width="180" height="60" rx="5" fill="#fff1e8" stroke="#c2410c" stroke-width="1.4"/>
-<text x="1020.0" y="547.5" text-anchor="middle" fill="#1f2933" font-size="13" font-weight="700">Foxtron DALIdim</text>
-<text x="1020.0" y="564.5" text-anchor="middle" fill="#5f6c7b" font-size="12">230 V LED bulb</text>
-<text x="1020.0" y="581.5" text-anchor="middle" fill="#5f6c7b" font-size="12">1 address</text>
-<rect x="660" y="617" width="110" height="66" rx="5" fill="#fff1e8" stroke="#c2410c" stroke-width="1.4"/>
-<text x="715.0" y="637.5" text-anchor="middle" fill="#1f2933" font-size="13" font-weight="700">Foxtron</text>
-<text x="715.0" y="654.5" text-anchor="middle" fill="#5f6c7b" font-size="12">DALIpwr</text>
-<text x="715.0" y="671.5" text-anchor="middle" fill="#5f6c7b" font-size="12">mains-fed</text>
-<polyline points="770,650 890,650" fill="none" stroke="#0f766e" stroke-width="2.5"/>
-<rect x="794" y="637" width="68" height="21" fill="#fff7ed" stroke="#b45309" stroke-width="1" stroke-dasharray="3 2"/>
-<polyline points="794,650 812,650" fill="none" stroke="#0f766e" stroke-width="2"/>
-<polyline points="844,650 862,650" fill="none" stroke="#0f766e" stroke-width="2"/>
-<polyline points="844,650 844,643" fill="none" stroke="#0f766e" stroke-width="2"/>
-<polyline points="812,650 848,644" fill="none" stroke="#0f766e" stroke-width="2.2"/>
-<circle cx="812" cy="650" r="3" fill="#0f766e"/>
-<text x="828" y="632" text-anchor="middle" fill="#b45309" font-size="12" font-weight="700">RO4 NC</text>
-<text x="930" y="618" text-anchor="start" fill="#c2410c" font-size="12">Orange boxes: mains, inside the</text>
-<text x="930" y="634" text-anchor="start" fill="#c2410c" font-size="12">distribution box, by an electrician.</text>
-<text x="930" y="650" text-anchor="start" fill="#c2410c" font-size="12">Treat DALI wires as mains.</text>
-<rect x="40" y="330" width="290" height="170" rx="5" fill="#f0fdf4" stroke="#15803d" stroke-width="1.4"/>
-<text x="185" y="356" text-anchor="middle" fill="#1f2933" font-size="13" font-weight="700">Host: Raspberry Pi 4 + Unipi 1.1</text>
-<text x="60" y="382" text-anchor="start" fill="#b45309" font-size="12">RO1  DUT power</text>
-<text x="60" y="402" text-anchor="start" fill="#b45309" font-size="12">RO2  xS51 power</text>
-<text x="60" y="422" text-anchor="start" fill="#b45309" font-size="12">RO3  1-Wire sensor B</text>
-<text x="60" y="442" text-anchor="start" fill="#b45309" font-size="12">RO4  DALI bus supply</text>
-<text x="60" y="462" text-anchor="start" fill="#5f6c7b" font-size="12">RO5–8, inputs, analog: signals diagram</text>
-<text x="60" y="486" text-anchor="start" fill="#5f6c7b" font-size="12">own 5 V supply · USB SSD · runner · router</text>
-<polyline points="330,437 430,437" fill="none" stroke="#5f6c7b" stroke-width="2" stroke-dasharray="6 4"/>
-<text x="380" y="429" text-anchor="middle" fill="#5f6c7b" font-size="11.5">USB-Ethernet</text>
-<text x="380" y="455" text-anchor="middle" fill="#5f6c7b" font-size="11.5">static IP</text>
-<rect x="100" y="590" width="170" height="44" rx="5" fill="#f8fafc" stroke="#5f6c7b" stroke-width="1.4"/>
-<text x="185.0" y="616.5" text-anchor="middle" fill="#1f2933" font-size="13" font-weight="700">LAN, internet</text>
-<polyline points="185,500 185,590" fill="none" stroke="#5f6c7b" stroke-width="2" stroke-dasharray="6 4"/>
-<text x="200" y="535" text-anchor="start" fill="#5f6c7b" font-size="12">built-in Ethernet: uplink</text>
-<text x="200" y="553" text-anchor="start" fill="#5f6c7b" font-size="12">routes the DUT to the internet, not to the LAN</text>
-<text x="40" y="708" text-anchor="start" fill="#1f2933" font-size="12">0 V of the 24 V PSU is common: DUT, xS51, xG18, SR-2304DIN, DIGND, DOGND, host input ground</text>
-<metadata><c2pa:manifest>AAAWgmp1bWIAAAAeanVtZGMycGEAEQAQgAAAqgA4m3EDYzJwYQAAABZcanVtYgAAAEdqdW1kYzJtYQARABCAAACqADibcQN1cm46YzJwYTo3MTZjYjVmMC0zNTBhLTQ5YTEtYWQ2MS03OGQ0ZDZkN2IxNjEAAAADl2p1bWIAAAApanVtZGMyYXMAEQAQgAAAqgA4m3EDYzJwYS5hc3NlcnRpb25zAAAAALxqdW1iAAAARGp1bWRjYm9yABEAEIAAAKoAOJtxE2MycGEuaW5ncmVkaWVudC52MwAAAAAYYzJzaLQMccbT8+0oBHCLv7MSt1YAAABwY2JvcqNpZGM6Zm9ybWF0bWltYWdlL3N2Zyt4bWxqaW5zdGFuY2VJRHgseG1wOmlpZDoyNGI4MGE4OC1lZmFiLTQ1MDctOTAxYi1kNzM4MDQ0YzJiY2ZscmVsYXRpb25zaGlwaHBhcmVudE9mAAAB4mp1bWIAAABBanVtZGNib3IAEQAQgAAAqgA4m3ETYzJwYS5hY3Rpb25zLnYyAAAAABhjMnNonRhfHu1x8Fxn0o7+H+vjNQAAAZljYm9yomdhY3Rpb25zgqJmYWN0aW9ua2MycGEub3BlbmVkanBhcmFtZXRlcnOha2luZ3JlZGllbnRzgaJjdXJseC1zZWxmI2p1bWJmPWMycGEuYXNzZXJ0aW9ucy9jMnBhLmluZ3JlZGllbnQudjNkaGFzaFggiG5F9ENaP3QneBrnVSfYKf5vnkmslI9JSGzvXUyGxkKkZmFjdGlvbngdY29tLmFudGhyb3BpYy5jbGF1ZGUucHJvdmlkZWRqcGFyYW1ldGVyc6F4H2NvbS5hbnRocm9waWMub3JpZ2luLWNvbmZpZGVuY2VndW5rbm93bmtkZXNjcmlwdGlvbnhmQ2xhdWRlIHByb3ZpZGVkIHRoaXMgZmlsZSBhdCB0aGUgcmVxdWVzdCBvZiBhIHVzZXIgYW5kIG1heSBoYXZlIGNyZWF0ZWQgb3IgbW9kaWZpZWQgdGhlIGZpbGUgY29udGVudHMubXNvZnR3YXJlQWdlbnShZG5hbWVmQ2xhdWRlcmFsbEFjdGlvbnNJbmNsdWRlZPUAAADIanVtYgAAAEBqdW1kY2JvcgARABCAAACqADibcRNjMnBhLmhhc2guZGF0YQAAAAAYYzJzaDVggCo8gxP7mgi61iFTI3UAAACAY2JvcqVjYWxnZnNoYTI1NmNwYWRMAAAAAAAAAAAAAAAAZGhhc2hYICCdkHXrn3aXDQoDfeGZYEaOzdLR1xZCX28N8z+0t/vyZG5hbWVuanVtYmYgbWFuaWZlc3RqZXhjbHVzaW9uc4GiZXN0YXJ0GTF0Zmxlbmd0aBkeBAAAAj5qdW1iAAAAJ2p1bWRjMmNsABEAEIAAAKoAOJtxA2MycGEuY2xhaW0udjIAAAACD2Nib3KlY2FsZ2ZzaGEyNTZpc2lnbmF0dXJleE1zZWxmI2p1bWJmPS9jMnBhL3VybjpjMnBhOjcxNmNiNWYwLTM1MGEtNDlhMS1hZDYxLTc4ZDRkNmQ3YjE2MS9jMnBhLnNpZ25hdHVyZWppbnN0YW5jZUlEeCx4bXA6aWlkOmY4ZGU2ODMzLTA0NjAtNGU0Yi1iMWY5LWFlOWMyN2VlNDM0ZHJjcmVhdGVkX2Fzc2VydGlvbnODomN1cmx4LXNlbGYjanVtYmY9YzJwYS5hc3NlcnRpb25zL2MycGEuaW5ncmVkaWVudC52M2RoYXNoWCCIbkX0Q1o/dCd4GudVJ9gp/m+eSayUj0lIbO9dTIbGQqJjdXJseCpzZWxmI2p1bWJmPWMycGEuYXNzZXJ0aW9ucy9jMnBhLmFjdGlvbnMudjJkaGFzaFggimZge7oJfwg1BWGcioA3wZSXrg6WIWuo5iNLQrZhZoGiY3VybHgpc2VsZiNqdW1iZj1jMnBhLmFzc2VydGlvbnMvYzJwYS5oYXNoLmRhdGFkaGFzaFggtrI4CVO5H09eBT3gK0lgYqV/iyJeUEGU7I1ACYZPv550Y2xhaW1fZ2VuZXJhdG9yX2luZm+jZG5hbWVvQW50aHJvcGljIEZpbGVzZ3ZlcnNpb25lMS4wLjBrc3BlY1ZlcnNpb25lMi40LjAAABA4anVtYgAAAChqdW1kYzJjcwARABCAAACqADibcQNjMnBhLnNpZ25hdHVyZQAAABAIY2JvctKEWQISogEmGCFZAgowggIGMIIBjaADAgECAhRA5aAK7sI50L64g/oGQgU9Z1UTADAKBggqhkjOPQQDAzBJMRcwFQYDVQQKEw5BbnRocm9waWMsIFBCQzEuMCwGA1UEAxMlQW50aHJvcGljIENvbnRlbnQgQ3JlZGVudGlhbHMgUm9vdCBDQTAeFw0yNjA4MDcxODQzNTZaFw0yODA4MDYxOTQzNTZaMEQxFzAVBgNVBAoTDkFudGhyb3BpYywgUEJDMSkwJwYDVQQDEyBBbnRocm9waWMgQ2xhdWRlIENvbnRlbnQgU2lnbmluZzBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABJh6CmvLUBgFFNU0vUKlOVtE6djd17L5SuwX0LemFisBM3dkd/3cyjxFA3Qo5S46fX0/ihY0VZ7mfb9KF703t5OjWDBWMA4GA1UdDwEB/wQEAwIHgDAVBgNVHSUEDjAMBgorBgEEAYPoXgIBMAwGA1UdEwEB/wQCMAAwHwYDVR0jBBgwFoAUzlHiBIFOZFsj+OPEz5o+nMHXXMIwCgYIKoZIzj0EAwMDZwAwZAIwMXMdFJ4BetLLVY7ORuE9noqbbAZOZn/aArXyTwFAZfKrPzxF2vPoJNf1+UCdg1XGAjBwX1zd9WGqYkqmL5SFqw1QySjr1zJfpJM9+1rdDwSPLMOPOjKuiXjoU/pUUeG9RwmhY3BhZFkNngAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPZYQAmNXeIiB0ruSl+l2OPJYvqGLNH4xMradA8s5IT1fKCMIEx7gW9GGE3d/RzBJPLtTRmIW0y93yd4Vuw38LQkTQo=</c2pa:manifest></metadata></svg>
+<rect width="1460" height="740" fill="#ffffff"/>
+<text x="40" y="30" text-anchor="start" fill="#1f2933" font-size="17" font-weight="700">Power and buses</text>
+<text x="190" y="30" text-anchor="start" fill="#5f6c7b" font-size="13">Contacts are drawn idle: all relays off = everything powered and connected, the DALI bus at DL.01.</text>
+<rect x="40" y="70" width="170" height="70" rx="5" fill="#fff1e8" stroke="#c2410c" stroke-width="1.4"/>
+<text x="125.0" y="101.0" text-anchor="middle" fill="#1f2933" font-size="13" font-weight="700">PS.01 · 24 V</text>
+<text x="125.0" y="118.0" text-anchor="middle" fill="#5f6c7b" font-size="12">HDR-60-24 · 2.5 A</text>
+<polyline points="210,105 270,105" fill="none" stroke="#c2410c" stroke-width="2.5"/>
+<circle cx="270" cy="105" r="3.5" fill="#c2410c"/>
+<polyline points="270,84 330,84" fill="none" stroke="#c2410c" stroke-width="2"/>
+<circle cx="270" cy="84" r="3.5" fill="#c2410c"/>
+<polyline points="355,84 365,84" fill="none" stroke="#c2410c" stroke-width="2"/>
+<circle cx="365" cy="84" r="3.5" fill="#c2410c"/>
+<polyline points="365,84 397,78" fill="none" stroke="#c2410c" stroke-width="2.2"/>
+<polyline points="395,76 395,84 405,84" fill="none" stroke="#c2410c" stroke-width="2"/>
+<text x="380" y="71" text-anchor="middle" fill="#b45309" font-size="12" font-weight="700">MC.01.RO.08.NC</text>
+<polyline points="330,84 355,84" fill="none" stroke="#c2410c" stroke-width="2"/>
+<polyline points="405,84 470,84" fill="none" stroke="#c2410c" stroke-width="2"/>
+<rect x="470" y="66" width="230" height="36" rx="5" fill="#eef4ff" stroke="#1d4ed8" stroke-width="1.4"/>
+<text x="482" y="88.5" text-anchor="start" fill="#1f2933" font-size="13" font-weight="700">MC.02 · DUT 1</text>
+<text x="690" y="88.5" text-anchor="end" fill="#5f6c7b" font-size="12">Patron M527</text>
+<polyline points="270,132 330,132" fill="none" stroke="#c2410c" stroke-width="2"/>
+<circle cx="270" cy="132" r="3.5" fill="#c2410c"/>
+<polyline points="355,132 365,132" fill="none" stroke="#c2410c" stroke-width="2"/>
+<circle cx="365" cy="132" r="3.5" fill="#c2410c"/>
+<polyline points="365,132 397,126" fill="none" stroke="#c2410c" stroke-width="2.2"/>
+<polyline points="395,124 395,132 405,132" fill="none" stroke="#c2410c" stroke-width="2"/>
+<text x="380" y="119" text-anchor="middle" fill="#b45309" font-size="12" font-weight="700">MC.01.RO.07.NC</text>
+<polyline points="330,132 355,132" fill="none" stroke="#c2410c" stroke-width="2"/>
+<polyline points="405,132 470,132" fill="none" stroke="#c2410c" stroke-width="2"/>
+<rect x="470" y="114" width="230" height="36" rx="5" fill="#faf5ff" stroke="#7e22ce" stroke-width="1.4"/>
+<text x="482" y="136.5" text-anchor="start" fill="#1f2933" font-size="13" font-weight="700">MC.03 · DUT 2</text>
+<text x="690" y="136.5" text-anchor="end" fill="#5f6c7b" font-size="12">Neuron L203</text>
+<polyline points="270,180 330,180" fill="none" stroke="#c2410c" stroke-width="2"/>
+<circle cx="270" cy="180" r="3.5" fill="#c2410c"/>
+<polyline points="355,180 365,180" fill="none" stroke="#c2410c" stroke-width="2"/>
+<circle cx="365" cy="180" r="3.5" fill="#c2410c"/>
+<polyline points="365,180 397,174" fill="none" stroke="#c2410c" stroke-width="2.2"/>
+<polyline points="395,172 395,180 405,180" fill="none" stroke="#c2410c" stroke-width="2"/>
+<text x="380" y="167" text-anchor="middle" fill="#b45309" font-size="12" font-weight="700">MC.01.RO.06.NC</text>
+<polyline points="330,180 355,180" fill="none" stroke="#c2410c" stroke-width="2"/>
+<polyline points="405,180 470,180" fill="none" stroke="#c2410c" stroke-width="2"/>
+<rect x="470" y="162" width="230" height="36" rx="5" fill="#f5f7fa" stroke="#1f2933" stroke-width="1.4"/>
+<text x="482" y="184.5" text-anchor="start" fill="#1f2933" font-size="13" font-weight="700">IE.02</text>
+<text x="690" y="184.5" text-anchor="end" fill="#5f6c7b" font-size="12">xS51 · unit 2</text>
+<polyline points="270,228 330,228" fill="none" stroke="#c2410c" stroke-width="2"/>
+<circle cx="270" cy="228" r="3.5" fill="#c2410c"/>
+<polyline points="355,228 365,228" fill="none" stroke="#c2410c" stroke-width="2"/>
+<circle cx="365" cy="228" r="3.5" fill="#c2410c"/>
+<polyline points="365,228 397,222" fill="none" stroke="#c2410c" stroke-width="2.2"/>
+<polyline points="395,220 395,228 405,228" fill="none" stroke="#c2410c" stroke-width="2"/>
+<text x="380" y="215" text-anchor="middle" fill="#b45309" font-size="12" font-weight="700">IE.01.RO.01.NC</text>
+<polyline points="330,228 355,228" fill="none" stroke="#c2410c" stroke-width="2"/>
+<polyline points="405,228 470,228" fill="none" stroke="#c2410c" stroke-width="2"/>
+<rect x="470" y="210" width="230" height="36" rx="5" fill="#f5f7fa" stroke="#1f2933" stroke-width="1.4"/>
+<text x="482" y="232.5" text-anchor="start" fill="#1f2933" font-size="13" font-weight="700">IE.03</text>
+<text x="690" y="232.5" text-anchor="end" fill="#5f6c7b" font-size="12">xS11 · unit 3</text>
+<polyline points="270,84 270,276 470,276" fill="none" stroke="#c2410c" stroke-width="2"/>
+<rect x="470" y="258" width="230" height="62" rx="5" fill="#f5f7fa" stroke="#1f2933" stroke-width="1.4"/>
+<text x="482" y="277" text-anchor="start" fill="#1f2933" font-size="12" font-weight="700">IE.04 · IA.01 · DL.02 · DL.04</text>
+<text x="482" y="294" text-anchor="start" fill="#1f2933" font-size="12" font-weight="700">SW.01 · COM of the signal relays</text>
+<text x="482" y="311" text-anchor="start" fill="#5f6c7b" font-size="12">resistors of the digital outputs</text>
+<rect x="40" y="360" width="170" height="70" rx="5" fill="#fff1e8" stroke="#c2410c" stroke-width="1.4"/>
+<text x="125.0" y="391.0" text-anchor="middle" fill="#1f2933" font-size="13" font-weight="700">PS.03 · 5 V</text>
+<text x="125.0" y="408.0" text-anchor="middle" fill="#5f6c7b" font-size="12">HDR-60-5 · 6.5 A</text>
+<polyline points="210,395 470,395" fill="none" stroke="#c2410c" stroke-width="2.5"/>
+<rect x="470" y="366" width="230" height="58" rx="5" fill="#f0fdf4" stroke="#15803d" stroke-width="1.4"/>
+<text x="482" y="390" text-anchor="start" fill="#1f2933" font-size="13" font-weight="700">MC.01 · host</text>
+<text x="690" y="390" text-anchor="end" fill="#5f6c7b" font-size="12">Unipi 1.1 + Pi 4</text>
+<text x="482" y="411" text-anchor="start" fill="#1f2933" font-size="13" font-weight="700">IE.01 · IE.05</text>
+<text x="690" y="411" text-anchor="end" fill="#5f6c7b" font-size="12">EMO-R8, I²C</text>
+<polyline points="300,395 300,452 470,452" fill="none" stroke="#c2410c" stroke-width="2"/>
+<circle cx="300" cy="395" r="3.5" fill="#c2410c"/>
+<text x="478" y="456.5" text-anchor="start" fill="#c2410c" font-size="12">DL.01: pin 4 of its serial connector</text>
+<polyline points="125,140 125,250" fill="none" stroke="#1f2933" stroke-width="2.5"/>
+<polyline points="125,360 125,250" fill="none" stroke="#1f2933" stroke-width="2.5"/>
+<circle cx="125" cy="250" r="3.5" fill="#1f2933"/>
+<polyline points="125,250 60,250" fill="none" stroke="#1f2933" stroke-width="2.5"/>
+<polyline points="60,250 60,262" fill="none" stroke="#1f2933" stroke-width="2.5"/>
+<polyline points="46,262 74,262" fill="none" stroke="#1f2933" stroke-width="2.5"/>
+<polyline points="51,267 69,267" fill="none" stroke="#1f2933" stroke-width="2"/>
+<polyline points="56,272 64,272" fill="none" stroke="#1f2933" stroke-width="1.6"/>
+<text x="135" y="246" text-anchor="start" fill="#1f2933" font-size="12">0 V bar, common</text>
+<text x="40" y="292" text-anchor="start" fill="#1f2933" font-size="12">PE</text>
+<text x="135" y="263" text-anchor="start" fill="#b91c1c" font-size="12" font-weight="700">not for DALI</text>
+<text x="780" y="58" text-anchor="start" fill="#0f766e" font-size="13.5" font-weight="700">Buses of MC.02</text>
+<rect x="780" y="72" width="90" height="330" rx="5" fill="#eef4ff" stroke="#1d4ed8" stroke-width="1.4"/>
+<text x="825" y="92" text-anchor="middle" fill="#1f2933" font-size="13" font-weight="700">MC.02</text>
+<text x="862" y="126.5" text-anchor="end" fill="#0f766e" font-size="12" font-weight="700">MB.11</text>
+<text x="862" y="216.5" text-anchor="end" fill="#0f766e" font-size="12" font-weight="700">MB.13</text>
+<text x="862" y="266.5" text-anchor="end" fill="#0f766e" font-size="12" font-weight="700">1W.01</text>
+<text x="862" y="376.5" text-anchor="end" fill="#0f766e" font-size="12" font-weight="700">SL.12</text>
+<polyline points="870,122 1400,122" fill="none" stroke="#0f766e" stroke-width="2.5"/>
+<text x="880" y="114" text-anchor="start" fill="#5f6c7b" font-size="12">RS485, A B GND · 19200 8E1 · 120 Ω at both ends</text>
+<polyline points="960,122 960,140" fill="none" stroke="#0f766e" stroke-width="2.5"/>
+<circle cx="960" cy="122" r="3.5" fill="#0f766e"/>
+<rect x="900" y="140" width="120" height="42" rx="5" fill="#f5f7fa" stroke="#1f2933" stroke-width="1.4"/>
+<text x="960.0" y="157.0" text-anchor="middle" fill="#1f2933" font-size="13" font-weight="700">IE.02</text>
+<text x="960.0" y="174.0" text-anchor="middle" fill="#5f6c7b" font-size="12">unit 2</text>
+<polyline points="1100,122 1100,140" fill="none" stroke="#0f766e" stroke-width="2.5"/>
+<circle cx="1100" cy="122" r="3.5" fill="#0f766e"/>
+<rect x="1040" y="140" width="120" height="42" rx="5" fill="#f5f7fa" stroke="#1f2933" stroke-width="1.4"/>
+<text x="1100.0" y="157.0" text-anchor="middle" fill="#1f2933" font-size="13" font-weight="700">IE.03</text>
+<text x="1100.0" y="174.0" text-anchor="middle" fill="#5f6c7b" font-size="12">unit 3</text>
+<polyline points="1240,122 1240,140" fill="none" stroke="#0f766e" stroke-width="2.5"/>
+<circle cx="1240" cy="122" r="3.5" fill="#0f766e"/>
+<rect x="1180" y="140" width="120" height="42" rx="5" fill="#f5f7fa" stroke="#1f2933" stroke-width="1.4"/>
+<text x="1240.0" y="157.0" text-anchor="middle" fill="#1f2933" font-size="13" font-weight="700">IE.04</text>
+<text x="1240.0" y="174.0" text-anchor="middle" fill="#5f6c7b" font-size="12">unit 4</text>
+<polyline points="1300,161 1320,161" fill="none" stroke="#0f766e" stroke-width="2"/>
+<text x="1326" y="152" text-anchor="start" fill="#1f2933" font-size="12">TH.03  port 1</text>
+<text x="1326" y="167" text-anchor="start" fill="#1f2933" font-size="12">TH.04  port 3</text>
+<text x="1326" y="182" text-anchor="start" fill="#1f2933" font-size="12">TH.05  port 7</text>
+<polyline points="870,212 900,212" fill="none" stroke="#0f766e" stroke-width="2.5"/>
+<rect x="900" y="196" width="190" height="32" rx="5" fill="#f5f7fa" stroke="#1f2933" stroke-width="1.4"/>
+<text x="995" y="216.5" text-anchor="middle" fill="#1f2933" font-size="12" font-weight="700">IA.01 · RW-THC · unit 1</text>
+<polyline points="870,262 900,262" fill="none" stroke="#0f766e" stroke-width="2.5"/>
+<rect x="900" y="246" width="120" height="32" rx="5" fill="#f5f7fa" stroke="#1f2933" stroke-width="1.4"/>
+<text x="960" y="266.5" text-anchor="middle" fill="#1f2933" font-size="13" font-weight="700">TH.01</text>
+<polyline points="1020,262 1060,262" fill="none" stroke="#0f766e" stroke-width="2.5"/>
+<polyline points="1085,262 1095,262" fill="none" stroke="#0f766e" stroke-width="2"/>
+<circle cx="1095" cy="262" r="3.5" fill="#0f766e"/>
+<polyline points="1095,262 1127,256" fill="none" stroke="#0f766e" stroke-width="2.2"/>
+<polyline points="1125,254 1125,262 1135,262" fill="none" stroke="#0f766e" stroke-width="2"/>
+<text x="1110" y="249" text-anchor="middle" fill="#b45309" font-size="12" font-weight="700">MC.01.RO.03.NC</text>
+<polyline points="1060,262 1085,262" fill="none" stroke="#0f766e" stroke-width="2"/>
+<polyline points="1135,262 1200,262" fill="none" stroke="#0f766e" stroke-width="2"/>
+<rect x="1200" y="246" width="120" height="32" rx="5" fill="#f5f7fa" stroke="#1f2933" stroke-width="1.4"/>
+<text x="1260" y="266.5" text-anchor="middle" fill="#1f2933" font-size="13" font-weight="700">TH.02</text>
+<text x="1330" y="266.5" text-anchor="start" fill="#5f6c7b" font-size="12">data wire only</text>
+<polyline points="870,372 900,372" fill="none" stroke="#0f766e" stroke-width="2.5"/>
+<rect x="900" y="350" width="120" height="44" rx="5" fill="#f5f7fa" stroke="#1f2933" stroke-width="1.4"/>
+<text x="960.0" y="368.0" text-anchor="middle" fill="#1f2933" font-size="13" font-weight="700">DL.01</text>
+<text x="960.0" y="385.0" text-anchor="middle" fill="#5f6c7b" font-size="12">DALI232 · RS232</text>
+<rect x="780" y="420" width="660" height="262" rx="5" fill="#ffffff" stroke="#5f6c7b" stroke-width="1.4"/>
+<text x="794" y="444" text-anchor="start" fill="#0f766e" font-size="13.5" font-weight="700">DALI bus</text>
+<text x="980" y="444" text-anchor="start" fill="#c2410c" font-size="12">treat its wires as mains</text>
+<polyline points="960,394 960,470 1000,470" fill="none" stroke="#0f766e" stroke-width="2.5"/>
+<text x="968" y="412" text-anchor="start" fill="#0f766e" font-size="13"></text>
+<rect x="900" y="520" width="120" height="44" rx="5" fill="#f5f7fa" stroke="#1f2933" stroke-width="1.4"/>
+<text x="960.0" y="538.0" text-anchor="middle" fill="#1f2933" font-size="13" font-weight="700">DL.04</text>
+<text x="960.0" y="555.0" text-anchor="middle" fill="#5f6c7b" font-size="12">DALI2net · TCP</text>
+<polyline points="1020,542 1040,542 1040,510" fill="none" stroke="#0f766e" stroke-width="2.5"/>
+<polyline points="1000,470 1040,470 1040,480" fill="none" stroke="#0f766e" stroke-width="2.5"/>
+<circle cx="1040" cy="482" r="3.5" fill="#0f766e"/>
+<circle cx="1040" cy="508" r="3.5" fill="#0f766e"/>
+<circle cx="1086" cy="495" r="3.5" fill="#0f766e"/>
+<polyline points="1086,495 1040,484" fill="none" stroke="#0f766e" stroke-width="2.4"/>
+<polyline points="1086,495 1180,495" fill="none" stroke="#0f766e" stroke-width="2.5"/>
+<text x="1050" y="474" text-anchor="start" fill="#b45309" font-size="11">NC</text>
+<text x="1048" y="524" text-anchor="start" fill="#b45309" font-size="11">NO</text>
+<text x="1096" y="517" text-anchor="start" fill="#b45309" font-size="12" font-weight="700">MC.01.RO.04</text>
+<polyline points="1180,495 1180,640" fill="none" stroke="#0f766e" stroke-width="2.5"/>
+<polyline points="1180,495 1240,495" fill="none" stroke="#0f766e" stroke-width="2.5"/>
+<circle cx="1180" cy="495" r="3.5" fill="#0f766e"/>
+<polyline points="1180,565 1240,565" fill="none" stroke="#0f766e" stroke-width="2.5"/>
+<circle cx="1180" cy="565" r="3.5" fill="#0f766e"/>
+<rect x="1240" y="468" width="190" height="54" rx="5" fill="#f5f7fa" stroke="#1f2933" stroke-width="1.4"/>
+<text x="1335.0" y="491.0" text-anchor="middle" fill="#1f2933" font-size="13" font-weight="700">DL.02 · SR-2304DIN</text>
+<text x="1335.0" y="508.0" text-anchor="middle" fill="#5f6c7b" font-size="12">24 V · ch 1 warm, ch 2 cold</text>
+<rect x="1240" y="538" width="190" height="54" rx="5" fill="#fff1e8" stroke="#c2410c" stroke-width="1.4"/>
+<text x="1335.0" y="561.0" text-anchor="middle" fill="#1f2933" font-size="13" font-weight="700">DL.03 · DALIdimm</text>
+<text x="1335.0" y="578.0" text-anchor="middle" fill="#5f6c7b" font-size="12">230 V LED bulb</text>
+<rect x="800" y="612" width="150" height="54" rx="5" fill="#fff1e8" stroke="#c2410c" stroke-width="1.4"/>
+<text x="875.0" y="635.0" text-anchor="middle" fill="#1f2933" font-size="13" font-weight="700">PS.04</text>
+<text x="875.0" y="652.0" text-anchor="middle" fill="#5f6c7b" font-size="12">Foxtron DALIpwr</text>
+<polyline points="950,640 1020,640" fill="none" stroke="#0f766e" stroke-width="2.5"/>
+<polyline points="1045,640 1055,640" fill="none" stroke="#0f766e" stroke-width="2"/>
+<circle cx="1055" cy="640" r="3.5" fill="#0f766e"/>
+<polyline points="1055,640 1087,634" fill="none" stroke="#0f766e" stroke-width="2.2"/>
+<polyline points="1085,632 1085,640 1095,640" fill="none" stroke="#0f766e" stroke-width="2"/>
+<text x="1070" y="627" text-anchor="middle" fill="#b45309" font-size="12" font-weight="700">MC.01.RO.05.NC</text>
+<polyline points="1020,640 1045,640" fill="none" stroke="#0f766e" stroke-width="2"/>
+<polyline points="1095,640 1180,640" fill="none" stroke="#0f766e" stroke-width="2.5"/>
+<rect x="40" y="500" width="700" height="182" rx="5" fill="#ffffff" stroke="#5f6c7b" stroke-width="1.4"/>
+<text x="54" y="524" text-anchor="start" fill="#5f6c7b" font-size="13.5" font-weight="700">Network</text>
+<rect x="54" y="560" width="110" height="44" rx="5" fill="#f8fafc" stroke="#5f6c7b" stroke-width="1.4"/>
+<text x="109.0" y="586.5" text-anchor="middle" fill="#1f2933" font-size="13" font-weight="700">LAN, internet</text>
+<polyline points="164,582 220,582" fill="none" stroke="#5f6c7b" stroke-width="2" stroke-dasharray="6 4"/>
+<rect x="220" y="552" width="120" height="60" rx="5" fill="#f0fdf4" stroke="#15803d" stroke-width="1.4"/>
+<text x="280.0" y="578.0" text-anchor="middle" fill="#1f2933" font-size="13" font-weight="700">MC.01</text>
+<text x="280.0" y="595.0" text-anchor="middle" fill="#5f6c7b" font-size="12">router, .1</text>
+<polyline points="340,582 410,582" fill="none" stroke="#5f6c7b" stroke-width="2" stroke-dasharray="6 4"/>
+<text x="375" y="574" text-anchor="middle" fill="#5f6c7b" font-size="11.5">rig0</text>
+<rect x="410" y="552" width="120" height="60" rx="5" fill="#f5f7fa" stroke="#1f2933" stroke-width="1.4"/>
+<text x="470.0" y="578.0" text-anchor="middle" fill="#1f2933" font-size="13" font-weight="700">SW.01</text>
+<text x="470.0" y="595.0" text-anchor="middle" fill="#5f6c7b" font-size="12">TSW110</text>
+<polyline points="530,582 570,582 570,537 600,537" fill="none" stroke="#5f6c7b" stroke-width="2" stroke-dasharray="6 4"/>
+<rect x="600" y="520" width="126" height="34" rx="5" fill="#eef4ff" stroke="#1d4ed8" stroke-width="1.4"/>
+<text x="612" y="541.5" text-anchor="start" fill="#1f2933" font-size="13" font-weight="700">MC.02</text>
+<text x="714" y="541.5" text-anchor="end" fill="#5f6c7b" font-size="12">.2</text>
+<polyline points="530,582 570,582 570,583 600,583" fill="none" stroke="#5f6c7b" stroke-width="2" stroke-dasharray="6 4"/>
+<rect x="600" y="566" width="126" height="34" rx="5" fill="#faf5ff" stroke="#7e22ce" stroke-width="1.4"/>
+<text x="612" y="587.5" text-anchor="start" fill="#1f2933" font-size="13" font-weight="700">MC.03</text>
+<text x="714" y="587.5" text-anchor="end" fill="#5f6c7b" font-size="12">.3</text>
+<polyline points="530,582 570,582 570,629 600,629" fill="none" stroke="#5f6c7b" stroke-width="2" stroke-dasharray="6 4"/>
+<rect x="600" y="612" width="126" height="34" rx="5" fill="#f5f7fa" stroke="#1f2933" stroke-width="1.4"/>
+<text x="612" y="633.5" text-anchor="start" fill="#1f2933" font-size="13" font-weight="700">DL.04</text>
+<text x="714" y="633.5" text-anchor="end" fill="#5f6c7b" font-size="12">.4</text>
+<text x="54" y="668" text-anchor="start" fill="#5f6c7b" font-size="12">The DUTs reach the internet, not the LAN and not the host.</text>
+<text x="40" y="716" text-anchor="start" fill="#1f2933" font-size="12">Orange boxes: 230 V inside, in closed boxes by an electrician. 230 V side: one 2 A breaker. No fuses: an HDR limits its own output.</text>
+</svg>

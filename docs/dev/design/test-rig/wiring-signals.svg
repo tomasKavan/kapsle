@@ -1,172 +1,276 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1140 890" width="1140" height="890" font-family="Helvetica, Arial, sans-serif" font-size="13" role="img" xmlns:c2pa="http://c2pa.org/manifest">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1460 1158" width="1460" height="1158" font-family="Helvetica, Arial, sans-serif" font-size="13" role="img">
 <title>Rig wiring: signals</title>
-<rect width="1140" height="890" fill="#ffffff"/>
-<text x="40" y="28" text-anchor="start" fill="#1f2933" font-size="17" font-weight="700">Signals</text>
-<text x="112" y="28" text-anchor="start" fill="#5f6c7b" font-size="13">One line = one signal wire. Arrow = direction. Grounds are in the notes on the right.</text>
-<text x="182" y="62" text-anchor="start" fill="#1d4ed8" font-size="12.5" font-weight="700">Host drives DUT inputs</text>
-<text x="508" y="62" text-anchor="end" fill="#5f6c7b" font-size="11.5">circuit A</text>
-<rect x="60" y="70" width="110" height="112" rx="5" fill="#f0fdf4" stroke="#15803d" stroke-width="1.4"/>
-<rect x="520" y="70" width="120" height="112" rx="5" fill="#eef4ff" stroke="#1d4ed8" stroke-width="1.4"/>
-<text x="160" y="93.5" text-anchor="end" fill="#1f2933" font-size="13">RO5 NO</text>
-<text x="530" y="93.5" text-anchor="start" fill="#1f2933" font-size="13">DI 1.2</text>
-<polyline points="170,89 520,89" fill="none" stroke="#1d4ed8" stroke-width="2"/>
-<path d="M520 89 l-8 -4.5 v9 z" fill="#1d4ed8"/>
-<text x="160" y="118.5" text-anchor="end" fill="#1f2933" font-size="13">RO6 NO</text>
-<text x="530" y="118.5" text-anchor="start" fill="#1f2933" font-size="13">DI 1.4</text>
-<polyline points="170,114 520,114" fill="none" stroke="#1d4ed8" stroke-width="2"/>
-<path d="M520 114 l-8 -4.5 v9 z" fill="#1d4ed8"/>
-<text x="160" y="143.5" text-anchor="end" fill="#1f2933" font-size="13">RO7 NO</text>
-<text x="530" y="143.5" text-anchor="start" fill="#1f2933" font-size="13">DI 2.1</text>
-<polyline points="170,139 520,139" fill="none" stroke="#1d4ed8" stroke-width="2"/>
-<path d="M520 139 l-8 -4.5 v9 z" fill="#1d4ed8"/>
-<text x="160" y="168.5" text-anchor="end" fill="#1f2933" font-size="13">RO8 NO</text>
-<text x="530" y="168.5" text-anchor="start" fill="#1f2933" font-size="13">DI 2.3</text>
-<polyline points="170,164 520,164" fill="none" stroke="#1d4ed8" stroke-width="2"/>
-<path d="M520 164 l-8 -4.5 v9 z" fill="#1d4ed8"/>
-<text x="48" y="130.0" text-anchor="end" fill="#5f6c7b" font-size="11.5">Host</text>
-<text x="648" y="130.0" text-anchor="start" fill="#5f6c7b" font-size="11.5">DUT</text>
-<text x="182" y="210" text-anchor="start" fill="#1d4ed8" font-size="12.5" font-weight="700">Host watches DUT relays</text>
-<text x="508" y="210" text-anchor="end" fill="#5f6c7b" font-size="11.5">circuit A</text>
-<rect x="60" y="218" width="110" height="137" rx="5" fill="#f0fdf4" stroke="#15803d" stroke-width="1.4"/>
-<rect x="520" y="218" width="120" height="137" rx="5" fill="#eef4ff" stroke="#1d4ed8" stroke-width="1.4"/>
-<text x="160" y="241.5" text-anchor="end" fill="#1f2933" font-size="13">I01</text>
-<text x="530" y="241.5" text-anchor="start" fill="#1f2933" font-size="13">RO 2.1</text>
-<polyline points="170,237 520,237" fill="none" stroke="#1d4ed8" stroke-width="2"/>
-<path d="M170 237 l8 -4.5 v9 z" fill="#1d4ed8"/>
-<text x="160" y="266.5" text-anchor="end" fill="#1f2933" font-size="13">I02</text>
-<text x="530" y="266.5" text-anchor="start" fill="#1f2933" font-size="13">RO 2.2</text>
-<polyline points="170,262 520,262" fill="none" stroke="#1d4ed8" stroke-width="2"/>
-<path d="M170 262 l8 -4.5 v9 z" fill="#1d4ed8"/>
-<text x="160" y="291.5" text-anchor="end" fill="#1f2933" font-size="13">I03</text>
-<text x="530" y="291.5" text-anchor="start" fill="#1f2933" font-size="13">RO 2.3</text>
-<polyline points="170,287 520,287" fill="none" stroke="#1d4ed8" stroke-width="2"/>
-<path d="M170 287 l8 -4.5 v9 z" fill="#1d4ed8"/>
-<text x="160" y="316.5" text-anchor="end" fill="#1f2933" font-size="13">I04</text>
-<text x="530" y="316.5" text-anchor="start" fill="#1f2933" font-size="13">RO 2.4</text>
-<polyline points="170,312 520,312" fill="none" stroke="#1d4ed8" stroke-width="2"/>
-<path d="M170 312 l8 -4.5 v9 z" fill="#1d4ed8"/>
-<text x="160" y="341.5" text-anchor="end" fill="#1f2933" font-size="13">I05</text>
-<text x="530" y="341.5" text-anchor="start" fill="#1f2933" font-size="13">RO 2.5</text>
-<polyline points="170,337 520,337" fill="none" stroke="#1d4ed8" stroke-width="2"/>
-<path d="M170 337 l8 -4.5 v9 z" fill="#1d4ed8"/>
-<text x="48" y="290.5" text-anchor="end" fill="#5f6c7b" font-size="11.5">Host</text>
-<text x="648" y="290.5" text-anchor="start" fill="#5f6c7b" font-size="11.5">DUT</text>
-<text x="182" y="383" text-anchor="start" fill="#c2410c" font-size="12.5" font-weight="700">Host watches DUT digital outputs</text>
-<text x="508" y="383" text-anchor="end" fill="#5f6c7b" font-size="11.5">circuit B, reads inverted</text>
-<rect x="60" y="391" width="110" height="112" rx="5" fill="#f0fdf4" stroke="#15803d" stroke-width="1.4"/>
-<rect x="520" y="391" width="120" height="112" rx="5" fill="#eef4ff" stroke="#1d4ed8" stroke-width="1.4"/>
-<text x="160" y="414.5" text-anchor="end" fill="#1f2933" font-size="13">I06</text>
-<text x="530" y="414.5" text-anchor="start" fill="#1f2933" font-size="13">DO 1.1</text>
-<polyline points="170,410 520,410" fill="none" stroke="#c2410c" stroke-width="2"/>
-<path d="M170 410 l8 -4.5 v9 z" fill="#c2410c"/>
-<text x="160" y="439.5" text-anchor="end" fill="#1f2933" font-size="13">I07</text>
-<text x="530" y="439.5" text-anchor="start" fill="#1f2933" font-size="13">DO 1.2</text>
-<polyline points="170,435 520,435" fill="none" stroke="#c2410c" stroke-width="2"/>
-<path d="M170 435 l8 -4.5 v9 z" fill="#c2410c"/>
-<text x="160" y="464.5" text-anchor="end" fill="#1f2933" font-size="13">I08</text>
-<text x="530" y="464.5" text-anchor="start" fill="#1f2933" font-size="13">DO 1.3</text>
-<polyline points="170,460 520,460" fill="none" stroke="#c2410c" stroke-width="2"/>
-<path d="M170 460 l8 -4.5 v9 z" fill="#c2410c"/>
-<text x="160" y="489.5" text-anchor="end" fill="#1f2933" font-size="13">I09</text>
-<text x="530" y="489.5" text-anchor="start" fill="#1f2933" font-size="13">DO 1.4</text>
-<polyline points="170,485 520,485" fill="none" stroke="#c2410c" stroke-width="2"/>
-<path d="M170 485 l8 -4.5 v9 z" fill="#c2410c"/>
-<text x="48" y="451.0" text-anchor="end" fill="#5f6c7b" font-size="11.5">Host</text>
-<text x="648" y="451.0" text-anchor="start" fill="#5f6c7b" font-size="11.5">DUT</text>
-<text x="182" y="531" text-anchor="start" fill="#1d4ed8" font-size="12.5" font-weight="700">Host watches xS51 relays</text>
-<text x="508" y="531" text-anchor="end" fill="#5f6c7b" font-size="11.5">circuit A</text>
-<rect x="60" y="539" width="110" height="87" rx="5" fill="#f0fdf4" stroke="#15803d" stroke-width="1.4"/>
-<rect x="520" y="539" width="120" height="87" rx="5" fill="#f5f7fa" stroke="#1f2933" stroke-width="1.4"/>
-<text x="160" y="562.5" text-anchor="end" fill="#1f2933" font-size="13">I10</text>
-<text x="530" y="562.5" text-anchor="start" fill="#1f2933" font-size="13">RO 1.1</text>
-<polyline points="170,558 520,558" fill="none" stroke="#1d4ed8" stroke-width="2"/>
-<path d="M170 558 l8 -4.5 v9 z" fill="#1d4ed8"/>
-<text x="160" y="587.5" text-anchor="end" fill="#1f2933" font-size="13">I11</text>
-<text x="530" y="587.5" text-anchor="start" fill="#1f2933" font-size="13">RO 1.2</text>
-<polyline points="170,583 520,583" fill="none" stroke="#1d4ed8" stroke-width="2"/>
-<path d="M170 583 l8 -4.5 v9 z" fill="#1d4ed8"/>
-<text x="160" y="612.5" text-anchor="end" fill="#1f2933" font-size="13">I12</text>
-<text x="530" y="612.5" text-anchor="start" fill="#1f2933" font-size="13">RO 1.3</text>
-<polyline points="170,608 520,608" fill="none" stroke="#1d4ed8" stroke-width="2"/>
-<path d="M170 608 l8 -4.5 v9 z" fill="#1d4ed8"/>
-<text x="48" y="586.5" text-anchor="end" fill="#5f6c7b" font-size="11.5">Host</text>
-<text x="648" y="586.5" text-anchor="start" fill="#5f6c7b" font-size="11.5">xS51</text>
-<text x="182" y="654" text-anchor="start" fill="#7e22ce" font-size="12.5" font-weight="700">Analog, 0–10 V, two wires each</text>
-<text x="508" y="654" text-anchor="end" fill="#5f6c7b" font-size="11.5">circuit C</text>
-<rect x="60" y="662" width="110" height="112" rx="5" fill="#f0fdf4" stroke="#15803d" stroke-width="1.4"/>
-<rect x="520" y="662" width="120" height="112" rx="5" fill="#eef4ff" stroke="#1d4ed8" stroke-width="1.4"/>
-<text x="160" y="685.5" text-anchor="end" fill="#1f2933" font-size="13">AI1</text>
-<text x="530" y="685.5" text-anchor="start" fill="#1f2933" font-size="13">AO 1.1</text>
-<polyline points="170,681 520,681" fill="none" stroke="#7e22ce" stroke-width="2"/>
-<path d="M170 681 l8 -4.5 v9 z" fill="#7e22ce"/>
-<text x="160" y="710.5" text-anchor="end" fill="#1f2933" font-size="13">AI2</text>
-<text x="530" y="710.5" text-anchor="start" fill="#1f2933" font-size="13">AO 2.1</text>
-<polyline points="170,706 520,706" fill="none" stroke="#7e22ce" stroke-width="2"/>
-<path d="M170 706 l8 -4.5 v9 z" fill="#7e22ce"/>
-<text x="160" y="735.5" text-anchor="end" fill="#1f2933" font-size="13">AO</text>
-<text x="530" y="735.5" text-anchor="start" fill="#1f2933" font-size="13">AI 1.1</text>
-<polyline points="170,731 520,731" fill="none" stroke="#7e22ce" stroke-width="2"/>
-<path d="M520 731 l-8 -4.5 v9 z" fill="#7e22ce"/>
-<text x="160" y="760.5" text-anchor="end" fill="#1f2933" font-size="13"></text>
-<text x="530" y="760.5" text-anchor="start" fill="#1f2933" font-size="13">AI 2.1</text>
-<polyline points="440,731 440,756 520,756" fill="none" stroke="#7e22ce" stroke-width="2"/>
-<circle cx="440" cy="731" r="3.5" fill="#7e22ce"/>
-<path d="M520 756 l-8 -4.5 v9 z" fill="#7e22ce"/>
-<text x="48" y="722.0" text-anchor="end" fill="#5f6c7b" font-size="11.5">Host</text>
-<text x="648" y="722.0" text-anchor="start" fill="#5f6c7b" font-size="11.5">DUT</text>
-<text x="60" y="800" text-anchor="start" fill="#7e22ce" font-size="12.5" font-weight="700">Self-loops, crossed so that a wrong channel shows</text>
-<text x="60" y="822" text-anchor="start" fill="#1f2933" font-size="12.5">DUT:  AO 2.2 → AI 2.3  ·  AO 2.3 → AI 2.4  ·  AO 2.4 → AI 2.2</text>
-<text x="60" y="842" text-anchor="start" fill="#1f2933" font-size="12.5">xS51:  AO 1.1 → AI 1.2  ·  AO 1.2 → AI 1.3  ·  AO 1.3 → AI 1.4  ·  AO 1.4 → AI 1.1</text>
-<text x="60" y="862" text-anchor="start" fill="#1f2933" font-size="12.5">xS51:  RO 1.4 → DI 1.1  ·  RO 1.5 → DI 1.2</text>
-<rect x="720" y="60" width="390" height="190" rx="5" fill="#ffffff" stroke="#5f6c7b" stroke-width="1.4"/>
-<text x="734" y="82" text-anchor="start" fill="#1f2933" font-size="13" font-weight="700">A  Relay contact → input</text>
-<text x="734" y="130" text-anchor="start" fill="#c2410c" font-size="13">+24 V</text>
-<polyline points="780,126 830,126" fill="none" stroke="#c2410c" stroke-width="2"/>
-<circle cx="830" cy="126" r="3" fill="#1d4ed8"/>
-<polyline points="830,126 868,110" fill="none" stroke="#1d4ed8" stroke-width="2.2"/>
-<circle cx="874" cy="126" r="3" fill="#1d4ed8"/>
-<polyline points="874,126 960,126" fill="none" stroke="#1d4ed8" stroke-width="2"/>
-<text x="852" y="150" text-anchor="middle" fill="#b45309" font-size="12">COM – NO</text>
-<rect x="960" y="104" width="130" height="70" rx="5" fill="#eef4ff" stroke="#1d4ed8" stroke-width="1.4"/>
-<text x="972" y="130" text-anchor="start" fill="#1f2933" font-size="13">DI</text>
-<text x="972" y="162" text-anchor="start" fill="#1f2933" font-size="13">DI ground</text>
-<polyline points="780,158 960,158" fill="none" stroke="#1f2933" stroke-width="2"/>
-<text x="734" y="162" text-anchor="start" fill="#1f2933" font-size="13">0 V</text>
-<text x="734" y="206" text-anchor="start" fill="#5f6c7b" font-size="12">Closed contact = input 1. No resistor.</text>
-<text x="734" y="226" text-anchor="start" fill="#5f6c7b" font-size="12">Host inputs: jumpers set to external supply.</text>
-<rect x="720" y="270" width="390" height="235" rx="5" fill="#ffffff" stroke="#5f6c7b" stroke-width="1.4"/>
-<text x="734" y="292" text-anchor="start" fill="#1f2933" font-size="13" font-weight="700">B  DUT digital output (NPN) → host input</text>
-<text x="734" y="330" text-anchor="start" fill="#c2410c" font-size="13">+24 V</text>
-<polyline points="780,326 910,326 910,334" fill="none" stroke="#c2410c" stroke-width="2"/>
-<rect x="903" y="334" width="14" height="34" fill="#fff" stroke="#c2410c" stroke-width="1.6"/>
-<text x="924" y="356" text-anchor="start" fill="#c2410c" font-size="12">2.2 kΩ, 1 W</text>
-<polyline points="910,368 910,390" fill="none" stroke="#c2410c" stroke-width="2"/>
-<circle cx="910" cy="390" r="3.5" fill="#c2410c"/>
-<rect x="734" y="372" width="96" height="74" rx="5" fill="#eef4ff" stroke="#1d4ed8" stroke-width="1.4"/>
-<text x="744" y="395" text-anchor="start" fill="#1f2933" font-size="13">DO 1.x</text>
-<text x="744" y="434" text-anchor="start" fill="#1f2933" font-size="13">DOGND</text>
-<polyline points="830,390 990,390" fill="none" stroke="#c2410c" stroke-width="2"/>
-<rect x="990" y="372" width="106" height="74" rx="5" fill="#f0fdf4" stroke="#15803d" stroke-width="1.4"/>
-<text x="1000" y="395" text-anchor="start" fill="#1f2933" font-size="13">I06–I09</text>
-<text x="1000" y="434" text-anchor="start" fill="#1f2933" font-size="13">DI ground</text>
-<polyline points="830,430 990,430" fill="none" stroke="#1f2933" stroke-width="2"/>
-<text x="910" y="446" text-anchor="middle" fill="#1f2933" font-size="12">0 V</text>
-<text x="734" y="472" text-anchor="start" fill="#5f6c7b" font-size="12">DO on pulls the input to 0 V, so the host reads 0.</text>
-<text x="734" y="491" text-anchor="start" fill="#5f6c7b" font-size="12">One resistor per output.</text>
-<rect x="720" y="525" width="390" height="150" rx="5" fill="#ffffff" stroke="#5f6c7b" stroke-width="1.4"/>
-<text x="734" y="547" text-anchor="start" fill="#1f2933" font-size="13" font-weight="700">C  Analog link</text>
-<rect x="734" y="562" width="110" height="60" rx="5" fill="#eef4ff" stroke="#1d4ed8" stroke-width="1.4"/>
-<text x="744" y="583" text-anchor="start" fill="#1f2933" font-size="13">AO</text>
-<text x="744" y="611" text-anchor="start" fill="#1f2933" font-size="13">AGND</text>
-<rect x="986" y="562" width="110" height="60" rx="5" fill="#f0fdf4" stroke="#15803d" stroke-width="1.4"/>
-<text x="996" y="583" text-anchor="start" fill="#1f2933" font-size="13">AI +</text>
-<text x="996" y="611" text-anchor="start" fill="#1f2933" font-size="13">AI – (GND)</text>
-<polyline points="844,579 986,579" fill="none" stroke="#7e22ce" stroke-width="2"/>
-<polyline points="844,607 986,607" fill="none" stroke="#1f2933" stroke-width="2"/>
-<text x="734" y="645" text-anchor="start" fill="#5f6c7b" font-size="12">Always run the ground wire with the signal.</text>
-<text x="734" y="663" text-anchor="start" fill="#5f6c7b" font-size="12">Host AO feeds two DUT inputs in parallel.</text>
-<text x="720" y="708" text-anchor="start" fill="#1f2933" font-size="12.5" font-weight="700">Not wired, must read 0:</text>
-<text x="720" y="728" text-anchor="start" fill="#1f2933" font-size="12.5">DUT DI 1.1, 1.3, 2.2, 2.4 · xS51 DI 1.3, 1.4</text>
-<text x="720" y="756" text-anchor="start" fill="#1f2933" font-size="12.5">Signal +24 V has its own fuse, F4. It feeds every relay COM</text>
-<text x="720" y="774" text-anchor="start" fill="#1f2933" font-size="12.5">here and the resistors of circuit B. RO1–RO4: other diagram.</text>
-<metadata><c2pa:manifest>AAAWgmp1bWIAAAAeanVtZGMycGEAEQAQgAAAqgA4m3EDYzJwYQAAABZcanVtYgAAAEdqdW1kYzJtYQARABCAAACqADibcQN1cm46YzJwYToyZWUzNWM0MS1mNTk5LTQwY2QtYjZkNy1lYTViZDg3NTJjMmYAAAADl2p1bWIAAAApanVtZGMyYXMAEQAQgAAAqgA4m3EDYzJwYS5hc3NlcnRpb25zAAAAALxqdW1iAAAARGp1bWRjYm9yABEAEIAAAKoAOJtxE2MycGEuaW5ncmVkaWVudC52MwAAAAAYYzJzaDtUNczF5xZVckZ3Y8sHFvUAAABwY2JvcqNpZGM6Zm9ybWF0bWltYWdlL3N2Zyt4bWxqaW5zdGFuY2VJRHgseG1wOmlpZDpmNDA5MjRjNy1mYTEyLTRlZmEtYTk5My05MjkzNTA4NGQxN2RscmVsYXRpb25zaGlwaHBhcmVudE9mAAAB4mp1bWIAAABBanVtZGNib3IAEQAQgAAAqgA4m3ETYzJwYS5hY3Rpb25zLnYyAAAAABhjMnNoztapXo6/jk9XURU5b7gqxgAAAZljYm9yomdhY3Rpb25zgqJmYWN0aW9ua2MycGEub3BlbmVkanBhcmFtZXRlcnOha2luZ3JlZGllbnRzgaJjdXJseC1zZWxmI2p1bWJmPWMycGEuYXNzZXJ0aW9ucy9jMnBhLmluZ3JlZGllbnQudjNkaGFzaFgg2upjecNBmB/+KPBNypa6IZDr33E8I3des1+kSkmAz5ikZmFjdGlvbngdY29tLmFudGhyb3BpYy5jbGF1ZGUucHJvdmlkZWRqcGFyYW1ldGVyc6F4H2NvbS5hbnRocm9waWMub3JpZ2luLWNvbmZpZGVuY2VndW5rbm93bmtkZXNjcmlwdGlvbnhmQ2xhdWRlIHByb3ZpZGVkIHRoaXMgZmlsZSBhdCB0aGUgcmVxdWVzdCBvZiBhIHVzZXIgYW5kIG1heSBoYXZlIGNyZWF0ZWQgb3IgbW9kaWZpZWQgdGhlIGZpbGUgY29udGVudHMubXNvZnR3YXJlQWdlbnShZG5hbWVmQ2xhdWRlcmFsbEFjdGlvbnNJbmNsdWRlZPUAAADIanVtYgAAAEBqdW1kY2JvcgARABCAAACqADibcRNjMnBhLmhhc2guZGF0YQAAAAAYYzJzaO7uvx74ryUMQhRFc2K5PpYAAACAY2JvcqVjYWxnZnNoYTI1NmNwYWRMAAAAAAAAAAAAAAAAZGhhc2hYIKLmBwJ5dv6nN+N1094CGD/nrkD84rLQNC1BEPKuX89OZG5hbWVuanVtYmYgbWFuaWZlc3RqZXhjbHVzaW9uc4GiZXN0YXJ0GTueZmxlbmd0aBkeBAAAAj5qdW1iAAAAJ2p1bWRjMmNsABEAEIAAAKoAOJtxA2MycGEuY2xhaW0udjIAAAACD2Nib3KlY2FsZ2ZzaGEyNTZpc2lnbmF0dXJleE1zZWxmI2p1bWJmPS9jMnBhL3VybjpjMnBhOjJlZTM1YzQxLWY1OTktNDBjZC1iNmQ3LWVhNWJkODc1MmMyZi9jMnBhLnNpZ25hdHVyZWppbnN0YW5jZUlEeCx4bXA6aWlkOmIyY2ZmZjk4LTBkYTQtNDFkOS04ZjY3LTA2ZmY5MjUxZmJhYXJjcmVhdGVkX2Fzc2VydGlvbnODomN1cmx4LXNlbGYjanVtYmY9YzJwYS5hc3NlcnRpb25zL2MycGEuaW5ncmVkaWVudC52M2RoYXNoWCDa6mN5w0GYH/4o8E3KlrohkOvfcTwjd16zX6RKSYDPmKJjdXJseCpzZWxmI2p1bWJmPWMycGEuYXNzZXJ0aW9ucy9jMnBhLmFjdGlvbnMudjJkaGFzaFggNabdHSnq7GcVp3TgTDlYVIP8g8cCJXTbPYfMMahK2aCiY3VybHgpc2VsZiNqdW1iZj1jMnBhLmFzc2VydGlvbnMvYzJwYS5oYXNoLmRhdGFkaGFzaFggvfMNW2O5coiJNAdShcOBdiT2NPF2yMWaaKbqMepgBdJ0Y2xhaW1fZ2VuZXJhdG9yX2luZm+jZG5hbWVvQW50aHJvcGljIEZpbGVzZ3ZlcnNpb25lMS4wLjBrc3BlY1ZlcnNpb25lMi40LjAAABA4anVtYgAAAChqdW1kYzJjcwARABCAAACqADibcQNjMnBhLnNpZ25hdHVyZQAAABAIY2JvctKEWQISogEmGCFZAgowggIGMIIBjaADAgECAhRA5aAK7sI50L64g/oGQgU9Z1UTADAKBggqhkjOPQQDAzBJMRcwFQYDVQQKEw5BbnRocm9waWMsIFBCQzEuMCwGA1UEAxMlQW50aHJvcGljIENvbnRlbnQgQ3JlZGVudGlhbHMgUm9vdCBDQTAeFw0yNjA4MDcxODQzNTZaFw0yODA4MDYxOTQzNTZaMEQxFzAVBgNVBAoTDkFudGhyb3BpYywgUEJDMSkwJwYDVQQDEyBBbnRocm9waWMgQ2xhdWRlIENvbnRlbnQgU2lnbmluZzBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABJh6CmvLUBgFFNU0vUKlOVtE6djd17L5SuwX0LemFisBM3dkd/3cyjxFA3Qo5S46fX0/ihY0VZ7mfb9KF703t5OjWDBWMA4GA1UdDwEB/wQEAwIHgDAVBgNVHSUEDjAMBgorBgEEAYPoXgIBMAwGA1UdEwEB/wQCMAAwHwYDVR0jBBgwFoAUzlHiBIFOZFsj+OPEz5o+nMHXXMIwCgYIKoZIzj0EAwMDZwAwZAIwMXMdFJ4BetLLVY7ORuE9noqbbAZOZn/aArXyTwFAZfKrPzxF2vPoJNf1+UCdg1XGAjBwX1zd9WGqYkqmL5SFqw1QySjr1zJfpJM9+1rdDwSPLMOPOjKuiXjoU/pUUeG9RwmhY3BhZFkNngAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPZYQGxa0x78v9/3zDRd7EFYRBdJF5QJj7HEIDf5yay9Az0WjCPynOhEYfs3YXxNZ0J6GKgkp4adF3+yCITx6FOP26M=</c2pa:manifest></metadata></svg>
+<rect width="1460" height="1158" fill="#ffffff"/>
+<text x="40" y="30" text-anchor="start" fill="#1f2933" font-size="17" font-weight="700">Signals</text>
+<text x="112" y="30" text-anchor="start" fill="#5f6c7b" font-size="13">One line = one signal wire. Arrow = direction. Left: DUT 1 and its extensions. Middle: host. Right: DUT 2.</text>
+<text x="90" y="68" text-anchor="start" fill="#1d4ed8" font-size="13.5" font-weight="700">The host drives</text>
+<text x="930" y="68" text-anchor="end" fill="#5f6c7b" font-size="12">circuit A · with the relay off, the NC side reads 1</text>
+<rect x="90" y="78" width="160" height="236" rx="5" fill="#eef4ff" stroke="#1d4ed8" stroke-width="1.4"/>
+<rect x="430" y="78" width="160" height="236" rx="5" fill="#f0fdf4" stroke="#15803d" stroke-width="1.4"/>
+<rect x="770" y="78" width="160" height="236" rx="5" fill="#faf5ff" stroke="#7e22ce" stroke-width="1.4"/>
+<text x="510" y="102.5" text-anchor="middle" fill="#1f2933" font-size="13">MC.01.RO.01</text>
+<polyline points="430,98 250,98" fill="none" stroke="#1d4ed8" stroke-width="2"/>
+<path d="M250 98 l8 -4.5 v9 z" fill="#1d4ed8"/>
+<text x="242" y="102.5" text-anchor="end" fill="#1f2933" font-size="13">MC.02.DI.12</text>
+<text x="422" y="94" text-anchor="end" fill="#b45309" font-size="11">NO</text>
+<polyline points="590,98 770,98" fill="none" stroke="#1d4ed8" stroke-width="2"/>
+<path d="M770 98 l-8 -4.5 v9 z" fill="#1d4ed8"/>
+<text x="778" y="102.5" text-anchor="start" fill="#1f2933" font-size="13">MC.03.DI.12</text>
+<text x="598" y="94" text-anchor="start" fill="#b45309" font-size="11">NC</text>
+<text x="510" y="130.5" text-anchor="middle" fill="#1f2933" font-size="13">MC.01.RO.02</text>
+<polyline points="430,126 250,126" fill="none" stroke="#1d4ed8" stroke-width="2"/>
+<path d="M250 126 l8 -4.5 v9 z" fill="#1d4ed8"/>
+<text x="242" y="130.5" text-anchor="end" fill="#1f2933" font-size="13">MC.02.DI.14</text>
+<text x="422" y="122" text-anchor="end" fill="#b45309" font-size="11">NO</text>
+<polyline points="590,126 770,126" fill="none" stroke="#1d4ed8" stroke-width="2"/>
+<path d="M770 126 l-8 -4.5 v9 z" fill="#1d4ed8"/>
+<text x="778" y="130.5" text-anchor="start" fill="#1f2933" font-size="13">MC.03.DI.14</text>
+<text x="598" y="122" text-anchor="start" fill="#b45309" font-size="11">NC</text>
+<text x="510" y="158.5" text-anchor="middle" fill="#1f2933" font-size="13">IE.01.RO.05</text>
+<polyline points="430,154 250,154" fill="none" stroke="#1d4ed8" stroke-width="2"/>
+<path d="M250 154 l8 -4.5 v9 z" fill="#1d4ed8"/>
+<text x="242" y="158.5" text-anchor="end" fill="#1f2933" font-size="13">MC.02.DI.21</text>
+<text x="422" y="150" text-anchor="end" fill="#b45309" font-size="11">NO</text>
+<polyline points="590,154 770,154" fill="none" stroke="#1d4ed8" stroke-width="2"/>
+<path d="M770 154 l-8 -4.5 v9 z" fill="#1d4ed8"/>
+<text x="778" y="158.5" text-anchor="start" fill="#1f2933" font-size="13">MC.03.DI.21</text>
+<text x="598" y="150" text-anchor="start" fill="#b45309" font-size="11">NC</text>
+<text x="510" y="186.5" text-anchor="middle" fill="#1f2933" font-size="13">IE.01.RO.06</text>
+<polyline points="430,182 250,182" fill="none" stroke="#1d4ed8" stroke-width="2"/>
+<path d="M250 182 l8 -4.5 v9 z" fill="#1d4ed8"/>
+<text x="242" y="186.5" text-anchor="end" fill="#1f2933" font-size="13">MC.02.DI.23</text>
+<text x="422" y="178" text-anchor="end" fill="#b45309" font-size="11">NO</text>
+<polyline points="590,182 770,182" fill="none" stroke="#1d4ed8" stroke-width="2"/>
+<path d="M770 182 l-8 -4.5 v9 z" fill="#1d4ed8"/>
+<text x="778" y="186.5" text-anchor="start" fill="#1f2933" font-size="13">MC.03.DI.23</text>
+<text x="598" y="178" text-anchor="start" fill="#b45309" font-size="11">NC</text>
+<text x="510" y="214.5" text-anchor="middle" fill="#1f2933" font-size="13">IE.01.RO.07</text>
+<polyline points="430,210 250,210" fill="none" stroke="#1d4ed8" stroke-width="2"/>
+<path d="M250 210 l8 -4.5 v9 z" fill="#1d4ed8"/>
+<text x="242" y="214.5" text-anchor="end" fill="#1f2933" font-size="13">IE.03.DI.01</text>
+<text x="422" y="206" text-anchor="end" fill="#b45309" font-size="11">NO</text>
+<polyline points="590,210 770,210" fill="none" stroke="#1d4ed8" stroke-width="2"/>
+<path d="M770 210 l-8 -4.5 v9 z" fill="#1d4ed8"/>
+<text x="778" y="214.5" text-anchor="start" fill="#1f2933" font-size="13">MC.03.DI.216</text>
+<text x="598" y="206" text-anchor="start" fill="#b45309" font-size="11">NC</text>
+<text x="510" y="242.5" text-anchor="middle" fill="#1f2933" font-size="13">IE.01.RO.08</text>
+<polyline points="430,238 250,238" fill="none" stroke="#1d4ed8" stroke-width="2"/>
+<path d="M250 238 l8 -4.5 v9 z" fill="#1d4ed8"/>
+<text x="242" y="242.5" text-anchor="end" fill="#1f2933" font-size="13">IE.03.DI.02</text>
+<text x="422" y="234" text-anchor="end" fill="#b45309" font-size="11">NO</text>
+<polyline points="590,238 770,238" fill="none" stroke="#1d4ed8" stroke-width="2"/>
+<path d="M770 238 l-8 -4.5 v9 z" fill="#1d4ed8"/>
+<text x="778" y="242.5" text-anchor="start" fill="#1f2933" font-size="13">MC.03.DI.316</text>
+<text x="598" y="234" text-anchor="start" fill="#b45309" font-size="11">NC</text>
+<text x="510" y="270.5" text-anchor="middle" fill="#1f2933" font-size="13">IE.01.RO.03</text>
+<polyline points="430,266 250,266" fill="none" stroke="#1d4ed8" stroke-width="2"/>
+<path d="M250 266 l8 -4.5 v9 z" fill="#1d4ed8"/>
+<text x="242" y="270.5" text-anchor="end" fill="#1f2933" font-size="13">IE.02.DI.03</text>
+<text x="422" y="262" text-anchor="end" fill="#b45309" font-size="11">NO</text>
+<text x="510" y="298.5" text-anchor="middle" fill="#1f2933" font-size="13">IE.01.RO.04</text>
+<polyline points="430,294 250,294" fill="none" stroke="#1d4ed8" stroke-width="2"/>
+<path d="M250 294 l8 -4.5 v9 z" fill="#1d4ed8"/>
+<text x="242" y="298.5" text-anchor="end" fill="#1f2933" font-size="13">IE.02.DI.04</text>
+<text x="422" y="290" text-anchor="end" fill="#b45309" font-size="11">NO</text>
+<text x="90" y="348" text-anchor="start" fill="#1d4ed8" font-size="13.5" font-weight="700">The host watches</text>
+<text x="930" y="348" text-anchor="end" fill="#5f6c7b" font-size="12">circuit A, orange: circuit B, inverted · both sides of a row are parallel</text>
+<rect x="90" y="358" width="160" height="292" rx="5" fill="#eef4ff" stroke="#1d4ed8" stroke-width="1.4"/>
+<rect x="430" y="358" width="160" height="292" rx="5" fill="#f0fdf4" stroke="#15803d" stroke-width="1.4"/>
+<rect x="770" y="358" width="160" height="292" rx="5" fill="#faf5ff" stroke="#7e22ce" stroke-width="1.4"/>
+<text x="510" y="382.5" text-anchor="middle" fill="#1f2933" font-size="13">MC.01.DI.01</text>
+<polyline points="250,378 430,378" fill="none" stroke="#1d4ed8" stroke-width="2"/>
+<path d="M430 378 l-8 -4.5 v9 z" fill="#1d4ed8"/>
+<text x="242" y="382.5" text-anchor="end" fill="#1f2933" font-size="13">MC.02.RO.21</text>
+<polyline points="770,378 590,378" fill="none" stroke="#1d4ed8" stroke-width="2"/>
+<path d="M590 378 l8 -4.5 v9 z" fill="#1d4ed8"/>
+<text x="778" y="382.5" text-anchor="start" fill="#1f2933" font-size="13">MC.03.RO.21</text>
+<text x="510" y="410.5" text-anchor="middle" fill="#1f2933" font-size="13">MC.01.DI.02</text>
+<polyline points="250,406 430,406" fill="none" stroke="#1d4ed8" stroke-width="2"/>
+<path d="M430 406 l-8 -4.5 v9 z" fill="#1d4ed8"/>
+<text x="242" y="410.5" text-anchor="end" fill="#1f2933" font-size="13">MC.02.RO.22</text>
+<polyline points="770,406 590,406" fill="none" stroke="#1d4ed8" stroke-width="2"/>
+<path d="M590 406 l8 -4.5 v9 z" fill="#1d4ed8"/>
+<text x="778" y="410.5" text-anchor="start" fill="#1f2933" font-size="13">MC.03.RO.22</text>
+<text x="510" y="438.5" text-anchor="middle" fill="#1f2933" font-size="13">MC.01.DI.03</text>
+<polyline points="250,434 430,434" fill="none" stroke="#1d4ed8" stroke-width="2"/>
+<path d="M430 434 l-8 -4.5 v9 z" fill="#1d4ed8"/>
+<text x="242" y="438.5" text-anchor="end" fill="#1f2933" font-size="13">MC.02.RO.23</text>
+<polyline points="770,434 590,434" fill="none" stroke="#1d4ed8" stroke-width="2"/>
+<path d="M590 434 l8 -4.5 v9 z" fill="#1d4ed8"/>
+<text x="778" y="438.5" text-anchor="start" fill="#1f2933" font-size="13">MC.03.RO.23</text>
+<text x="510" y="466.5" text-anchor="middle" fill="#1f2933" font-size="13">MC.01.DI.04</text>
+<polyline points="250,462 430,462" fill="none" stroke="#1d4ed8" stroke-width="2"/>
+<path d="M430 462 l-8 -4.5 v9 z" fill="#1d4ed8"/>
+<text x="242" y="466.5" text-anchor="end" fill="#1f2933" font-size="13">IE.02.RO.01</text>
+<polyline points="770,462 590,462" fill="none" stroke="#1d4ed8" stroke-width="2"/>
+<path d="M590 462 l8 -4.5 v9 z" fill="#1d4ed8"/>
+<text x="778" y="466.5" text-anchor="start" fill="#1f2933" font-size="13">MC.03.RO.214</text>
+<text x="510" y="494.5" text-anchor="middle" fill="#1f2933" font-size="13">MC.01.DI.05</text>
+<polyline points="250,490 430,490" fill="none" stroke="#1d4ed8" stroke-width="2"/>
+<path d="M430 490 l-8 -4.5 v9 z" fill="#1d4ed8"/>
+<text x="242" y="494.5" text-anchor="end" fill="#1f2933" font-size="13">IE.02.RO.05</text>
+<polyline points="770,490 590,490" fill="none" stroke="#1d4ed8" stroke-width="2"/>
+<path d="M590 490 l8 -4.5 v9 z" fill="#1d4ed8"/>
+<text x="778" y="494.5" text-anchor="start" fill="#1f2933" font-size="13">MC.03.RO.32</text>
+<text x="510" y="522.5" text-anchor="middle" fill="#1f2933" font-size="13">MC.01.DI.06</text>
+<polyline points="250,518 430,518" fill="none" stroke="#1d4ed8" stroke-width="2"/>
+<path d="M430 518 l-8 -4.5 v9 z" fill="#1d4ed8"/>
+<text x="242" y="522.5" text-anchor="end" fill="#1f2933" font-size="13">IE.03.RO.05</text>
+<polyline points="770,518 590,518" fill="none" stroke="#1d4ed8" stroke-width="2"/>
+<path d="M590 518 l8 -4.5 v9 z" fill="#1d4ed8"/>
+<text x="778" y="522.5" text-anchor="start" fill="#1f2933" font-size="13">MC.03.RO.38</text>
+<text x="510" y="550.5" text-anchor="middle" fill="#1f2933" font-size="13">MC.01.DI.07</text>
+<polyline points="250,546 430,546" fill="none" stroke="#1d4ed8" stroke-width="2"/>
+<path d="M430 546 l-8 -4.5 v9 z" fill="#1d4ed8"/>
+<text x="242" y="550.5" text-anchor="end" fill="#1f2933" font-size="13">IE.03.RO.13</text>
+<polyline points="770,546 590,546" fill="none" stroke="#1d4ed8" stroke-width="2"/>
+<path d="M590 546 l8 -4.5 v9 z" fill="#1d4ed8"/>
+<text x="778" y="550.5" text-anchor="start" fill="#1f2933" font-size="13">MC.03.RO.313</text>
+<text x="510" y="578.5" text-anchor="middle" fill="#1f2933" font-size="13">MC.01.DI.08</text>
+<polyline points="250,574 430,574" fill="none" stroke="#c2410c" stroke-width="2"/>
+<path d="M430 574 l-8 -4.5 v9 z" fill="#c2410c"/>
+<text x="242" y="578.5" text-anchor="end" fill="#1f2933" font-size="13">MC.02.DO.11</text>
+<text x="510" y="606.5" text-anchor="middle" fill="#1f2933" font-size="13">MC.01.DI.09</text>
+<polyline points="250,602 430,602" fill="none" stroke="#c2410c" stroke-width="2"/>
+<path d="M430 602 l-8 -4.5 v9 z" fill="#c2410c"/>
+<text x="242" y="606.5" text-anchor="end" fill="#1f2933" font-size="13">MC.02.DO.12</text>
+<text x="510" y="634.5" text-anchor="middle" fill="#1f2933" font-size="13">MC.01.DI.10</text>
+<polyline points="770,630 590,630" fill="none" stroke="#c2410c" stroke-width="2"/>
+<path d="M590 630 l8 -4.5 v9 z" fill="#c2410c"/>
+<text x="778" y="634.5" text-anchor="start" fill="#1f2933" font-size="13">MC.03.DO.11</text>
+<text x="90" y="684" text-anchor="start" fill="#7e22ce" font-size="13.5" font-weight="700">Analog, 0–10 V</text>
+<text x="930" y="684" text-anchor="end" fill="#5f6c7b" font-size="12">circuit C · two wires each</text>
+<rect x="90" y="694" width="160" height="124" rx="5" fill="#eef4ff" stroke="#1d4ed8" stroke-width="1.4"/>
+<rect x="430" y="694" width="160" height="124" rx="5" fill="#f0fdf4" stroke="#15803d" stroke-width="1.4"/>
+<text x="510" y="718.5" text-anchor="middle" fill="#1f2933" font-size="13">MC.01.AO.01</text>
+<text x="242" y="718.5" text-anchor="end" fill="#1f2933" font-size="13">MC.02.AI.11</text>
+<polyline points="430,714 250,714" fill="none" stroke="#7e22ce" stroke-width="2"/>
+<path d="M250 714 l8 -4.5 v9 z" fill="#7e22ce"/>
+<text x="242" y="746.5" text-anchor="end" fill="#1f2933" font-size="13">MC.02.AI.21</text>
+<polyline points="340,714 340,742 250,742" fill="none" stroke="#7e22ce" stroke-width="2"/>
+<circle cx="340" cy="714" r="3.5" fill="#7e22ce"/>
+<path d="M250 742 l8 -4.5 v9 z" fill="#7e22ce"/>
+<text x="510" y="774.5" text-anchor="middle" fill="#1f2933" font-size="13">MC.01.AI.01</text>
+<text x="242" y="774.5" text-anchor="end" fill="#1f2933" font-size="13">MC.02.AO.11</text>
+<polyline points="430,770 250,770" fill="none" stroke="#7e22ce" stroke-width="2"/>
+<path d="M430 770 l-8 -4.5 v9 z" fill="#7e22ce"/>
+<text x="510" y="802.5" text-anchor="middle" fill="#1f2933" font-size="13">MC.01.AI.02</text>
+<text x="242" y="802.5" text-anchor="end" fill="#1f2933" font-size="13">IE.02.AO.01</text>
+<polyline points="430,798 250,798" fill="none" stroke="#7e22ce" stroke-width="2"/>
+<path d="M430 798 l-8 -4.5 v9 z" fill="#7e22ce"/>
+<text x="90" y="852" text-anchor="start" fill="#1f2933" font-size="13.5" font-weight="700">Self-loops</text>
+<text x="930" y="852" text-anchor="end" fill="#5f6c7b" font-size="12">digital: circuit A · analog: circuit C</text>
+<rect x="90" y="862" width="558" height="236" rx="5" fill="#eef4ff" stroke="#1d4ed8" stroke-width="1.4"/>
+<rect x="654" y="862" width="276" height="236" rx="5" fill="#faf5ff" stroke="#7e22ce" stroke-width="1.4"/>
+<text x="100" y="886.5" text-anchor="start" fill="#1f2933" font-size="13">MC.02.RO.24</text>
+<polyline points="202,882 242,882" fill="none" stroke="#1d4ed8" stroke-width="2"/>
+<path d="M242 882 l-8 -4.5 v9 z" fill="#1d4ed8"/>
+<text x="250" y="886.5" text-anchor="start" fill="#1f2933" font-size="13">MC.02.DI.22</text>
+<text x="100" y="914.5" text-anchor="start" fill="#1f2933" font-size="13">MC.02.RO.25</text>
+<polyline points="202,910 242,910" fill="none" stroke="#1d4ed8" stroke-width="2"/>
+<path d="M242 910 l-8 -4.5 v9 z" fill="#1d4ed8"/>
+<text x="250" y="914.5" text-anchor="start" fill="#1f2933" font-size="13">MC.02.DI.24</text>
+<text x="100" y="942.5" text-anchor="start" fill="#1f2933" font-size="13">IE.02.RO.02</text>
+<polyline points="202,938 242,938" fill="none" stroke="#1d4ed8" stroke-width="2"/>
+<path d="M242 938 l-8 -4.5 v9 z" fill="#1d4ed8"/>
+<text x="250" y="942.5" text-anchor="start" fill="#1f2933" font-size="13">IE.02.DI.01</text>
+<text x="100" y="970.5" text-anchor="start" fill="#1f2933" font-size="13">IE.02.RO.04</text>
+<polyline points="202,966 242,966" fill="none" stroke="#1d4ed8" stroke-width="2"/>
+<path d="M242 966 l-8 -4.5 v9 z" fill="#1d4ed8"/>
+<text x="250" y="970.5" text-anchor="start" fill="#1f2933" font-size="13">IE.02.DI.02</text>
+<text x="382" y="886.5" text-anchor="start" fill="#1f2933" font-size="13">IE.03.RO.01</text>
+<polyline points="484,882 524,882" fill="none" stroke="#1d4ed8" stroke-width="2"/>
+<path d="M524 882 l-8 -4.5 v9 z" fill="#1d4ed8"/>
+<text x="532" y="886.5" text-anchor="start" fill="#1f2933" font-size="13">IE.03.DI.12</text>
+<text x="382" y="914.5" text-anchor="start" fill="#1f2933" font-size="13">IE.03.RO.08</text>
+<polyline points="484,910 524,910" fill="none" stroke="#1d4ed8" stroke-width="2"/>
+<path d="M524 910 l-8 -4.5 v9 z" fill="#1d4ed8"/>
+<text x="532" y="914.5" text-anchor="start" fill="#1f2933" font-size="13">IE.03.DI.09</text>
+<text x="382" y="942.5" text-anchor="start" fill="#1f2933" font-size="13">IE.03.RO.09</text>
+<polyline points="484,938 524,938" fill="none" stroke="#1d4ed8" stroke-width="2"/>
+<path d="M524 938 l-8 -4.5 v9 z" fill="#1d4ed8"/>
+<text x="532" y="942.5" text-anchor="start" fill="#1f2933" font-size="13">IE.03.DI.05</text>
+<text x="382" y="998.5" text-anchor="start" fill="#1f2933" font-size="13">MC.02.AO.21</text>
+<polyline points="484,994 524,994" fill="none" stroke="#7e22ce" stroke-width="2"/>
+<path d="M524 994 l-8 -4.5 v9 z" fill="#7e22ce"/>
+<text x="532" y="998.5" text-anchor="start" fill="#1f2933" font-size="13">MC.02.AI.22</text>
+<text x="382" y="1026.5" text-anchor="start" fill="#1f2933" font-size="13">MC.02.AO.24</text>
+<polyline points="484,1022 524,1022" fill="none" stroke="#7e22ce" stroke-width="2"/>
+<path d="M524 1022 l-8 -4.5 v9 z" fill="#7e22ce"/>
+<text x="532" y="1026.5" text-anchor="start" fill="#1f2933" font-size="13">MC.02.AI.23</text>
+<text x="382" y="1054.5" text-anchor="start" fill="#1f2933" font-size="13">IE.02.AO.02</text>
+<polyline points="484,1050 524,1050" fill="none" stroke="#7e22ce" stroke-width="2"/>
+<path d="M524 1050 l-8 -4.5 v9 z" fill="#7e22ce"/>
+<text x="532" y="1054.5" text-anchor="start" fill="#1f2933" font-size="13">IE.02.AI.01</text>
+<text x="382" y="1082.5" text-anchor="start" fill="#1f2933" font-size="13">IE.02.AO.03</text>
+<polyline points="484,1078 524,1078" fill="none" stroke="#7e22ce" stroke-width="2"/>
+<path d="M524 1078 l-8 -4.5 v9 z" fill="#7e22ce"/>
+<text x="532" y="1082.5" text-anchor="start" fill="#1f2933" font-size="13">IE.02.AI.04</text>
+<text x="664" y="886.5" text-anchor="start" fill="#1f2933" font-size="13">MC.03.RO.27</text>
+<polyline points="766,882 806,882" fill="none" stroke="#1d4ed8" stroke-width="2"/>
+<path d="M806 882 l-8 -4.5 v9 z" fill="#1d4ed8"/>
+<text x="814" y="886.5" text-anchor="start" fill="#1f2933" font-size="13">MC.03.DI.38</text>
+<text x="664" y="914.5" text-anchor="start" fill="#1f2933" font-size="13">MC.03.RO.28</text>
+<polyline points="766,910 806,910" fill="none" stroke="#1d4ed8" stroke-width="2"/>
+<path d="M806 910 l-8 -4.5 v9 z" fill="#1d4ed8"/>
+<text x="814" y="914.5" text-anchor="start" fill="#1f2933" font-size="13">MC.03.DI.39</text>
+<text x="664" y="942.5" text-anchor="start" fill="#1f2933" font-size="13">MC.03.RO.31</text>
+<polyline points="766,938 806,938" fill="none" stroke="#1d4ed8" stroke-width="2"/>
+<path d="M806 938 l-8 -4.5 v9 z" fill="#1d4ed8"/>
+<text x="814" y="942.5" text-anchor="start" fill="#1f2933" font-size="13">MC.03.DI.29</text>
+<text x="664" y="970.5" text-anchor="start" fill="#1f2933" font-size="13">MC.03.RO.314</text>
+<polyline points="766,966 806,966" fill="none" stroke="#1d4ed8" stroke-width="2"/>
+<path d="M806 966 l-8 -4.5 v9 z" fill="#1d4ed8"/>
+<text x="814" y="970.5" text-anchor="start" fill="#1f2933" font-size="13">MC.03.DI.28</text>
+<text x="664" y="1026.5" text-anchor="start" fill="#1f2933" font-size="13">MC.03.AO.11</text>
+<polyline points="766,1022 806,1022" fill="none" stroke="#7e22ce" stroke-width="2"/>
+<path d="M806 1022 l-8 -4.5 v9 z" fill="#7e22ce"/>
+<text x="814" y="1026.5" text-anchor="start" fill="#1f2933" font-size="13">MC.03.AI.11</text>
+<text x="90" y="1128" text-anchor="start" fill="#1f2933" font-size="13" font-weight="700">Every other input stays unwired and must read 0.</text>
+<rect x="980" y="58" width="440" height="150" rx="5" fill="#ffffff" stroke="#5f6c7b" stroke-width="1.4"/>
+<text x="994" y="82" text-anchor="start" fill="#1f2933" font-size="13" font-weight="700">A  Relay contact → input</text>
+<text x="994" y="120" text-anchor="start" fill="#c2410c" font-size="13">+24 V</text>
+<polyline points="1040,116 1100,116" fill="none" stroke="#c2410c" stroke-width="2"/>
+<circle cx="1100" cy="116" r="3.5" fill="#1d4ed8"/>
+<polyline points="1100,116 1138,100" fill="none" stroke="#1d4ed8" stroke-width="2.2"/>
+<circle cx="1144" cy="116" r="3.5" fill="#1d4ed8"/>
+<polyline points="1144,116 1300,116" fill="none" stroke="#1d4ed8" stroke-width="2"/>
+<text x="1122" y="138" text-anchor="middle" fill="#b45309" font-size="12">COM – NO</text>
+<rect x="1300" y="96" width="106" height="66" rx="5" fill="#f0fdf4" stroke="#15803d" stroke-width="1.4"/>
+<text x="1310" y="120" text-anchor="start" fill="#1f2933" font-size="13">input</text>
+<text x="1310" y="152" text-anchor="start" fill="#1f2933" font-size="13">its ground</text>
+<polyline points="1040,148 1300,148" fill="none" stroke="#1f2933" stroke-width="2"/>
+<text x="994" y="152" text-anchor="start" fill="#1f2933" font-size="13">0 V</text>
+<text x="994" y="182" text-anchor="start" fill="#5f6c7b" font-size="12">Closed contact = input 1. No resistor.</text>
+<text x="994" y="199" text-anchor="start" fill="#5f6c7b" font-size="12">Inputs of MC.01: all jumpers on external supply.</text>
+<rect x="980" y="228" width="440" height="196" rx="5" fill="#ffffff" stroke="#5f6c7b" stroke-width="1.4"/>
+<text x="994" y="252" text-anchor="start" fill="#1f2933" font-size="13" font-weight="700">B  Digital output → input of MC.01</text>
+<text x="994" y="286" text-anchor="start" fill="#c2410c" font-size="13">+24 V</text>
+<polyline points="1040,282 1190,282 1190,292" fill="none" stroke="#c2410c" stroke-width="2"/>
+<rect x="1183" y="292" width="14" height="34" fill="#fff" stroke="#c2410c" stroke-width="1.6"/>
+<text x="1204" y="306" text-anchor="start" fill="#c2410c" font-size="12">2.2 kΩ</text>
+<text x="1204" y="321" text-anchor="start" fill="#c2410c" font-size="11.5">2 × 1 kΩ + 2 × 100 Ω</text>
+<polyline points="1190,326 1190,348" fill="none" stroke="#c2410c" stroke-width="2"/>
+<circle cx="1190" cy="348" r="3.5" fill="#c2410c"/>
+<rect x="994" y="332" width="96" height="56" rx="5" fill="#eef4ff" stroke="#1d4ed8" stroke-width="1.4"/>
+<text x="1004" y="353" text-anchor="start" fill="#1f2933" font-size="13">DO</text>
+<text x="1004" y="379" text-anchor="start" fill="#1f2933" font-size="13">DOGND</text>
+<polyline points="1090,348 1300,348" fill="none" stroke="#c2410c" stroke-width="2"/>
+<rect x="1300" y="332" width="106" height="56" rx="5" fill="#f0fdf4" stroke="#15803d" stroke-width="1.4"/>
+<text x="1310" y="353" text-anchor="start" fill="#1f2933" font-size="13">input</text>
+<text x="1310" y="379" text-anchor="start" fill="#1f2933" font-size="13">P01 or P02</text>
+<polyline points="1090,375 1300,375" fill="none" stroke="#1f2933" stroke-width="2"/>
+<text x="1194" y="392" text-anchor="middle" fill="#1f2933" font-size="12">0 V</text>
+<text x="994" y="412" text-anchor="start" fill="#5f6c7b" font-size="12">Output on = input at 0 V = reads 0.</text>
+<rect x="980" y="444" width="440" height="132" rx="5" fill="#ffffff" stroke="#5f6c7b" stroke-width="1.4"/>
+<text x="994" y="468" text-anchor="start" fill="#1f2933" font-size="13" font-weight="700">C  Analog link</text>
+<rect x="994" y="482" width="100" height="56" rx="5" fill="#eef4ff" stroke="#1d4ed8" stroke-width="1.4"/>
+<text x="1004" y="503" text-anchor="start" fill="#1f2933" font-size="13">AO</text>
+<text x="1004" y="529" text-anchor="start" fill="#1f2933" font-size="13">AGND</text>
+<rect x="1300" y="482" width="106" height="56" rx="5" fill="#f0fdf4" stroke="#15803d" stroke-width="1.4"/>
+<text x="1310" y="503" text-anchor="start" fill="#1f2933" font-size="13">AI +</text>
+<text x="1310" y="529" text-anchor="start" fill="#1f2933" font-size="13">AI – (GND)</text>
+<polyline points="1094,499 1300,499" fill="none" stroke="#7e22ce" stroke-width="2"/>
+<polyline points="1094,525 1300,525" fill="none" stroke="#1f2933" stroke-width="2"/>
+<text x="994" y="564" text-anchor="start" fill="#5f6c7b" font-size="12">Always run the ground wire with the signal.</text>
+</svg>
