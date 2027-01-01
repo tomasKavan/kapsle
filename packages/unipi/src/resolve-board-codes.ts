@@ -2,6 +2,7 @@ import type { ProductFacts } from './product-facts.js';
 
 /** The low byte of `platform_id` (research/21, family codes). */
 const GATE = '02';
+const NEURON = '03';
 const PATRON = '07';
 
 /** The Patron rows of research/21: product id, model, board codes in section order. */
@@ -32,6 +33,7 @@ export function resolveBoardCodes({ platformId, model }: ProductFacts): BoardCod
   const id = platformId.toLowerCase();
   const family = id.slice(2);
   if (family === GATE) return { ok: true, codes: [] };
+  if (family === NEURON) throw new Error('NotImplemented: the boards of a Neuron');
   if (family !== PATRON) {
     return { ok: false, reason: 'only Patron and Gate controllers are supported' };
   }
