@@ -13,6 +13,9 @@ export interface Calibration {
 }
 
 // @public
+export function createHostIo(deps?: HostIoDeps): HostIo;
+
+// @public
 export function createRig(file: RigFile, deps: RigDeps): Rig;
 
 // @public
@@ -46,6 +49,19 @@ export interface HostIo {
     input(name: Name): Promise<boolean>;
     // (undocumented)
     relay(name: Name, on: boolean): Promise<void>;
+}
+
+// @public
+export interface HostIoDeps {
+    readonly system?: HostSystem;
+}
+
+// @public
+export interface HostSystem {
+    list(path: string): Promise<readonly string[]>;
+    readFile(path: string): Promise<string>;
+    run(command: string, args: readonly string[]): Promise<string>;
+    writeFile(path: string, content: string): Promise<void>;
 }
 
 // @public

@@ -1,5 +1,6 @@
 import type { DutName } from './dut-name.js';
 import type { DutSsh } from './dut-ssh.js';
+import { poll } from './poll.js';
 import { SHUTDOWN_COMMAND } from './shutdown-command.js';
 
 /** The longest wait for a shutdown (test-rig/02 §2). */
@@ -25,7 +26,7 @@ export async function shutDown(ssh: DutSsh, dut: DutName): Promise<void> {
   const deadline = performance.now() + SHUTDOWN_DEADLINE_MS;
   await ssh.run(dut, SHUTDOWN_COMMAND, SSH_DEADLINE_MS);
   let silentSince: number | undefined;
-  await poll(deadline, async (left) => {
+  await poll(deadline, POLL_MS, async (left) => {
     const answer = await ssh.run(dut, 'true', Math.min(left, SSH_DEADLINE_MS));
     const silent = !answer.ok && answer.kind === 'unreachable';
     silentSince = silent ? (silentSince ?? performance.now()) : undefined;
@@ -35,19 +36,8 @@ export async function shutDown(ssh: DutSsh, dut: DutName): Promise<void> {
 
 /** Waits until a DUT answers over SSH; `false` when it did not before the deadline. */
 export function answers(ssh: DutSsh, dut: DutName, deadlineMs: number): Promise<boolean> {
-  return poll(performance.now() + deadlineMs, async (left) => {
+  return poll(performance.now() + deadlineMs, POLL_MS, async (left) => {
     const answer = await ssh.run(dut, 'true', Math.min(left, SSH_DEADLINE_MS));
     return answer.ok;
   });
-}
-
-/** Asks until the answer is yes; `false` at the deadline. */
-async function poll(deadline: number, ask: (left: number) => Promise<boolean>): Promise<boolean> {
-  for (;;) {
-    const left = deadline - performance.now();
-    if (left <= 0) return false;
-    if (await ask(left)) return true;
-    const pause = Math.min(POLL_MS, Math.max(0, deadline - performance.now()));
-    await new Promise((resolve) => setTimeout(resolve, pause));
-  }
 }
