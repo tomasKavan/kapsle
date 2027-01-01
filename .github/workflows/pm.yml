@@ -1,18 +1,22 @@
 # The Project manager: a script, no model (docs/dev/design/basics/07-CI.md §1, §4).
-# It polls on a schedule, so a missed event costs a few minutes and nothing else.
+# It also polls on a schedule, for a missed event. GitHub often runs the schedule hours late, so
+# everything that lets work go on has its own event here.
 name: pm
 
 on:
   schedule:
     - cron: '*/10 * * * *'
   issues:
-    types: [closed, unlabeled]
+    # field_added: only `Dev process` set by the maintainer, see the job
+    types: [closed, unlabeled, field_added]
   pull_request:
     types: [closed]
   # An approval can come after `main` has moved: look for PRs to rebase. After the Decider,
-  # the next issue can start.
+  # the next issue can start. A stage can end with `needs-human` or a new Design: start the
+  # Decider. Not on the label itself: the stage job still runs then, and the next job of the issue
+  # would replace the waiting Decider.
   workflow_run:
-    workflows: [agent-review, agent-decide]
+    workflows: [agent-stage, agent-review, agent-decide]
     types: [completed]
   workflow_dispatch:
     inputs:
@@ -40,9 +44,12 @@ jobs:
       (github.event_name == 'workflow_dispatch' && inputs.dry_run)) &&
       (github.event_name == 'schedule' ||
       github.event_name == 'workflow_dispatch' ||
-      (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success') ||
+      (github.event_name == 'workflow_run' &&
+      !contains(fromJSON('["skipped","cancelled"]'), github.event.workflow_run.conclusion)) ||
       (github.event_name == 'pull_request' && github.event.pull_request.merged) ||
-      (github.event_name == 'issues' &&
+      (github.event_name == 'issues' && github.event.action == 'field_added' &&
+      github.event.issue_field.name == 'Dev process' && github.actor == 'tomasKavan') ||
+      (github.event_name == 'issues' && github.event.action != 'field_added' &&
       contains(fromJSON('["tomasKavan","kapsle-agent[bot]","kapsle-controller[bot]"]'), github.actor)))
     runs-on: ubuntu-latest
     steps:
