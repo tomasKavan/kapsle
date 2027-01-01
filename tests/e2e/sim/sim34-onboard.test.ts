@@ -34,21 +34,22 @@ import { ask } from '../harness/ws-upload.js';
 
 const config = makeConfig({
   id: 'onboard',
-  title: 'the `onboard` driver on a simulated Patron section',
-  description: 'board `00`, section 1 of an M527, over the real Modbus engine (14 §10)',
+  title: 'the `onboard` driver on a simulated Patron section and a simulated Neuron',
+  description: 'section 1 of an M527 and a whole L203, over the real Modbus engine (14 §10)',
 });
 
 const PACKAGES = fileURLToPath(new URL('../../../packages/', import.meta.url));
 const BRAIN = 'modbus/unipi/brain-s107';
+const BOARD_08 = 'modbus/unipi/board-16di14ro';
 /** Starting threads and scanning take real time. */
 const TIMEOUT = { timeout: 60_000 };
 const WAIT = { timeout: 20_000, interval: 50 };
 
-/** A simulated section 1 of an M527 as unit 1. */
-async function section() {
+/** The first sections of `map` as units from 1, one for each definition. */
+async function controller(map: string, definitions: readonly string[]) {
   const sim = await startSim({
     transport: 'tcp',
-    units: [{ id: 1, map: 'patron/Patron_M527', section: 1 }],
+    units: definitions.map((_, i) => ({ id: i + 1, map, section: i + 1 })),
   });
   onTestFinished(() => sim.close());
   if (sim.endpoint.kind === 'serial') throw new Error('a TCP line was asked for');
@@ -58,10 +59,13 @@ async function section() {
     manual: {
       source: 'manual',
       transport: { kind: 'modbus-tcp', host, port },
-      devices: [{ unit: 1, definition: BRAIN }],
+      devices: definitions.map((definition, i) => ({ unit: i + 1, definition })),
     } as const,
   };
 }
+
+/** A simulated section 1 of an M527 as unit 1. */
+const section = () => controller('patron/Patron_M527', [BRAIN]);
 
 interface Manifest {
   readonly name: string;
@@ -185,43 +189,49 @@ async function daemon(dir: string, home: string, runtime: string, autogen: unkno
   return { port, log: () => log };
 }
 
+/** The driver, configured and started. `reads` waits until a `GET` answers `body`. */
+async function started({ manual }: Pick<Awaited<ReturnType<typeof controller>>, 'manual'>) {
+  const base = await unipiContext();
+  const clock = new RunningClock();
+  // So that a deadline of a request means the same to the engine.
+  await base.clock.advance(clock.now());
+  const kit = createKit<OnboardKit>('driver', {
+    hostKits: {
+      driver: {
+        driverKit,
+        modbus: { createModbusTransport, createHwModbusKit, loadDefinition },
+        line: {},
+      },
+      api: { ws: {} },
+    },
+    plugins: base.plugins,
+  });
+  const plugin = await createOnboardPlugin()(kit);
+  const driver = plugin.createInstance({ ...base, clock });
+  await driver.configure(manual);
+  onTestFinished(() => driver.stop());
+  await driver.start();
+
+  const request = (verb: Method, at: string, payload?: Value) =>
+    base.messaging.request({
+      address: address(driverId('self'), tail(at)),
+      method: verb,
+      ...(payload === undefined ? {} : { payload }),
+    });
+  const reads = (at: string, body: unknown) =>
+    vi.waitFor(async () => {
+      expect(await request('GET', at)).toMatchObject({ ok: true, body });
+    }, WAIT);
+  return { request, reads };
+}
+
 e2e(config, (test) => {
   test(
     '[14 §10] board `00`: configure, handshake, ready; a `di` is read, a `do` set and read back',
     TIMEOUT,
     async () => {
       const { sim, manual } = await section();
-      const base = await unipiContext();
-      const clock = new RunningClock();
-      // So that a deadline of a request means the same to the engine.
-      await base.clock.advance(clock.now());
-      const kit = createKit<OnboardKit>('driver', {
-        hostKits: {
-          driver: {
-            driverKit,
-            modbus: { createModbusTransport, createHwModbusKit, loadDefinition },
-            line: {},
-          },
-          api: { ws: {} },
-        },
-        plugins: base.plugins,
-      });
-      const plugin = await createOnboardPlugin()(kit);
-      const driver = plugin.createInstance({ ...base, clock });
-      await driver.configure(manual);
-      onTestFinished(() => driver.stop());
-      await driver.start();
-
-      const request = (verb: Method, at: string, payload?: Value) =>
-        base.messaging.request({
-          address: address(driverId('self'), tail(at)),
-          method: verb,
-          ...(payload === undefined ? {} : { payload }),
-        });
-      const reads = (at: string, body: unknown) =>
-        vi.waitFor(async () => {
-          expect(await request('GET', at)).toMatchObject({ ok: true, body });
-        }, WAIT);
+      const { request, reads } = await started({ manual });
 
       sim.unit(1).set('Digital Input 1.1', true);
       await reads('1.unipi.di.01', { value: true });
@@ -230,6 +240,28 @@ e2e(config, (test) => {
       expect(set).toMatchObject({ ok: true });
       expect(sim.unit(1).get('Digital Output 1.1')).toBe(true);
       await reads('1.unipi.do.01', { mode: 'bool', value: true });
+    },
+  );
+
+  test(
+    '[14 §10] a Neuron L203: its three units are ready; in section 3 a `di` is read, an `ro` switched and read back',
+    TIMEOUT,
+    async () => {
+      const { sim, manual } = await controller('neuron/Neuron_L203', [BRAIN, BOARD_08, BOARD_08]);
+      const { request, reads } = await started({ manual });
+
+      // A unit answers only after its handshake has passed.
+      for (const unit of ['1', '2', '3']) await reads(`${unit}.unipi.di.01`, { value: false });
+
+      sim.unit(3).set('Digital Input 3.1', true);
+      await reads('3.unipi.di.01', { value: true });
+      await reads('2.unipi.di.01', { value: false });
+
+      const set = await request('SET', '3.unipi.ro.01', true);
+      expect(set).toMatchObject({ ok: true });
+      expect(sim.unit(3).get('Relay Output 3.1')).toBe(true);
+      expect(sim.unit(2).get('Relay Output 2.1')).toBe(false);
+      await reads('3.unipi.ro.01', true);
     },
   );
 

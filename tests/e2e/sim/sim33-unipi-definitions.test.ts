@@ -55,11 +55,27 @@ const PATRONS: Readonly<Record<string, readonly string[]>> = {
   L527: ['00', '13', '08'],
 };
 
-const SECTIONS = Object.entries(PATRONS).flatMap(([model, codes]) =>
-  codes.map((code, i) => ({ map: `patron/Patron_${model}`, section: i + 1, code })),
-);
+/** The same for the Neurons that have only the boards `00`, `08` and `13` (14 §4). */
+const NEURONS: Readonly<Record<string, readonly string[]>> = {
+  S103: ['00'],
+  M203: ['00', '08'],
+  M523: ['00', '13'],
+  L203: ['00', '08', '08'],
+  L523: ['00', '13', '08'],
+  L533: ['00', '13', '13'],
+};
 
-/** One unit of a map: a section of a Patron, or the whole of an extension or an accessory. */
+const sectionsIn = (maps: Readonly<Record<string, readonly string[]>>, prefix: string) =>
+  Object.entries(maps).flatMap(([model, codes]) =>
+    codes.map((code, i) => ({ map: `${prefix}${model}`, section: i + 1, code })),
+  );
+
+const SECTIONS = [
+  ...sectionsIn(PATRONS, 'patron/Patron_'),
+  ...sectionsIn(NEURONS, 'neuron/Neuron_'),
+];
+
+/** One unit of a map: a section of a Patron or a Neuron, or the whole of an extension or an accessory. */
 interface Section {
   readonly map: string;
   readonly section: number;
@@ -71,7 +87,7 @@ const IAQ_THC = 'modbus/unipi/iaq-thc';
 const XS11 = 'modbus/unipi/xs11';
 const XS51 = 'modbus/unipi/xs51';
 
-/** The map of each definition that is no Patron section. */
+/** The map of each definition that is no section of a controller. */
 const MAPS: Readonly<Record<string, string>> = {
   [XG18]: 'extensions/Extension_xG18',
   [IAQ_TH]: 'accessories/Accessory_IAQ',
@@ -80,10 +96,10 @@ const MAPS: Readonly<Record<string, string>> = {
   [XS51]: 'extensions/Extension_xS51',
 };
 
-/** The definitions with I/O channels: Patron sections, and the extensions xS11 and xS51. */
-type Family = 'patron' | 'extensions';
+/** The definitions with I/O channels: controller sections, and the extensions xS11 and xS51. */
+type Family = 'controllers' | 'extensions';
 const familyOf = ({ id }: { readonly id: string }): Family =>
-  id === XS11 || id === XS51 ? 'extensions' : 'patron';
+  id === XS11 || id === XS51 ? 'extensions' : 'controllers';
 
 /** The `Content` of the vendor map for one leaf of a channel; `s` section, `n` channel. */
 type Name = (s: number, n: number) => string;
@@ -501,7 +517,7 @@ type World = Awaited<ReturnType<typeof bound>>;
 const OWN_TESTS: readonly string[] = [XG18, IAQ_TH, IAQ_THC];
 
 /**
- * Runs `body` on every Patron and xS definition, or those of one family, and map section that has a
+ * Runs `body` on every controller and xS definition, or those of one family, and map section that has a
  * channel of `kind`, at once. At least one has.
  */
 async function eachWith(
@@ -587,7 +603,7 @@ function only(world: World, kind: string): Channel {
 const TIMEOUT = 30_000;
 
 e2e(config, (test) => {
-  test('[38 §2] every section of every Patron map is covered by exactly one definition', async () => {
+  test('[38 §2] every section of every Patron and supported Neuron map is covered by exactly one definition', async () => {
     const definitions = await shipped();
 
     for (const at of SECTIONS) {
@@ -849,7 +865,7 @@ e2e(config, (test) => {
             }
           }
         },
-        'patron',
+        'controllers',
       );
     },
   );
