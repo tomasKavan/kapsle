@@ -1,3 +1,4 @@
+export { createDutSsh, type SshLogin } from './create-dut-ssh.js';
 export { createHostIo, type HostIoDeps } from './create-host-io.js';
 export { createRig, type RigDeps } from './create-rig.js';
 export type { DaliController } from './dali-controller.js';
