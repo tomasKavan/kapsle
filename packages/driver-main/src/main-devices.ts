@@ -9,8 +9,20 @@ import {
 } from './config-method-values.js';
 import { configReadingValue } from './config-reading-value.js';
 import { instancesValue } from './instances-value.js';
-import { packageReportValue, packageSourceValue } from './package-method-values.js';
-import type { InspectError, InstallError } from './package-methods.js';
+import {
+  packageNameValue,
+  packageReportValue,
+  packageSourceValue,
+  stagedChangesValue,
+} from './package-method-values.js';
+import type {
+  DiscardError,
+  InspectError,
+  InstallError,
+  RemoveError,
+  RollbackPackagesError,
+  SwitchError,
+} from './package-methods.js';
 import { packagesValue } from './packages-value.js';
 import { pluginDescriptionValue } from './plugin-description-value.js';
 
@@ -47,6 +59,11 @@ export type RollbackMethod = MainMethod<
 >;
 export type InspectPackageMethod = MainMethod<unknown, unknown, InspectError>;
 export type InstallPackageMethod = MainMethod<unknown, unknown, InstallError>;
+export type RemovePackageMethod = MainMethod<unknown, { readonly name: string }, RemoveError>;
+/** `enablePackage` and `disablePackage`. */
+export type SwitchPackageMethod = MainMethod<void, { readonly name: string }, SwitchError>;
+export type DiscardStagedMethod = MainMethod<void, void, DiscardError>;
+export type RollbackPackagesMethod = MainMethod<unknown, void, RollbackPackagesError>;
 
 export const validateDevice: DevicePlugin<ValidateMethod['fields']> = ({ device, method }) =>
   device('main.validate', {
@@ -127,6 +144,72 @@ export const installPackageDevice: DevicePlugin<InstallPackageMethod['fields']> 
         'npm-failed',
         'busy',
       ],
+      access: { call: 'administer', proof: true },
+    }),
+  });
+
+export const removePackageDevice: DevicePlugin<RemovePackageMethod['fields']> = ({
+  device,
+  method,
+}) =>
+  device('main.removePackage', {
+    '@': method('mutates', stagedChangesValue, packageNameValue, {
+      errorKinds: [
+        'plugins-locked',
+        'unknown-package',
+        'builtin',
+        'system',
+        'in-use',
+        'npm-failed',
+        'busy',
+      ],
+      access: { call: 'administer', proof: true },
+    }),
+  });
+
+export const enablePackageDevice: DevicePlugin<SwitchPackageMethod['fields']> = ({
+  device,
+  method,
+  Values,
+}) =>
+  device('main.enablePackage', {
+    '@': method('mutates', Values.void, packageNameValue, {
+      errorKinds: ['plugins-locked', 'unknown-package', 'builtin', 'in-use', 'busy'],
+      access: { call: 'administer', proof: true },
+    }),
+  });
+
+export const disablePackageDevice: DevicePlugin<SwitchPackageMethod['fields']> = ({
+  device,
+  method,
+  Values,
+}) =>
+  device('main.disablePackage', {
+    '@': method('mutates', Values.void, packageNameValue, {
+      errorKinds: ['plugins-locked', 'unknown-package', 'builtin', 'in-use', 'busy'],
+      access: { call: 'administer', proof: true },
+    }),
+  });
+
+export const discardStagedDevice: DevicePlugin<DiscardStagedMethod['fields']> = ({
+  device,
+  method,
+  Values,
+}) =>
+  device('main.discardStaged', {
+    '@': method('mutates', Values.void, undefined, {
+      errorKinds: ['plugins-locked', 'busy'],
+      access: { call: 'administer', proof: true },
+    }),
+  });
+
+export const rollbackPackagesDevice: DevicePlugin<RollbackPackagesMethod['fields']> = ({
+  device,
+  method,
+}) =>
+  device('main.rollbackPackages', {
+    '@': method('mutates', stagedChangesValue, undefined, {
+      errorKinds: ['plugins-locked', 'no-previous', 'in-use', 'busy'],
       access: { call: 'administer', proof: true },
     }),
   });

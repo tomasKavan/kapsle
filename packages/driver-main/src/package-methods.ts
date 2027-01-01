@@ -14,10 +14,16 @@ import type { RunningPackages } from './open-packages.js';
 import { packageChanges } from './package-changes.js';
 import type { PackageReport } from './package-report.js';
 import { refused, type Refused } from './refused.js';
+import type { StagedChanges } from './staged-changes.js';
 
 export type InspectError = 'bad-source' | 'npm-failed' | 'busy';
 export type InstallError =
   InspectError | 'plugins-locked' | 'not-active' | 'in-use' | 'integrity-mismatch';
+export type DiscardError = 'plugins-locked' | 'busy';
+/** Of `enablePackage` and `disablePackage`. */
+export type SwitchError = DiscardError | 'unknown-package' | 'builtin' | 'in-use';
+export type RemoveError = SwitchError | 'system' | 'npm-failed';
+export type RollbackPackagesError = DiscardError | 'no-previous' | 'in-use';
 
 export interface PackageMethodsDeps {
   /** Holds `plugins/` (04 §9.2). */
@@ -25,7 +31,7 @@ export interface PackageMethodsDeps {
   /** The last snapshot `main` pushed. */
   readonly snapshot: () => ControlSnapshot;
   readonly running: RunningPackages;
-  /** Told after `next` moved, so that subscribers of the reading see it. */
+  /** Told after `next` or `plugins.json` changed, so that subscribers of the reading see it. */
   readonly staged: () => void;
   /** Left out: the real npm. */
   readonly npm?: NpmRunner;
@@ -106,6 +112,26 @@ export class PackageMethods {
     }
     this.#deps.staged();
     return { ok: true, result: report };
+  }
+
+  /** Stages the removal of the user package `name`, also when it is a copy of a built-in one. */
+  remove(name: string): Promise<CallOutcome<StagedChanges, RemoveError>> {
+    return Promise.reject(new Error(`NotImplemented: removePackage ${name}`));
+  }
+
+  /** Takes `name` out of `plugins.json`, or puts it in; the next start follows it. */
+  switch(change: 'enable' | 'disable', name: string): Promise<CallOutcome<void, SwitchError>> {
+    return Promise.reject(new Error(`NotImplemented: ${change}Package ${name}`));
+  }
+
+  /** Removes `next`; with nothing staged there is nothing to do. */
+  discard(): Promise<CallOutcome<void, DiscardError>> {
+    return Promise.reject(new Error('NotImplemented: discardStaged'));
+  }
+
+  /** Stages the previous generation, also over a staged one. */
+  rollback(): Promise<CallOutcome<StagedChanges, RollbackPackagesError>> {
+    return Promise.reject(new Error('NotImplemented: rollbackPackages'));
   }
 
   /** Builds the next generation; `decide` is not followed for a package that is not `active`. */
