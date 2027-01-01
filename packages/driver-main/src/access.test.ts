@@ -37,6 +37,11 @@ describe('access', () => {
   it.each([
     ['inspectPackage', { call: 'administer' }],
     ['installPackage', { call: 'administer', proof: true }],
+    ['removePackage', { call: 'administer', proof: true }],
+    ['enablePackage', { call: 'administer', proof: true }],
+    ['disablePackage', { call: 'administer', proof: true }],
+    ['discardStaged', { call: 'administer', proof: true }],
+    ['rollbackPackages', { call: 'administer', proof: true }],
   ])('[03 §2.5] %s is marked %o', async (name, access) => {
     expect(member(await field(name), 'access')).toEqual(access);
   });
@@ -56,6 +61,23 @@ describe('access', () => {
         'plugins-locked',
       ],
     ],
+    [
+      'removePackage',
+      'mutates',
+      ['builtin', 'busy', 'in-use', 'npm-failed', 'plugins-locked', 'system', 'unknown-package'],
+    ],
+    [
+      'enablePackage',
+      'mutates',
+      ['builtin', 'busy', 'in-use', 'plugins-locked', 'unknown-package'],
+    ],
+    [
+      'disablePackage',
+      'mutates',
+      ['builtin', 'busy', 'in-use', 'plugins-locked', 'unknown-package'],
+    ],
+    ['discardStaged', 'mutates', ['busy', 'plugins-locked']],
+    ['rollbackPackages', 'mutates', ['busy', 'in-use', 'no-previous', 'plugins-locked']],
   ])('[03 §2.4] %s has the effect %s and its error kinds', async (name, effect, kinds) => {
     // introspection does not show the error kinds, so this is the device type itself
     const device = await (await deviceRegistry()).resolve('device', `main.${name}`);

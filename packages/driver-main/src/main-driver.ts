@@ -20,10 +20,19 @@ import type { KeptFile } from './kept-file.js';
 import type { MainConfig } from './main-config.js';
 import type { MainMethod, MainReading } from './main-devices.js';
 import { openPackages, type Packages } from './open-packages.js';
-import { PackageMethods, type InspectError, type InstallError } from './package-methods.js';
+import {
+  PackageMethods,
+  type DiscardError,
+  type InspectError,
+  type InstallError,
+  type RemoveError,
+  type RollbackPackagesError,
+  type SwitchError,
+} from './package-methods.js';
 import type { PackageReport } from './package-report.js';
 import { toPackageSource, type PackageSourceArgs } from './package-source-args.js';
 import type { RevisionInfo } from './revision-info.js';
+import type { StagedChanges } from './staged-changes.js';
 import { withinDeadline } from './within-deadline.js';
 
 const TOO_LATE = { ok: false, kind: 'timeout', detail: 'not done by the deadline' } as const;
@@ -186,6 +195,13 @@ export class MainDriver implements ModuleInstance<MainConfig> {
       await this.#bindMethod('inspectPackage');
     const install: BoundEndpoint<PackageReport, InstallError> =
       await this.#bindMethod('installPackage');
+    const remove: BoundEndpoint<StagedChanges, RemoveError> =
+      await this.#bindMethod('removePackage');
+    const enable: BoundEndpoint<void, SwitchError> = await this.#bindMethod('enablePackage');
+    const disable: BoundEndpoint<void, SwitchError> = await this.#bindMethod('disablePackage');
+    const discard: BoundEndpoint<void, DiscardError> = await this.#bindMethod('discardStaged');
+    const rollback: BoundEndpoint<StagedChanges, RollbackPackagesError> =
+      await this.#bindMethod('rollbackPackages');
 
     const methods = new PackageMethods({
       ...this.#deps,
@@ -200,6 +216,17 @@ export class MainDriver implements ModuleInstance<MainConfig> {
     this.#kit.onCall(install, (args: PackageSourceArgs, req) =>
       this.#byDeadline(req, methods.install(toPackageSource(args))),
     );
+    this.#kit.onCall(remove, (args: { name: string }, req) =>
+      this.#byDeadline(req, methods.remove(args.name)),
+    );
+    this.#kit.onCall(enable, (args: { name: string }, req) =>
+      this.#byDeadline(req, methods.switch('enable', args.name)),
+    );
+    this.#kit.onCall(disable, (args: { name: string }, req) =>
+      this.#byDeadline(req, methods.switch('disable', args.name)),
+    );
+    this.#kit.onCall(discard, (_args, req) => this.#byDeadline(req, methods.discard()));
+    this.#kit.onCall(rollback, (_args, req) => this.#byDeadline(req, methods.rollback()));
   }
 
   /** The answer of `call`, or `timeout` at the caller's deadline. The call itself goes on. */

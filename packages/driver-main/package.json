@@ -128,6 +128,36 @@
         "id": "main.installPackage",
         "path": "./dist/main-devices.js",
         "export": "installPackageDevice"
+      },
+      {
+        "kind": "device",
+        "id": "main.removePackage",
+        "path": "./dist/main-devices.js",
+        "export": "removePackageDevice"
+      },
+      {
+        "kind": "device",
+        "id": "main.enablePackage",
+        "path": "./dist/main-devices.js",
+        "export": "enablePackageDevice"
+      },
+      {
+        "kind": "device",
+        "id": "main.disablePackage",
+        "path": "./dist/main-devices.js",
+        "export": "disablePackageDevice"
+      },
+      {
+        "kind": "device",
+        "id": "main.discardStaged",
+        "path": "./dist/main-devices.js",
+        "export": "discardStagedDevice"
+      },
+      {
+        "kind": "device",
+        "id": "main.rollbackPackages",
+        "path": "./dist/main-devices.js",
+        "export": "rollbackPackagesDevice"
       }
     ]
   }

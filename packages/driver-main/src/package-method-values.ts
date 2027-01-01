@@ -18,6 +18,14 @@ export const packageSourceValue: ValueType<unknown> = Values.struct({
   }),
 });
 
+const changesValue = Values.array(
+  Values.struct({
+    name: Values.string(),
+    from: Values.optional(Values.string()),
+    to: Values.optional(Values.string()),
+  }),
+);
+
 /** `PackageReport`. */
 export const packageReportValue: ValueType<unknown> = Values.struct({
   name: Values.string(),
@@ -35,12 +43,17 @@ export const packageReportValue: ValueType<unknown> = Values.struct({
       detail: Values.optional(Values.string()),
     }),
   ),
-  changes: Values.array(
-    Values.struct({
-      name: Values.string(),
-      from: Values.optional(Values.string()),
-      to: Values.optional(Values.string()),
-    }),
-  ),
+  changes: changesValue,
   usedBy: Values.array(Values.string()),
+});
+
+/** `StagedChanges`. */
+export const stagedChangesValue: ValueType<unknown> = Values.struct({
+  changes: changesValue,
+  usedBy: Values.array(Values.string()),
+});
+
+/** `{ name }`: the package to remove, enable or disable. */
+export const packageNameValue: ValueType<{ readonly name: string }> = Values.struct({
+  name: Values.string(),
 });
