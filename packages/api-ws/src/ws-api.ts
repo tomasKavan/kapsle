@@ -78,6 +78,9 @@ export function createWsApi(ctx: InstanceContext, ws: WsKit['ws']): ModuleInstan
         clock,
         log,
       });
+      const extensions = await createExtensions(contexts, config.extensions);
+      // One by one in list order; `main` limits the whole `configure` (33 §7, 02 §8).
+      for (const { extension } of extensions) await extension.configure?.();
       options = {
         apiId: id,
         kapsleVersion: ownVersion,
@@ -86,7 +89,7 @@ export function createWsApi(ctx: InstanceContext, ws: WsKit['ws']): ModuleInstan
         calendar,
         log,
         contexts,
-        extensions: await createExtensions(contexts, config.extensions),
+        extensions,
         listen: { host, port, ...(tls === undefined ? {} : { tls }) },
         ...(config.publicUrl === undefined ? {} : { publicUrl: config.publicUrl }),
         trustedProxies: config.trustedProxies,
