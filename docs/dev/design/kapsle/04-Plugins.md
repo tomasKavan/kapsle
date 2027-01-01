@@ -267,7 +267,7 @@ export default plugFromWm;
 | `home-rule` | `driver-home` | — | `home` | `RuleKind` | 20 §2 |
 | `inspector-driver` | `ui` | — | — | `InspectorPluginDescriptor` — an Inspector view of one driver type | 34 §4.1, 34-02-03 §3 |
 | `inspector-app` | `ui` | — | — | `InspectorAppDescriptor` — menu, instances, config schema; its module exports an `InspectorAppModule` | 34 §4.2, 34-02-03 §3 |
-| `inspector-config` | `ui` | — | — | `InspectorPluginDescriptor` — a config editor for one module type, app or ws-extension | 34 §4.1, 34-02-03 §3 |
+| `inspector-config` | `ui` | — | — | `InspectorConfigDescriptor` — a config editor for one module type, app or ws-extension | 34 §4.1, 34-02-03 §3 |
 | `inspector-extension` | `ui` | — | — | `InspectorPluginDescriptor` — its module exports an `InspectorExtensionModule`, the browser half of a ws-extension | 34 §4.4, 34-02-03 §3 |
 
 A kit column of `—` means the kind's plugins need nothing beyond `CoreKit`. `Values` and `plugins` are in every kit (§5.1a).
