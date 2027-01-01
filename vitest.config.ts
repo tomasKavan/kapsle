@@ -1,6 +1,7 @@
 import { readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vitest/config';
+import { BaseSequencer, type TestSpecification } from 'vitest/node';
 
 const PACKAGES_DIR = fileURLToPath(new URL('./packages/', import.meta.url));
 
@@ -50,10 +51,24 @@ const ENFORCED_FLOORS: readonly (keyof typeof COVERAGE_FLOORS)[] = [
   '**/packages/main/src/**',
 ];
 
+/**
+ * Runs the rig files in the order of the name (test-rig/02 §4); Vitest puts failed, slow and large
+ * files first. It is here because a project cannot have a sequencer of its own.
+ */
+class RigFilesByName extends BaseSequencer {
+  override async sort(files: TestSpecification[]): Promise<TestSpecification[]> {
+    const isOfRig = ({ project }: TestSpecification): boolean => project.name === 'e2e-rig';
+    const others = await super.sort(files.filter((file) => !isOfRig(file)));
+    const byName = files.filter(isOfRig).sort((a, b) => (a.moduleId < b.moduleId ? -1 : 1));
+    return [...others, ...byName];
+  }
+}
+
 export default defineConfig({
   test: {
+    sequence: { sequencer: RigFilesByName },
     // One project per package (each packages/*/vitest.config.ts names its tiers), and the E2E
-    // simulator and package tests, which `npm test` and `npm run coverage` leave out.
+    // simulator, rig and package tests, which `npm test` and `npm run coverage` leave out.
     projects: [
       ...readdirSync(PACKAGES_DIR, { withFileTypes: true })
         .filter((entry) => entry.isDirectory())
@@ -65,6 +80,11 @@ export default defineConfig({
       {
         extends: './tests/e2e/vitest.config.ts',
         root: './tests/e2e',
+        resolve: { alias: SOURCE_ALIAS },
+      },
+      {
+        extends: './tests/e2e/rig/vitest.config.ts',
+        root: './tests/e2e/rig',
         resolve: { alias: SOURCE_ALIAS },
       },
       // No source alias: the package tests install built tarballs.

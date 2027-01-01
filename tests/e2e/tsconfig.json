@@ -5,7 +5,7 @@
     "outDir": "dist",
     "tsBuildInfoFile": "dist/tsconfig.tsbuildinfo"
   },
-  "include": ["harness/**/*.ts", "packages/**/*.ts", "sim/**/*.ts"],
+  "include": ["harness/**/*.ts", "packages/**/*.ts", "rig/**/*.ts", "sim/**/*.ts"],
   "references": [
     { "path": "../../packages/api-ws" },
     { "path": "../../packages/client" },
@@ -19,6 +19,7 @@
     { "path": "../../packages/main" },
     { "path": "../../packages/modbus-kit" },
     { "path": "../../packages/plugin-stage" },
+    { "path": "../../packages/rig" },
     { "path": "../../packages/simulator" },
     { "path": "../../packages/unipi" },
     { "path": "../../packages/ws-kit" }
