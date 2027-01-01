@@ -6,9 +6,17 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 
-import { apiId, createKit, millis, type PluginMeta } from '@kapsle/module-sdk';
+import {
+  apiId,
+  createKit,
+  driverId,
+  millis,
+  type PluginMeta,
+  type Value,
+} from '@kapsle/module-sdk';
 import {
   FakeClock,
+  FakeKv,
   FakeLogger,
   FakeMessaging,
   FakePluginRegistry,
@@ -22,7 +30,9 @@ import {
   createExtensionContexts,
   createSessionHost,
   wsExtensionKind,
+  type HostedExtension,
   type HttpRoute,
+  type SessionHost,
   type WsExtension,
   type WsExtensionDescriptor,
 } from '@kapsle/ws-kit';
@@ -102,22 +112,46 @@ export interface InspectorFixture {
   readonly extension: WsExtension;
   readonly registry: FakePluginRegistry;
   readonly log: FakeLogger;
+  /** Holds the api's namespace. */
+  readonly kv: FakeKv;
   get(path: string): Promise<Response>;
   /** The body of `/ui/plugins.json`. */
   list(): Promise<PluginList>;
-  /** A new client that has sent its hello, after the host settled. */
-  connect(): Promise<FakeWireClient>;
+  /**
+   * A new client of the one host, that has sent its hello, after the host settled.
+   *
+   * @param auth what an extension before `inspector` leaves in `session.state.auth`; absent: nothing
+   */
+  connect(auth?: Value): Promise<FakeWireClient>;
+  /** Lets everything queued run; no time passes. */
+  settle(): Promise<void>;
   readonly remove: () => Promise<void>;
 }
 
-/** The extension as an api creates it, not configured. */
+/** Stands in for the `auth` extension: the `auth` of the hello becomes `state.auth` (30 §9.1). */
+const fakeAuth: HostedExtension = {
+  id: 'auth',
+  extension: {
+    onConnection: ({ hello, state }) => {
+      if (hello['auth'] !== undefined) state['auth'] = hello['auth'];
+      return Promise.resolve();
+    },
+  },
+};
+
+/**
+ * The extension as an api creates it, not configured.
+ *
+ * @param stored what is in the api's `kv` namespace
+ */
 export async function createInspectorFixture(
   plugins: readonly PluginFixture[],
+  stored: Readonly<Record<string, Value>> = {},
 ): Promise<InspectorFixture> {
   const dir = await mkdtemp(join(tmpdir(), 'kapsle-inspector-'));
   const remove = (): Promise<void> => rm(dir, { recursive: true, force: true });
   try {
-    return { ...(await build(dir, plugins)), remove };
+    return { ...(await build(dir, plugins, new FakeKv(stored))), remove };
   } catch (error) {
     await remove();
     throw error;
@@ -127,6 +161,7 @@ export async function createInspectorFixture(
 async function build(
   dir: string,
   plugins: readonly PluginFixture[],
+  kv: FakeKv,
 ): Promise<Omit<InspectorFixture, 'remove'>> {
   const rootOf = (root: string, name: string): string => join(dir, root, 'node_modules', name);
   const registry = new FakePluginRegistry();
@@ -146,6 +181,7 @@ async function build(
   const clock = new FakeClock();
   const log = new FakeLogger();
   const messaging = new FakeMessaging(clock);
+  messaging.peer(driverId('kv'), { onRequest: (req) => kv.onRequest(req) });
   const contexts = createExtensionContexts({
     apiId: apiId('ws'),
     publicUrl: 'http://node.example:8401',
@@ -162,24 +198,26 @@ async function build(
     if (route === undefined) throw new Error(`no route for ${path}`);
     return route.handle(new Request(`http://node.example:8401${path}`), { ip: '127.0.0.1' });
   };
-  const connect = async (): Promise<FakeWireClient> => {
-    const host = createSessionHost({
+  const settle = (): Promise<void> => clock.advance(millis(0));
+  let host: SessionHost | undefined;
+  const connect = async (auth?: Value): Promise<FakeWireClient> => {
+    host ??= createSessionHost({
       apiId: apiId('ws'),
       kapsleVersion: '1.2.3',
       messaging,
-      extensions: [hosted],
+      extensions: [fakeAuth, hosted],
       contexts,
       clock,
       log,
     });
     const client = new FakeWireClient(host);
-    client.hello();
-    await clock.advance(millis(0));
+    client.hello(auth === undefined ? {} : { auth });
+    await settle();
     return client;
   };
   const list = async (): Promise<PluginList> =>
     pluginList.parse(await (await get('/ui/plugins.json')).json());
-  return { extension, registry, log, get, list, connect };
+  return { extension, registry, log, kv, get, list, connect, settle };
 }
 
 async function addPlugin(
