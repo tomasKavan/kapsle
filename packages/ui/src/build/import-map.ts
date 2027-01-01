@@ -1,10 +1,12 @@
+import { createHash } from 'node:crypto';
+
 /**
  * The text of the import map's script, exactly as it stands in `index.html` (34-02-03 §6.2).
  *
  * @param urls the URL of each shared library
  */
 export function importMapText(urls: Readonly<Record<string, string>>): string {
-  throw new Error(`NotImplemented: importMapText of ${Object.keys(urls).join(', ')}`);
+  return JSON.stringify({ imports: urls });
 }
 
 /**
@@ -14,5 +16,5 @@ export function importMapText(urls: Readonly<Record<string, string>>): string {
  * @returns `sha256-<base64>`, without the quotes of the policy
  */
 export function inlineScriptHash(text: string): string {
-  throw new Error(`NotImplemented: inlineScriptHash of ${String(text.length)} characters`);
+  return `sha256-${createHash('sha256').update(text, 'utf8').digest('base64')}`;
 }

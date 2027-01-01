@@ -1,4 +1,5 @@
 import js from '@eslint/js';
+import vue from 'eslint-plugin-vue';
 import tseslint from 'typescript-eslint';
 
 /**
@@ -92,7 +93,7 @@ export default tseslint.config(
   },
 
   {
-    files: ['**/*.ts'],
+    files: ['**/*.ts', '**/*.vue'],
     extends: [js.configs.recommended, tseslint.configs.strictTypeChecked],
     languageOptions: {
       parserOptions: {
@@ -128,7 +129,12 @@ export default tseslint.config(
   // only `src/**`, so these files belong to no project and cannot be typechecked.
   // Linted without type information rather than left unlinted.
   {
-    files: ['vitest.config.ts', 'packages/*/vitest.config.ts', 'tests/e2e/vitest.config.ts'],
+    files: [
+      'vitest.config.ts',
+      'packages/*/vitest.config.ts',
+      'packages/*/vite.config.ts',
+      'tests/e2e/vitest.config.ts',
+    ],
     extends: [tseslint.configs.disableTypeChecked],
     languageOptions: { parserOptions: { projectService: false } },
   },
@@ -151,18 +157,32 @@ export default tseslint.config(
 
   // Code outside the tsconfig.json of its package: the preset of ui-sdk runs in Node, the SPA of ui
   // in a browser.
-  ...[
-    { name: 'ui-sdk', dir: 'vite' },
-    { name: 'ui', dir: 'spa' },
-  ].map(({ name, dir }) => ({
-    files: [`packages/${name}/src/${dir}/**/*.ts`],
+  {
+    files: ['packages/ui-sdk/src/vite/**/*.ts'],
     languageOptions: {
       parserOptions: {
         projectService: false,
-        project: `./packages/${name}/tsconfig.typecheck.json`,
+        project: './packages/ui-sdk/tsconfig.typecheck.json',
       },
     },
-  })),
+  },
+  {
+    files: ['packages/ui/src/spa/**/*.ts', 'packages/ui/src/spa/**/*.vue'],
+    languageOptions: {
+      parserOptions: {
+        projectService: false,
+        project: './packages/ui/tsconfig.typecheck.json',
+        extraFileExtensions: ['.vue'],
+      },
+    },
+  },
+
+  // The parser of Vue reads the template and gives the script to the one of TypeScript.
+  {
+    files: ['**/*.vue'],
+    extends: [vue.configs['flat/essential']],
+    languageOptions: { parserOptions: { parser: tseslint.parser } },
+  },
 
   // The runner of `node:test` itself waits for what these calls return.
   {

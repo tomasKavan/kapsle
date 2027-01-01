@@ -19,7 +19,7 @@
   ],
   "scripts": {
     "build": "tsc -b && npm run build:spa",
-    "build:spa": "vue-tsc -p tsconfig.spa.json",
+    "build:spa": "vue-tsc -p tsconfig.spa.json && vite build",
     "clean": "tsc -b --clean"
   },
   "dependencies": {

@@ -4,7 +4,7 @@
 
 ```ts
 
-import type { Plugin as Plugin_2 } from 'vite';
+import { Plugin as Plugin_2 } from 'vite';
 
 // @public
 export type ControlSize = 'md' | 'sm' | 'xs';

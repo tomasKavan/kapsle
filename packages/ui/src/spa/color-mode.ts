@@ -22,5 +22,27 @@ export interface ColorMode {
  * @param show puts the theme on the page
  */
 export function createColorMode(system: SystemColorMode, show: (dark: boolean) => void): ColorMode {
-  throw new Error(`NotImplemented: createColorMode over ${typeof system} and ${typeof show}`);
+  let choice: ColorModeChoice = 'auto';
+  let shown: boolean | undefined;
+
+  const update = (): void => {
+    const dark = choice === 'auto' ? system.isDark() : choice === 'dark';
+    if (dark === shown) return;
+    shown = dark;
+    show(dark);
+  };
+
+  const stop = system.onChange(update);
+  update();
+
+  return {
+    get choice() {
+      return choice;
+    },
+    choose(next) {
+      choice = next;
+      update();
+    },
+    stop,
+  };
 }

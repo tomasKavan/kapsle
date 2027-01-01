@@ -6,6 +6,8 @@
     "noEmit": true,
     "composite": false,
     "incremental": false,
+    // Nothing is declared from here, and the code of a `.vue` file cannot meet it.
+    "isolatedDeclarations": false,
     "module": "ESNext",
     "moduleResolution": "bundler",
     "lib": ["ES2023", "DOM", "DOM.Iterable"],
