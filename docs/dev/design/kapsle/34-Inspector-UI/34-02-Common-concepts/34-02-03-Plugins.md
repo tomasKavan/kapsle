@@ -70,7 +70,7 @@ interface InspectorAppDescriptor extends InspectorPluginDescriptor {
 
 | Kind | `for` | Descriptor |
 |---|---|---|
-| `inspector-driver` | a `driverTypeName` (05 §5) | `InspectorPluginDescriptor` |
+| `inspector-driver` | a `driverTypeName` (05 §5), or `*` | `InspectorPluginDescriptor` |
 | `inspector-app` | — | `InspectorAppDescriptor` |
 | `inspector-config` | a module type, an app id or a ws-extension id | `InspectorConfigDescriptor` |
 | `inspector-extension` | a ws-extension id | `InspectorPluginDescriptor` |
@@ -80,6 +80,13 @@ An id is unique only within its kind (04 §4), so an `inspector-config` names th
 ```ts
 { for: 'auth', forKind: 'driver',       … }      // the entry  drivers.auth = { type: auth }
 { for: 'auth', forKind: 'ws-extension', … }      // the item   extensions: [{ use: auth }]
+```
+
+`*` is every driver type without a view of its own. It is the target of the built-in `generic` view, so another plugin with `*` is not used (§7). No driver type is named `*`: a plugin package's ids have a namespace (04 §4).
+
+```ts
+{ for: 'dali', … }      // dali1
+{ for: '*',    … }      // generic: every driver whose type no used plugin names
 ```
 
 ```ts
