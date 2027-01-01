@@ -2,7 +2,8 @@
 //
 //   node scripts/ci/dependencies.mjs <base-sha> <head-sha>      reads PR_BODY
 //
-//   1. every added package (direct or transitive) has a license from ALLOWED
+//   1. every added package (direct or transitive) has a license from ALLOWED,
+//      or is a checked version in EXCEPTIONS
 //   2. `npm audit` reports no high or critical advisory for an added package
 //   3. every dependency added to a package.json has a line in the PR body, section
 //      "## Dependencies":   - <name> — <why> — <license> — last release <YYYY-MM>
@@ -19,7 +20,17 @@ export const ALLOWED = [
   'BlueOak-1.0.0',
   'Python-2.0',
   'MPL-2.0',
+  'CC0-1.0',
 ];
+
+/**
+ * Packages whose npm metadata names no license: `name@version` → the license at their source.
+ * Only this exact version passes; another one is checked by a person first.
+ */
+export const EXCEPTIONS = new Map([
+  ['vaul-vue@0.4.1', 'MIT'], // https://github.com/unovue/vaul-vue/blob/main/LICENSE
+]);
+
 const DEP_KEYS = ['dependencies', 'devDependencies', 'optionalDependencies', 'peerDependencies'];
 
 /** SPDX expression: `A OR B` needs one allowed side, `A AND B` needs both. */
@@ -61,7 +72,7 @@ export function addedDirect(basePkg, headPkg) {
 
 export function checkLicenses(added) {
   return [...added]
-    .filter(([, license]) => !licenseAllowed(license))
+    .filter(([id, license]) => !licenseAllowed(license ?? EXCEPTIONS.get(id)))
     .map(
       ([id, license]) => `${id} has license ${license ?? 'unknown'}, not in ${ALLOWED.join(', ')}`,
     );
