@@ -9,6 +9,7 @@ import {
   SystemClock,
   type DriverId,
   type InstanceContext,
+  type PluginRegistry,
 } from '@kapsle/module-sdk';
 import { fakeContext, FakeLogger, FakePluginRegistry } from '@kapsle/module-sdk/testing';
 import { ws, type WsKit } from '@kapsle/ws-kit';
@@ -22,7 +23,7 @@ export interface WsApiSetup {
   /** `drivers:`; `d1` by default. */
   readonly links?: readonly DriverId[];
   /** The registry the extensions of `config` are resolved from. */
-  readonly plugins?: FakePluginRegistry;
+  readonly plugins?: PluginRegistry;
   /** `ctx.stateDir`; `runtimeDir` by default. The api writes there (33 §9). */
   readonly stateDir?: string;
 }
@@ -64,7 +65,8 @@ export async function createWsApi(setup: WsApiSetup): Promise<WsApi> {
     createKit<WsKit>('api', { hostKits: { driver: {}, api: { ws } }, plugins }),
   );
   const ctx: InstanceContext = {
-    ...fakeContext({ plugins, stateDir }),
+    ...fakeContext({ stateDir }),
+    plugins,
     id: apiId('ws'),
     type: 'ws',
     clock: new SystemClock(),
