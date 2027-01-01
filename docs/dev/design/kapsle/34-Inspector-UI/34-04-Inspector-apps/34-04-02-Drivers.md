@@ -55,7 +55,7 @@ Every driver instance in `main:instances` (03 §2.3), plus every left-out driver
 
 ## 4. Driver views
 
-- **Which view:** the `inspector-driver` whose `for` is the driver's `driverTypeName`; else the generic view (34-03-01). A plugin that fails to load falls back to the generic view, with a notice (34 §4.1).
+- **Which view:** the `inspector-driver` whose `for` is the driver's `driverTypeName`; else the one with `*`, the generic view (34-03-01, 34-02-03 §3). A plugin that fails to load falls back to the generic view, with a notice (34 §4.1).
 - **Routes:** the Drivers app adds the plugin's routes under `/ui/apps/drivers/<driverId>/` when its driver is first opened (34-02-03 §9).
 - **Background:** at startup, for each relayed driver whose plugin has `background`, the Drivers app imports it and runs it with that driver's `DriverHost` — once per driver; cleanup when the driver leaves `$links` or its type changes.
 - **Host:** the Drivers app wraps its own `AppHost` for each driver: notifications get the driver id as `origin` and a `to` into its view, data a prefix of its own (34-02-03 §5, §10).
@@ -81,7 +81,7 @@ Tier 1 (basics/03), logic only — no DOM — against fixture `main` readings an
 
 - Rows: `main`, `kv` and a left-out entry appear; `kv` cannot be opened; a left-out entry opens its Config entry.
 - Status: each condition of §3.2 gives its word; problems sort first.
-- Views: `background` runs once per driver of a type and is cleaned up when the driver leaves `$links`.
+- Views: a driver gets the plugin of its type, and the one with `*` only when there is none; `background` runs once per driver of a type and is cleaned up when the driver leaves `$links`.
 - Notifications: down and degraded raise one sticky each, cancelled on recovery; counts follow on the menu item and the row.
 - Restart is offered for every driver but `main`, and asks for confirmation.
 

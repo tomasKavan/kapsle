@@ -2,7 +2,7 @@
 
 ## 1. Scope
 
-The built-in `inspector-driver` (34 §4.1): what the Drivers app shows for a driver-kit driver that has no Inspector view of its own. Everything comes from the driver's introspection (09 §4) and the `main` driver's readings (03 §2.3); it knows no kind. A driver plugin may embed its endpoint table (§9).
+The built-in `inspector-driver` `generic`, with `for: '*'` (34 §4.1, 34-02-03 §3): what the Drivers app shows for a driver-kit driver that has no Inspector view of its own. Everything comes from the driver's introspection (09 §4) and the `main` driver's readings (03 §2.3); it knows no kind. A driver plugin may embed its endpoint table (§9).
 
 Wireframes: [driver](34-03-01-Generic.html), [device](34-03-01-Generic-device.html).
 

@@ -89,9 +89,9 @@ Everything the Inspector shows is a module of one of four plugin kinds, owned by
 
 | Kind | Built-in | Chosen by | Shown |
 |---|---|---|---|
-| `inspector-driver` | `generic` | the driver's `driverTypeName` | in the Drivers app, for that driver |
+| `inspector-driver` | `generic`, for every driver without a view of its own | the driver's `driverTypeName` | in the Drivers app, for that driver |
 | `inspector-app` | Overview, Drivers, Logs, Config, Plugins, Console; Access (ships with `driver-auth`) | the user | in the main menu |
-| `inspector-config` | `generic` — a form from the schema (06 §4) | module type, app id or ws-extension id | in Config, for that entry |
+| `inspector-config` | no plugin: the generic form, drawn from the schema (06 §4), is a part of the Config app | module type, app id or ws-extension id | in Config, for that entry |
 | `inspector-extension` | — | a ws-extension id in the api's list | no screen of its own: hooks and slots (§4.4) |
 
 - **Two plugins for one target** (two `inspector-driver`s for `dali`): the one of a built-in package is used; without one, none is, and the target falls back as below. The Inspector shows a notice, and the packages stay `active` (34-02-03 §7).
