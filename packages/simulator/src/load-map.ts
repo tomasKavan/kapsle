@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { modbusAddress } from './modbus-address.js';
 import type { MapItem, Space, UnitMap } from './unit-map.js';
 
-/** Which unit to build: `map` as in simulator/03 §1, e.g. `patron/Patron_M527`. */
+/** Which unit to build: `map` as in simulator/03 §1, e.g. `patron/Patron_M527` or `neuron/Neuron_L533`. */
 export interface MapRef {
   readonly map: string;
   /** Default 1. */
@@ -76,6 +76,7 @@ function filesOf({ map, section = 1 }: MapRef): readonly (readonly [Space, strin
   ];
 
   if (family === 'patron') return numbered('section');
+  if (family === 'neuron') throw new Error('NotImplemented: the maps of the Neuron');
   if (family === 'extensions') return numbered('group');
   if (family === 'accessories' && section === 1) {
     return [
