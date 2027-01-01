@@ -1,0 +1,108 @@
+# A run of the hardware rig: docs/dev/design/test-rig/03-Runs.md §2-§3.
+#
+# It works in the private repository `kapsle-rig`, as .github/workflows/rig.yml; the maintainer
+# copies it there. It only checks out `kapsle` and calls `scripts/rig`.
+#
+# `kapsle-rig` needs:
+#   variable  RIG_CLIENT_ID             client ID of the GitHub App `kapsle-rig`
+#   secret    RIG_PRIVATE_KEY           its private key
+#   secret    CLAUDE_CODE_OAUTH_TOKEN   for the Analyst
+#   variable  AGENT_MODEL               optional: the model of the Analyst
+#   variable  AGENTS_PAUSED             optional: `true` skips the Analyst; a Bug then has two sections
+#
+# Artifacts, both private: `rig-archive` (rig.tar.gz, from `build`) and `rig-results` (the folder
+# that rig.ts writes, from `rig`).
+name: rig
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: A commit or a branch of kapsle
+        required: true
+        default: main
+      suite:
+        description: full, soak, or files with commas between them, as rig05,rig06
+        required: true
+        default: full
+      dut:
+        description: MC.02 or MC.03; empty for both
+        default: ''
+
+jobs:
+  build:
+    name: build
+    runs-on: ubuntu-latest
+    env:
+      ARCHIVE: rig.tar.gz
+    steps:
+      - name: Build the archive
+        id: build
+        run: |
+          echo 'NotImplemented: npm run rig:build' >&2
+          exit 1
+
+  rig:
+    name: rig
+    needs: build
+    runs-on: [self-hosted, rig]
+    # Below the working folder, which this runner keeps from run to run.
+    env:
+      ARCHIVE: rig.tar.gz
+      # the unpacked archive
+      ROOT: rig-root
+      RESULTS: rig-results
+    steps:
+      - name: Remove the files of an earlier run
+        id: clean
+        run: |
+          echo 'NotImplemented: clean' >&2
+          exit 1
+      - name: Unpack the archive
+        id: unpack
+        run: |
+          echo 'NotImplemented: unpack' >&2
+          exit 1
+      - name: Run the tests
+        id: tests
+        env:
+          SUITE: ${{ inputs.suite }}
+          DUT: ${{ inputs.dut }}
+        run: |
+          echo 'NotImplemented: scripts/rig/rig.ts' >&2
+          exit 1
+
+  report:
+    name: report
+    needs: rig
+    runs-on: ubuntu-latest
+    env:
+      # below the checkout of `kapsle`, so the Analyst can read them
+      RESULTS: rig-results
+      # what the Analyst leaves for `post`
+      ANALYSIS: rig-analysis.json
+    steps:
+      # Outputs: bug, commit, last-green (scripts/rig/report.ts).
+      - name: Is a Bug due
+        id: plan
+        run: |
+          echo 'NotImplemented: scripts/rig/report.ts plan' >&2
+          exit 1
+      # Becomes a call of ./.github/actions/agent-run, with the output `answer`.
+      - name: The Analyst
+        id: analyst
+        run: |
+          echo 'NotImplemented: the Analyst' >&2
+          exit 1
+      - name: Keep the answer of the Analyst
+        id: answer
+        env:
+          ANSWER: ${{ steps.analyst.outputs.answer }}
+        run: |
+          echo 'NotImplemented: ANSWER into the file ANALYSIS' >&2
+          exit 1
+      - name: Set the status, needs-rig and the Bugs
+        id: post
+        run: |
+          echo 'NotImplemented: scripts/rig/report.ts post' >&2
+          exit 1

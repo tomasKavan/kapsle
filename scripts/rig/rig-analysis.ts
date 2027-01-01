@@ -32,7 +32,8 @@ export interface Analysis {
   readonly causes: readonly AnalysedCause[];
 }
 
-const AnalysisFile = z.object({
+/** The check of an `Analysis`. The Analyst gets it as a JSON schema (`analysis-schema.ts`). */
+export const AnalysisFile: z.ZodType<Analysis> = z.object({
   causes: z.array(
     z.object({
       title: z.string(),
