@@ -1,0 +1,22 @@
+{
+  // For the tests: vitest `typecheck` and eslint. `tsconfig.json` leaves them out, because
+  // importing `vitest` loads the Node types and would hide a use of a Node API. CI tests without a
+  // build, so our packages resolve to their source, the same as the alias in vitest.config.ts.
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "composite": false,
+    "incremental": false,
+    "tsBuildInfoFile": null,
+    "rootDir": "..",
+    "types": ["node"],
+    "paths": {
+      "@kapsle/client": ["../client/src/index.ts"],
+      "@kapsle/client/testing": ["../client/src/testing/index.ts"],
+      "@kapsle/module-sdk": ["../module-sdk/src/index.ts"]
+    }
+  },
+  "include": ["src/**/*.ts"],
+  "exclude": [],
+  "references": []
+}

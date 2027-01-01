@@ -133,21 +133,21 @@ export default tseslint.config(
     languageOptions: { parserOptions: { projectService: false } },
   },
 
-  // The tests and contract suites of `client` are outside its tsconfig.json, which must not see
-  // the Node types.
-  {
+  // The tests and contract suites of the browser packages are outside their tsconfig.json, which
+  // must not see the Node types.
+  ...['client', 'ui-sdk'].map((name) => ({
     files: [
-      'packages/client/src/**/*.test.ts',
-      'packages/client/src/**/*.test-d.ts',
-      'packages/client/src/testing/contract/**/*.ts',
+      `packages/${name}/src/**/*.test.ts`,
+      `packages/${name}/src/**/*.test-d.ts`,
+      `packages/${name}/src/testing/contract/**/*.ts`,
     ],
     languageOptions: {
       parserOptions: {
         projectService: false,
-        project: './packages/client/tsconfig.typecheck.json',
+        project: `./packages/${name}/tsconfig.typecheck.json`,
       },
     },
-  },
+  })),
 
   // The runner of `node:test` itself waits for what these calls return.
   {

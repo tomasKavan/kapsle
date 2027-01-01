@@ -50,6 +50,9 @@
       "path": "packages/ui-sdk"
     },
     {
+      "path": "packages/ui-sdk/tsconfig.contract.json"
+    },
+    {
       "path": "packages/plugin-stage"
     },
     {

@@ -4,8 +4,240 @@
 
 ```ts
 
+import { checkValue } from '@kapsle/client';
+import type { Component } from 'vue';
+import { Control } from '@kapsle/client';
+import type { DriverId } from '@kapsle/module-sdk';
+import type { DriverKitIntrospection } from '@kapsle/module-sdk';
+import { Issue } from '@kapsle/client';
+import { KapsleClient } from '@kapsle/client';
+import { LocalizedText } from '@kapsle/client';
+import type { ProofNeed } from '@kapsle/client';
+import type { Ref } from 'vue';
+import { Value } from '@kapsle/client';
+import { ValueSchema } from '@kapsle/client';
+import type { WireProof } from '@kapsle/client';
+
+// @public
+export interface AppHost<C = unknown> extends InspectorHost {
+    readonly instance: {
+        readonly id: string;
+        readonly label: LocalizedText;
+        readonly config: C;
+    };
+    readonly menu: {
+        setLabel(text: LocalizedText): void;
+    };
+    readonly nav: {
+        to(path: string): void;
+    };
+    readonly page?: PageHost;
+}
+
+// @public
+export interface AppRoute {
+    // (undocumented)
+    readonly children?: readonly AppRoute[];
+    readonly component: () => Promise<VueComponent>;
+    // (undocumented)
+    readonly name?: string;
+    readonly path: string;
+}
+
+export { checkValue }
+
+// @public
+export interface ConfirmRequest {
+    // (undocumented)
+    readonly body?: LocalizedText;
+    // (undocumented)
+    readonly confirmLabel?: LocalizedText;
+    readonly details?: readonly {
+        readonly label: LocalizedText;
+        readonly value: string;
+    }[];
+    // (undocumented)
+    readonly title: LocalizedText;
+    readonly tone?: Tone;
+}
+
+export { Control }
+
+// @public
+export interface DataScope {
+    get(key: string): Promise<Value | undefined>;
+    list(prefix?: string): Promise<readonly string[]>;
+    // (undocumented)
+    remove(key: string): Promise<void>;
+    // (undocumented)
+    set(key: string, value: Value): Promise<void>;
+}
+
+// @public
+export interface DriverHost extends InspectorHost {
+    // (undocumented)
+    readonly driverId: DriverId;
+    readonly introspection: Ref<DriverKitIntrospection>;
+    readonly nav: {
+        to(path: string): void;
+    };
+    readonly page?: PageHost;
+}
+
+// @public
+export interface ExtensionHost {
+    readonly client?: KapsleClient;
+    // (undocumented)
+    notify: InspectorHost['notify'];
+    // (undocumented)
+    t: InspectorHost['t'];
+}
+
+// @public
+export interface InspectorAppModule<C = unknown> {
+    background?(host: AppHost<C>): void | (() => void);
+    // (undocumented)
+    readonly routes: readonly AppRoute[];
+}
+
+// @public
+export interface InspectorConfigModule {
+    readonly component: () => Promise<VueComponent>;
+}
+
+// @public
+export interface InspectorDriverModule {
+    background?(host: DriverHost): void | (() => void);
+    readonly routes: readonly AppRoute[];
+}
+
+// @public
+export interface InspectorExtensionModule {
+    hello?(out: Record<string, Value>): void;
+    // (undocumented)
+    onClose?(code: number, host: ExtensionHost): void;
+    // (undocumented)
+    onControl?(msg: Control, host: ExtensionHost): void;
+    proof?(req: ProofRequest, host: ExtensionHost): Promise<Proof>;
+    // (undocumented)
+    readonly slots?: {
+        readonly user?: () => Promise<VueComponent>;
+        readonly settings?: readonly SettingItem[];
+    };
+}
+
+// @public
+export interface InspectorHost {
+    can(address: string, op: 'read' | 'write' | 'call'): boolean;
+    readonly client: KapsleClient;
+    // (undocumented)
+    confirm(req: ConfirmRequest): Promise<boolean>;
+    readonly data: {
+        readonly user: DataScope;
+        readonly shared: DataScope;
+    };
+    // (undocumented)
+    notify(n: NotificationSpec): NotificationHandle;
+    t(text: LocalizedText): string;
+}
+
+export { Issue }
+
+export { KapsleClient }
+
+export { LocalizedText }
+
+// @public
+export interface NotificationHandle {
+    // (undocumented)
+    cancel(): void;
+    readonly result: Promise<string | null>;
+    update(patch: Partial<NotificationSpec>): void;
+}
+
+// @public
+export interface NotificationSpec {
+    readonly actions?: readonly {
+        readonly id: string;
+        readonly label: LocalizedText;
+        readonly primary?: true;
+    }[];
+    // (undocumented)
+    readonly body?: LocalizedText;
+    // (undocumented)
+    readonly mode: 'flash' | 'confirm' | 'sticky';
+    readonly origin?: LocalizedText;
+    readonly progress?: number | 'spinner';
+    // (undocumented)
+    readonly title: LocalizedText;
+    readonly to?: string;
+    // (undocumented)
+    readonly tone: Tone;
+}
+
 // @public
 export const packageName: string;
+
+// @public
+export interface PageAction {
+    // (undocumented)
+    readonly icon?: string;
+    // (undocumented)
+    readonly id: string;
+    // (undocumented)
+    readonly label: LocalizedText;
+    // (undocumented)
+    readonly primary?: true;
+    // (undocumented)
+    run(): void;
+}
+
+// @public
+export interface PageHost {
+    actions(items: readonly PageAction[]): void;
+    banner(b: {
+        readonly tone: Tone;
+        readonly text: LocalizedText;
+        readonly action?: PageAction;
+    }): {
+        cancel(): void;
+    };
+    // (undocumented)
+    crumbs(items: readonly {
+        readonly label: LocalizedText;
+        readonly to?: string;
+    }[]): void;
+    // (undocumented)
+    title(text: LocalizedText): void;
+}
+
+// @public
+export type Proof = WireProof;
+
+// @public
+export type ProofRequest = ProofNeed;
+
+// @public
+export interface SettingItem {
+    apply(value: Value, host: ExtensionHost): void;
+    // (undocumented)
+    readonly default: Value;
+    // (undocumented)
+    readonly key: string;
+    // (undocumented)
+    readonly label: LocalizedText;
+    readonly type: ValueSchema;
+}
+
+// @public
+export type Tone = 'primary' | 'success' | 'warning' | 'error' | 'info' | 'neutral';
+
+export { Value }
+
+export { ValueSchema }
+
+// @public
+export type VueComponent = Component;
 
 // (No @packageDocumentation comment for this package)
 
