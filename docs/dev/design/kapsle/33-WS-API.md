@@ -400,7 +400,7 @@ interface ApiAddressDecl {
   readonly pattern: string;                         // '$ext.inspector.user.*' — a trailing '*' matches one or more segments
   readonly methods: readonly ('GET' | 'SET' | 'CALL' | 'SUBSCRIBE')[];
   readonly access?: { readonly read?: Privilege; readonly write?: Privilege; readonly call?: Privilege };   // 09 §3.2; absent ⇒ its defaults
-  readonly self?: true;                             // serves only the caller's own data: any signed-in user, no grant (30 §5.3)
+  readonly self?: true;                             // serves only the caller's own data: any signed-in principal, no grant (30 §5.3)
 }
 interface ApiRequestCtx { readonly session: Session; readonly msg: WireRequest; refuse(error: { kind: string; code: string; detail?: string }): never }
 

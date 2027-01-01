@@ -416,7 +416,17 @@ Message framing is 33's; the content below is binding.
 Close codes 4401, 4403, 4408 and 4410 are 33 §2's list.
 
 - On `auth_ok` it calls `grantsOf` and keeps the grants, the level and `sid` in `session.state.auth` for `acl`; `changes` keeps them current.
-- Other extensions read the user from `session.state.auth` too — the Inspector's user data (34 §5). They are listed after `auth`; without `auth` the key is absent.
+- Other extensions read the principal from `session.state.auth` too — the Inspector's user data (34 §5). They are listed after `auth`; without `auth` the key is absent. `ui` does not import `driver-auth`: it checks that the value has a string `principal`, and uses nothing else of it.
+
+```ts
+// @kapsle/driver-auth — the type of `session.state.auth` (33 §7)
+interface AuthState {
+  readonly principal: string;          // 'user:u-42', 'node:garden', 'client:wall' — §2
+  readonly grants: readonly Grant[];   // §5.2
+  readonly level: 'l1' | 'l2';         // §8.1
+  readonly sid: string;
+}
+```
 
 ### 9.2. `acl`
 
