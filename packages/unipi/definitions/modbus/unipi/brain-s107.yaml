@@ -1,11 +1,11 @@
-# Section 1 of a Patron with board code 00.
+# Section 1 of a Patron or a Neuron with board code 00.
 # Addresses: the vendor map of Patron_S107, section 1. AI and AO mode codes: research/02 §4.5.
 schema: 1
 id: modbus/unipi/brain-s107
 transport: modbus
 vendor: unipi
 device: brain-s107
-name: Patron 4DI 4DO 1AI 1AO board
+name: Unipi 4DI 4DO 1AI 1AO board
 handshake: unipi.handshake
 identifies: { boardCodes: ['00'] }
 census: { di: 4, do: 4, ai: 1, ao: 1 }

@@ -1,11 +1,11 @@
-# A section 2 or 3 of a Patron with board code 08.
+# A section 2 or 3 of a Patron or a Neuron with board code 08.
 # Addresses: the vendor map of Patron_M207, section 2.
 schema: 1
 id: modbus/unipi/board-16di14ro
 transport: modbus
 vendor: unipi
 device: board-16di14ro
-name: Patron 16DI 14RO board
+name: Unipi 16DI 14RO board
 handshake: unipi.handshake
 identifies: { boardCodes: ['08'] }
 census: { di: 16, ro: 14 }
