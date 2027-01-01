@@ -1,3 +1,4 @@
+import { checkRig, type ResetStep } from './check-rig.js';
 import type { DaliController } from './dali-controller.js';
 import type { DutName } from './dut-name.js';
 import { dutOf } from './dut-of.js';
@@ -41,7 +42,11 @@ class WiredRig implements Rig {
     this.#deps = deps;
   }
 
-  async use(dut: DutName): Promise<void> {
+  use(dut: DutName): Promise<void> {
+    return this.#use(dut, (name, on) => this.#deps.io.relay(name, on));
+  }
+
+  async #use(dut: DutName, relay: HostIo['relay']): Promise<void> {
     const { ssh, bootDeadlineMs = BOOT_DEADLINE_MS } = this.#deps;
     const other = dut === 'MC.02' ? 'MC.03' : 'MC.02';
     const cuts = this.#feeds(other);
@@ -49,8 +54,8 @@ class WiredRig implements Rig {
 
     this.#used = undefined;
     await shutDown(ssh, other);
-    for (const contact of cuts) await this.#close(contact, false);
-    for (const contact of feeds) await this.#close(contact, true);
+    for (const contact of cuts) await close(contact, false, relay);
+    for (const contact of feeds) await close(contact, true, relay);
     this.#used = { dut, cuts };
 
     if (!(await answers(ssh, dut, bootDeadlineMs))) {
@@ -113,15 +118,30 @@ class WiredRig implements Rig {
   }
 
   selfCheck(): Promise<SelfCheck> {
-    return Promise.reject(new Error('NotImplemented: selfCheck'));
+    const { io, ssh } = this.#deps;
+    return checkRig(this.#file, {
+      rig: this,
+      io,
+      ssh,
+      use: (dut, relay) => this.#use(dut, relay),
+      resetSteps: () => this.#resetSteps(),
+    });
   }
 
   async reset(): Promise<void> {
+    for (const { run } of this.#resetSteps()) await run();
+  }
+
+  #resetSteps(): readonly ResetStep[] {
+    const { io } = this.#deps;
     const kept = this.#used?.cuts.map(({ relay }) => relay) ?? [];
-    for (const relay of HOST_RELAYS) {
-      if (!kept.includes(relay)) await this.#deps.io.relay(relay, false);
-    }
-    await this.#deps.io.analogOut(HOST_ANALOG_OUT, 0);
+    return [
+      ...HOST_RELAYS.filter((relay) => !kept.includes(relay)).map((relay) => ({
+        output: relay,
+        run: () => io.relay(relay, false),
+      })),
+      { output: HOST_ANALOG_OUT, run: () => io.analogOut(HOST_ANALOG_OUT, 0) },
+    ];
   }
 
   #inUse(): DutName {
@@ -145,9 +165,13 @@ class WiredRig implements Rig {
     return contactOf(contact);
   }
 
-  async #close({ relay, closedWhen }: RelayContact, closed: boolean): Promise<void> {
-    await this.#deps.io.relay(relay, closed === closedWhen);
+  #close(contact: RelayContact, closed: boolean): Promise<void> {
+    return close(contact, closed, (name, on) => this.#deps.io.relay(name, on));
   }
+}
+
+function close(contact: RelayContact, closed: boolean, relay: HostIo['relay']): Promise<void> {
+  return relay(contact.relay, closed === contact.closedWhen);
 }
 
 function refused(message: string): RigError {

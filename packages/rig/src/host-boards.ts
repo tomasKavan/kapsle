@@ -8,5 +8,8 @@ export const HOST_RELAYS: readonly Name[] = HOST_BOARDS.flatMap((board) =>
   Array.from({ length: 8 }, (_, i) => `${board}.RO.0${String(i + 1)}`),
 );
 
+/** One input of the analog chip of the host (test-rig/02 §2). */
+export const HOST_ANALOG_IN: Name = 'MC.01.AI.01';
+
 /** The only analog output of the host. */
 export const HOST_ANALOG_OUT: Name = 'MC.01.AO.01';
