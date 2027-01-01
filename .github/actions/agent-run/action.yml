@@ -27,7 +27,7 @@ inputs:
     required: true
   max-turns:
     description: Turn limit of the job
-    default: '90'
+    default: '150'
   model:
     description: Model of the job
     default: claude-opus-5-6
