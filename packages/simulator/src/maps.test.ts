@@ -24,6 +24,12 @@ const SUPPORTED: readonly (readonly [map: string, section: number])[] = (
     ['patron/Patron_S117', 1],
     ['patron/Patron_S167', 1],
     ['patron/Patron_S207', 1],
+    ['neuron/Neuron_S103', 1],
+    ['neuron/Neuron_M203', 2],
+    ['neuron/Neuron_M523', 2],
+    ['neuron/Neuron_L203', 3],
+    ['neuron/Neuron_L523', 3],
+    ['neuron/Neuron_L533', 3],
     ['extensions/Extension_xS11', 1],
     ['extensions/Extension_xS51', 1],
     ['extensions/Extension_xG18', 1],
@@ -279,7 +285,15 @@ describe('vendor maps', () => {
     }
   });
 
-  it('[03 §1] IAQ: `InputRegisters` are input registers, `Registers` holding registers', () => {
+  it('[03 §4] a section that a Neuron does not have throws', () => {
+    const map = 'neuron/Neuron_S103';
+
+    // The first load must work, or the one below would pass for any error.
+    expect(loadMap({ map, section: 1 }).items).not.toHaveLength(0);
+    expect(() => loadMap({ map, section: 2 })).toThrow();
+  });
+
+  it('[03 §1] IAQ:`InputRegisters` are input registers, `Registers` holding registers', () => {
     const unit = createUnit(loadMap({ map: 'accessories/Accessory_IAQ' }));
 
     expect(unit.read('input', modbusAddress(0))).toBe(0);
