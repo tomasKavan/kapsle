@@ -13,6 +13,9 @@ export interface Calibration {
 }
 
 // @public
+export function createDutSsh(logins: Readonly<Record<DutName, SshLogin>>): DutSsh;
+
+// @public
 export function createHostIo(deps?: HostIoDeps): HostIo;
 
 // @public
@@ -175,6 +178,9 @@ export type SelfCheckFailure =
 
 // @public
 export type Signal = 'DI' | 'RO' | 'DO' | 'AI' | 'AO';
+
+// @public
+export type SshLogin = Pick<DutEntry, 'host' | 'ssh'>;
 
 // @public
 export type SshResult = {

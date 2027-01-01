@@ -64,6 +64,12 @@ e2e(config, (test) => {
   });
 });
 `,
+  // without a rig01 every suite is refused
+  [`${RIG}/rig01-archive.test.ts`]: `
+import { test } from 'vitest';
+
+test('nothing', () => {});
+`,
   [`${RIG}/baseline.json`]: '{ "idleCpuPct": { "value": 6.0, "worse": 1.25 } }\n',
   [`${RIG}/data/deeper.txt`]: 'not a test\n',
 };
@@ -311,6 +317,22 @@ describe.skipIf(inject('packagesTarget') !== 'debian-13')('the archive of a rig 
         expect(`${stdout}${stderr}`).toContain(
           "KAPSLE_RIG_DUT must be MC.02 or MC.03, it is 'MC.09'",
         );
+      },
+    );
+
+    test(
+      '[test-rig/03 §3] the command of the job `rig` starts there, and refuses an unknown suite',
+      RUN,
+      async () => {
+        const script =
+          'cd /root/rig && node scripts/rig/rig.ts --suite nope /root/results; code=$?; ls /root/results; exit $code';
+
+        const ended = await box?.try(['sh', '-c', script]);
+
+        expect(ended?.code, ended?.stderr).toBe(2);
+        expect(ended?.stderr).toContain('nope');
+        // refused: no results were written
+        expect(ended?.stdout).toBe('');
       },
     );
   });
