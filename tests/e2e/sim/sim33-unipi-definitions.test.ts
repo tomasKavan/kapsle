@@ -399,14 +399,15 @@ async function start(def: UnresolvedDefinition, { map, section }: Section) {
     createKit('modbus-handshake', { definition: handshakeKind }),
   );
   plugins.add('modbus-handshake', handshake.name, handshake);
-  // So that a deadline of a request means the same to the engine.
-  await ctx.clock.advance(clock.now());
+  /** Moves the clock of the requests to the engine's, so that a deadline means the same to both. */
+  const syncClock = () => ctx.clock.advance(millis(clock.now() - ctx.clock.now()));
+  await syncClock();
 
   const kit = createDriverKit(ctx);
   const hw = createHwModbusKit(kit, transport, { clock, calendar, log, plugins });
   const loaded = await hw.resolveDefinition(def);
   if (!loaded.ok) throw new Error(`${def.id}: ${JSON.stringify(loaded.issues)}`);
-  return { sim, transport, ctx, kit, hw, resolved: loaded.value };
+  return { sim, transport, ctx, syncClock, kit, hw, resolved: loaded.value };
 }
 
 /** Leaf paths of one field, as {@link NAMES} writes them. */
@@ -471,7 +472,7 @@ function nameOf(
 
 /** A definition bound and scanning on one section, seen through the API and the simulator. */
 async function bound(def: UnresolvedDefinition, at: Section) {
-  const { sim, ctx, kit, hw, resolved } = await start(def, at);
+  const { sim, ctx, syncClock, kit, hw, resolved } = await start(def, at);
   const rates = { fast: millis(50), medium: millis(50), slow: millis(50) };
   const binding = hw.bindDefinition(at.section, resolved, rates, { en: 'Unit' });
   onTestFinished(() => {
@@ -485,12 +486,15 @@ async function bound(def: UnresolvedDefinition, at: Section) {
   const written = new Map<string, number | boolean>();
   unit.onWrite((name, value) => written.set(name, value));
 
-  const request = (verb: Method, to: string, payload?: Value) =>
-    ctx.messaging.request({
+  const request = async (verb: Method, to: string, payload?: Value) => {
+    // The engine's clock runs on by itself: a late request would have no time left.
+    await syncClock();
+    return ctx.messaging.request({
       address: address(driverId('self'), tail(to)),
       method: verb,
       ...(payload === undefined ? {} : { payload }),
     });
+  };
   const where = `${def.id} on ${at.map}`;
   /** Waits until a `GET` answers `wanted`: a value set in the sim arrives with a scan. */
   const get = (to: string, wanted: unknown) =>

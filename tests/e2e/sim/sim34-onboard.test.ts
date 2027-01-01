@@ -17,6 +17,7 @@ import {
   address,
   createKit,
   driverId,
+  millis,
   tail,
   Values,
   type Method,
@@ -193,8 +194,9 @@ async function daemon(dir: string, home: string, runtime: string, autogen: unkno
 async function started({ manual }: Pick<Awaited<ReturnType<typeof controller>>, 'manual'>) {
   const base = await unipiContext();
   const clock = new RunningClock();
-  // So that a deadline of a request means the same to the engine.
-  await base.clock.advance(clock.now());
+  /** Moves the clock of the requests to the engine's, so that a deadline means the same to both. */
+  const syncClock = () => base.clock.advance(millis(clock.now() - base.clock.now()));
+  await syncClock();
   const kit = createKit<OnboardKit>('driver', {
     hostKits: {
       driver: {
@@ -212,12 +214,15 @@ async function started({ manual }: Pick<Awaited<ReturnType<typeof controller>>, 
   onTestFinished(() => driver.stop());
   await driver.start();
 
-  const request = (verb: Method, at: string, payload?: Value) =>
-    base.messaging.request({
+  const request = async (verb: Method, at: string, payload?: Value) => {
+    // The engine's clock runs on by itself: a late request would have no time left.
+    await syncClock();
+    return base.messaging.request({
       address: address(driverId('self'), tail(at)),
       method: verb,
       ...(payload === undefined ? {} : { payload }),
     });
+  };
   const reads = (at: string, body: unknown) =>
     vi.waitFor(async () => {
       expect(await request('GET', at)).toMatchObject({ ok: true, body });
