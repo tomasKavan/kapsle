@@ -10,6 +10,7 @@ import { FakeKapsleClient } from '@kapsle/client/testing';
 import type { KapsleClient } from '@kapsle/client';
 import type { LanguageTag } from '@kapsle/client';
 import type { LocalizedText } from '@kapsle/client';
+import type { ProofNeed } from '@kapsle/client';
 import { Ref } from 'vue';
 import type { Value } from '@kapsle/client';
 
@@ -65,6 +66,9 @@ export class FakeInspectorHost implements InspectorHost, ExtensionHost {
     constructor(opts?: FakeInspectorHostOptions);
     allow(address: string, op: Op, allowed: boolean): void;
     answerConfirm(agreed: boolean): void;
+    answerProof(entry: ProofEntry | null): void;
+    // (undocumented)
+    askProof(req: ProofRequest): Promise<ProofEntry | null>;
     // (undocumented)
     can(address: string, op: Op): boolean;
     // (undocumented)
@@ -88,6 +92,7 @@ export class FakeInspectorHost implements InspectorHost, ExtensionHost {
     notify(n: NotificationSpec): FakeNotification;
     // (undocumented)
     readonly page?: FakePage;
+    get proofs(): readonly ProofRequest[];
     // (undocumented)
     t(text: LocalizedText): string;
 }

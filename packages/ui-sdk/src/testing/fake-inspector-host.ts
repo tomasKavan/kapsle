@@ -6,6 +6,9 @@ import type { ConfirmRequest } from '../confirm-request.js';
 import type { ExtensionHost } from '../extension-host.js';
 import type { InspectorHost } from '../inspector-host.js';
 import type { NotificationSpec } from '../notification-spec.js';
+import type { ProofEntry } from '../proof-entry.js';
+import type { ProofRequest } from '../proof.js';
+import { AnswerQueue } from './answer-queue.js';
 import { FakeDataScope } from './fake-data-scope.js';
 import { FakeNotification } from './fake-notification.js';
 import { FakePage } from './fake-page.js';
@@ -45,8 +48,9 @@ export class FakeInspectorHost implements InspectorHost, ExtensionHost {
   readonly #notifications: FakeNotification[] = [];
   readonly #confirms: ConfirmRequest[] = [];
   readonly #navigation: string[] = [];
-  readonly #open: ((agreed: boolean) => void)[] = [];
-  readonly #answers: boolean[] = [];
+  readonly #proofs: ProofRequest[] = [];
+  readonly #confirmAnswers = new AnswerQueue<boolean>();
+  readonly #proofAnswers = new AnswerQueue<ProofEntry | null>();
 
   constructor(opts: FakeInspectorHostOptions = {}) {
     this.client = opts.client ?? new FakeKapsleClient();
@@ -64,6 +68,11 @@ export class FakeInspectorHost implements InspectorHost, ExtensionHost {
     return this.#confirms;
   }
 
+  /** Every request of `askProof`, in order. */
+  get proofs(): readonly ProofRequest[] {
+    return this.#proofs;
+  }
+
   /** Every path of `nav.to`, in order. */
   get navigation(): readonly string[] {
     return this.#navigation;
@@ -76,9 +85,16 @@ export class FakeInspectorHost implements InspectorHost, ExtensionHost {
 
   /** The user answers the oldest open `confirm`, or the next one when none is open. */
   answerConfirm(agreed: boolean): void {
-    const answer = this.#open.shift();
-    if (answer === undefined) this.#answers.push(agreed);
-    else answer(agreed);
+    this.#confirmAnswers.answer(agreed);
+  }
+
+  /**
+   * The user answers the oldest open `askProof`, or the next one when none is open.
+   *
+   * @param entry `null`: the user cancels
+   */
+  answerProof(entry: ProofEntry | null): void {
+    this.#proofAnswers.answer(entry);
   }
 
   notify(n: NotificationSpec): FakeNotification {
@@ -89,11 +105,12 @@ export class FakeInspectorHost implements InspectorHost, ExtensionHost {
 
   confirm(req: ConfirmRequest): Promise<boolean> {
     this.#confirms.push(req);
-    const answer = this.#answers.shift();
-    if (answer !== undefined) return Promise.resolve(answer);
-    return new Promise((resolve) => {
-      this.#open.push(resolve);
-    });
+    return this.#confirmAnswers.ask();
+  }
+
+  askProof(req: ProofRequest): Promise<ProofEntry | null> {
+    this.#proofs.push(req);
+    return this.#proofAnswers.ask();
   }
 
   can(address: string, op: Op): boolean {

@@ -4,7 +4,8 @@ import type { LocalizedText, Plugin, PluginMeta, ValueType } from '@kapsle/modul
 export interface InspectorPluginDescriptor {
   readonly meta: PluginMeta;
   /**
-   * The target: a `driverTypeName`, a module type, an app id or a ws-extension id, by kind.
+   * The target, by kind: a `driverTypeName` or `*` (every type without a view of its own), a
+   * module type, an app id or a ws-extension id.
    * Required on every kind but `inspector-app`, which must not have it.
    */
   readonly for?: string;
@@ -12,6 +13,12 @@ export interface InspectorPluginDescriptor {
   readonly module: string;
   /** CSS files loaded with the module, relative to the package root. */
   readonly styles?: readonly string[];
+}
+
+/** What an `inspector-config` resolves to (34-02-03 §3). */
+export interface InspectorConfigDescriptor extends InspectorPluginDescriptor {
+  /** The plugin kind `for` is an id of: an id is unique only within its kind (04 §4). */
+  readonly forKind: 'driver' | 'api' | 'inspector-app' | 'ws-extension';
 }
 
 /** What an `inspector-app` resolves to (34-02-03 §3). */
@@ -36,7 +43,7 @@ export type InspectorDriverPlugin = Plugin<InspectorPluginDescriptor>;
 export type InspectorAppPlugin = Plugin<InspectorAppDescriptor>;
 
 /** The factory of an `inspector-config`: the config editor of a module type, app or ws-extension. */
-export type InspectorConfigPlugin = Plugin<InspectorPluginDescriptor>;
+export type InspectorConfigPlugin = Plugin<InspectorConfigDescriptor>;
 
 /** The factory of an `inspector-extension`: the browser half of a ws-extension. */
 export type InspectorExtensionPlugin = Plugin<InspectorPluginDescriptor>;

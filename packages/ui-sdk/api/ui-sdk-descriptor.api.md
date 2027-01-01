@@ -26,7 +26,12 @@ export interface InspectorAppDescriptor extends InspectorPluginDescriptor {
 export type InspectorAppPlugin = Plugin_2<InspectorAppDescriptor>;
 
 // @public
-export type InspectorConfigPlugin = Plugin_2<InspectorPluginDescriptor>;
+export interface InspectorConfigDescriptor extends InspectorPluginDescriptor {
+    readonly forKind: 'driver' | 'api' | 'inspector-app' | 'ws-extension';
+}
+
+// @public
+export type InspectorConfigPlugin = Plugin_2<InspectorConfigDescriptor>;
 
 // @public
 export type InspectorDriverPlugin = Plugin_2<InspectorPluginDescriptor>;

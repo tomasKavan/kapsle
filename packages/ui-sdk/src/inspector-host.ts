@@ -12,7 +12,7 @@ export interface InspectorHost {
   notify(n: NotificationSpec): NotificationHandle;
   /** @returns whether the user agreed */
   confirm(req: ConfirmRequest): Promise<boolean>;
-  /** By the access marks and the grants of the session. */
+  /** Whether this session may do it, as far as the introspection tells. The server decides. */
   can(address: string, op: 'read' | 'write' | 'call'): boolean;
   /** The module's own data: of this user, and of everyone (34-02-03 §10). */
   readonly data: { readonly user: DataScope; readonly shared: DataScope };

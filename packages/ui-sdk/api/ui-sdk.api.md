@@ -86,6 +86,7 @@ export interface DriverHost extends InspectorHost {
 
 // @public
 export interface ExtensionHost {
+    askProof(req: ProofRequest): Promise<ProofEntry | null>;
     readonly client?: KapsleClient;
     // (undocumented)
     notify: InspectorHost['notify'];
@@ -213,6 +214,17 @@ export interface PageHost {
 
 // @public
 export type Proof = WireProof;
+
+// @public
+export type ProofEntry = {
+    readonly kind: 'uv' | 'ack';
+} | {
+    readonly kind: 'pin';
+    readonly pin: string;
+} | {
+    readonly kind: 'password';
+    readonly password: string;
+};
 
 // @public
 export type ProofRequest = ProofNeed;

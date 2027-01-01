@@ -32,6 +32,7 @@ export type { NotificationSpec } from './notification-spec.js';
 export type { PageAction } from './page-action.js';
 export type { PageHost } from './page-host.js';
 export type { Proof, ProofRequest } from './proof.js';
+export type { ProofEntry } from './proof-entry.js';
 export type { SettingItem } from './setting-item.js';
 export type { Tone } from './tone.js';
 export type { VueComponent } from './vue-component.js';
