@@ -1,9 +1,10 @@
 # Hardware rig (Tier 3)
 
-Two machines. The **host** runs the tests and switches wires and power. The **DUT** (device under test) runs `kapsle`, installed from the Debian packages of the tested commit.
+Three machines. The **host** runs the tests and switches wires and power. Each **DUT** (device under test) runs `kapsle`, installed from the Debian packages of the tested commit. One run tests both, one after the other.
 
 ```text
-GitHub ── job ──▶ host: Raspberry Pi 4 + Unipi 1.1 ── SSH, WS API, wires ──▶ DUT: Patron M527
+GitHub ── job ──▶ host MC.01: Raspberry Pi 4 + Unipi 1.1 ──┬── SSH, WS API, wires ──▶ DUT 1, MC.02: Patron M527
+                                                           └── SSH, WS API, wires ──▶ DUT 2, MC.03: Neuron L203
 ```
 
 Rules:
@@ -13,6 +14,6 @@ Rules:
 
 ## Index
 
-- [`01-Hardware.md`](01-Hardware.md) - Machines, wiring, setup.
+- [`01-Hardware.md`](01-Hardware.md) - Names, machines, wiring, setup.
 - [`02-Library.md`](02-Library.md) - `rig.yaml`, the library `@kapsle/rig`, the test cases.
 - [`03-Runs.md`](03-Runs.md) - The private repository, a run, its results, the release gate.

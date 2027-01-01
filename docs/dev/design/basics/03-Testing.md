@@ -188,7 +188,7 @@ The Debian packages and the npm tarball are installed as a user does it: in plai
 
 ### 1.3. Tier 3: Hardware rig testing
 
-A real controller with real extensions, wired to a host that drives and watches it. Hardware, library and runs are in [`design/test-rig`](/docs/dev/design/test-rig/README.md).
+Real controllers with real extensions, wired to a host that drives and watches it. Hardware, library and runs are in [`design/test-rig`](/docs/dev/design/test-rig/README.md).
 
 #### 1.3.1. Scope
 Tests live in `tests/e2e/rig/`. The rig shows what the simulator cannot: that a register map matches the board, wiring, power loss, 1-Wire, DALI, the Debian packages. It does not repeat the simulator's cases.
@@ -250,11 +250,13 @@ const config = makeConfig({
 
 e2e(config, (test) => {
   test('[14 §10] a rising edge arrives as an event', async () => {
-    const { rig, dut } = await platform.getRig()
-    await expect.poll(() => dut.get('PLC:1.unipi.di.02')).toBe(false)
-    const events = await dut.subscribe('PLC:1.unipi.di.02')
+    const { rig, dut, at } = await platform.getRig()
+    const [input] = rig.ends('DI')                       // a name printed on the rig: MC.02.DI.12
+    await rig.drive(input, false)
+    await expect.poll(() => dut.get(at(input))).toBe(false)
+    const events = await dut.subscribe(at(input))
 
-    await rig.drive('di-1.2', true)
+    await rig.drive(input, true)
 
     await expect.poll(() => events.last()).toMatchObject({ value: true })
   })

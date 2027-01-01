@@ -120,12 +120,15 @@ What it does, each run:
    | Family | Boards |
    |---|---|
    | 7, Patron | the board codes of the product id, from the Patron rows of research/21 |
+   | 3, Neuron | the board codes of the product id, from the Neuron rows of research/21 |
    | 2, Gate | none, for every product id: `devices: []` |
    | any other | refused |
 
    - A Patron with an old EEPROM has a product id that is in no table. Then the row is found by `product_model`, ignoring case, as `os-configurator` does: `ff07` with `S167` is `0a07`.
-   - The shipped definitions describe Patron boards only. A Neuron M203 has the board codes `00` and `08` too, with the same channel counts, so the handshake (§5) would not refuse it. A family is accepted when its definitions ship.
-   - Card slots are not read: no Patron or Gate has them.
+   - The boards `00`, `08` and `13` are the same on a Patron and on a Neuron: the vendor maps agree in every register that the definitions use. So one definition serves both families, and its name does not say "Patron". Example: an L203 is `00`, `08`, `08`.
+   - Board `01` of a Neuron M103 is refused: it has no registers 4000 and 4001, which the definition of the Patron board `01` reads. The handshake (§5) would not notice, since the channel counts are equal. Every other Neuron board has no definition and is refused by step 3.
+   - Any other family is accepted when definitions for it ship.
+   - Card slots are not read: no Patron, Neuron or Gate has them.
 3. **Emits one `devices:` entry per board**, in the order of the table, from unit 1. The definition is the one whose `identifies.boardCodes` (38 §3.1) has the code. A code that no definition has is refused, like `30` of an M537.
 4. **Resolves the transport endpoint**: `LISTEN_IP` and `LISTEN_PORT` of `/etc/default/unipitcp`, each where present, else `127.0.0.1` and `502`. `0.0.0.0` means all interfaces, so it becomes `127.0.0.1`.
 5. **Looks for `owserver`**, for the 1-Wire file (16 §3).
@@ -184,7 +187,8 @@ Tier 1 (`design/basics/03-Testing.md`), against a `FakeModbusTransport` — no s
   - without the id files the answers of `unipiid` give the same files; an empty answer is refused;
   - `ff07` with `S167` gives the boards of an S167; `ff07` with an unknown model is refused;
   - a Gate with any product id gives `devices: []`;
-  - a Neuron M203, a Unipi 1.1 and an M537 are refused;
+  - the facts of a Neuron L203 (`0603`) give three units with the boards `00`, `08`, `08`;
+  - a Neuron M103, a Neuron L303, a Unipi 1.1 and an M537 are refused;
   - `LISTEN_IP` and `LISTEN_PORT` are used, one without the other too; `0.0.0.0` gives `127.0.0.1`;
   - without `owserver` only the onboard file is written, and an older 1-Wire file stays as it was;
   - refused: the exit is non-zero and both older files stay as they were.
