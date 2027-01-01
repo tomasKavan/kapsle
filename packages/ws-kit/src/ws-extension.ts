@@ -10,6 +10,12 @@ import type { Session } from './session.js';
 
 /** A WS extension as created at the api's start (33 §7). */
 export interface WsExtension {
+  /**
+   * Async init that `create` can't do (33 §7). The api awaits it in list order, within its own
+   * `configure`; a rejection fails that one. No `stop` follows a rejection, so open nothing here
+   * that has to be closed.
+   */
+  configure?(): Promise<void>;
   /** Control types it owns. */
   readonly messageTypes?: readonly string[];
   /** Throw `ws.refusal(code)` to close the connection with that code. */
