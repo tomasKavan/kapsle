@@ -1,6 +1,6 @@
 # 06.06 — Writing an Inspector plugin
 
-> Not implemented yet, except the descriptor and the types below. The Inspector does not load plugins yet.
+> Not implemented yet, except the descriptor, the types and the build below. The Inspector does not load plugins yet.
 
 An Inspector plugin has two parts: a **descriptor**, which kapsle loads on the node, and a **browser module**, which the Inspector loads in the browser. Start with [Writing a plugin](06-01-Writing-a-plugin.md); this page shows only what is different.
 
@@ -54,7 +54,7 @@ An `inspector-config` also needs `forKind`, because a driver and an extension ca
 for: 'auth', forKind: 'driver',
 ```
 
-## 3. Install the types
+## 3. Install the packages
 
 Until the release, run this in a clone of the kapsle repository:
 
@@ -73,6 +73,70 @@ Then in your package:
 npm install --save-dev <clone>/dist/kapsle-client-0.0.0.tgz <clone>/dist/kapsle-module-sdk-0.0.0.tgz <clone>/dist/kapsle-ui-sdk-0.0.0.tgz typescript @types/node@24
 ```
 
-Build the descriptor with `npm run build`.
+npm also installs Vite, Vue, Vue Router and Nuxt UI.
+
+## 4. Write the browser module
+
+`src/inspector/entry.ts`:
+
+```ts
+import type { InspectorAppModule } from '@kapsle/ui-sdk';
+
+export default {
+  routes: [{ path: '', component: () => import('./Board.vue') }],
+} satisfies InspectorAppModule;
+```
+
+`src/inspector/Board.vue`:
+
+```vue
+<script setup lang="ts">
+import { ref } from 'vue';
+
+const count = ref(0);
+</script>
+
+<template>
+  <UButton class="m-4" @click="count++">Clicked {{ count }} times</UButton>
+</template>
+```
+
+- Nuxt UI components need no import. `UChart` and the `UEditor` components are not available.
+- Tailwind classes work, with the colors of the Inspector, light and dark.
+- Put images next to the code: `new URL('./panel.svg', import.meta.url)`. Load nothing from the internet.
+
+## 5. Build
+
+`vite.config.ts`:
+
+```ts
+import { inspectorPreset } from '@kapsle/ui-sdk/vite';
+
+export default { plugins: [inspectorPreset()] };
+```
+
+In `tsconfig.json`, leave the browser code to Vite:
+
+```json
+"exclude": ["src/inspector"]
+```
+
+In `package.json`:
+
+```json
+"build": "tsc && vite build"
+```
+
+`npm run build` then writes:
+
+```text
+dist/plugin.js                    the descriptor
+dist/inspector/entry.js           the browser module
+dist/inspector/entry.css          its styles
+dist/inspector/Board-<hash>.js    loaded when the page opens
+```
+
+- Vite does not check types.
+- `vue`, `vue-router`, `@nuxt/ui`, `@kapsle/ui-sdk` and `@kapsle/client` are not in the output: the Inspector provides them.
 
 **Source:** [34-02-03](../../dev/design/kapsle/34-Inspector-UI/34-02-Common-concepts/34-02-03-Plugins.md), [04](../../dev/design/kapsle/04-Plugins.md)
