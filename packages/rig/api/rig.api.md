@@ -5,7 +5,160 @@
 ```ts
 
 // @public
-export const packageName: string;
+export interface Calibration {
+    // (undocumented)
+    readonly gain: number;
+    // (undocumented)
+    readonly offset: number;
+}
+
+// @public
+export function createRig(file: RigFile, deps: RigDeps): Rig;
+
+// @public
+export type DaliController = 'DL.01' | 'DL.04';
+
+// @public
+export interface DutEntry {
+    // (undocumented)
+    readonly host: string;
+    readonly line?: string;
+    // (undocumented)
+    readonly parts: readonly Name[];
+    readonly ssh: string;
+    readonly sysfs: string;
+    readonly ws: number;
+}
+
+// @public
+export type DutName = 'MC.02' | 'MC.03';
+
+// @public
+export interface DutSsh {
+    run(dut: DutName, command: string, deadlineMs: number): Promise<SshResult>;
+}
+
+// @public
+export interface HostIo {
+    analogIn(name: Name): Promise<number>;
+    // (undocumented)
+    analogOut(name: Name, volts: number): Promise<void>;
+    input(name: Name): Promise<boolean>;
+    // (undocumented)
+    relay(name: Name, on: boolean): Promise<void>;
+}
+
+// @public
+export interface Loop {
+    // (undocumented)
+    readonly from: Name;
+    // (undocumented)
+    readonly to: Name;
+    readonly tolerance?: number;
+}
+
+// @public
+export type Name = string;
+
+// @public
+export type ParsedRigFile = {
+    readonly ok: true;
+    readonly value: RigFile;
+} | {
+    readonly ok: false;
+    readonly problems: readonly string[];
+};
+
+// @public
+export function parseRigFile(text: string): ParsedRigFile;
+
+// @public
+export interface Rig {
+    dali(controller: DaliController): Promise<void>;
+    // (undocumented)
+    drive(input: Name, value: boolean | number): Promise<void>;
+    ends(signal: Signal, of?: Name): readonly Name[];
+    loops(): readonly {
+        readonly from: Name;
+        readonly to: Name;
+    }[];
+    // (undocumented)
+    power(part: Name, on: boolean): Promise<void>;
+    read(output: Name): Promise<boolean | number>;
+    reset(): Promise<void>;
+    use(dut: DutName): Promise<void>;
+}
+
+// @public
+export interface RigDeps {
+    readonly bootDeadlineMs?: number;
+    // (undocumented)
+    readonly io: HostIo;
+    // (undocumented)
+    readonly ssh: DutSsh;
+}
+
+// @public
+export class RigError extends Error {
+    constructor(kind: RigErrorKind, message: string);
+    // (undocumented)
+    readonly kind: RigErrorKind;
+    // (undocumented)
+    readonly name = "RigError";
+}
+
+// @public
+export type RigErrorKind = 'refused' | 'dut-silent';
+
+// @public
+export interface RigFile {
+    readonly calibration: Readonly<Record<Name, Calibration>>;
+    readonly cuts: Readonly<Record<Name, Name>>;
+    readonly dali: Readonly<Record<DaliController, Name>>;
+    // (undocumented)
+    readonly duts: Readonly<Record<DutName, DutEntry>>;
+    // (undocumented)
+    readonly loops: readonly Loop[];
+    // (undocumented)
+    readonly wires: readonly Wire[];
+}
+
+// @public
+export type Signal = 'DI' | 'RO' | 'DO' | 'AI' | 'AO';
+
+// @public
+export type SshResult = {
+    readonly ok: true;
+    readonly stdout: string;
+}
+/** No login: the DUT is off, starts or stops. */
+| {
+    readonly ok: false;
+    readonly kind: 'unreachable';
+    readonly message: string;
+}
+/** Logged in, but the command did not end before the deadline. */
+| {
+    readonly ok: false;
+    readonly kind: 'timeout';
+    readonly message: string;
+} | {
+    readonly ok: false;
+    readonly kind: 'failed';
+    readonly code: number;
+    readonly stdout: string;
+    readonly stderr: string;
+};
+
+// @public
+export interface Wire {
+    // (undocumented)
+    readonly from: Name;
+    readonly invert: boolean;
+    // (undocumented)
+    readonly to: Name;
+    readonly tolerance?: number;
+}
 
 // (No @packageDocumentation comment for this package)
 

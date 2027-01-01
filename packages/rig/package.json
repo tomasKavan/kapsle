@@ -2,24 +2,37 @@
   "name": "@kapsle/rig",
   "version": "0.0.0",
   "private": true,
-  "description": "Hardware-rig control service. Private, sysfs only, no workspace dependencies.",
+  "description": "Library of the hardware rig: drives its wires and its power. Private, no workspace dependencies.",
   "license": "Apache-2.0",
   "type": "module",
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
+    },
+    "./testing": {
+      "types": "./dist/testing/index.d.ts",
+      "default": "./dist/testing/index.js"
+    },
+    "./testing/contract": {
+      "types": "./dist/testing/contract/index.d.ts",
+      "default": "./dist/testing/contract/index.js"
     }
   },
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "files": [
     "dist",
-    "!dist/**/*.test.*"
+    "!dist/**/*.test.*",
+    "!dist/testing/**"
   ],
   "scripts": {
     "build": "tsc -b",
     "clean": "tsc -b --clean"
+  },
+  "dependencies": {
+    "yaml": "^2.9.1",
+    "zod": "^4.6.7"
   },
   "engines": {
     "node": ">=24.0.0"

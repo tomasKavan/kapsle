@@ -1,8 +1,11 @@
-/**
- * This package's own npm name.
- *
- * A placeholder so the package has a real export, a real declaration and a
- * resolvable entrypoint before any implementation lands. Delete it with the
- * first real export.
- */
-export const packageName: string = '@kapsle/rig';
+export { createRig, type RigDeps } from './create-rig.js';
+export type { DaliController } from './dali-controller.js';
+export type { DutName } from './dut-name.js';
+export type { DutSsh, SshResult } from './dut-ssh.js';
+export type { HostIo } from './host-io.js';
+export type { Name } from './name.js';
+export { parseRigFile, type ParsedRigFile } from './parse-rig-file.js';
+export { RigError, type RigErrorKind } from './rig-error.js';
+export type { Calibration, DutEntry, Loop, RigFile, Wire } from './rig-file.js';
+export type { Rig } from './rig.js';
+export type { Signal } from './signal.js';
