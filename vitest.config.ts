@@ -53,7 +53,7 @@ const ENFORCED_FLOORS: readonly (keyof typeof COVERAGE_FLOORS)[] = [
 export default defineConfig({
   test: {
     // One project per package (each packages/*/vitest.config.ts names its tiers), and the E2E
-    // simulator and package tests, which `npm test` and `npm run coverage` leave out.
+    // simulator, rig and package tests, which `npm test` and `npm run coverage` leave out.
     projects: [
       ...readdirSync(PACKAGES_DIR, { withFileTypes: true })
         .filter((entry) => entry.isDirectory())
@@ -65,6 +65,11 @@ export default defineConfig({
       {
         extends: './tests/e2e/vitest.config.ts',
         root: './tests/e2e',
+        resolve: { alias: SOURCE_ALIAS },
+      },
+      {
+        extends: './tests/e2e/rig/vitest.config.ts',
+        root: './tests/e2e/rig',
         resolve: { alias: SOURCE_ALIAS },
       },
       // No source alias: the package tests install built tarballs.
