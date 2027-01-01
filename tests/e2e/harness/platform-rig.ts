@@ -1,7 +1,15 @@
-import type { DutSsh, HostIo, Name, Rig } from '@kapsle/rig';
-import { afterAll, beforeAll } from 'vitest';
+import { readFile } from 'node:fs/promises';
 
-import type { Dut } from './dut.js';
+import { createHostIo, createRig, parseRigFile } from '@kapsle/rig';
+import type { DutName, DutSsh, HostIo, Name, Rig, RigFile } from '@kapsle/rig';
+import { afterAll, beforeAll, inject } from 'vitest';
+
+import { addressOf } from './address-of.js';
+import { createDutSsh } from './dut-ssh.js';
+import { createDut, type Dut } from './dut.js';
+
+/** Where the host has the real file (test-rig/02 §1). */
+const RIG_FILE = '/etc/kapsle-rig/rig.yaml';
 
 /**
  * For `getRig()` at the start of a file: the other DUT shuts down in at most 60 s (test-rig/02 §2),
@@ -43,9 +51,27 @@ export interface RigPlatformDeps {
 
 /** It reads nothing and moves nothing before the first `getRig()`. */
 export function createRigPlatform(deps: RigPlatformDeps = {}): RigPlatform {
+  let bench: Promise<RigBench> | undefined;
+
+  const start = async (): Promise<RigBench> => {
+    const name = dutNameOf(deps.dut ?? inject('rigDut'));
+    const file = await readRigFile(deps.rigFile ?? RIG_FILE);
+    const ssh = deps.ssh ?? createDutSsh(file.duts);
+    const rig = createRig(file, { io: deps.io ?? createHostIo(), ssh });
+    // `use()` first: a reset with no DUT in use gives power to both (test-rig/02 §2)
+    await rig.use(name);
+    await rig.reset();
+    return { rig, dut: createDut(name, file.duts[name], { ssh }), at: addressOf };
+  };
+
   return {
-    getRig: () => Promise.reject(new Error('NotImplemented: getRig', { cause: deps })),
-    close: () => Promise.reject(new Error('NotImplemented: close')),
+    getRig: () => (bench ??= start()),
+    close: async () => {
+      if (bench === undefined) return;
+      // a start that failed has told its caller, and left no connection
+      const [started] = await Promise.allSettled([bench]);
+      if (started.status === 'fulfilled') started.value.dut.close();
+    },
   };
 }
 
@@ -58,4 +84,22 @@ export function startOnRig(rigPlatform: RigPlatform): void {
     await rigPlatform.getRig();
   }, START_DEADLINE_MS);
   afterAll(() => rigPlatform.close());
+}
+
+/** @param name `undefined` in a project that provides no `rigDut` */
+function dutNameOf(name: string | undefined): DutName {
+  if (name === 'MC.02' || name === 'MC.03') return name;
+  throw new Error(`KAPSLE_RIG_DUT must be MC.02 or MC.03, it is '${name ?? ''}'`);
+}
+
+async function readRigFile(path: string): Promise<RigFile> {
+  let text: string;
+  try {
+    text = await readFile(path, 'utf8');
+  } catch (error) {
+    throw new Error(`${path} cannot be read: ${String(error)}`, { cause: error });
+  }
+  const parsed = parseRigFile(text);
+  if (!parsed.ok) throw new Error([`${path} is wrong:`, ...parsed.problems].join('\n'));
+  return parsed.value;
 }
