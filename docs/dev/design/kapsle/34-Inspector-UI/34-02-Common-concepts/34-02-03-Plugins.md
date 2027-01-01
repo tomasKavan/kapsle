@@ -181,7 +181,7 @@ interface InspectorHost {
   readonly client: KapsleClient;                                    // the one session — any relayed driver, $introspect, $refs; a view's subscriptions end when it unmounts
   notify(n: NotificationSpec): NotificationHandle;                  // 34-02-01 §8
   confirm(req: ConfirmRequest): Promise<boolean>;                   // 34 §6
-  can(address: string, op: 'read' | 'write' | 'call'): boolean;     // access marks and the session's grants
+  can(address: string, op: 'read' | 'write' | 'call'): boolean;     // may this session do it, as far as the introspection tells — below
   readonly data: { readonly user: DataScope; readonly shared: DataScope };   // §10
   t(text: LocalizedText): string;
 }
@@ -228,6 +228,31 @@ interface ExtensionHost {                                           // before th
   readonly client?: KapsleClient;
   notify: InspectorHost['notify'];
   t: InspectorHost['t'];
+  askProof(req: ProofRequest): Promise<ProofEntry | null>;          // the host's prompt (34 §6): the address, the method, one way per kind in `req.kinds`; null when cancelled
+}
+```
+
+- **`can`** answers from the introspection of the address's driver, and a view follows it when that changes:
+
+  | Case | `can` |
+  |---|---|
+  | the introspection lists the address | the field's mark, or its default (09 §3.2), against the device's `privilege` (30 §5.3); `true` when the device has none (no `acl`) |
+  | the introspection does not list it | `false`: `acl` left it out, or it does not exist |
+  | the introspection has not come yet | `false`; the view shows that it loads, not that access is missing |
+  | the driver is not in `$links`, or the address is the api's (`$ext.…`) or a reserved tail (`$health`) | `true`: the UI cannot know. The server decides, and the UI shows its `forbidden` |
+
+  ```ts
+  // a session with only `zone:flat3`: `acl` left every device of `main` out
+  host.can('main:validate', 'call')   // false → "You need manage on this node to use the Console."
+  ```
+- **`askProof` only asks.** The extension makes the `Proof` from the answer. The host does not store or log what the user entered.
+
+```ts
+// the auth extension
+async proof(req, host) {
+  const entry = await host.askProof(req);
+  if (entry === null) throw new Error('cancelled');                 // the request rejects with `proofNeeded` (33 §3.1)
+  return entry.kind === 'uv' ? signWithPasskey(req) : { nonce: req.nonce, ...entry };
 }
 ```
 
@@ -255,6 +280,10 @@ interface ConfirmRequest {                                         // 34 §6; th
 
 type ProofRequest = ProofNeed;                                     // @kapsle/client (33 §3.1)
 type Proof = WireProof;                                            // @kapsle/client (33 §3)
+type ProofEntry =                                                  // what the user picked and entered
+  | { readonly kind: 'uv' | 'ack' }
+  | { readonly kind: 'pin'; readonly pin: string }
+  | { readonly kind: 'password'; readonly password: string };
 type Control = import('@kapsle/client').Control;
 
 interface DataScope {                                              // §10: keys are relative, the host adds the prefix
@@ -453,6 +482,8 @@ Tier 1 (basics/03), logic only — no DOM, no HTTP server:
 - **Content key and `build`,** with fixture packages in a temp directory: a changed file at the same version changes both; the same files give the same ones.
 - **Two plugins for one target** (§7), with a `FakePluginRegistry`: two `inspector-driver`s for `dali` are both in `conflicts`, not in `plugins`, and the log names both; with a third one of a built-in package only that one is in `plugins`; one that does not resolve does not count; two of built-in packages fail `configure`, naming both; an `inspector-config` for the driver `auth` and one for the ws-extension `auth` are both in `plugins`; a plugin added to `conflicts` changes `build`. The SPA shows one notice per target.
 - **Drivers app wrapping:** a driver plugin's notification carries its driver id as origin and a `to` under `/ui/apps/drivers/<driverId>/`; its `background` runs once per driver of its type.
+- **`can`:** each row of §5's table; a default mark above the `privilege` gives `false` like a declared one; the answer changes when the introspection comes.
+- **Proof:** `askProof` offers only the kinds of the request and resolves with what was entered; a cancelled one is `null`, and the request rejects with `proofNeeded`.
 - **Settings items:** an extension's item is drawn from its `type`, stored under `settings.<extId>.<key>` (user data or `localStorage`, 34-02-01 §9) and `apply` runs on change and at startup.
 
 **Tier 2/3 (E2E)** — rendering, routing and DOM behaviour in a browser:
