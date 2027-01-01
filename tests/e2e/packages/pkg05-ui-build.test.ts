@@ -4,7 +4,7 @@
  */
 import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { mkdir, mkdtemp, readdir, realpath, rm, symlink, writeFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readdir, realpath, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -330,6 +330,78 @@ function valueOnRoot(css: string, property: string, name: 'light' | 'dark'): str
 
   return (found.filter(({ layered }) => !layered).at(-1) ?? found.at(-1))?.value;
 }
+
+describe('a package built on its own, in a clean clone', () => {
+  let work = '';
+
+  beforeAll(async () => {
+    work = await realpath(await mkdtemp(path.join(tmpdir(), 'kapsle-clone-')));
+  });
+
+  afterAll(async () => {
+    await rm(work, { recursive: true, force: true });
+  });
+
+  /** The files of the repository without any build output, and the modules npm installed. */
+  async function cleanClone(name: string): Promise<string> {
+    const clone = path.join(work, name);
+    // what git knows and what is new, so the test runs before a commit too
+    const listed = await sh(
+      'git',
+      ['ls-files', '-z', '--cached', '--others', '--exclude-standard', 'packages', '*.json'],
+      REPO,
+    );
+    for (const file of new Set(listed.split('\0'))) {
+      if (file === '' || !existsSync(path.join(REPO, file))) continue;
+      await cp(path.join(REPO, file), path.join(clone, file));
+    }
+
+    // our packages are links into the clone, all others are those of the repository
+    const modules = path.join(clone, 'node_modules');
+    await mkdir(path.join(modules, '@kapsle'), { recursive: true });
+    for (const entry of await readdir(MODULES)) {
+      if (entry === '@kapsle' || (entry.startsWith('.') && entry !== '.bin')) continue;
+      await symlink(path.join(MODULES, entry), path.join(modules, entry));
+    }
+    for (const entry of await readdir(path.join(clone, 'packages'))) {
+      await symlink(path.join(clone, 'packages', entry), path.join(modules, '@kapsle', entry));
+    }
+    return clone;
+  }
+
+  test(
+    '[basics/01 §2] the build of `@kapsle/ui-sdk` writes every file its `exports` name',
+    { timeout: BUILD },
+    async () => {
+      const clone = await cleanClone('ui-sdk');
+      const dir = path.join(clone, 'packages/ui-sdk');
+
+      await sh('npm', ['run', 'build', '--workspace', '@kapsle/ui-sdk'], clone);
+
+      const manifest: unknown = JSON.parse(readFileSync(path.join(dir, 'package.json'), 'utf8'));
+      const entries = member(manifest, 'exports');
+      if (typeof entries !== 'object' || entries === null) throw new Error('no `exports`');
+      const files = Object.entries<unknown>({ ...entries })
+        // not published (basics/03 §1.1.6)
+        .filter(([name]) => !name.startsWith('./testing'))
+        .flatMap(([, target]) => [member(target, 'types'), member(target, 'default')].map(String));
+      expect(files).toContain('./dist/vite/index.js');
+      expect(files.filter((file) => !existsSync(path.join(dir, file)))).toEqual([]);
+    },
+  );
+
+  test(
+    '[basics/01 §2] the build of `@kapsle/ui` writes the SPA, with no other build before it',
+    { timeout: BUILD },
+    async () => {
+      const clone = await cleanClone('ui');
+
+      await sh('npm', ['run', 'build', '--workspace', '@kapsle/ui'], clone);
+
+      expect(existsSync(path.join(clone, 'packages/ui/dist/spa/index.html'))).toBe(true);
+    },
+  );
+});
 
 describe('the packed `@kapsle/ui-sdk`', () => {
   let work = '';
