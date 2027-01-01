@@ -24,7 +24,7 @@ This file holds what every part of the Inspector shares. The UI itself — layou
 | J1 | Installer | First start: bootstrap form → Inspector → add a driver in Config → validate → apply → it runs |
 | J2 | Installer | Install a plugin: Plugins → npm or `.tgz` → inspect → stage → restart → its driver type is offered |
 | J3 | Installer | Commission DALI with its driver view: scan → assign addresses → identify → groups → test |
-| J4 | Installer | Test wiring: a driver's endpoint table → switch a relay (confirmed) → watch an input change |
+| J4 | Installer | Test wiring: a driver's endpoint table → switch a relay → watch an input change |
 | J5 | Maintainer | "Hall lights don't work", on a phone: Overview → dali1 → logs → revision diff → roll back |
 | J6 | Maintainer | Update a plugin, see the driver fail, roll the packages back |
 | J7 | Developer | Debug a driver: introspection → Console: SUBSCRIBE, CALL with args, see the messages |
@@ -172,6 +172,7 @@ The Inspector's own data — not config, not readings — through the `inspector
 - **The UI computes no grants.** It shows what its filtered introspection contains (30 §5.3); a call the server refuses answers `forbidden` and the UI shows that. Where the introspection carries a mark the session lacks (`write` or `call`), the control is disabled and says what it needs.
 - **Every write is explicit** — a button, a switch, Enter. Never on blur, hover or scroll.
 - **A method with `effect: 'mutates'` confirms**, showing the address and the arguments. A `proof` call goes through the auth extension's `proof` (§4.4); the prompt for it is a host component the Inspector draws itself, never one a plugin supplies.
+- **A `SET` of a channel does not confirm**, although it mutates too (09 §3.1): the control itself is the explicit act. Only Console confirms a `SET`, on an address no introspection lists (34-04-06 §4.1).
 - **What is sent is what is shown:** the confirm shows the value in the unit of the schema, and the echo (09 §3.1) replaces the shown value.
 - **A `sensitive` argument** (06 §4) is shown as "••••" — in the confirm, the transcript, Recent and exports — and never stored.
 

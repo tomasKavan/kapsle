@@ -43,7 +43,7 @@ The app needs `manage` on the node. Below it, the menu item stays and the page s
 | Case | Result |
 |---|---|
 | the session has no access for this address and method | Send disabled, with what it needs (`can`, 34-02-03 §5) |
-| `effect: 'mutates'`, or SET or CALL on an address no introspection lists | the host's confirm: address, payload and effect (34 §6) |
+| CALL of a method with `effect: 'mutates'`, or SET or CALL on an address no introspection lists | the host's confirm: address, payload and effect (34 §6) |
 | the field or method has `proof` | the auth extension's proof, before the send |
 | anything else | sent at once |
 
@@ -96,7 +96,7 @@ Tier 1 (basics/03), logic only — no DOM — against a `FakeKapsleClient` (33 �
 
 - **Link:** `address`, `method` and `payload` fill the composer; nothing is sent; an unknown method is ignored.
 - **Composer:** completion follows `$links` and the introspection; a known method shows its arguments, `effect` and access; an invalid payload is marked but Send works; invalid JSON blocks Send; GET and SUBSCRIBE disable Payload.
-- **Send:** a `mutates` method, and a SET on an unlisted address, ask for confirm; a field with `proof` calls the extension; no access disables Send with its reason.
+- **Send:** a `mutates` method, and a SET on an unlisted address, ask for confirm; a SET on a listed channel does not; a field with `proof` calls the extension; no access disables Send with its reason.
 - **Transcript:** Pause holds lines and Clear empties them; 500 lines are kept; Export writes NDJSON.
 - **Progress:** a `CALL` over 1 s updates its line from `$getCallProgress`.
 - **Subscriptions:** Stop sends `UNSUBSCRIBE`; a driver down marks its subscriptions frozen.

@@ -127,7 +127,7 @@ import { GenericEndpoints } from '@kapsle/ui-sdk';
 Tier 1 (basics/03), logic only — no DOM — with fixture introspections:
 
 - **Grouping:** sections and rows in `order`, then label; a one-device group renders as a row; a driver without groups is grouped by kind; `driver` is last.
-- **Controls:** each shape and schema of §6 gives its control; a field above the grant is disabled with its marker; a mutating method asks for confirmation before any request.
+- **Controls:** each shape and schema of §6 gives its control; a field above the grant is disabled with its marker; a mutating method asks for confirmation before any request; a channel's `SET` is sent without one.
 - **Live:** a stale read renders struck through, an unknown one as "—".
 - **URLs:** a tail named `info` opens a device, not the Info tab.
 
