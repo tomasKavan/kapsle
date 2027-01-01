@@ -29,23 +29,48 @@ on:
         description: MC.02 or MC.03; empty for both
         default: ''
 
+# There is one rig.
+concurrency:
+  group: rig
+  cancel-in-progress: false
+
+permissions: {}
+
 jobs:
   build:
     name: build
     runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      actions: read
     env:
       ARCHIVE: rig.tar.gz
     steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          repository: tomasKavan/kapsle
+          ref: ${{ inputs.ref }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: ./.github/actions/setup
       - name: Build the archive
         id: build
-        run: |
-          echo 'NotImplemented: npm run rig:build' >&2
-          exit 1
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: npm run rig:build -- "$ARCHIVE"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: rig-archive
+          path: ${{ env.ARCHIVE }}
+          if-no-files-found: error
 
   rig:
     name: rig
     needs: build
     runs-on: [self-hosted, rig]
+    # soak takes up to 22.5 h, after rig01 (test-rig/02 §4.4)
+    timeout-minutes: 1440
     # Below the working folder, which this runner keeps from run to run.
     env:
       ARCHIVE: rig.tar.gz
@@ -55,54 +80,116 @@ jobs:
     steps:
       - name: Remove the files of an earlier run
         id: clean
-        run: |
-          echo 'NotImplemented: clean' >&2
-          exit 1
+        run: rm -rf "$ARCHIVE" "$ROOT" "$RESULTS"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: rig-archive
       - name: Unpack the archive
         id: unpack
         run: |
-          echo 'NotImplemented: unpack' >&2
-          exit 1
+          mkdir "$ROOT"
+          tar -xzf "$ARCHIVE" -C "$ROOT"
       - name: Run the tests
         id: tests
         env:
           SUITE: ${{ inputs.suite }}
           DUT: ${{ inputs.dut }}
-        run: |
-          echo 'NotImplemented: scripts/rig/rig.ts' >&2
-          exit 1
+        run: node "$ROOT/scripts/rig/rig.ts" --suite="$SUITE" --dut="$DUT" "$RESULTS"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        # also after a red run and after the time limit
+        if: always() && steps.tests.outcome != 'skipped'
+        with:
+          name: rig-results
+          path: ${{ env.RESULTS }}
+          if-no-files-found: error
 
   report:
     name: report
     needs: rig
+    # also after a red run; without an archive there was no run
+    if: ${{ !cancelled() && needs.rig.result != 'skipped' }}
     runs-on: ubuntu-latest
+    timeout-minutes: 90
+    permissions:
+      contents: read
     env:
       # below the checkout of `kapsle`, so the Analyst can read them
       RESULTS: rig-results
       # what the Analyst leaves for `post`
       ANALYSIS: rig-analysis.json
+      # `gh` of the Analyst would ask the repository of this workflow
+      GH_REPO: tomasKavan/kapsle
     steps:
+      # Never `inputs.ref`: this job has the key of the App, and a branch may be unreviewed.
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          repository: tomasKavan/kapsle
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: rig-results
+          path: ${{ env.RESULTS }}
+      - name: A token that only reads
+        id: read-token
+        uses: actions/create-github-app-token@d72941d797fd3113feb6b93fd0dec494b13a2547 # v1.12.0
+        with:
+          app-id: ${{ vars.RIG_CLIENT_ID }}
+          private-key: ${{ secrets.RIG_PRIVATE_KEY }}
+          owner: tomasKavan
+          repositories: kapsle
+          permission-actions: read
+          permission-contents: read
+          permission-issues: read
+          permission-pull-requests: read
+          permission-statuses: read
       # Outputs: bug, commit, last-green (scripts/rig/report.ts).
       - name: Is a Bug due
         id: plan
-        run: |
-          echo 'NotImplemented: scripts/rig/report.ts plan' >&2
-          exit 1
-      # Becomes a call of ./.github/actions/agent-run, with the output `answer`.
+        env:
+          GH_TOKEN: ${{ steps.read-token.outputs.token }}
+        run: node scripts/rig/report.ts plan "$RESULTS" >> "$GITHUB_OUTPUT"
+      # When it fails, the Bug has its first two sections only.
       - name: The Analyst
         id: analyst
-        run: |
-          echo 'NotImplemented: the Analyst' >&2
-          exit 1
+        if: steps.plan.outputs.bug == 'true' && vars.AGENTS_PAUSED != 'true'
+        continue-on-error: true
+        # its token lives one hour
+        timeout-minutes: 50
+        uses: ./.github/actions/agent-run
+        with:
+          role: Analyst
+          archive: ${{ env.RESULTS }}
+          commit: ${{ steps.plan.outputs.commit }}
+          last-green: ${{ steps.plan.outputs.last-green }}
+          token: ${{ steps.read-token.outputs.token }}
+          app-slug: ${{ steps.read-token.outputs.app-slug }}
+          oauth-token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          model: ${{ vars.AGENT_MODEL || 'claude-opus-5-6' }}
+      # Without an answer the file is empty, which `post` takes as no text.
       - name: Keep the answer of the Analyst
         id: answer
+        continue-on-error: true
         env:
           ANSWER: ${{ steps.analyst.outputs.answer }}
-        run: |
-          echo 'NotImplemented: ANSWER into the file ANALYSIS' >&2
-          exit 1
+        run: printf '%s' "$ANSWER" > "$ANALYSIS"
+      # Made only now: the Analyst may take most of the hour a token lives, and must not have it.
+      - name: A token that writes
+        id: write-token
+        uses: actions/create-github-app-token@d72941d797fd3113feb6b93fd0dec494b13a2547 # v1.12.0
+        with:
+          app-id: ${{ vars.RIG_CLIENT_ID }}
+          private-key: ${{ secrets.RIG_PRIVATE_KEY }}
+          owner: tomasKavan
+          repositories: kapsle
+          permission-contents: read
+          permission-issues: write
+          permission-pull-requests: read
+          permission-statuses: write
       - name: Set the status, needs-rig and the Bugs
         id: post
-        run: |
-          echo 'NotImplemented: scripts/rig/report.ts post' >&2
-          exit 1
+        env:
+          GH_TOKEN: ${{ steps.write-token.outputs.token }}
+        run: node scripts/rig/report.ts post --analysis "$ANALYSIS" "$RESULTS"
