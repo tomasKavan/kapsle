@@ -121,6 +121,10 @@ describe('the guard accepts', () => {
     },
   );
 
+  it.each(ALL)('[34-02-03 §3] a `$kind` with files one directory below the root', (of) => {
+    expectAccepted(of, { ...of.good, module: './dist/entry.js', styles: ['./dist/entry.css'] });
+  });
+
   it.each(ALL)('[07 §7] a `$kind` whose label is a plain string', (of) => {
     expectAccepted(of, { ...of.good, meta: { label: 'Solar' } });
   });
@@ -136,6 +140,9 @@ describe('the guard refuses', () => {
       ['`..` inside', './dist/../../other/entry.js'],
       ['no `.js` at the end', './dist/inspector/entry.ts'],
       ['a style sheet', CSS],
+      ['in the package root', './entry.js'],
+      ['in the package root, without `./`', 'entry.js'],
+      ['in the package root, with `./` twice', '././entry.js'],
     ])('[34-02-03 §12] a `module` that is %s', (_name, module) => {
       expectRefused(of, { ...of.good, module });
     });
@@ -147,6 +154,9 @@ describe('the guard refuses', () => {
       ['`..` inside', './dist/../../other/entry.css'],
       ['no `.css` at the end', './dist/inspector/entry.scss'],
       ['a script', MODULE],
+      ['in the package root', './entry.css'],
+      ['in the package root, without `./`', 'entry.css'],
+      ['in the package root, with `./` twice', '././entry.css'],
     ])('[34-02-03 §12] a `styles` entry that is %s, as the first and the second', (_name, css) => {
       expectRefused(of, { ...of.good, styles: [css] });
       expectRefused(of, { ...of.good, styles: [CSS, css] });

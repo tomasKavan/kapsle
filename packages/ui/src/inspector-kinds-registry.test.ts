@@ -75,7 +75,9 @@ const contributed = [
 
 const packageJson = z.looseObject({
   name: z.string(),
-  kapsle: z.looseObject({
+  // not `contributes`: its kind is defined by ws-kit, which is not in the fixture
+  kapsle: z.object({
+    manifest: z.number(),
     defines: z.array(z.object({ kind: z.string(), path: z.string(), export: z.string() })),
   }),
 });
@@ -104,7 +106,7 @@ describe('the inspector kinds in a plugin registry', () => {
     shared = { kinds };
     Reflect.set(globalThis, SHARED, shared);
 
-    // the real manifest of ui; its built module is replaced by the definitions under test
+    // the real `defines` of ui; the built module is replaced by the definitions under test
     const manifest = packageJson.parse(
       JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8')),
     );

@@ -8,9 +8,13 @@ import type { InspectorAppDescriptor } from '@kapsle/ui-sdk/descriptor';
 import type { InspectorConfigDescriptor } from '@kapsle/ui-sdk/descriptor';
 import type { InspectorPluginDescriptor } from '@kapsle/ui-sdk/descriptor';
 import type { KindDefinition } from '@kapsle/module-sdk';
+import type { WsExtensionPlugin } from '@kapsle/ws-kit';
 
 // @public
 export const inspectorAppKind: KindDefinition<InspectorAppDescriptor>;
+
+// @public
+export type InspectorConfig = Readonly<Record<string, never>>;
 
 // @public
 export const inspectorConfigKind: KindDefinition<InspectorConfigDescriptor>;
@@ -20,6 +24,9 @@ export const inspectorDriverKind: KindDefinition<InspectorPluginDescriptor>;
 
 // @public
 export const inspectorExtensionKind: KindDefinition<InspectorPluginDescriptor>;
+
+// @public
+export const inspectorPlugin: WsExtensionPlugin<InspectorConfig>;
 
 // @public
 export const packageName: string;

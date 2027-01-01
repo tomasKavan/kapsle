@@ -1,6 +1,6 @@
 # 06.06 — Writing an Inspector plugin
 
-> Not implemented yet, except the descriptor, the types and the build below. The Inspector does not load plugins yet.
+> Not implemented yet, except the descriptor, the types and the build below. A WS API with the `inspector` extension lists plugins and serves their files, but the Inspector does not load them yet.
 
 An Inspector plugin has two parts: a **descriptor**, which kapsle loads on the node, and a **browser module**, which the Inspector loads in the browser. Start with [Writing a plugin](06-01-Writing-a-plugin.md); this page shows only what is different.
 
@@ -32,6 +32,7 @@ export const solarBoard: InspectorAppPlugin = ({ Values }) => ({
 ```
 
 - `module` and `styles` are built files, relative to the root of your package, without `..`.
+- They must be in a subdirectory: `./entry.js` is refused. kapsle serves every file in their directories, **without a login**, so keep only browser files there.
 - `instances` is `fixed`, `single` or `multi`. `fixed` must not have a `config`; the other two need one.
 - The descriptor runs in Node: do not use `window`, `document` or Vue in it.
 
@@ -53,6 +54,8 @@ An `inspector-config` also needs `forKind`, because a driver and an extension ca
 ```ts
 for: 'auth', forKind: 'driver',
 ```
+
+**One target, one plugin.** If two plugins of the same kind have the same `for` (and `forKind`), the one that comes with kapsle is used. If neither does, none is used. The log names them all.
 
 ## 3. Install the packages
 
