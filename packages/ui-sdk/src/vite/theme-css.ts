@@ -10,7 +10,7 @@ const require = createRequire(import.meta.url);
 /** The tones with a colour class of their own, `bg-error`; Nuxt UI treats `neutral` apart. */
 export const TONE_COLORS: readonly string[] = ['primary', 'success', 'info', 'warning', 'error'];
 
-/** Line heights in px. With the padding of Nuxt UI they give the control heights of the theme. */
+/** Line heights in px. */
 const LINE_HEIGHT: Readonly<Record<TextSize, number>> = {
   '2xs': 16,
   xs: 16,
@@ -97,13 +97,18 @@ function themeVariables(): string {
     ...Object.fromEntries(
       Object.entries(LINE_HEIGHT).map(([name, px]) => [`text-${name}--line-height`, rem(px)]),
     ),
+    // the class Nuxt UI puts on what floats (34-02-02 §4)
+    'shadow-lg': 'var(--ui-shadow)',
     ...Object.fromEntries(
       Object.entries(theme.radius).map(([name, px]) => [`radius-${name}`, `${String(px)}px`]),
     ),
   });
 }
 
-/** Colour classes of the tokens Nuxt UI has no class for: `text-neutral`, `bg-chart-1`. */
+/**
+ * Colour classes Nuxt UI does not have: `text-neutral`, `bg-chart-1`, and `text-soft-error` for a
+ * text on the tint of its tone (34-02-02 §3.2).
+ */
 function extraColors(): string {
   return declarations({
     'color-neutral': 'var(--ui-neutral)',
@@ -112,6 +117,12 @@ function extraColors(): string {
         .filter((token) => token.startsWith('chart-'))
         .map((token) => [`color-${token}`, `var(--${token})`]),
     ),
+    ...Object.fromEntries(
+      [...TONE_COLORS, 'neutral'].map((tone) => [
+        `text-color-soft-${tone}`,
+        `color-mix(in oklab, var(--ui-${tone}) 80%, var(--ui-text))`,
+      ]),
+    ),
   });
 }
 
@@ -119,20 +130,28 @@ function extraColors(): string {
  * The styles of the SPA: Tailwind with its preflight, Nuxt UI, and the tokens.
  *
  * @param sources the directory whose classes are made
+ * @param classes more classes to make
  */
-export function hostCss(sources: string): string {
+export function hostCss(sources: string, classes: readonly string[]): string {
   const aliases = Object.fromEntries(
     Object.entries(NUXT_UI_ALIASES).map(([name, token]) => [name, `var(--${token})`]),
   );
   // The tokens are in no layer: Nuxt UI sets its own ones in `theme`, at runtime too.
   return `@import ${tailwind('index.css')} source(${quoted(sources)});
 @import ${quoted(path.join(runtimeDir, 'index.css'))};
+@source inline(${JSON.stringify(classes.join(' '))});
 
 @theme static {
 ${themeVariables()}
 }
 @theme inline {
 ${extraColors()}
+}
+
+@layer base {
+  body {
+    @apply text-sm;
+  }
 }
 
 :root, .light {

@@ -53,9 +53,6 @@
       "path": "packages/ui-sdk/tsconfig.contract.json"
     },
     {
-      "path": "packages/ui-sdk/tsconfig.vite.json"
-    },
-    {
       "path": "packages/plugin-stage"
     },
     {
