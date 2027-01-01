@@ -140,6 +140,7 @@ export class FakeDutSsh implements DutSsh {
     this.#duts[dut].kapsle = 'running';
   }
 
+  /** The service `kapsle` is installed and not stopped. */
   kapsleRuns(dut: DutName): boolean {
     return this.#duts[dut].kapsle === 'running';
   }

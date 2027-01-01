@@ -18,7 +18,6 @@ export class FakeDutSsh implements DutSsh {
     readonly calls: FakeRigCall[];
     installKapsle(dut: DutName): void;
     isUp(dut: DutName): boolean;
-    // (undocumented)
     kapsleRuns(dut: DutName): boolean;
     onOutput(listener: (name: Name, value: boolean | number) => void): void;
     output(name: Name): boolean | number;

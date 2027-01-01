@@ -156,7 +156,10 @@ export type SelfCheckFailure =
     readonly part: Name;
     readonly text: string;
 }
-/** The DUT does not answer over SSH, or stopped to. Its wires are then not reported. */
+/**
+* The DUT does not answer over SSH, or stopped to, or its service `kapsle` cannot be stopped. The
+* rest of its wires is then not checked.
+*/
 | {
     readonly kind: 'dut';
     readonly dut: DutName;
