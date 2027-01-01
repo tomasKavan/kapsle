@@ -22,6 +22,8 @@
     "coverage": "vitest run --project '!e2e-*' --coverage",
     "pack:kapsle": "npm run build && node scripts/pack/kapsle.mjs",
     "pack:debian": "npm run pack:kapsle && node scripts/pack/debian.mjs",
+    "pack:release": "npm run pack:debian && node scripts/pack/release.mjs",
+    "rig:build": "node scripts/rig/build.ts",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "changeset": "changeset",

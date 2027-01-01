@@ -4,6 +4,11 @@
   "private": true,
   "description": "The daemon: config parsing, resource-exclusivity validation, spawning, supervision and reload.",
   "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/tomasKavan/kapsle.git",
+    "directory": "packages/main"
+  },
   "type": "module",
   "exports": {
     ".": {

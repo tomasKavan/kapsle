@@ -63,3 +63,20 @@ export function addLicense(dir) {
     manifest.files = [...manifest.files, 'NOTICE'];
   });
 }
+
+/** Builds the release tarball of a published workspace package in `dist/`; returns its path. */
+export function packPublished(name, work) {
+  const stage = path.join(work, name);
+  unpack(name, stage, work);
+  rewriteManifest(stage);
+  addLicense(stage);
+  const tarball = pack(stage, DIST);
+  process.stdout.write(`${tarball}\n`);
+  return tarball;
+}
+
+export const versionOf = (name) =>
+  readJson(path.join(REPO, 'packages', name, 'package.json')).version;
+
+/** apt sorts `~next.1` before the final version, and `-next.1` after it (basics/08 §3). */
+export const debianVersion = (version) => version.replace('-', '~');

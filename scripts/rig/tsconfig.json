@@ -1,12 +1,14 @@
 {
-  // The tests of the rig scripts. Node runs them without a build, so only syntax it can strip.
+  // The rig scripts in TypeScript and their tests. Node runs them without a build, so only syntax it can strip.
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
     "erasableSyntaxOnly": true,
+    // Node finds a file only by its real name, `./x.ts`
+    "rewriteRelativeImportExtensions": true,
     "rootDir": ".",
     "outDir": "dist",
     "tsBuildInfoFile": "dist/tsconfig.tsbuildinfo"
   },
-  "include": ["*.test.ts"],
+  "include": ["*.ts"],
   "references": []
 }

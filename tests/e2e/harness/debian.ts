@@ -105,8 +105,9 @@ export class Container {
     this.#id = id;
   }
 
-  static async start(image: string): Promise<Container> {
-    const id = await docker('run', '--detach', '--init', image, 'sleep', 'infinity');
+  /** @param options more options of `docker run` */
+  static async start(image: string, options: readonly string[] = []): Promise<Container> {
+    const id = await docker('run', '--detach', '--init', ...options, image, 'sleep', 'infinity');
     return new Container(id.trim());
   }
 

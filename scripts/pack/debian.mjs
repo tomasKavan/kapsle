@@ -37,7 +37,16 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 
-import { addLicense, DIST, npm, pack, readJson, REPO, rewriteManifest, unpack } from './npm.mjs';
+import {
+  debianVersion,
+  DIST,
+  npm,
+  pack,
+  packPublished,
+  readJson,
+  REPO,
+  versionOf,
+} from './npm.mjs';
 
 /** The npm prefix inside the package (basics/01 §3.2). */
 const PREFIX = 'usr/lib/kapsle';
@@ -47,12 +56,7 @@ const SYSTEM_ROOT = `${PREFIX}/plugins/node_modules`;
 // an install script could leave a file for the CPU of this machine only
 const NPM_OPTIONS = ['--ignore-scripts', '--omit=dev', '--no-audit', '--no-fund'];
 
-/** apt sorts `~next.1` before the final version, and `-next.1` after it (basics/08 §3). */
-const debianVersion = (version) => version.replace('-', '~');
-
 const run = (command, args) => execFileSync(command, args, { encoding: 'utf8' });
-
-const versionOf = (name) => readJson(path.join(REPO, 'packages', name, 'package.json')).version;
 
 /** Copies a file and creates the directory it goes to. */
 function put(source, target) {
@@ -158,24 +162,13 @@ Description: plugin platform for drivers, devices and services
   });
 }
 
-/** Builds the npm tarball of `@kapsle/unipi` in `dist/`; returns its path. */
-function packUnipi(work) {
-  const stage = path.join(work, 'unipi');
-  unpack('unipi', stage, work);
-  rewriteManifest(stage);
-  addLicense(stage);
-  const tarball = pack(stage, DIST);
-  process.stdout.write(`${tarball}\n`);
-  return tarball;
-}
-
 /** Installs `@kapsle/unipi` and what it depends on into the system root of the package. */
 function installUnipi(root, work) {
   const project = path.join(work, 'plugins');
   mkdirSync(project);
   // npm installs into the nearest directory with a manifest
   writeFileSync(path.join(project, 'package.json'), '{ "private": true }\n');
-  npm(['install', ...NPM_OPTIONS, packUnipi(work)], project);
+  npm(['install', ...NPM_OPTIONS, packPublished('unipi', work)], project);
 
   const modules = path.join(project, 'node_modules');
   // it names files of this machine
