@@ -81,7 +81,7 @@ const TEST_DEPS = {
 };
 
 /**
- * The instruments import no fake: they share no code with what they measure
+ * The instruments import no fake but their own: they share no code with what they measure
  * (design/simulator, RT-15).
  */
 const INSTRUMENTS = ['simulator', 'rig'];
@@ -273,10 +273,10 @@ module.exports = {
     {
       name: 'instruments-no-fakes',
       comment:
-        'The simulator and the rig share no code with what they measure (design/simulator, RT-15). A fake is our belief about that code.',
+        'The simulator and the rig share no code with what they measure (design/simulator, RT-15). A fake is our belief about that code. Their own fakes are allowed.',
       severity: 'error',
       from: { path: `^packages/(${INSTRUMENTS.join('|')})/` },
-      to: { path: TESTING_PATH },
+      to: { path: TESTING_PATH, pathNot: '^packages/$1/src/testing/' },
     },
 
     {

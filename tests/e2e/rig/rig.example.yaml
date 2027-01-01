@@ -1,0 +1,90 @@
+# Every wire of docs/dev/design/test-rig/01-Hardware.md §2, with placeholder addresses.
+# The real file is /etc/kapsle-rig/rig.yaml on the host.
+duts:
+  MC.02:
+    host: 192.0.2.2
+    ssh: root
+    ws: 8401
+    sysfs: /run/unipi-plc/by-sys
+    parts: [IE.02, IE.03] # switched off together with it
+    line: /dev/ttyNS0 # MC.02.MB.11
+  MC.03:
+    host: 192.0.2.3
+    ssh: root
+    ws: 8401
+    sysfs: /run/unipi-plc/by-sys
+    parts: []
+
+cuts: # part: the contact it is fed through
+  MC.02: MC.01.RO.08.NC
+  MC.03: MC.01.RO.07.NC
+  IE.02: MC.01.RO.06.NC
+  IE.03: IE.01.RO.01.NC
+  PS.04: MC.01.RO.05.NC
+  TH.02: MC.01.RO.03.NC
+
+dali: # which controller has the bus
+  DL.01: MC.01.RO.04.NC
+  DL.04: MC.01.RO.04.NO
+
+wires: # host ↔ DUT
+  # The host drives.
+  - { from: MC.01.RO.01.NO, to: MC.02.DI.12 }
+  - { from: MC.01.RO.01.NC, to: MC.03.DI.12 }
+  - { from: MC.01.RO.02.NO, to: MC.02.DI.14 }
+  - { from: MC.01.RO.02.NC, to: MC.03.DI.14 }
+  - { from: IE.01.RO.05.NO, to: MC.02.DI.21 }
+  - { from: IE.01.RO.05.NC, to: MC.03.DI.21 }
+  - { from: IE.01.RO.06.NO, to: MC.02.DI.23 }
+  - { from: IE.01.RO.06.NC, to: MC.03.DI.23 }
+  - { from: IE.01.RO.07.NO, to: IE.03.DI.01 }
+  - { from: IE.01.RO.07.NC, to: MC.03.DI.216 }
+  - { from: IE.01.RO.08.NO, to: IE.03.DI.02 }
+  - { from: IE.01.RO.08.NC, to: MC.03.DI.316 }
+  - { from: IE.01.RO.03.NO, to: IE.02.DI.03 }
+  - { from: IE.01.RO.04.NO, to: IE.02.DI.04 }
+  # The host watches.
+  - { from: MC.02.RO.21, to: MC.01.DI.01 }
+  - { from: MC.03.RO.21, to: MC.01.DI.01 }
+  - { from: MC.02.RO.22, to: MC.01.DI.02 }
+  - { from: MC.03.RO.22, to: MC.01.DI.02 }
+  - { from: MC.02.RO.23, to: MC.01.DI.03 }
+  - { from: MC.03.RO.23, to: MC.01.DI.03 }
+  - { from: IE.02.RO.01, to: MC.01.DI.04 }
+  - { from: MC.03.RO.214, to: MC.01.DI.04 }
+  - { from: IE.02.RO.05, to: MC.01.DI.05 }
+  - { from: MC.03.RO.32, to: MC.01.DI.05 }
+  - { from: IE.03.RO.05, to: MC.01.DI.06 }
+  - { from: MC.03.RO.38, to: MC.01.DI.06 }
+  - { from: IE.03.RO.13, to: MC.01.DI.07 }
+  - { from: MC.03.RO.313, to: MC.01.DI.07 }
+  - { from: MC.02.DO.11, to: MC.01.DI.08, invert: true }
+  - { from: MC.02.DO.12, to: MC.01.DI.09, invert: true }
+  - { from: MC.03.DO.11, to: MC.01.DI.10, invert: true }
+  # Analog, 0–10 V.
+  - { from: MC.01.AO.01, to: MC.02.AI.11, tolerance: 0.1 }
+  - { from: MC.01.AO.01, to: MC.02.AI.21, tolerance: 0.1 }
+  - { from: MC.02.AO.11, to: MC.01.AI.01, tolerance: 0.1 }
+  - { from: IE.02.AO.01, to: MC.01.AI.02, tolerance: 0.1 }
+
+loops: # both ends on one DUT
+  - { from: MC.02.RO.24, to: MC.02.DI.22 }
+  - { from: MC.02.RO.25, to: MC.02.DI.24 }
+  - { from: IE.02.RO.02, to: IE.02.DI.01 }
+  - { from: IE.02.RO.04, to: IE.02.DI.02 }
+  - { from: IE.03.RO.01, to: IE.03.DI.12 }
+  - { from: IE.03.RO.08, to: IE.03.DI.09 }
+  - { from: IE.03.RO.09, to: IE.03.DI.05 }
+  - { from: MC.03.RO.27, to: MC.03.DI.38 }
+  - { from: MC.03.RO.28, to: MC.03.DI.39 }
+  - { from: MC.03.RO.31, to: MC.03.DI.29 }
+  - { from: MC.03.RO.314, to: MC.03.DI.28 }
+  - { from: MC.02.AO.21, to: MC.02.AI.22, tolerance: 0.1 }
+  - { from: MC.02.AO.24, to: MC.02.AI.23, tolerance: 0.1 }
+  - { from: IE.02.AO.02, to: IE.02.AI.01, tolerance: 0.1 }
+  - { from: IE.02.AO.03, to: IE.02.AI.04, tolerance: 0.1 }
+  - { from: MC.03.AO.11, to: MC.03.AI.11, tolerance: 0.1 }
+
+calibration:
+  MC.01.AI.01: { gain: 1.0, offset: 0.0 }
+  MC.01.AI.02: { gain: 1.0, offset: 0.0 }
