@@ -11,6 +11,7 @@ import { relayContact, type RelayContact } from './relay-contact.js';
 import { RigError } from './rig-error.js';
 import type { Loop, RigFile } from './rig-file.js';
 import type { Rig } from './rig.js';
+import type { SelfCheck } from './self-check.js';
 import type { Signal } from './signal.js';
 
 /** Our own choice, not measured: a generous upper bound (test-rig/02 §4). */
@@ -109,6 +110,10 @@ class WiredRig implements Rig {
 
   async dali(controller: DaliController): Promise<void> {
     await this.#close(contactOf(this.#file.dali[controller]), true);
+  }
+
+  selfCheck(): Promise<SelfCheck> {
+    return Promise.reject(new Error('NotImplemented: selfCheck'));
   }
 
   async reset(): Promise<void> {

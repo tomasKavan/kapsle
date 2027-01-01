@@ -10,4 +10,5 @@ export { parseRigFile, type ParsedRigFile } from './parse-rig-file.js';
 export { RigError, type RigErrorKind } from './rig-error.js';
 export type { Calibration, DutEntry, Loop, RigFile, Wire } from './rig-file.js';
 export type { Rig } from './rig.js';
+export type { SelfCheck, SelfCheckFailure } from './self-check.js';
 export type { Signal } from './signal.js';
