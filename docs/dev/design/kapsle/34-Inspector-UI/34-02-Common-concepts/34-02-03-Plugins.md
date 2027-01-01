@@ -284,6 +284,8 @@ Never bundled into a plugin; the host provides them through an import map in `in
   "@kapsle/ui-sdk": "/ui/assets/ui-sdk-<hash>.js", "@kapsle/client": "/ui/assets/client-<hash>.js" } }</script>
 ```
 
+The map is an inline script, so the content security policy names its hash (§7).
+
 One Vue, one router, one WS session. `@kapsle/ui`'s version is the contract: the host serves the libraries of its own release, and a plugin built for another major is `incompatible` before it reaches the browser.
 
 ### 6.3. Code and styles
@@ -324,33 +326,44 @@ for kind of inspector-driver | -app | -config | -extension
   for id of ctx.plugins.list(kind)                      04 §6.2 — manifest only
     d   = await ctx.plugins.resolve(kind, id)           import dist/plugin.js → guard → meta.label
     loc = ctx.plugins.locate(kind, id)                  { package, version, root }
-    serve the directories of d.module and d.styles under /ui/plugins/<package>@<version>/
+    serve the directories of d.module and d.styles under /ui/plugins/<package>@<version>-<key>/
 ```
 
 ```jsonc
 // GET /ui/plugins.json
-[{ "kind": "inspector-app", "id": "acme.solar-board", "package": "@acme/kapsle-solar", "version": "1.4.0",
-   "meta":   { "label": { "en": "Solar board", "cs": "Solární panel" }, "description": { "en": "…" } },
-   "module": "/ui/plugins/@acme/kapsle-solar@1.4.0/dist/inspector/entry.js",
-   "styles": ["/ui/plugins/@acme/kapsle-solar@1.4.0/dist/inspector/entry.css"],
-   "app":    { "instances": "multi", "config": { /* ValueSchema — 06 */ },
-               "menu": { "label": { "en": "Solar" }, "icon": "sun" } } }]
+{ "build": "c41b09d2e7f3",
+  "plugins": [
+    { "kind": "inspector-app", "id": "acme.solar-board", "package": "@acme/kapsle-solar", "version": "1.4.0",
+      "meta":   { "label": { "en": "Solar board", "cs": "Solární panel" }, "description": { "en": "…" } },
+      "module": "/ui/plugins/@acme/kapsle-solar@1.4.0-9f2c61ab03de/dist/inspector/entry.js",
+      "styles": ["/ui/plugins/@acme/kapsle-solar@1.4.0-9f2c61ab03de/dist/inspector/entry.css"],
+      "app":    { "instances": "multi", "config": { /* ValueSchema — 06 */ },
+                  "menu": { "label": { "en": "Solar" }, "icon": "sun" } } }] }
 ```
 
 - **Only the directories of `module` and `styles`** are served, never the rest of the package root.
 - **Built-in plugins are plugins.** The Overview, Drivers, Logs, Config, Plugins and Console apps and the `generic` driver view are listed in `plugins.json` and served under `/ui/plugins/@kapsle/ui@<version>-<key>/` like any other; the SPA has no second path for them. Only the shared libraries of §6.2 are `/ui/assets`.
-- **The version and a content key are in the URL** (`…/@acme/kapsle-solar@1.4.0-<key>/…`, the key a hash of the package's `integrity`), so every plugin file is cached as immutable and a changed package never serves old files; `plugins.json` is not cached.
-- **Strict content security policy** on every `/ui/*` answer: `default-src 'self'; object-src 'none'; frame-ancestors 'none'`, no inline scripts. A plugin runs in the page with the page's rights (04 §10).
+- **The version and a content key are in the URL,** so every plugin file is cached as immutable and a changed package never serves old files; `plugins.json` is not cached. The key is a hash of the package's served files, their paths and contents, so it works for a package from any root (04 §9.1). A path under `/ui/plugins/` that is no served file, an old key included, → 404.
+- **`build`** is a hash of `plugins`. The keys are in it, so it changes when a plugin is added, removed or changed. The page compares it with the one sent on each connection (34 §3).
+- **Strict content security policy** on every `/ui/*` answer. A plugin runs in the page with the page's rights (04 §10).
+
+  ```
+  default-src 'self'; script-src 'self' 'sha256-<hash of the import map>'; style-src 'self' 'unsafe-inline';
+  object-src 'none'; frame-ancestors 'none'
+  ```
+
+  - **Scripts:** the import map (§6.2) is the only inline one. The build of `ui` computes its hash.
+  - **Styles** may be inline: Nuxt UI adds `<style>` elements at runtime, its colours among them.
 - **`LocalizedText` stays whole** in `plugins.json`: it is read before a session, so the SPA resolves it itself.
-- **History routing:** every `/ui/*` path that is not a file answers `index.html`.
+- **History routing:** every other `/ui/*` path that is not a file answers `index.html`.
 
 ## 8. Loading order
 
 ```
 1. GET /ui/plugins.json
 2. import every inspector-extension module and its styles      — needed for the hello
-3. WS hello (extensions' hello()) → auth_ok → server hello
-4. GET $ext.inspector.shared.apps                               → { roof: { app: 'acme.solar-board', label: 'Roof', config: {…} } }
+3. WS hello (extensions' hello()) → auth_ok → inspector { build }, another one than in 1: reload → server hello
+4. GET $ext.inspector.shared.apps                               → { roof: { app: 'acme.solar-board', label: 'Roof', config: {…} } }, or null: no instances
 5. menu from plugins.json and the instances                     — no app module imported
 6. each app with an instance: import module and styles; run background(host) if present
    the Drivers app (built-in): for each relayed driver whose type has an inspector-driver with
@@ -387,7 +400,10 @@ router.addRoute({ path: '/apps/:appId/:rest(.*)*', component: AppLoader });
 | config, extension | `plugin.<pluginId>.` |
 
 ```ts
-host.data.user.set('range', '7d')     // → $ext.inspector.user.app.acme.solar-board.roof.range
+host.data.user.set('range', '7d')     // SET $ext.inspector.user.app.acme.solar-board.roof.range
+host.data.user.get('range')           // GET; the null of a missing key → undefined
+host.data.user.remove('range')        // SET null
+host.data.user.list()                 // GET $ext.inspector.user → ['range']: the module's own keys, without the prefix
 ```
 
 ## 11. Failures
@@ -406,13 +422,16 @@ host.data.user.set('range', '7d')     // → $ext.inspector.user.app.acme.solar-
 Tier 1 (basics/03), logic only — no DOM, no HTTP server:
 
 - **Guards:** each refusal of §3; a descriptor that imports a browser global fails at `resolve`, not later.
-- **SPA,** with fixture plugin modules: `background` cleanup runs when its instance is removed; `host.data` writes under the §10 prefix only.
+- **SPA,** with fixture plugin modules: `background` cleanup runs when its instance is removed; `host.data` writes under the §10 prefix only; its `get` of a missing key is `undefined`, `remove` sends `null`, `list` gives only the module's own keys, without the prefix; a `build` other than the one of `plugins.json` reloads the page, on the first connection too.
+- **`inspector`,** with a `FakeKv`: a SET of `null` removes the key, and a GET of it answers `null`; a GET of `$ext.inspector.user` lists only the caller's keys, also when another user's id starts with theirs and a dot (`jan`, `jan.novak`); a key with the driver id `PLC` is accepted.
+- **Content key and `build`,** with fixture packages in a temp directory: a changed file at the same version changes both; the same files give the same ones.
 - **Drivers app wrapping:** a driver plugin's notification carries its driver id as origin and a `to` under `/ui/apps/drivers/<driverId>/`; its `background` runs once per driver of its type.
 - **Settings items:** an extension's item is drawn from its `type`, stored under `settings.<extId>.<key>` (user data or `localStorage`, 34-02-01 §9) and `apply` runs on change and at startup.
 
 **Tier 2/3 (E2E)** — rendering, routing and DOM behaviour in a browser:
 
-- **Serving:** a file outside the directories of `module` and `styles` → 404; a plugin that does not resolve is absent from `plugins.json`; the URL changes with the package version; a non-file `/ui/*` path answers `index.html`.
+- **Serving:** a file outside the directories of `module` and `styles` → 404; a plugin that does not resolve is absent from `plugins.json`; the URL changes with the package version; a URL with an old key → 404; any other non-file `/ui/*` path answers `index.html`.
+- **Content security policy:** a fixture plugin imports `vue` through the import map, the colours of Nuxt UI are applied, and the page reports no violation; another inline script does not run.
 - **SPA,** with fixture plugin modules: a deep link into an app not yet imported lands on its route; a module with a wrong export falls back or is marked failed as §11.
 
 ## 13. Open

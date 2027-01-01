@@ -50,13 +50,14 @@ apis:
 
 | Hook | Does |
 |---|---|
-| `httpRoutes` | `/` → 302 `/ui/` · `/ui/*` the SPA, any other path `index.html` · `/ui/plugins.json` the browser plugins (§4.3) · `/ui/plugins/<package>@<version>/<path>` their files |
-| `apiAddresses` | `$ext.inspector.user.*` and `$ext.inspector.shared.*` (§5) |
+| `httpRoutes` | `/` → 302 `/ui/` · `/ui/*` the SPA, any other path `index.html` · `/ui/plugins.json` the browser plugins (§4.3) · `/ui/plugins/<package>@<version>-<key>/<path>` their files |
+| `onConnection` | sends `{ type: 'inspector', build }` (§3) |
+| `apiAddresses` | `$ext.inspector.user`, `$ext.inspector.shared` and the keys under them (§5) |
 | `onApiRequest` | answers them from `ctx.kv` (33 §7) |
 
 - **No auth on HTTP.** The SPA and every plugin module load without a session; data and control need one. Hashed assets are cached as immutable, `index.html` and `plugins.json` are not.
 - **Without the extension** a WS API serves no UI — a provisioned node may run headless.
-- **Plugin files.** `inspector` resolves each `inspector-*` plugin through `ctx.plugins` to its descriptor (§4.3) and serves only the directories its `module` and `styles` name, found by `locate` (04 §6.2). The version in the URL lets every plugin file be cached as immutable. The browser module itself is never imported in the daemon (34-02-03 §7).
+- **Plugin files.** `inspector` resolves each `inspector-*` plugin through `ctx.plugins` to its descriptor (§4.3) and serves only the directories its `module` and `styles` name, found by `locate` (04 §6.2). The version and the content key in the URL let every plugin file be cached as immutable. The browser module itself is never imported in the daemon (34-02-03 §7).
 - **Config** is empty in v1. What an admin sets once may move here from shared data (§5) when the screens show it.
 
 ## 3. Connection and session
@@ -66,7 +67,8 @@ GET /ui/                 SPA, then GET /ui/plugins.json
 WS  /ws                  same origin as the page — 33 §2
 → hello { v: 1, client: 'inspector/<version>', …keys from inspector-extensions, e.g. lang }
    auth: a cookie → auth_ok at once; none → 4401 → the auth inspector-extension sends the browser to /auth/login (30 §7.2, §7.3)
-← hello { apiId, kapsleVersion, build, session, limits }   // `build`: id of the running plugin set
+← inspector { build }                                      // id of the running plugin set, from the `inspector` extension
+← hello { apiId, kapsleVersion, session, limits }
 → SUBSCRIBE $links, then <driver>:$introspect of each linked driver (05 §5)
 ```
 
@@ -74,8 +76,8 @@ WS  /ws                  same origin as the page — 33 §2
 - **A driver down in `$links`** freezes its values on screen (stale style) and shows a banner; up again, the fresh reads (33 §6.2) replace them.
 - **A device in `$unreachable`** (09 §3.15; subscribed with `$introspect`) shows an unreachable badge, its values in stale style.
 - **Introspection changes** (09 §6) update an open view in place; a removed device shows as gone, not as an error.
-- **Connection lost:** a "disconnected" banner, every control disabled, reconnect with backoff 1, 2, 5, 10, 30 s, then resubscribe. A config apply that touches the SPA's own api follows 03 §7.
-- **After a restart the page reloads itself** when `build` in the new hello differs from the one it was loaded with, so it never runs old plugin files (34-02-03 §7).
+- **Connection lost:** a "disconnected" banner, every control disabled, reconnect with `reconnect: { minMs: 1000, maxMs: 30000 }` of `createClient` (33 §3.1), which also resubscribes. A config apply that touches the SPA's own api follows 03 §7.
+- **After a restart the page reloads itself** when the `build` it is sent differs from the one in the `plugins.json` it loaded, so it never runs old plugin files (34-02-03 §7). The first connection is checked too: the daemon may restart after it served the file.
 - **No optimistic state.** The UI shows only values the server sent. A control that sends a write shows it as pending; a failed `SET` shows its error kind (`unreachable`, `forbidden`, `timeout`…); an unknown outcome shows "not confirmed" and reads the value once (05 §8).
 - **Session renewal** belongs to the auth inspector-extension (30 §9.1): the lifetime comes from the auth config, the extension renews silently at half of it. When renewal fails the browser goes to the login **page** `/auth/login` (30 §7.2, §7.3) — not an overlay — and an unsaved config draft is kept for after the login. The close codes are 33 §2's one list.
 
@@ -144,18 +146,26 @@ The Inspector's own data — not config, not readings — through the `inspector
 
 | Address | Methods | Access | Stored as (in `api.<apiId>`) |
 |---|---|---|---|
-| `$ext.inspector.user.<key>` | GET, SET, SUBSCRIBE | `self` (33 §7) | `ext.inspector.user.<realm>:<id>.<key>` |
+| `$ext.inspector.user.<key>` | GET, SET, SUBSCRIBE | `self` (33 §7) | `ext.inspector.user.<realm>:<id>/<key>` |
 | `$ext.inspector.shared.<key>` | GET, SET, SUBSCRIBE | read `view`, write `administer` | `ext.inspector.shared.<key>` |
+| `$ext.inspector.user` | GET | `self` | the names of the user's keys |
+| `$ext.inspector.shared` | GET | read `view` | the names of the shared keys |
 
 ```jsonc
 → { "id": "4", "address": "$ext.inspector.user.menu", "method": "SET", "payload": { "pinned": ["dali1", "ext1"] } }
 ← { "re": "4", "ok": true, "body": { "pinned": ["dali1", "ext1"] } }
+→ { "id": "5", "address": "$ext.inspector.user", "method": "GET" }
+← { "re": "5", "ok": true, "body": ["menu", "settings.l10n.lang"] }
+→ { "id": "6", "address": "$ext.inspector.user.menu", "method": "SET", "payload": null }     // removes the key
+← { "re": "6", "ok": true, "body": null }                                                    // a GET answers null too
 ```
 
+- **`null` means no value.** A SET with `null` removes the key, and a missing key reads as `null`. So `null` itself cannot be stored; inside a value it can.
+- **The `/` in the stored key** ends the user id, which may contain dots: `jan` with the key `novak.menu` is not `jan.novak` with `menu`.
 - **user** needs `session.state.auth` (30 §9.1). Without an auth extension it is refused: `{ kind: 'inspector', code: 'no-user' }`. Only shared is served.
 - **SUBSCRIBE** keeps two tabs in step: a SET is published to every session subscribed to that address — for user data, only that user's sessions.
 - **Settings** from the gear menu are user data under `settings.*` with an auth extension, and stay in the browser's `localStorage` without one (34-02-01 §9).
-- A value is any `Value`, at most 64 KiB; keys match `[a-z0-9._-]{1,64}`; one user has at most 64 keys and 256 KiB in total. The extension checks these limits before it writes (10 §3); a SET over one is refused with `{ kind: 'inspector', code: 'limit-exceeded' }`. User data and config drafts (34-04-04) live in this namespace and are in the backup (03 §5.3).
+- A value is any `Value`, at most 64 KiB; keys match `[A-Za-z0-9._-]{1,128}`, upper case because a key may hold a driver id (34-02-03 §10); one user has at most 64 keys and 256 KiB in total. The extension checks these limits before it writes (10 §3); a SET over one is refused with `{ kind: 'inspector', code: 'limit-exceeded' }`. User data and config drafts (34-04-04) live in this namespace and are in the backup (03 §5.3).
 
 ## 6. Safety
 
