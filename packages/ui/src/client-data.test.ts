@@ -119,6 +119,14 @@ describe.each(both)('a value of $name data', ({ prefix, stored }) => {
     expect(written(inspector.kv).data).toEqual({});
   });
 
+  it('[34 §5] a SET without a payload is refused and removes nothing', async () => {
+    const inspector = await start({ [stored('menu')]: 1 });
+    const tab = await openUser(inspector, ANN);
+
+    expect(await tab.request('SET', `${prefix}.menu`)).toHaveProperty('error');
+    expect(written(inspector.kv)).toEqual({ data: { [stored('menu')]: 1 }, writes: 0 });
+  });
+
   it('[34 §5] null inside a value is kept', async () => {
     const inspector = await start();
     const tab = await openUser(inspector, ANN);
@@ -295,11 +303,20 @@ describe.each(both)('a limit of $name data', ({ prefix, stored }) => {
     expect(written(inspector.kv)).toEqual(before);
   });
 
-  it.each(['a/b', 'a b', 'a:b', 'á'])('[34 §5] the key `%s` is refused', async (key) => {
+  it.each(['a/b', 'a b', 'á'])('[34 §5] the key `%s` is refused', async (key) => {
     const inspector = await start();
     const tab = await openUser(inspector, ANN);
 
     expect(await tab.set(`${prefix}.${key}`, 1)).toMatchObject(LIMIT);
+    expect(written(inspector.kv)).toEqual({ data: {}, writes: 0 });
+  });
+
+  // an address with a `:` is not the api's, so it never gets to the limits
+  it('[33 §4] a key with a `:` is unknown-address', async () => {
+    const inspector = await start();
+    const tab = await openUser(inspector, ANN);
+
+    expect(await tab.set(`${prefix}.a:b`, 1)).toMatchObject(UNKNOWN);
     expect(written(inspector.kv)).toEqual({ data: {}, writes: 0 });
   });
 });
