@@ -1,11 +1,10 @@
 import { readFile } from 'node:fs/promises';
 
-import { createHostIo, createRig, parseRigFile } from '@kapsle/rig';
+import { createDutSsh, createHostIo, createRig, parseRigFile } from '@kapsle/rig';
 import type { DutName, DutSsh, HostIo, Name, Rig, RigFile } from '@kapsle/rig';
 import { afterAll, beforeAll, inject } from 'vitest';
 
 import { addressOf } from './address-of.js';
-import { createDutSsh } from './dut-ssh.js';
 import { createDut, type Dut } from './dut.js';
 
 /** Where the host has the real file (test-rig/02 §1). */

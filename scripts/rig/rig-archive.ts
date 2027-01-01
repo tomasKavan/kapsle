@@ -7,7 +7,10 @@ import { z } from 'zod';
 import { runCommand } from './run-command.ts';
 import type { SourceCommit } from './source-commit.ts';
 
-/** What vitest reads to run `e2e-rig`: the root config loads the one of every package too. */
+/**
+ * The job `rig`, and what vitest reads to run `e2e-rig`: the root config loads the one of every
+ * package too.
+ */
 const SOURCES = [
   'package.json',
   'package-lock.json',
@@ -16,16 +19,18 @@ const SOURCES = [
   'vitest.config.ts',
   'packages',
   'tests/e2e',
+  'scripts/rig',
 ];
 
-/** Build output. The tests read the packages from their source. */
-const BUILT = /^(packages\/[^/]+|tests\/e2e)\/dist$/;
+/** Build output of the checkout, which may be stale. */
+const BUILT = /^(packages\/[^/]+|tests\/e2e|scripts\/rig)\/dist$/;
 
 /** The CPU and the system of the host (test-rig/03 §3), whatever the builder is. */
 const HOST = ['--cpu=arm64', '--os=linux', '--libc=glibc'];
 
 // Our own choice, not measured: generous upper bounds.
 const NPM_TIMEOUT_MS = 10 * 60_000;
+const COMPILE_TIMEOUT_MS = 5 * 60_000;
 const TAR_TIMEOUT_MS = 10 * 60_000;
 
 export interface RigArchiveOptions {
@@ -45,13 +50,14 @@ export interface RigArchiveOptions {
  *     release/         the release files with SHA256SUMS, unchanged
  *     node_modules/    vitest and what the tests import, for linux arm64 with glibc
  *     tests/e2e/rig/   every file of it; beside it the other files of the checkout the tests need
+ *     scripts/rig/     the job `rig`, which loads the compiled `packages/rig`
  *
  * Names that start with a dot are left out of the checkout's files: `.git`, `.npmrc` and `.env` may
  * hold a token.
  *
- * The host starts the tests there, with no npm and no build:
+ * The host starts the job there, with no npm and no build:
  *
- *     node node_modules/vitest/vitest.mjs run --project e2e-rig
+ *     node scripts/rig/rig.ts --suite full <dir>
  *
  * npm fetches `node_modules` in a directory of its own, for arm64 whatever the builder is.
  */
@@ -70,6 +76,11 @@ export async function packRigArchive(options: RigArchiveOptions): Promise<void> 
       timeoutMs: NPM_TIMEOUT_MS,
     });
     await removeMusl(root);
+    // plain node runs the job: unlike vitest, it does not load a package from its source
+    await runCommand(process.execPath, ['node_modules/typescript/bin/tsc', '-b', 'packages/rig'], {
+      cwd: root,
+      timeoutMs: COMPILE_TIMEOUT_MS,
+    });
     await cp(releaseFiles, path.join(root, 'release'), { recursive: true });
     const { sha, onMain } = commit;
     await writeFile(path.join(root, 'commit.json'), `${JSON.stringify({ sha, onMain })}\n`);
