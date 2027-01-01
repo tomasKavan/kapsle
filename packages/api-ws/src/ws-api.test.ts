@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { hostname } from 'node:os';
+import { setImmediate } from 'node:timers/promises';
 
 import { createKit, driverId, type Value } from '@kapsle/module-sdk';
 import { fakeContext, FakePluginRegistry } from '@kapsle/module-sdk/testing';
@@ -7,6 +8,7 @@ import {
   ws,
   type ExtensionContexts,
   type ExtensionContextsOptions,
+  type WsExtension,
   type WsExtensionDescriptor,
   type WsKit,
   type WsListenerOptions,
@@ -31,10 +33,11 @@ function recordingKit() {
     refusal: (code, reason) => ws.refusal(code, reason),
     createExtensionContexts(options) {
       contextOptions.push(options);
+      const real = ws.createExtensionContexts(options);
       const made: ExtensionContexts = {
-        create(id, _descriptor, config) {
+        create(id, descriptor, config) {
           created.push({ id, config });
-          return { id, extension: {} };
+          return real.create(id, descriptor, config);
         },
       };
       contexts.push(made);
@@ -64,18 +67,29 @@ function recordingKit() {
   return { kit, listeners, contextOptions, contexts, created, calls };
 }
 
-const extension: WsExtensionDescriptor<{ readonly name: string }> = {
-  meta: { label: { en: 'Fixture' } },
-  config: Values.struct({ name: Values.string({ default: 'unnamed' }) }),
-  create: () => ({}),
-};
+type FixtureDescriptor = WsExtensionDescriptor<{ readonly name: string }>;
+
+function fixture(create: () => WsExtension = () => ({})): FixtureDescriptor {
+  return {
+    meta: { label: { en: 'Fixture' } },
+    config: Values.struct({ name: Values.string({ default: 'unnamed' }) }),
+    create,
+  };
+}
 
 /** The api `ws` with `wire` as its config, not yet configured. */
-async function make(wire: Value = {}) {
+async function make(
+  wire: Value = {},
+  extensions: Readonly<Record<string, FixtureDescriptor>> = {
+    first: fixture(),
+    second: fixture(),
+  },
+) {
   const recorded = recordingKit();
-  const plugins = new FakePluginRegistry()
-    .add('ws-extension', 'first', extension)
-    .add('ws-extension', 'second', extension);
+  const plugins = new FakePluginRegistry();
+  for (const [id, descriptor] of Object.entries(extensions)) {
+    plugins.add('ws-extension', id, descriptor);
+  }
   const descriptor = await wsPlugin(
     createKit<WsKit>('api', { hostKits: { driver: {}, api: { ws: recorded.kit } }, plugins }),
   );
@@ -94,6 +108,130 @@ async function started(wire: Value = {}) {
   if (options === undefined || more.length > 0) throw new Error('not one listener');
   return { ...api, options };
 }
+
+const resolves = (): Promise<void> => Promise.resolve();
+
+/** A promise that stays pending until `resolve`. */
+function deferred() {
+  let resolve = (): void => undefined;
+  const promise = new Promise<void>((settle) => {
+    resolve = settle;
+  });
+  return {
+    promise,
+    resolve: () => {
+      resolve();
+    },
+  };
+}
+
+/**
+ * The api with an extension per entry of `configures`, in that order; `undefined` is one without
+ * `configure`. `log` holds what was called on them, in order.
+ */
+async function makeLogged(configures: Readonly<Record<string, (() => Promise<void>) | undefined>>) {
+  const log: string[] = [];
+  const extensions = Object.entries(configures).map(([id, run]) => {
+    const configure = (): Promise<void> => {
+      log.push(`configure ${id}`);
+      return run?.() ?? resolves();
+    };
+    const create = (): WsExtension => {
+      log.push(`create ${id}`);
+      return {
+        ...(run === undefined ? {} : { configure }),
+        stop: () => {
+          log.push(`stop ${id}`);
+          return resolves();
+        },
+      };
+    };
+    return [id, fixture(create)] as const;
+  });
+  const wire = { extensions: extensions.map(([use]) => ({ use })) };
+  return { ...(await make(wire, Object.fromEntries(extensions))), log };
+}
+
+describe('`configure` of the extensions', () => {
+  it('[33 §13] all extensions are created before the first is configured', async () => {
+    const api = await makeLogged({ b: resolves, a: resolves });
+
+    await api.configure();
+
+    expect(api.log).toEqual(['create b', 'create a', 'configure b', 'configure a']);
+  });
+
+  it('[33 §13] each is awaited in list order, one without `configure` is skipped', async () => {
+    const pending = deferred();
+    const api = await makeLogged({ c: () => pending.promise, b: undefined, a: resolves });
+    const created = ['create c', 'create b', 'create a'];
+
+    const configured = api.configure();
+    await setImmediate();
+    expect(api.log).toEqual([...created, 'configure c']);
+    pending.resolve();
+    await configured;
+
+    expect(api.log).toEqual([...created, 'configure c', 'configure a']);
+  });
+
+  it('[33 §13] the api is configured only after the last extension is', async () => {
+    const pending = deferred();
+    const api = await makeLogged({ a: resolves, b: () => pending.promise });
+    let done = false;
+
+    const configured = api.configure().then(() => {
+      done = true;
+    });
+    await setImmediate();
+    expect(done).toBe(false);
+    pending.resolve();
+    await configured;
+
+    expect(done).toBe(true);
+  });
+
+  describe('when one rejects', () => {
+    const error = new Error('no data directory');
+    const makeFailing = () =>
+      makeLogged({ a: resolves, b: () => Promise.reject(error), c: resolves });
+
+    it('[33 §13] the api rejects with the same error', async () => {
+      const api = await makeFailing();
+
+      await expect(api.configure()).rejects.toBe(error);
+    });
+
+    it('[33 §13] the next ones are not configured', async () => {
+      const api = await makeFailing();
+
+      await expect(api.configure()).rejects.toBe(error);
+      await setImmediate();
+
+      const configured = api.log.filter((entry) => entry.startsWith('configure'));
+      expect(configured).toEqual(['configure a', 'configure b']);
+    });
+
+    it('[33 §13] no `stop()` is called', async () => {
+      const api = await makeFailing();
+
+      await expect(api.configure()).rejects.toBe(error);
+      await setImmediate();
+
+      expect(api.log.filter((entry) => entry.startsWith('stop'))).toEqual([]);
+      expect(api.calls).toEqual([]);
+    });
+
+    it('[33 §7] the api never listens', async () => {
+      const api = await makeFailing();
+
+      await expect(api.configure()).rejects.toBe(error);
+      await setImmediate();
+
+      expect(api.listeners).toEqual([]);
+    });
+  });
+});
 
 describe('the api `ws`', () => {
   it('[29 §9] without `listen` it listens on 0.0.0.0:8401, without TLS', async () => {
