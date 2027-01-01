@@ -29,4 +29,13 @@ describe('the published types', () => {
       await expect(typeCheck(entry, REPO)).resolves.toBe('');
     },
   );
+
+  test.each<[string, string | undefined]>([
+    ['[basics/01 §3.1] with plain `strict`', undefined],
+    ['[34-02-03 §6.5] without the DOM library', 'ES2023'],
+  ])('%s the built `.d.ts` of `@kapsle/ui-sdk/descriptor` compiles', CHECK, async (_name, lib) => {
+    const entry = path.join(REPO, 'packages/ui-sdk/dist/descriptor.d.ts');
+
+    await expect(typeCheck(entry, REPO, lib)).resolves.toBe('');
+  });
 });
