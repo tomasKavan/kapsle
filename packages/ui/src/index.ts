@@ -6,3 +6,10 @@
  * first real export.
  */
 export const packageName: string = '@kapsle/ui';
+
+export {
+  inspectorAppKind,
+  inspectorConfigKind,
+  inspectorDriverKind,
+  inspectorExtensionKind,
+} from './inspector-kinds.js';

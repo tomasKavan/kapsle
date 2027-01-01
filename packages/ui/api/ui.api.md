@@ -4,6 +4,23 @@
 
 ```ts
 
+import type { InspectorAppDescriptor } from '@kapsle/ui-sdk/descriptor';
+import type { InspectorConfigDescriptor } from '@kapsle/ui-sdk/descriptor';
+import type { InspectorPluginDescriptor } from '@kapsle/ui-sdk/descriptor';
+import type { KindDefinition } from '@kapsle/module-sdk';
+
+// @public
+export const inspectorAppKind: KindDefinition<InspectorAppDescriptor>;
+
+// @public
+export const inspectorConfigKind: KindDefinition<InspectorConfigDescriptor>;
+
+// @public
+export const inspectorDriverKind: KindDefinition<InspectorPluginDescriptor>;
+
+// @public
+export const inspectorExtensionKind: KindDefinition<InspectorPluginDescriptor>;
+
 // @public
 export const packageName: string;
 

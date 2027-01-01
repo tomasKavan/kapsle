@@ -1,0 +1,11 @@
+{
+  // The contract suites apart: importing `vitest` loads the Node types, which the build of the
+  // rest of the package must not see.
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "tsBuildInfoFile": ".tsbuildinfo.contract.tsbuildinfo"
+  },
+  "include": ["src/testing/contract/**/*.ts"],
+  "exclude": [],
+  "references": [{ "path": "./tsconfig.json" }]
+}

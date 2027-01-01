@@ -19,7 +19,7 @@ Minimal on purpose: the basics and what is not obvious. The Inspector UI explain
 | [03 Core concepts](03-Core-concepts.md) | main, drivers, APIs, messaging |
 | [04 Configuration](04-Configuration.md) | static, dynamic, reload |
 | [05 Plugins](05-Plugins.md) | install, update, configure |
-| [06 Plugin development](06-Plugin-development.md) | write, test, ship, debug, new kinds |
+| [06 Plugin development](06-Plugin-development.md) | write, test, ship, debug, new kinds, Inspector plugins |
 | [07 User interfaces](07-User-interfaces.md) | Inspector UI, Shell app |
 | [08 Access and security](08-Access-and-security.md) | pluggable auth, the built-in auth |
 | [09 Built-in drivers](09-Built-in-drivers.md) | Modbus I/O, 1-Wire, System, Unipi onboard, Modbus line |

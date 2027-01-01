@@ -102,6 +102,8 @@ Build it with `npm run build`, then [test it](06-02-Testing.md).
 | `ws-extension` | `WsExtensionPlugin<Config>` | `ws` |
 | `hw-definition` | `HwDefinitionPlugin` | nothing |
 
+The `inspector-*` kinds have their types in another package: see [Writing an Inspector plugin](06-06-Inspector-plugins.md).
+
 ## 4. Install it on a node
 
 Run `npm pack` in your package, then [install the `.tgz`](../05-Plugins.md#2-install-or-update).
