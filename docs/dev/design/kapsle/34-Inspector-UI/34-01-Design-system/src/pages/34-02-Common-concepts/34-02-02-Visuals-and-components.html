@@ -252,12 +252,12 @@
 <h2 class="section-h">Overlays &amp; bars</h2>
 <div class="grid" style="--min:380px">
   <div class="wf-spec">
-    <div class="wf-name"><b>Confirm a mutating action</b><code>UModal</code></div>
+    <div class="wf-name"><b>Confirm a mutating method</b><code>UModal</code></div>
     <div class="modal-backdrop"><div class="modal">
-      <div class="m-h"><i class="ico i-zap" style="color:var(--ui-warning)"></i><h2>Set ext1:1.ro.1 to true?</h2></div>
-      <div class="m-b"><p class="muted">This switches a physical relay. Whatever is wired to it will start.</p>
-        <dl class="kv"><dt>Now</dt><dd class="val">false</dd><dt>New</dt><dd class="val">true</dd></dl></div>
-      <div class="m-f"><a class="btn outline" href="#">Cancel</a><a class="btn" href="#">Set</a></div>
+      <div class="m-h"><i class="ico i-zap" style="color:var(--ui-warning)"></i><h2>Call ramp?</h2></div>
+      <div class="m-b">
+        <dl class="kv"><dt>Address</dt><dd class="mono">ext1:1.unipi.ao.01.ramp</dd><dt>Arguments</dt><dd class="mono">{ "to": 8.0, "ms": 4000 }</dd><dt>Effect</dt><dd>mutates — drives analog output 1 on <b>ext1</b></dd></dl></div>
+      <div class="m-f"><a class="btn outline" href="#">Cancel</a><a class="btn" href="#">Call</a></div>
     </div></div>
   </div>
 
@@ -326,9 +326,9 @@
   <div class="wf-spec">
     <div class="wf-name"><b>Bottom sheet — a modal on a phone</b><code>UDrawer</code></div>
     <div class="sheet-demo"><div class="modal sheet">
-      <div class="m-h"><i class="ico i-zap" style="color:var(--ui-warning)"></i><h2>Set 1.ro.1 to on?</h2></div>
-      <div class="m-b"><p class="muted">This switches a physical relay.</p></div>
-      <div class="m-f"><a class="btn outline" href="#">Cancel</a><a class="btn" href="#">Set</a></div>
+      <div class="m-h"><i class="ico i-zap" style="color:var(--ui-warning)"></i><h2>Call ramp?</h2></div>
+      <div class="m-b"><dl class="kv"><dt>Address</dt><dd class="mono">ext1:1.unipi.ao.01.ramp</dd><dt>Arguments</dt><dd class="mono">{ "to": 8.0, "ms": 4000 }</dd></dl></div>
+      <div class="m-f"><a class="btn outline" href="#">Cancel</a><a class="btn" href="#">Call</a></div>
     </div></div>
   </div>
   <div class="wf-spec">
