@@ -1,5 +1,5 @@
-// What the tests of `inspectPackage` and `installPackage` (03 §2.4, §2.5) share: the calls, the
-// report as a client gets it, and what is on disk in `plugins/`.
+// What the tests of the package methods (03 §2.4, §2.5) share: the calls, the answers as a client
+// gets them, and what is on disk in `plugins/`.
 import { lstat, readdir, readFile, readlink } from 'node:fs/promises';
 import { join, relative } from 'node:path';
 
@@ -8,7 +8,7 @@ import { tryLock } from '@kapsle/plugin-stage';
 import { z } from 'zod';
 
 import { body } from './config-fixtures.js';
-import { call, member, type Booted } from './main-fixtures.js';
+import { call, failure, member, type Booted } from './main-fixtures.js';
 import {
   filesOf,
   type PackageContent,
@@ -16,7 +16,7 @@ import {
   type Pointer,
 } from './packages-fixtures.js';
 
-/** The two methods; what holds for both is tested with each. */
+/** The two methods with a source; what holds for both is tested with each. */
 export const METHODS = ['inspectPackage', 'installPackage'] as const;
 export type PackageMethod = (typeof METHODS)[number];
 
@@ -53,7 +53,20 @@ export interface ShownReport {
   readonly usedBy: readonly string[];
 }
 
+/** `StagedChanges`. */
+export type ShownStagedChanges = Pick<ShownReport, 'changes' | 'usedBy'>;
+
+const changes = z.array(
+  z.strictObject({ name: z.string(), from: z.string().optional(), to: z.string().optional() }),
+);
+
 /** Strict, so a key the design does not have fails the test. */
+const stagedChanges: z.ZodType<ShownStagedChanges> = z.strictObject({
+  changes,
+  usedBy: z.array(z.string()),
+});
+
+/** Strict, as `stagedChanges`. */
 const packageReport: z.ZodType<ShownReport> = z.strictObject({
   name: z.string(),
   version: z.string(),
@@ -70,23 +83,24 @@ const packageReport: z.ZodType<ShownReport> = z.strictObject({
       detail: z.string().optional(),
     }),
   ),
-  changes: z.array(
-    z.strictObject({ name: z.string(), from: z.string().optional(), to: z.string().optional() }),
-  ),
+  changes,
   usedBy: z.array(z.string()),
 });
 
 const compare = (a: string, b: string): number => (a < b ? -1 : Number(a > b));
 
 /** The design gives `changes` and `usedBy` no order, so both are sorted. */
-function parseReport(value: unknown): ShownReport {
-  const report = packageReport.parse(value);
-  return {
-    ...report,
-    changes: [...report.changes].sort((a, b) => compare(a.name, b.name)),
-    usedBy: [...report.usedBy].sort(compare),
-  };
-}
+const inOrder = <T extends ShownStagedChanges>(shown: T): T => ({
+  ...shown,
+  changes: [...shown.changes].sort((a, b) => compare(a.name, b.name)),
+  usedBy: [...shown.usedBy].sort(compare),
+});
+
+const parseReport = (value: unknown): ShownReport => inOrder(packageReport.parse(value));
+
+/** The answer of a removal or a rollback that has to succeed. */
+export const changesOf = (res: Response): ShownStagedChanges =>
+  inOrder(stagedChanges.parse(body(res)));
 
 /** The source `{ npm }`. */
 export const fromNpm = (name: string, version?: string): WireSource => ({
@@ -114,6 +128,13 @@ export const inspect = async (booted: Booted, source: WireSource): Promise<Shown
 /** The report of an install that has to succeed. */
 export const install = async (booted: Booted, source: WireSource): Promise<ShownReport> =>
   parseReport(body(await ask(booted, 'installPackage', source)));
+
+/** Calls `removePackage`, `enablePackage` or `disablePackage`. */
+export const change = (
+  booted: Booted,
+  what: 'remove' | 'enable' | 'disable',
+  name: string,
+): Promise<Response> => call(booted, `${what}Package`, { name });
 
 /** The report in the `info` of an error (03 §2.5). */
 export function reportInInfo(res: Response): ShownReport {
@@ -161,6 +182,30 @@ export async function disk(
     lines.push(...(await linesOf(join(pluginsDir, name), pluginsDir)));
   }
   return lines;
+}
+
+/** The outcome of a call that has to leave `plugins/` as it is; throws when it did not. */
+export async function refusal(
+  fx: PackagesFixture,
+  request: () => Promise<Response>,
+): Promise<string> {
+  const before = await disk(fx);
+  const outcome = failure(await request());
+  const after = await disk(fx);
+  const changed = [
+    ...before.filter((line) => !after.includes(line)),
+    ...after.filter((line) => !before.includes(line)),
+  ];
+  if (changed.length > 0) throw new Error(`${outcome}, and it changed:\n${changed.join('\n')}`);
+  return outcome;
+}
+
+const pluginsJson = z.strictObject({ disabled: z.array(z.string()) });
+
+/** The names in `plugins.json`, sorted. */
+export async function disabledNames({ pluginsDir }: PackagesFixture): Promise<readonly string[]> {
+  const text = await readFile(join(pluginsDir, 'plugins.json'), 'utf8');
+  return pluginsJson.parse(JSON.parse(text)).disabled.sort(compare);
 }
 
 /** The generation each link points at; no key for a link that is not there. */

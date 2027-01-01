@@ -1,15 +1,14 @@
-import { spawn } from 'node:child_process';
 import { readFileSync } from 'node:fs';
-import { chmod, cp, mkdir, readFile, stat, symlink, writeFile } from 'node:fs/promises';
+import { chmod, cp, mkdir, readFile, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { linkSocketPath } from '@kapsle/main';
 import { driverId } from '@kapsle/module-sdk';
-import { expect, onTestFinished, vi } from 'vitest';
+import { expect, vi } from 'vitest';
 
 import { BOOTSTRAP_PORT, takeBootstrapPort } from '../harness/bootstrap-port.js';
 import type { E2eContext } from '../harness/context.js';
 import { e2e, makeConfig } from '../harness/define.js';
+import { installKapsle, MAIN, mainPackage, runKapsle } from '../harness/kapsle-process.js';
 
 const config = makeConfig({
   id: 'kapsle-run',
@@ -19,8 +18,6 @@ const config = makeConfig({
     'the machine must have no /etc/kapsle/config.yaml',
 });
 
-const REPO = fileURLToPath(new URL('../../../', import.meta.url));
-const MAIN = path.join(REPO, 'packages/main');
 const FIXTURE = path.join(MAIN, 'tests/fixtures/modules/module-ok');
 /** Built-in packages a daemon needs beside what `kapsle` imports. */
 const BUILT_INS = ['@kapsle/driver-kv-store', '@kapsle/driver-main', '@kapsle/api-bootstrap'];
@@ -28,52 +25,12 @@ const BUILT_INS = ['@kapsle/driver-kv-store', '@kapsle/driver-main', '@kapsle/ap
 const TIMEOUT = { timeout: 30_000 };
 const WAIT = { timeout: 15_000, interval: 20 };
 
-interface PackageJson {
-  readonly bin?: Readonly<Record<string, string>>;
-  readonly dependencies: Readonly<Record<string, string>>;
-}
-const isPackageJson = (value: unknown): value is PackageJson =>
-  typeof value === 'object' && value !== null && 'dependencies' in value;
-
-async function mainPackage(): Promise<PackageJson> {
-  const json: unknown = JSON.parse(await readFile(path.join(MAIN, 'package.json'), 'utf8'));
-  if (!isPackageJson(json)) throw new Error('not the manifest');
-  return json;
-}
-
-/**
- * `kapsle` as npm lays it out, under `dir`: the built package with its built-ins in its own
- * `node_modules`, and the third-party packages beside it. Returns the file of the bin.
- */
-async function install(dir: string): Promise<string> {
-  const modules = path.join(dir, 'install', 'node_modules');
-  const root = path.join(modules, 'kapsle');
-  const builtIns = path.join(root, 'node_modules');
-  const json = await mainPackage();
-  await mkdir(path.join(builtIns, '@kapsle'), { recursive: true });
-  // copied, not linked: `kapsle` finds its built-in root from where its own files are
-  await cp(path.join(MAIN, 'dist'), path.join(root, 'dist'), { recursive: true });
-  await cp(path.join(MAIN, 'package.json'), path.join(root, 'package.json'));
-
-  for (const name of [...Object.keys(json.dependencies), ...BUILT_INS]) {
-    const own = name.startsWith('@kapsle/');
-    const from = own
-      ? path.join(REPO, 'packages', name.slice('@kapsle/'.length))
-      : path.join(REPO, 'node_modules', name);
-    await symlink(from, path.join(own ? builtIns : modules, name));
-  }
-  await cp(FIXTURE, path.join(builtIns, 'module-ok'), { recursive: true });
-
-  const bin = json.bin?.['kapsle'];
-  if (bin === undefined) throw new Error('the package declares no bin `kapsle`');
-  return path.join(root, bin);
-}
-
 const isObject = (x: unknown): x is Readonly<Record<string, unknown>> =>
   typeof x === 'object' && x !== null;
 
 async function world(ctx: E2eContext) {
-  const bin = await install(ctx.dir);
+  const installed = await installKapsle(ctx.dir, BUILT_INS);
+  await cp(FIXTURE, path.join(installed.builtInRoot, 'module-ok'), { recursive: true });
   const home = ctx.env.KAPSLE_HOME;
   const configFile = path.join(home, 'config', 'config.yaml');
   await mkdir(path.join(home, 'config'));
@@ -103,35 +60,16 @@ async function world(ctx: E2eContext) {
       `drivers:\n  PLC: ${JSON.stringify({ type: 'module-ok', name: 'plc', hooks: 'both', marker, events })}\n`,
     );
 
-  /** `kapsle run`, with only what it needs in its environment. */
   function run() {
-    const child = spawn(process.execPath, [bin, 'run'], {
-      env: { HOME: ctx.dir, ...ctx.env },
-      stdio: ['ignore', 'pipe', 'pipe'],
-    });
-    let output = '';
-    const collect = (chunk: unknown): void => {
-      output += String(chunk);
-    };
-    child.stdout.on('data', collect);
-    child.stderr.on('data', collect);
-    const exit = new Promise<number | string | null>((resolve) => {
-      child.on('close', (code, signal) => {
-        resolve(code ?? signal);
-      });
-    });
-    onTestFinished(async () => {
-      child.kill('SIGKILL');
-      await exit;
-    });
+    const daemon = runKapsle(ctx, installed);
 
     /** Resolves once `module-ok` has recorded `event`. */
     const seen = (event: string): Promise<void> =>
       vi.waitFor(() => {
-        expect(recorded(), output).toContain(event);
+        expect(recorded(), daemon.output()).toContain(event);
       }, WAIT);
 
-    return { child, exit, seen, output: () => output };
+    return { ...daemon, seen };
   }
 
   return { run, writeConfig, recorded };

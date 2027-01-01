@@ -1,6 +1,6 @@
 // What the tests of the `packages` reading (03 §2.3, §2.5) start from: fixture packages in the
 // three roots of 04 §9.1 in a temp directory, generations filled by `FakeNpm`, and the driver.
-import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, rename, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 
@@ -144,6 +144,8 @@ export interface PackagesFixture {
   publish(name: string, version: string, content?: PackageContent): void;
   /** Points `pointer` at a new generation with these packages (`name@version`). */
   generation(pointer: Pointer, specs: readonly string[]): Promise<void>;
+  /** Activates `next`, as a start of the daemon does (04 §9.2). Needs a `current`. */
+  promote(): Promise<void>;
   /** Removes `next`, as `discardStaged` does. */
   unstage(): Promise<void>;
   /** Writes `plugins.json` with exactly this text. */
@@ -270,6 +272,11 @@ export async function createPackagesFixture(): Promise<PackagesFixture> {
       await write(join(at, 'staged.json'), JSON.stringify({ packages }));
       await rm(join(pluginsDir, pointer), { force: true });
       await symlink(name, join(pluginsDir, pointer));
+    },
+    promote: async () => {
+      const at = (pointer: Pointer): string => join(pluginsDir, pointer);
+      await rename(at('current'), at('previous'));
+      await rename(at('next'), at('current'));
     },
     unstage: () => rm(join(pluginsDir, 'next')),
     pluginsJson,
