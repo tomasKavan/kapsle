@@ -8,4 +8,36 @@
 //
 // SHA256SUMS has the format of `sha256sum` and lists the six others by plain name. Every other
 // `.tgz` and `.deb` is removed from dist/. The workflow `main` and the rig job `build` call it.
-throw new Error('NotImplemented: pack:release');
+import { createHash } from 'node:crypto';
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+
+import { debianVersion, DIST, packPublished, versionOf } from './npm.mjs';
+
+// `pack:debian` has written the other four
+const work = mkdtempSync(path.join(tmpdir(), 'kapsle-release-'));
+try {
+  for (const name of ['client', 'ui-sdk']) packPublished(name, work);
+} finally {
+  rmSync(work, { recursive: true, force: true });
+}
+
+const files = [
+  `kapsle-${versionOf('main')}.tgz`,
+  ...['unipi', 'client', 'ui-sdk'].map((name) => `kapsle-${name}-${versionOf(name)}.tgz`),
+  `kapsle_${debianVersion(versionOf('main'))}_all.deb`,
+  `kapsle-unipi_${debianVersion(versionOf('unipi'))}_all.deb`,
+].sort();
+
+for (const name of readdirSync(DIST)) {
+  if (/\.(tgz|deb)$/.test(name) && !files.includes(name)) rmSync(path.join(DIST, name));
+}
+
+const sha256 = (name) =>
+  createHash('sha256')
+    .update(readFileSync(path.join(DIST, name)))
+    .digest('hex');
+const sums = path.join(DIST, 'SHA256SUMS');
+writeFileSync(sums, files.map((name) => `${sha256(name)}  ${name}\n`).join(''));
+process.stdout.write(`${sums}\n`);
