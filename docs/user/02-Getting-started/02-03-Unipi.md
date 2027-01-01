@@ -8,7 +8,15 @@
 
 ## 1. Install
 
-For a Unipi Patron or Gate with Unipi OS (Debian 12 or 13). You need two packages: `kapsle`, and `kapsle-unipi` for the controller's own hardware.
+For a Unipi controller with Unipi OS (Debian 12 or 13):
+
+| Family | Supported models |
+|---|---|
+| Patron | all except M537 |
+| Neuron | S103 (also S103_E, S103_G, S103_I), M203, M523, L203, L523, L533 |
+| Gate | all |
+
+You need two packages: `kapsle`, and `kapsle-unipi` for the controller's own hardware.
 
 1. [Build the packages and add the NodeSource repository](02-01-Linux.md#1-install-the-debian-package). Copy both `.deb` files to the controller.
 2. If `evok` is installed, remove it. It cannot run beside kapsle, and its configuration is not taken over:
@@ -46,7 +54,7 @@ sudo node /usr/lib/kapsle/plugins/node_modules/@kapsle/unipi/dist/autogen.js
 
 It prints nothing when all went well, and restarts kapsle if it runs. If your system has neither `/opt/unipi/os-configurator/run.d` nor `/usr/lib/unipi/run.d`, run it after the installation and after every hardware change.
 
-`autogen: refused, nothing written: …` says why it cannot describe the controller. Older files stay as they were. A Neuron, a Unipi 1.1 and a Patron M537 are not supported.
+`autogen: refused, nothing written: …` says why it cannot describe the controller. Older files stay as they were. The usual reason is a model that is not [supported](#1-install), for example a Neuron M103 or a Unipi 1.1.
 
 ## 3. Use the hardware
 
