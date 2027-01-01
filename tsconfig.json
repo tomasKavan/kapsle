@@ -78,6 +78,9 @@
     },
     {
       "path": "tests/e2e"
+    },
+    {
+      "path": "scripts/rig"
     }
   ]
 }

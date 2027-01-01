@@ -149,6 +149,21 @@ export default tseslint.config(
     },
   },
 
+  // The runner of `node:test` itself waits for what these calls return.
+  {
+    files: ['scripts/rig/*.test.ts'],
+    rules: {
+      '@typescript-eslint/no-floating-promises': [
+        'error',
+        {
+          allowForKnownSafeCalls: [
+            { from: 'package', name: ['describe', 'it', 'suite', 'test'], package: 'node:test' },
+          ],
+        },
+      ],
+    },
+  },
+
   // A package entrypoint is the one legitimate barrel. The `testing` subpaths are entrypoints too
   // (basics/03 §1.1.6, §1.1.7).
   {

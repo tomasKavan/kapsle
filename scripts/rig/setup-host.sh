@@ -2,36 +2,68 @@
 # Sets up the rig host: Raspberry Pi 4 + Unipi 1.1 (docs/dev/design/test-rig/01-Hardware.md §3).
 #
 #   sudo ./setup-host.sh setup <net>    everything but the runner, then reboot. <net>: first three
-#                                       numbers of an own private /24 that your LAN does not use
-#   sudo ./setup-host.sh check          what works, what does not
+#                                       numbers of an own private /24 that your LAN does not use.
+#                                       Prints the setup-dut.sh line of each DUT
+#   sudo ./setup-host.sh check          what works, what does not: Host, MC.02, MC.03
 #   sudo ./setup-host.sh runner         registers the GitHub runner; asks for the token
 #
 # Safe to run again.
 set -euo pipefail
 
+ROOT=${RIG_ROOT:-}     # only for tests: a folder that stands in for /
 RIG_USER=rig
-WORK=/srv/rig
-CONF=/etc/kapsle-rig
-RUNNER_DIR=/opt/actions-runner
+WORK=$ROOT/srv/rig
+CONF=$ROOT/etc/kapsle-rig
+RUNNER_DIR=$ROOT/opt/actions-runner
 RUNNER_REPO=${RUNNER_REPO:-https://github.com/tomasKavan/kapsle-rig}
-BOOT_CONFIG=/boot/firmware/config.txt
+BOOT_CONFIG=$ROOT/boot/firmware/config.txt
 
 say() { printf '\n== %s\n' "$*"; }
 die() { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
 
+# The first three numbers of a private /24. The same function is in setup-dut.sh, which is copied
+# to the DUT alone.
+private_net() {
+  [[ $1 =~ ^(10|172|192)\.(0|[1-9][0-9]{0,2})\.(0|[1-9][0-9]{0,2})$ ]] || return 1
+  local a=${BASH_REMATCH[1]} b=${BASH_REMATCH[2]} c=${BASH_REMATCH[3]}
+  ((b <= 255 && c <= 255)) || return 1
+  case "$a" in 172) ((b >= 16 && b <= 31)) ;; 192) ((b == 168)) ;; esac
+}
+
+ip_number() {
+  local a b c d
+  IFS=. read -r a b c d <<< "$1"
+  echo "$(((a << 24) + (b << 16) + (c << 8) + d))"
+}
+
+# Is there a route, not over the adapter of the rig, that shares addresses with <net>.0/24?
+# A LAN may be wider than a /24.
+net_in_use() { # net_in_use <net> <adapter>
+  local routes to rest bits shift
+  routes=$(ip -4 route show)
+  while read -r to rest; do
+    [[ $to =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+(/[0-9]+)?$ && " $rest " != *" dev $2 "* ]] || continue
+    bits=24
+    if [[ $to == */* ]] && ((${to#*/} < 24)); then bits=${to#*/}; fi
+    shift=$((32 - bits))
+    (($(ip_number "${to%/*}") >> shift != $(ip_number "$1.0") >> shift)) || return 0
+  done <<< "$routes"
+  return 1
+}
+
 require_host() {
   [ "$(id -u)" = 0 ] || die 'run with sudo'
   # shellcheck source=/dev/null
-  . /etc/os-release
+  . "$ROOT/etc/os-release"
   [ "${VERSION_CODENAME:-}" = trixie ] || die "needs Raspberry Pi OS based on Debian 13 (trixie), found ${VERSION_CODENAME:-?}"
   [ "$(dpkg --print-architecture)" = arm64 ] || die 'needs the 64-bit OS'
-  grep -q 'Raspberry Pi 4' /proc/device-tree/model || die 'not a Raspberry Pi 4'
+  grep -q 'Raspberry Pi 4' "$ROOT/proc/device-tree/model" || die 'not a Raspberry Pi 4'
 }
 
 # The network port that hangs on USB. The built-in one of a Pi 4 does not.
 usb_nic() {
   local n found=()
-  for n in /sys/class/net/*; do
+  for n in "$ROOT"/sys/class/net/*; do
     [ -e "$n/device" ] || continue
     [ -d "$n/wireless" ] && continue
     case "$(readlink -f "$n/device")" in */usb[0-9]*/*) found+=("${n##*/}") ;; esac
@@ -47,10 +79,10 @@ packages() {
   export DEBIAN_FRONTEND=noninteractive
   apt-get update
   apt-get install -y ca-certificates curl jq git gpiod i2c-tools nftables libicu76
-  install -d -m 0755 /etc/apt/keyrings
-  curl -fsSL https://deb.nodesource.com/gpgkey/nsolid.gpg.key -o /etc/apt/keyrings/nodesource.asc
+  install -d -m 0755 "$ROOT/etc/apt/keyrings"
+  curl -fsSL https://deb.nodesource.com/gpgkey/nsolid.gpg.key -o "$ROOT/etc/apt/keyrings/nodesource.asc"
   echo 'deb [signed-by=/etc/apt/keyrings/nodesource.asc] https://deb.nodesource.com/node_24.x nodistro main' \
-    > /etc/apt/sources.list.d/nodesource.list
+    > "$ROOT/etc/apt/sources.list.d/nodesource.list"
   apt-get update
   apt-get install -y nodejs
   [ "$(node -p 'process.versions.node.split(".")[0]')" -ge 24 ] || die "nodejs is $(node -v), needs 24"
@@ -62,7 +94,7 @@ user_and_folders() {
   usermod -aG gpio,i2c "$RIG_USER"
   install -d -m 0755 "$WORK"
   if blkid -L rigwork >/dev/null; then
-    grep -q "LABEL=rigwork" /etc/fstab || echo "LABEL=rigwork $WORK ext4 noatime,nofail 0 2" >> /etc/fstab
+    grep -q "LABEL=rigwork" "$ROOT/etc/fstab" || echo "LABEL=rigwork $WORK ext4 noatime,nofail 0 2" >> "$ROOT/etc/fstab"
     systemctl daemon-reload
     mountpoint -q "$WORK" || mount "$WORK"
   else
@@ -76,8 +108,9 @@ boot_config() {
   say 'Unipi 1.1 chips'
   [ -e "$BOOT_CONFIG.before-rig" ] || cp "$BOOT_CONFIG" "$BOOT_CONFIG.before-rig"
   sed -i '/^# BEGIN rig$/,/^# END rig$/d' "$BOOT_CONFIG"
-  # noints: the relay chip would otherwise take GPIO 4, which is input I01.
-  # SPI off: inputs I07-I12 use its pins. Audio off: it shares the PWM of the analog output.
+  # Relay chips: MC.01 0x20, IE.01 0x21, IE.05 0x25.
+  # noints: a relay chip would otherwise take GPIO 4, which is MC.01.DI.01.
+  # SPI off: MC.01.DI.07-.12 use its pins. Audio off: it shares the PWM of the analog output.
   cat >> "$BOOT_CONFIG" <<'EOF'
 # BEGIN rig
 [all]
@@ -85,24 +118,23 @@ dtparam=i2c_arm=on
 dtparam=spi=off
 dtparam=audio=off
 dtoverlay=mcp23017,mcp23008,addr=0x20,noints
+dtoverlay=mcp23017,mcp23008,addr=0x21,noints
+dtoverlay=mcp23017,mcp23008,addr=0x25,noints
 dtoverlay=mcp342x,mcp3422
 dtoverlay=pwm,pin=18,func=2
 # END rig
 EOF
   if grep -qE '^dtoverlay=w1-gpio' "$BOOT_CONFIG"; then
-    die "remove the w1-gpio overlay from $BOOT_CONFIG: it takes the pin of input I01"
+    die "remove the w1-gpio overlay from $BOOT_CONFIG: it takes the pin of MC.01.DI.01"
   fi
 }
 
 network() {
-  local net=$1 nic mac routes
-  say "Network rig0: host $net.1, DUT $net.2"
-  nic=$(usb_nic)
-  mac=$(cat "/sys/class/net/$nic/address")
-  routes=$(ip -4 route show | grep -v "dev $nic" || true)
-  [[ $routes != *"$net."* ]] || die "$net.0/24 is already in use on this host"
+  local net=$1 nic=$2 mac
+  say "Network rig0: host $net.1, MC.02 $net.2, MC.03 $net.3"
+  mac=$(cat "$ROOT/sys/class/net/$nic/address")
 
-  printf '[Match]\nMACAddress=%s\n\n[Link]\nName=rig0\n' "$mac" > /etc/systemd/network/10-rig0.link
+  printf '[Match]\nMACAddress=%s\n\n[Link]\nName=rig0\n' "$mac" > "$ROOT/etc/systemd/network/10-rig0.link"
   if command -v update-initramfs >/dev/null; then update-initramfs -u; fi
 
   nmcli connection delete rig0 2>/dev/null || true
@@ -110,16 +142,16 @@ network() {
     ipv4.method manual ipv4.addresses "$net.1/24" ipv4.never-default yes \
     ipv6.method disabled connection.autoconnect yes
 
-  echo 'net.ipv4.ip_forward = 1' > /etc/sysctl.d/90-rig.conf
-  [ -e /etc/nftables.conf.before-rig ] || cp /etc/nftables.conf /etc/nftables.conf.before-rig
-  firewall "$net" > /etc/nftables.conf
-  nft -c -f /etc/nftables.conf
+  echo 'net.ipv4.ip_forward = 1' > "$ROOT/etc/sysctl.d/90-rig.conf"
+  [ -e "$ROOT/etc/nftables.conf.before-rig" ] || cp "$ROOT/etc/nftables.conf" "$ROOT/etc/nftables.conf.before-rig"
+  firewall "$net" > "$ROOT/etc/nftables.conf"
+  nft -c -f "$ROOT/etc/nftables.conf"
   systemctl enable nftables
 
   printf 'RIG_NET=%s\n' "$net" > "$CONF/net"
 }
 
-# The DUT runs code under test: internet yes, LAN and host no.
+# A DUT runs code under test: internet yes, LAN and host no.
 firewall() {
   cat <<EOF
 #!/usr/sbin/nft -f
@@ -147,27 +179,29 @@ EOF
 
 ssh_key() {
   local net=$1 home
-  say 'SSH key for the DUT'
+  say 'SSH key for the DUTs'
   home=$(getent passwd "$RIG_USER" | cut -d: -f6)
   install -d -m 0700 -o "$RIG_USER" -g "$RIG_USER" "$home/.ssh"
   [ -f "$home/.ssh/id_ed25519" ] ||
     sudo -u "$RIG_USER" ssh-keygen -q -t ed25519 -N '' -C rig-host -f "$home/.ssh/id_ed25519"
-  printf 'Host dut\n  HostName %s.2\n  User root\n  StrictHostKeyChecking accept-new\n  ConnectTimeout 5\n' "$net" > "$home/.ssh/config"
+  printf 'Host %s.2 %s.3\n  User root\n  StrictHostKeyChecking accept-new\n  ConnectTimeout 5\n' "$net" "$net" > "$home/.ssh/config"
   chown "$RIG_USER:$RIG_USER" "$home/.ssh/config"
   cp "$home/.ssh/id_ed25519.pub" "$CONF/dut-key.pub"
 }
 
 setup() {
-  local net=${1:-}
-  [[ $net =~ ^(10|172|192)\.[0-9]{1,3}\.[0-9]{1,3}$ ]] || die 'usage: setup <net>, the first three numbers of a private /24'
-  usb_nic >/dev/null
+  local net=${1:-} nic key name
+  private_net "$net" || die 'usage: setup <net>, the first three numbers of a private /24'
+  nic=$(usb_nic)
+  if net_in_use "$net" "$nic"; then die "$net.0/24 is already in use on this host"; fi
   packages
   user_and_folders
   boot_config
-  network "$net"
+  network "$net" "$nic"
   ssh_key "$net"
-  say 'Done. For setup-dut.sh:'
-  echo "  sudo ./setup-dut.sh $net '$(cat "$CONF/dut-key.pub")'"
+  say 'Done. On each DUT, its line:'
+  key=$(cat "$CONF/dut-key.pub")
+  for name in MC.02 MC.03; do echo "  sudo ./setup-dut.sh $name $net '$key'"; done
   echo
   echo 'Now: sudo reboot, then: sudo ./setup-host.sh check'
 }
@@ -179,9 +213,11 @@ ok() { # ok <text> <command…>
   local text=$1; shift
   if "$@" >/dev/null 2>&1; then printf '  ok    %s\n' "$text"; else printf '  FAIL  %s\n' "$text"; FAILED=1; fi
 }
-dut() { sudo -u "$RIG_USER" ssh -o BatchMode=yes dut "$@"; }
-iio_has() { grep -qx "$1" /sys/bus/iio/devices/iio:device*/name; }
-two_sensors() { [ "$(dut owdir | grep -cE '^/28\.')" -ge 2 ]; }
+dut() { sudo -u "$RIG_USER" ssh -o BatchMode=yes "$@"; } # dut <address> <command>
+# The driver adds the gpiochip only when the chip answers.
+relay_chip() { compgen -G "$ROOT/sys/bus/i2c/devices/1-00$1/gpiochip*"; }
+iio_has() { grep -qx "$1" "$ROOT"/sys/bus/iio/devices/iio:device*/name; }
+two_sensors() { [ "$(dut "$1" owdir | grep -cE '^/28\.')" -ge 2 ]; }
 node_24() { [ "$(node -p 'process.versions.node.split(".")[0]')" -ge 24 ]; }
 
 check() {
@@ -191,28 +227,37 @@ check() {
   gw=$(ip -4 route show default | awk '{print $3; exit}')
 
   say 'Host'
-  ok 'relay chip (MCP23008)' bash -c 'gpiodetect | grep -q mcp23008'
+  ok 'relay chip of MC.01 (0x20)' relay_chip 20
+  ok 'relay chip of IE.01 (0x21)' relay_chip 21
+  ok 'relay chip of IE.05 (0x25)' relay_chip 25
   ok 'analog inputs (MCP3422)' iio_has mcp3422
-  ok 'analog output (PWM)' test -d /sys/class/pwm/pwmchip0
+  ok 'analog output (PWM)' test -d "$ROOT/sys/class/pwm/pwmchip0"
   ok "rig0 has $net.1" bash -c "ip -4 addr show rig0 | grep -q '$net\\.1/24'"
   ok 'firewall loaded' nft list table inet rig
-  ok 'routing on' grep -qx 1 /proc/sys/net/ipv4/ip_forward
+  ok 'routing on' grep -qx 1 "$ROOT/proc/sys/net/ipv4/ip_forward"
   ok 'node 24 or newer' node_24
   ok 'work folder is not the SD card' mountpoint -q "$WORK"
   ok 'runner service' bash -c 'systemctl is-active --quiet "actions.runner.*"'
 
-  say 'DUT'
-  ok 'answers over SSH' dut true
-  ok 'reaches the internet' dut 'curl -fsS -m 10 -o /dev/null https://deb.debian.org'
-  # The "!" runs on the DUT: without SSH these must fail, not pass.
-  ok 'does not reach the LAN' dut "! ping -c1 -W2 $gw"
-  ok 'does not reach the host' dut "! ping -c1 -W2 $net.1"
-  # shellcheck disable=SC2016
-  ok 'node 24 or newer' dut 'test "$(node -p "process.versions.node.split(\".\")[0]")" -ge 24'
-  ok 'evok is not installed' dut '! dpkg -s evok'
-  ok 'Modbus TCP server of the board, port 502' dut 'ss -ltn | grep -q ":502 "'
-  ok 'owserver sees two DS18B20' two_sensors
+  check_dut MC.02 "$net.2" "$net.1" "$gw"
+  ok 'owserver sees two DS18B20' two_sensors "$net.2"
+  ok 'mbpoll is installed' dut "$net.2" 'command -v mbpoll'
+  check_dut MC.03 "$net.3" "$net.1" "$gw"
   exit "$FAILED"
+}
+
+check_dut() { # check_dut <name> <address> <host> <gateway of the LAN>
+  local to=$2
+  say "$1"
+  ok 'answers over SSH' dut "$to" true
+  ok 'reaches the internet' dut "$to" 'curl -fsS -m 10 -o /dev/null https://deb.debian.org'
+  # The "!" runs on the DUT: without SSH these must fail, not pass.
+  ok 'does not reach the LAN' dut "$to" "! ping -c1 -W2 $4"
+  ok 'does not reach the host' dut "$to" "! ping -c1 -W2 $3"
+  # shellcheck disable=SC2016
+  ok 'node 24 or newer' dut "$to" 'test "$(node -p "process.versions.node.split(\".\")[0]")" -ge 24'
+  ok 'evok is not installed' dut "$to" '! dpkg -s evok'
+  ok 'Modbus TCP server of the board, port 502' dut "$to" 'ss -ltn | grep -q ":502 "'
 }
 
 # ---------------------------------------------------------------- runner
@@ -230,11 +275,11 @@ runner() {
   url=$(jq -r .browser_download_url <<< "$asset")
   digest=$(jq -r '.digest // ""' <<< "$asset")
   install -d -o "$RIG_USER" -g "$RIG_USER" "$RUNNER_DIR"
-  curl -fL "$url" -o /tmp/runner.tar.gz
+  curl -fL "$url" -o "$ROOT/tmp/runner.tar.gz"
   [[ $digest == sha256:* ]] || die 'the release has no checksum'
-  echo "${digest#sha256:}  /tmp/runner.tar.gz" | sha256sum -c -
-  tar -xzf /tmp/runner.tar.gz -C "$RUNNER_DIR"
-  rm /tmp/runner.tar.gz
+  echo "${digest#sha256:}  $ROOT/tmp/runner.tar.gz" | sha256sum -c -
+  tar -xzf "$ROOT/tmp/runner.tar.gz" -C "$RUNNER_DIR"
+  rm "$ROOT/tmp/runner.tar.gz"
   chown -R "$RIG_USER:$RIG_USER" "$RUNNER_DIR"
 
   say 'Register'
