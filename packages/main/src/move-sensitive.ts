@@ -1,5 +1,6 @@
 import { isDeepStrictEqual } from 'node:util';
 import type { InstanceKey, Issue, PluginRegistry, Value } from '@kapsle/module-sdk';
+import { replaceFile } from '@kapsle/plugin-stage';
 import { stringify } from 'yaml';
 
 import { deepFreeze } from './deep-freeze.js';
@@ -8,7 +9,6 @@ import { mapEntry } from './map-entry.js';
 import { isMapping, type Mapping } from './mapping.js';
 import { SECRETS_MODE } from './prune-revisions.js';
 import { readSecrets } from './read-secrets.js';
-import { replaceFile } from './replace-file.js';
 import { isSecretRef } from './secret-ref.js';
 import type { Secret, Secrets } from './secrets.js';
 import { HIDDEN } from './show-entry.js';

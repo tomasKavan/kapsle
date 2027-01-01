@@ -1,5 +1,6 @@
 import { mkdir, stat } from 'node:fs/promises';
 import type { PluginRegistry, Value } from '@kapsle/module-sdk';
+import { replaceFile } from '@kapsle/plugin-stage';
 import { stringify } from 'yaml';
 
 import type { Mapping } from './mapping.js';
@@ -10,7 +11,6 @@ import {
   type PruneRevisionsInput,
 } from './prune-revisions.js';
 import { readSecrets } from './read-secrets.js';
-import { replaceFile } from './replace-file.js';
 import { revisionView } from './revision-view.js';
 import type { Secrets } from './secrets.js';
 import { HIDDEN } from './show-entry.js';

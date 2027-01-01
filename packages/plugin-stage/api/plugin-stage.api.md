@@ -59,6 +59,34 @@ export interface BuiltInstall extends BuiltGeneration {
 }
 
 // @public
+export function changePluginsJson(input: ChangePluginsJsonInput): Promise<ChangePluginsJsonResult>;
+
+// @public
+export interface ChangePluginsJsonInput extends StageTarget {
+    // (undocumented)
+    readonly change: 'enable' | 'disable';
+    readonly decide?: DecidePluginsJson;
+    // (undocumented)
+    readonly name: string;
+}
+
+// @public
+export type ChangePluginsJsonResult = {
+    readonly ok: true;
+    readonly outcome: 'written' | 'discarded';
+    readonly preview: PluginsJsonPreview;
+} | StageBusy
+/**
+* `builtin`: the name of a built-in package, also when there is a user copy. `unknown-package`:
+* the name is in no root, and an enable does not find it in `plugins.json` either.
+*/
+| {
+    readonly ok: false;
+    readonly kind: 'builtin' | 'unknown-package';
+    readonly message: string;
+};
+
+// @public
 export function checkGeneration(dir: string): Promise<GenerationCheck>;
 
 // @public
@@ -66,6 +94,9 @@ export function createNpmRunner(deps?: NpmRunnerDeps): NpmRunner;
 
 // @public
 export type Decide<B extends BuiltGeneration> = (built: B) => StageDecision | Promise<StageDecision>;
+
+// @public
+export type DecidePluginsJson = (preview: PluginsJsonPreview) => PluginsJsonDecision | Promise<PluginsJsonDecision>;
 
 // @public
 export type DeclaredPackages = Readonly<Record<string, string>>;
@@ -219,6 +250,15 @@ export type PluginsJson = {
 };
 
 // @public
+export type PluginsJsonDecision = 'write' | 'discard';
+
+// @public
+export interface PluginsJsonPreview {
+    readonly current: RootsAssembly;
+    readonly next?: RootsAssembly;
+}
+
+// @public
 export function readPackageLock(dir: string): Promise<LockPackages>;
 
 // @public
@@ -226,6 +266,9 @@ export function readPluginsJson(stateDir: string): Promise<PluginsJson>;
 
 // @public
 export function readPointer(pluginsDir: string, pointer: GenerationPointer): Promise<string | undefined>;
+
+// @public
+export function replaceFile(path: string, text: string, mode?: number, mtime?: Date): Promise<void>;
 
 // @public
 export interface RootsAssembly extends Assembly {

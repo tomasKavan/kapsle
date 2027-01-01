@@ -2,11 +2,11 @@ import { chmod, link, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/pro
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import type { Value } from '@kapsle/module-sdk';
+import { replaceFile } from '@kapsle/plugin-stage';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import type { Mapping } from './mapping.js';
 import { readSecrets } from './read-secrets.js';
-import { replaceFile } from './replace-file.js';
 import type { Secrets } from './secrets.js';
 import { stateFiles, type StateFiles } from './testing/revision-fixtures.js';
 import { HIDDEN, ref, secretRegistry } from './testing/secret-fixtures.js';
