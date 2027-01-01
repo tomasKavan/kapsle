@@ -1,6 +1,6 @@
 # 05 — Plugins
 
-> Not implemented yet, except install and update from a script in sections 1 to 4.
+> Not implemented yet, except from a script, as in sections 1 to 5.
 
 **A plugin runs inside the daemon, with all its rights.** It can read your passwords and use every driver. Install only packages whose author you trust.
 
@@ -35,13 +35,18 @@ async function source() {
   return { tarball: { $upload: ref } };
 }
 
+async function args() {
+  if (['inspectPackage', 'installPackage'].includes(method)) return { source: await source() };
+  return name && { name };
+}
+
 client.onState(async (state) => {
   if (state !== 'open') return;
   try {
     const answer =
       method === 'list'
         ? await client.get('main:packages')
-        : await client.call(`main:${method}`, name && { source: await source() }, { timeoutMs: 600_000 });
+        : await client.call(`main:${method}`, await args(), { timeoutMs: 600_000 });
     console.dir(answer, { depth: null });
   } catch (e) {
     console.dir(e.error ?? e, { depth: null });
@@ -50,7 +55,7 @@ client.onState(async (state) => {
 });
 ```
 
-Keep the long `timeoutMs`: an install can take minutes, and a request has only 5 seconds by default.
+Keep the long `timeoutMs`: an install or a removal can take minutes, and a request has only 5 seconds by default.
 
 ## 2. Install or update
 
@@ -109,31 +114,66 @@ node plugins.mjs installPackage ./acme-kapsle-hello-1.1.0.tgz
 node plugins.mjs list
 ```
 
-A package with `pending: 'install'` or `'update'` waits for the restart; `next` is its new version.
+A package with `pending` waits for the restart: `'install'`, `'update'`, `'remove'`, `'enable'` or `'disable'`. After an install or update, `next` is its new version.
 
-## 4. Settings, and when it does not work
+## 4. Remove, disable, roll back
+
+```sh
+node plugins.mjs removePackage @acme/kapsle-hello
+node plugins.mjs disablePackage @acme/kapsle-hello    # stays installed, but is not loaded
+node plugins.mjs enablePackage @acme/kapsle-hello
+node plugins.mjs rollbackPackages                     # back to the packages before the last change
+```
+
+Each one waits for the restart, like an install. `removePackage` and `rollbackPackages` show what the restart will do:
+
+```js
+{
+  changes: [ { name: '@acme/kapsle-hello', from: '1.1.0' } ],    // no `to`: it is removed
+  usedBy: [ 'drivers.HELLO' ]
+}
+```
+
+`disablePackage` and `enablePackage` print `null`. Before you disable a package, look at its `usedBy` in `list`.
+
+**Changed your mind?** Before the restart, this drops every waiting install, update, removal and rollback:
+
+```sh
+node plugins.mjs discardStaged
+```
+
+It does not undo `disablePackage` or `enablePackage`: call the other one.
+
+- A rollback goes one step back. It does not change your config, or which packages are disabled.
+- A package that you removed while it was disabled stays disabled. Call `enablePackage` before you install it again.
+- A package that comes with kapsle (`source: 'builtin'` in `list`) cannot be removed or disabled. One from a Debian package (`'system'`) can be disabled, but not removed here.
+
+## 5. Settings, and when it does not work
 
 ```yaml
 main:
   plugins:
     registry: https://npm.example.com    # default: https://registry.npmjs.org
-    locked: true                         # no installs through the API; default: false
+    locked: true                         # no package changes through the API; default: false
 ```
 
-After an error nothing new is installed; what waited for the restart still waits.
+After one of these errors nothing has changed; what waited for the restart still waits.
 
 | `domainErrorKind` | What to do |
 |---|---|
-| `not-active` | read `detail`: the package is not a valid plugin, conflicts with another one, or needs something you do not have |
+| `not-active` | read `detail`: the package is not a valid plugin, conflicts with another one, needs something you do not have, or is disabled |
 | `in-use` | an entry in `config.yaml` would lose its plugin: change that entry first |
 | `integrity-mismatch` | the registry has other bytes than you looked at: inspect again |
 | `npm-failed` | read `detail`, the message of npm: no network, no such version, or not made for this machine |
 | `bad-source` | correct the name or the version |
-| `busy` | another install or inspect runs: try again later |
+| `unknown-package` | correct the name: no such package is installed |
+| `builtin`, `system` | you cannot do this with a package from this source (section 4) |
+| `no-previous` | there is nothing to roll back to |
+| `busy` | another package change or inspect runs: try again later |
 | `plugins-locked` | `main.plugins.locked` is set |
 
-After `timeout` or `deadline-exceeded` the install goes on. Run `list` to see if it is there.
+After `timeout` or `deadline-exceeded` the work goes on. Run `list` to see the result.
 
-**Will cover:** remove, disable, roll back; install with `kapsle plugins sync`.
+**Will cover:** install with `kapsle plugins sync`.
 
 **Source:** [04 §9](../dev/design/kapsle/04-Plugins.md), [03 §2.5](../dev/design/kapsle/03-Main-driver-and-bootstrap.md)
