@@ -138,7 +138,7 @@ So a tab sees the edit before it replaces it, and can fix or remove `BAD`.
 | `inspectPackage` | `none` | `{ source }` | `PackageReport` | `bad-source`, `npm-failed`, `busy` |
 | `installPackage` | `mutates` | `{ source }` | `PackageReport` | `plugins-locked`, `bad-source`, `not-active`, `in-use`, `integrity-mismatch`, `npm-failed`, `busy` |
 | `removePackage` | `mutates` | `{ name }` | `StagedChanges` | `plugins-locked`, `unknown-package`, `builtin`, `system`, `in-use`, `npm-failed`, `busy` |
-| `enablePackage`, `disablePackage` | `mutates` | `{ name }` | void | `plugins-locked`, `unknown-package`, `builtin`, `in-use` |
+| `enablePackage`, `disablePackage` | `mutates` | `{ name }` | void | `plugins-locked`, `unknown-package`, `builtin`, `in-use`, `busy` |
 | `discardStaged` | `mutates` | — | void | `plugins-locked`, `busy` |
 | `rollbackPackages` | `mutates` | — | `StagedChanges` | `plugins-locked`, `no-previous`, `in-use`, `busy` |
 | `restartDaemon` | `mutates` | — | void | — |
@@ -237,8 +237,23 @@ rollbackPackages()
     → { changes: [ { name: '@acme/owner', from: '1.0.0' } ], usedBy: ['drivers.X1'] }    // X1 static → in-use
   // after the restart: @acme/x is installed and incompatible, X1 is left out
   ```
+- **Enable and disable** change one name in `plugins.json` (04 §9.2). `in-use` is checked with `next` and with `current`, because a `discardStaged` brings `current` back:
+
+  ```text
+  running: A 1.0, which requires B · static: drivers.S, a plugin of A · next: A 2.0, which does not require B
+  disablePackage B  → in-use: after a discardStaged, S would lose its plugin. After the restart it is allowed
+  ```
+- **`enablePackage` also takes a name that is in no root**, when `plugins.json` holds it, or is broken and may hold it. Any other name in no root is `unknown-package`, for `disablePackage` always. So a package removed while disabled can come back:
+
+  ```text
+  A is disabled · removePackage A · restart
+  installPackage A  → not-active, `disabled`
+  enablePackage A   → taken out of plugins.json
+  installPackage A  → staged
+  ```
 - **A built-in** is never removed or disabled (`builtin`); **a system package** only enabled or disabled (`system`).
-- **One staging at a time** (`busy`), shared with `kapsle plugins sync` through a lock file (04 §9.5). npm runs with a deadline; its failure answers `npm-failed` with npm's own message.
+- **A user copy of a built-in or system package** (`conflict`, 04 §7) can be removed: `removePackage` answers `builtin` or `system` only when there is no user copy. `plugins.json` holds names, not copies, so enabling or disabling the name of a built-in is always `builtin`.
+- **One staging at a time** (`busy`), shared with `kapsle plugins sync` through a lock file (04 §9.5). Enable and disable take the lock too, so the packages they are checked with do not change meanwhile. npm runs with a deadline; its failure answers `npm-failed` with npm's own message.
 - **Access:** every package write is `administer` with `proof`; `inspectPackage` is `administer` (09 §3.2).
 - **Locked** (04 §9.5): the readings, `describe`, `inspectPackage` and `restartDaemon` work; the user root changes only through `kapsle plugins sync`.
 
@@ -509,6 +524,8 @@ Tier 1 (unit; `basics/03-Testing.md`), against a `FakeMainControl` (§8.1), `Fak
 - A fixture plugin that throws on import: `describe` answers `load-failed`, its status in `packages` turns `load-failed`, and `FakeMainControl` never resolves it.
 - `usedBy` in `packages` follows the config: a dynamic entry's type puts its key in the package's list, a plugin in the snapshot's `nested` too, and no fixture plugin is loaded; `keptOutside` follows the kind's `defines` entry; `hasPrevious` is false until a generation was replaced.
 - Packages (§2.5), against `FakeNpm` (04 §11): `installPackage` stages `next` and never writes `current`; a would-be `conflict` answers `not-active`, with the report and its `detail` in `info`, and stages nothing; removing a package a static entry uses is `in-use`, and so is a rollback that drops it; one a dynamic entry uses is staged with `usedBy`; a rollback that changes one package and drops another names both in `changes`; a removal, an update and a rollback after which another package's `requires` is not met are staged, with the entries of that package in `usedBy`, and are `in-use` when a static entry uses it; so is disabling a package it `requires`, and enabling one that conflicts with it; a built-in is `builtin`; a second install while one runs is `busy`; `discardStaged` and `rollbackPackages` move only `next`; `inspectPackage` leaves no `next` and no `.building-*`, and is `busy` while the lock is held; a `name` outside the npm grammar is `bad-source` for both, and npm is not run; a removal that npm fails is `npm-failed` and stages nothing; `publisher` is the registry's, and absent when it gives none.
+- Enable and disable (§2.5): both are `busy` while the lock is held; a disable after which a static entry has its plugin with `next`, but not with `current`, is `in-use`, and so is the reverse; a package removed while disabled is `not-active`, and is staged after `enablePackage`; a name in no root and not in `plugins.json` is `unknown-package`. With a broken `plugins.json` (04 §9.2): enabling one package leaves every other one of the system root, `current`, `next` and `previous` disabled; a disable writes the file too; `enablePackage` takes a name in no root.
+- A name in two roots (§2.5): `removePackage` stages the removal of the user copy of a built-in and of a system package; without a user copy it is `builtin` or `system`; enabling or disabling the name of a built-in is `builtin`, also with a user copy.
 - `nested` in the snapshot of `main` (§2.2): an entry with a nested plugin, one nested in that one, and an unread hand edit are all there; an entry whose `type` does not resolve has no key.
 - Package settings (§2.5): `packages.locked` and `declared` follow the snapshot; after an `onChange` with `locked: true` the next package write is `plugins-locked`; an install runs with the snapshot's `registry`, also after it changed; a package whose `requires.kapsle` does not hold for the snapshot's `kapsleVersion` answers `not-active`; a package that conflicts with one in the built-in or system root answers `not-active`.
 - Write order (§5.2): stopped after each step, the files on disk read back consistent; the missing revision copy is written at startup.
