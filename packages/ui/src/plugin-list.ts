@@ -8,7 +8,7 @@ interface ListedPlugin {
 }
 
 /** What plugins of one kind compete for: two with the same target are a conflict (34-02-03 §7). */
-type Target =
+export type Target =
   | { readonly kind: 'inspector-driver' | 'inspector-extension'; readonly for: string }
   | {
       readonly kind: 'inspector-config';
@@ -23,7 +23,7 @@ interface AppMenu {
 }
 
 /** The `app` of a descriptor, its config as a schema: a browser gets no codec (34-02-03 §6.5). */
-type ListedApp =
+export type ListedApp =
   | { readonly instances: 'fixed'; readonly menu: AppMenu }
   | {
       readonly instances: 'single' | 'multi';
