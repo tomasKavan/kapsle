@@ -19,7 +19,7 @@ Wireframes: [Console](34-04-06-Console.html), [confirm](34-04-06-Console-confirm
 
 ## 3. Access
 
-The app needs `manage` on the node. Below it, the menu item stays and the page says "You need manage on this node to use the Console." What each send may do is then decided as for every client: acl and the access marks (34 §6), never by Console.
+The app needs `manage` on the node, asked as `can('main:validate', 'call')`, which needs the same (03 §2.4). Below it, the menu item stays and the page says "You need manage on this node to use the Console." What each send may do is then decided as for every client: acl and the access marks (34 §6), never by Console.
 
 ## 4. The composer
 

@@ -169,9 +169,9 @@ The Inspector's own data — not config, not readings — through the `inspector
 
 ## 6. Safety
 
-- **The UI computes no grants.** It shows what its filtered introspection contains (30 §5.3); a call the server refuses answers `forbidden` and the UI shows that. Where the introspection carries a mark the session lacks (`write` or `call`), the control is disabled and says what it needs.
+- **The UI computes no grants.** It shows what its filtered introspection contains (30 §5.3); a call the server refuses answers `forbidden` and the UI shows that. Where a field's `write` or `call` mark is above the `privilege` the introspection carries for its device (30 §5.3), the control is disabled and says what it needs. Without `acl` there is no `privilege`, and no control is disabled for access.
 - **Every write is explicit** — a button, a switch, Enter. Never on blur, hover or scroll.
-- **A method with `effect: 'mutates'` confirms**, showing the address and the arguments. A `proof` call goes through the auth extension's `proof` (§4.4); the prompt for it is a host component the Inspector draws itself, never one a plugin supplies.
+- **A method with `effect: 'mutates'` confirms**, showing the address and the arguments. A `proof` call goes through the auth extension's `proof` (§4.4); the prompt for it is a host component the Inspector draws itself, never one a plugin supplies; the extension opens it with `askProof` (34-02-03 §5).
 - **A `SET` of a channel does not confirm**, although it mutates too (09 §3.1): the control itself is the explicit act. Only Console confirms a `SET`, on an address no introspection lists (34-04-06 §4.1).
 - **What is sent is what is shown:** the confirm shows the value in the unit of the schema, and the echo (09 §3.1) replaces the shown value.
 - **A `sensitive` argument** (06 §4) is shown as "••••" — in the confirm, the transcript, Recent and exports — and never stored.

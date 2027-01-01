@@ -698,6 +698,7 @@ interface DeviceRef {
   readonly label?: string;                // BindOptions.label (§3.6), absent when none was given
   readonly group?: GroupId;               // BindOptions.group (§3.8), absent when none was given
   readonly unbound?: readonly string[];   // optional() fields this device left unbound
+  readonly privilege?: Privilege;         // what the session holds on this device; added by an api's ACL (30 §5.3), never by the driver
 }
 
 interface FieldEntry {
