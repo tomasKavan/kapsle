@@ -283,7 +283,6 @@ e2e(config, (test) => {
 
     await page.goto('/ui/apps/drivers/ext1/')
     await page.getByRole('switch', { name: 'Relay 1' }).click()
-    await page.getByRole('button', { name: 'Confirm' }).click()
 
     await expect.poll(() => node.sim.relay(1)).toBe(true)
   })
