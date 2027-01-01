@@ -588,17 +588,17 @@ describe.skipIf(!DEBIAN)('the Debian package `kapsle-unipi`', () => {
       );
 
       test(
-        '[14 §4] `autogen` by hand refuses an unknown product and writes nothing',
+        '[14 §4] `autogen` by hand refuses an unsupported product and writes nothing',
         RUN,
         async () => {
           const box = await container(installed);
-          await isA(box, '0103', 'M203');
+          await isA(box, '0203', 'M103');
 
           const { code, stdout, stderr } = await box.try(['node', `${INSTALLED}/dist/autogen.js`]);
 
           expect(code, stdout + stderr).toBeGreaterThan(0);
           // it is the refusal and no crash: it names the product
-          expect(stderr).toContain('M203');
+          expect(stderr).toContain('M103');
           const files = await box.run('ls', '/etc/kapsle');
           expect(files.split('\n').filter((name) => name.startsWith('autogen-'))).toEqual([]);
         },

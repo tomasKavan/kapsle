@@ -55,11 +55,27 @@ const PATRONS: Readonly<Record<string, readonly string[]>> = {
   L527: ['00', '13', '08'],
 };
 
-const SECTIONS = Object.entries(PATRONS).flatMap(([model, codes]) =>
-  codes.map((code, i) => ({ map: `patron/Patron_${model}`, section: i + 1, code })),
-);
+/** The same for the Neurons that have only the boards `00`, `08` and `13` (14 §4). */
+const NEURONS: Readonly<Record<string, readonly string[]>> = {
+  S103: ['00'],
+  M203: ['00', '08'],
+  M523: ['00', '13'],
+  L203: ['00', '08', '08'],
+  L523: ['00', '13', '08'],
+  L533: ['00', '13', '13'],
+};
 
-/** One unit of a map: a section of a Patron, or the whole of an extension or an accessory. */
+const sectionsIn = (maps: Readonly<Record<string, readonly string[]>>, prefix: string) =>
+  Object.entries(maps).flatMap(([model, codes]) =>
+    codes.map((code, i) => ({ map: `${prefix}${model}`, section: i + 1, code })),
+  );
+
+const SECTIONS = [
+  ...sectionsIn(PATRONS, 'patron/Patron_'),
+  ...sectionsIn(NEURONS, 'neuron/Neuron_'),
+];
+
+/** One unit of a map: a section of a Patron or a Neuron, or the whole of an extension or an accessory. */
 interface Section {
   readonly map: string;
   readonly section: number;
@@ -71,7 +87,7 @@ const IAQ_THC = 'modbus/unipi/iaq-thc';
 const XS11 = 'modbus/unipi/xs11';
 const XS51 = 'modbus/unipi/xs51';
 
-/** The map of each definition that is no Patron section. */
+/** The map of each definition that is no section of a controller. */
 const MAPS: Readonly<Record<string, string>> = {
   [XG18]: 'extensions/Extension_xG18',
   [IAQ_TH]: 'accessories/Accessory_IAQ',
@@ -80,10 +96,10 @@ const MAPS: Readonly<Record<string, string>> = {
   [XS51]: 'extensions/Extension_xS51',
 };
 
-/** The definitions with I/O channels: Patron sections, and the extensions xS11 and xS51. */
-type Family = 'patron' | 'extensions';
+/** The definitions with I/O channels: controller sections, and the extensions xS11 and xS51. */
+type Family = 'controllers' | 'extensions';
 const familyOf = ({ id }: { readonly id: string }): Family =>
-  id === XS11 || id === XS51 ? 'extensions' : 'patron';
+  id === XS11 || id === XS51 ? 'extensions' : 'controllers';
 
 /** The `Content` of the vendor map for one leaf of a channel; `s` section, `n` channel. */
 type Name = (s: number, n: number) => string;
@@ -383,14 +399,15 @@ async function start(def: UnresolvedDefinition, { map, section }: Section) {
     createKit('modbus-handshake', { definition: handshakeKind }),
   );
   plugins.add('modbus-handshake', handshake.name, handshake);
-  // So that a deadline of a request means the same to the engine.
-  await ctx.clock.advance(clock.now());
+  /** Moves the clock of the requests to the engine's, so that a deadline means the same to both. */
+  const syncClock = () => ctx.clock.advance(millis(clock.now() - ctx.clock.now()));
+  await syncClock();
 
   const kit = createDriverKit(ctx);
   const hw = createHwModbusKit(kit, transport, { clock, calendar, log, plugins });
   const loaded = await hw.resolveDefinition(def);
   if (!loaded.ok) throw new Error(`${def.id}: ${JSON.stringify(loaded.issues)}`);
-  return { sim, transport, ctx, kit, hw, resolved: loaded.value };
+  return { sim, transport, ctx, syncClock, kit, hw, resolved: loaded.value };
 }
 
 /** Leaf paths of one field, as {@link NAMES} writes them. */
@@ -455,7 +472,7 @@ function nameOf(
 
 /** A definition bound and scanning on one section, seen through the API and the simulator. */
 async function bound(def: UnresolvedDefinition, at: Section) {
-  const { sim, ctx, kit, hw, resolved } = await start(def, at);
+  const { sim, ctx, syncClock, kit, hw, resolved } = await start(def, at);
   const rates = { fast: millis(50), medium: millis(50), slow: millis(50) };
   const binding = hw.bindDefinition(at.section, resolved, rates, { en: 'Unit' });
   onTestFinished(() => {
@@ -469,12 +486,15 @@ async function bound(def: UnresolvedDefinition, at: Section) {
   const written = new Map<string, number | boolean>();
   unit.onWrite((name, value) => written.set(name, value));
 
-  const request = (verb: Method, to: string, payload?: Value) =>
-    ctx.messaging.request({
+  const request = async (verb: Method, to: string, payload?: Value) => {
+    // The engine's clock runs on by itself: a late request would have no time left.
+    await syncClock();
+    return ctx.messaging.request({
       address: address(driverId('self'), tail(to)),
       method: verb,
       ...(payload === undefined ? {} : { payload }),
     });
+  };
   const where = `${def.id} on ${at.map}`;
   /** Waits until a `GET` answers `wanted`: a value set in the sim arrives with a scan. */
   const get = (to: string, wanted: unknown) =>
@@ -501,7 +521,7 @@ type World = Awaited<ReturnType<typeof bound>>;
 const OWN_TESTS: readonly string[] = [XG18, IAQ_TH, IAQ_THC];
 
 /**
- * Runs `body` on every Patron and xS definition, or those of one family, and map section that has a
+ * Runs `body` on every controller and xS definition, or those of one family, and map section that has a
  * channel of `kind`, at once. At least one has.
  */
 async function eachWith(
@@ -587,7 +607,7 @@ function only(world: World, kind: string): Channel {
 const TIMEOUT = 30_000;
 
 e2e(config, (test) => {
-  test('[38 §2] every section of every Patron map is covered by exactly one definition', async () => {
+  test('[38 §2] every section of every Patron and supported Neuron map is covered by exactly one definition', async () => {
     const definitions = await shipped();
 
     for (const at of SECTIONS) {
@@ -849,7 +869,7 @@ e2e(config, (test) => {
             }
           }
         },
-        'patron',
+        'controllers',
       );
     },
   );
