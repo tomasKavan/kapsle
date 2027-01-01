@@ -52,6 +52,10 @@ interface InspectorPluginDescriptor {
   readonly styles?: readonly string[];           // CSS files, loaded with the module
 }
 
+interface InspectorConfigDescriptor extends InspectorPluginDescriptor {
+  readonly forKind: 'driver' | 'api' | 'inspector-app' | 'ws-extension';   // the plugin kind `for` is an id of
+}
+
 interface InspectorAppDescriptor extends InspectorPluginDescriptor {
   readonly app: {
     readonly instances: 'fixed' | 'single' | 'multi';
@@ -68,8 +72,15 @@ interface InspectorAppDescriptor extends InspectorPluginDescriptor {
 |---|---|---|
 | `inspector-driver` | a `driverTypeName` (05 §5) | `InspectorPluginDescriptor` |
 | `inspector-app` | — | `InspectorAppDescriptor` |
-| `inspector-config` | a module type, an app id or a ws-extension id | `InspectorPluginDescriptor` |
+| `inspector-config` | a module type, an app id or a ws-extension id | `InspectorConfigDescriptor` |
 | `inspector-extension` | a ws-extension id | `InspectorPluginDescriptor` |
+
+An id is unique only within its kind (04 §4), so an `inspector-config` names the kind too: `auth` is a driver and a ws-extension, and each may have its own editor.
+
+```ts
+{ for: 'auth', forKind: 'driver',       … }      // the entry  drivers.auth = { type: auth }
+{ for: 'auth', forKind: 'ws-extension', … }      // the item   extensions: [{ use: auth }]
+```
 
 ```ts
 // src/plugin.ts
@@ -95,6 +106,7 @@ Each kind has an alias, `Plugin<descriptor>` (04 §5.1a): `InspectorDriverPlugin
 **The guard** (`ui`'s `KindDefinition`s) refuses:
 - `module` or a `styles` entry absolute, with `..`, or not ending in `.js` / `.css`;
 - `for` missing on a kind that needs it, or present on `inspector-app`;
+- `forKind` missing on `inspector-config` or not one of its four values, or present on another kind;
 - `app.config` present with `fixed`, or absent with `single` / `multi`.
 
 **Why the descriptor carries the menu and the config schema:** the menu is drawn without importing any browser code; `inspector` checks an instance's config with `checkValue` (06 §5) on SET; `describe` (04 §6.2) gives the schema the generic config form renders.
@@ -327,6 +339,7 @@ for kind of inspector-driver | -app | -config | -extension
     d   = await ctx.plugins.resolve(kind, id)           import dist/plugin.js → guard → meta.label
     loc = ctx.plugins.locate(kind, id)                  { package, version, root }
     serve the directories of d.module and d.styles under /ui/plugins/<package>@<version>-<key>/
+two plugins for one target → `conflicts`                 below
 ```
 
 ```jsonc
@@ -338,13 +351,25 @@ for kind of inspector-driver | -app | -config | -extension
       "module": "/ui/plugins/@acme/kapsle-solar@1.4.0-9f2c61ab03de/dist/inspector/entry.js",
       "styles": ["/ui/plugins/@acme/kapsle-solar@1.4.0-9f2c61ab03de/dist/inspector/entry.css"],
       "app":    { "instances": "multi", "config": { /* ValueSchema — 06 */ },
-                  "menu": { "label": { "en": "Solar" }, "icon": "sun" } } }] }
+                  "menu": { "label": { "en": "Solar" }, "icon": "sun" } } }],
+  "conflicts": [                                         // left out: another plugin has the same target
+    { "kind": "inspector-driver", "for": "dali", "id": "acme.dali-view", "package": "@acme/kapsle-dali-view" }] }
 ```
 
+- **The target** is in the entry as in the descriptor: `for`, and `forKind` of an `inspector-config`.
+- **Two plugins for one target** have the same kind, `for` and `forKind`. Only plugins that resolve count:
+
+  | Plugins with one target | Used |
+  |---|---|
+  | one of a built-in package, any number of others | the built-in package's |
+  | two or more, none of a built-in package | none |
+  | two of built-in packages | our bug (04 §7): the api's `configure` fails, naming both |
+
+  What is not used is in `conflicts`, and the log names the target and every plugin for it. The status of the packages does not change, so a driver in the same package still runs. A package is built in when its `root` is in the same `node_modules` as the one of `@kapsle/ui`.
 - **Only the directories of `module` and `styles`** are served, never the rest of the package root.
 - **Built-in plugins are plugins.** The Overview, Drivers, Logs, Config, Plugins and Console apps and the `generic` driver view are listed in `plugins.json` and served under `/ui/plugins/@kapsle/ui@<version>-<key>/` like any other; the SPA has no second path for them. Only the shared libraries of §6.2 are `/ui/assets`.
 - **The version and a content key are in the URL,** so every plugin file is cached as immutable and a changed package never serves old files; `plugins.json` is not cached. The key is a hash of the package's served files, their paths and contents, so it works for a package from any root (04 §9.1). A path under `/ui/plugins/` that is no served file, an old key included, → 404.
-- **`build`** is a hash of `plugins`. The keys are in it, so it changes when a plugin is added, removed or changed. The page compares it with the one sent on each connection (34 §3).
+- **`build`** is a hash of `plugins` and `conflicts`. The keys are in it, so it changes when a plugin is added or removed, and when a used one changes. The page compares it with the one sent on each connection (34 §3).
 - **Strict content security policy** on every `/ui/*` answer. A plugin runs in the page with the page's rights (04 §10).
 
   ```
@@ -412,6 +437,7 @@ host.data.user.list()                 // GET $ext.inspector.user → ['range']: 
 |---|---|---|
 | `requires @kapsle/ui` not met | install, start (04 §7) | package `incompatible`; nothing resolves |
 | `plugin.js` throws on import, or fails the guard | daemon, at `resolve` | not in `plugins.json`; Plugins shows `load-failed`; the target falls back to the built-in (34 §4.1) |
+| two plugins for one target | `inspector`, when it builds `plugins.json` (§7) | the built-in package's is used; without one none is: a driver or config target falls back to the built-in, and for a ws-extension the hello goes on without one. The SPA shows one notice per target, naming what is not used |
 | the browser module fails to import, or its export has the wrong shape | SPA | a driver or config target falls back to the built-in, with a notice; an app's menu item stays, marked failed, and shows the error and the package |
 | an inspector-extension fails | SPA, before the hello | a notice; the hello goes on without it, and its ws-extension may refuse the session |
 | `background` throws | SPA | logged, one notification; the app or driver view still opens |
@@ -425,6 +451,7 @@ Tier 1 (basics/03), logic only — no DOM, no HTTP server:
 - **SPA,** with fixture plugin modules: `background` cleanup runs when its instance is removed; `host.data` writes under the §10 prefix only; its `get` of a missing key is `undefined`, `remove` sends `null`, `list` gives only the module's own keys, without the prefix; a `build` other than the one of `plugins.json` reloads the page, on the first connection too.
 - **`inspector`,** with a `FakeKv`: a SET of `null` removes the key, and a GET of it answers `null`; a GET of `$ext.inspector.user` lists only the caller's keys, also when another user's id starts with theirs and a dot (`jan`, `jan.novak`); a key with the driver id `PLC` is accepted.
 - **Content key and `build`,** with fixture packages in a temp directory: a changed file at the same version changes both; the same files give the same ones.
+- **Two plugins for one target** (§7), with a `FakePluginRegistry`: two `inspector-driver`s for `dali` are both in `conflicts`, not in `plugins`, and the log names both; with a third one of a built-in package only that one is in `plugins`; one that does not resolve does not count; two of built-in packages fail `configure`, naming both; an `inspector-config` for the driver `auth` and one for the ws-extension `auth` are both in `plugins`; a plugin added to `conflicts` changes `build`. The SPA shows one notice per target.
 - **Drivers app wrapping:** a driver plugin's notification carries its driver id as origin and a `to` under `/ui/apps/drivers/<driverId>/`; its `background` runs once per driver of its type.
 - **Settings items:** an extension's item is drawn from its `type`, stored under `settings.<extId>.<key>` (user data or `localStorage`, 34-02-01 §9) and `apply` runs on change and at startup.
 

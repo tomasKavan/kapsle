@@ -94,7 +94,7 @@ Everything the Inspector shows is a module of one of four plugin kinds, owned by
 | `inspector-config` | `generic` — a form from the schema (06 §4) | module type, app id or ws-extension id | in Config, for that entry |
 | `inspector-extension` | — | a ws-extension id in the api's list | no screen of its own: hooks and slots (§4.4) |
 
-- **Two plugins for one target** (two `inspector-driver`s for `dali`) are a `conflict` (04 §7).
+- **Two plugins for one target** (two `inspector-driver`s for `dali`): the one of a built-in package is used; without one, none is, and the target falls back as below. The Inspector shows a notice, and the packages stay `active` (34-02-03 §7).
 - **A plugin that fails to load** falls back to the built-in for its target, with a notice. The built-ins are fatal if broken, as every built-in (04 §7).
 - **A config plugin never writes.** It produces a value; Config sends it through `main`'s `validate` → `apply` (03 §3).
 
@@ -129,7 +129,7 @@ A plugin of each `inspector-*` kind has two parts (34-02-03 §2):
 | descriptor — the manifest's export | the daemon (04 §5.1) | `meta`, the target (`for`), the browser `module` and `styles`; an app's menu, `instances` and config schema |
 | browser module | the SPA | the code: an app's routes, a view's or a config editor's component, an extension's hooks |
 
-- `/ui/plugins.json` lists every `inspector-*` plugin of an `active` package (04 §7) that resolves; one that does not is left out and its target falls back to the built-in (§4.1).
+- `/ui/plugins.json` lists every `inspector-*` plugin of an `active` package (04 §7) that resolves; one that does not is left out and its target falls back to the built-in (§4.1). So is one that is not used because another has the same target (34-02-03 §7).
 - **Order:** extensions before the WS hello; apps with an instance at start; the rest on first use (34-02-03 §8).
 - **Host libraries** — Vue, vue-router, Nuxt UI, the WS client, `@kapsle/ui-sdk` — are the host's, shared through an import map and never bundled into a plugin. `requires @kapsle/ui` in the manifest is the plugin's claim on that API (34-02-03 §6).
 - **The host's parts** — menu, header, notifications, banners, confirm, proof — are reached only through the host context (34-02-03 §5).

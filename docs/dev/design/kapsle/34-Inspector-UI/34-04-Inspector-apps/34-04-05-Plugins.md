@@ -119,7 +119,7 @@ A restart does not resolve any plugin — `resolve` is lazy (04 §6.2). So statu
 
 - **Check plugins** (a package) and **Check all plugins** (the page) call `describe` for each plugin, four at a time; each status turns `ok` or `load-failed` with its `detail`. The Drivers and Config apps do the same for what they show.
 - **J6 in order:** update → restart → Overview shows `acme-hp` as down or `missing` → Plugins: **Check plugins** names the failing plugin → **Roll back packages** → Restart.
-- **The browser side:** an `inspector-*` plugin whose module fails in the SPA falls back to the built-in with a notice (34-02-03 §11); it does not change the package's status here.
+- **The browser side:** an `inspector-*` plugin whose module fails in the SPA falls back to the built-in with a notice (34-02-03 §11); it does not change the package's status here. The same holds for one that is not used because another has its target.
 
 ## 7. Locked and provisioned
 
