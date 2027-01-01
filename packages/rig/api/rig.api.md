@@ -102,6 +102,7 @@ export interface Rig {
     power(part: Name, on: boolean): Promise<void>;
     read(output: Name): Promise<boolean | number>;
     reset(): Promise<void>;
+    selfCheck(): Promise<SelfCheck>;
     use(dut: DutName): Promise<void>;
 }
 
@@ -138,6 +139,39 @@ export interface RigFile {
     // (undocumented)
     readonly wires: readonly Wire[];
 }
+
+// @public
+export type SelfCheck = {
+    readonly ok: true;
+} | {
+    readonly ok: false;
+    readonly failures: readonly SelfCheckFailure[];
+};
+
+// @public
+export type SelfCheckFailure =
+/** A part of the host. `part`: a relay board, e.g. `IE.05`, or one input or output. */
+    {
+    readonly kind: 'host';
+    readonly part: Name;
+    readonly text: string;
+}
+/**
+* The DUT does not answer over SSH, or stopped to, or its service `kapsle` cannot be stopped. The
+* rest of its wires is then not checked.
+*/
+| {
+    readonly kind: 'dut';
+    readonly dut: DutName;
+    readonly text: string;
+}
+/** A wire or a loop. `text`: `MC.02.RO.22 → MC.01.DI.02: stays 0`. */
+| {
+    readonly kind: 'wire';
+    readonly from: Name;
+    readonly to: Name;
+    readonly text: string;
+};
 
 // @public
 export type Signal = 'DI' | 'RO' | 'DO' | 'AI' | 'AO';

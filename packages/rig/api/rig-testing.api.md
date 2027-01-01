@@ -12,15 +12,27 @@ export class FakeDutSsh implements DutSsh {
     constructor(opts: {
         readonly io: FakeHostIo;
         readonly calls?: FakeRigCall[];
+        readonly duts?: Readonly<Record<DutName, Pick<DutEntry, 'sysfs' | 'line'>>>;
     });
     answer(when: (dut: DutName, command: string) => boolean, result: SshResult): void;
     readonly calls: FakeRigCall[];
+    installKapsle(dut: DutName): void;
     isUp(dut: DutName): boolean;
+    kapsleRuns(dut: DutName): boolean;
+    onOutput(listener: (name: Name, value: boolean | number) => void): void;
+    output(name: Name): boolean | number;
+    get outputsOn(): readonly Name[];
     // (undocumented)
     run(dut: DutName, command: string): Promise<SshResult>;
     setBoot(dut: DutName, delay: FakeDelay): void;
+    setFolder(name: Name, folder: FakeFolder): void;
+    setInput(name: Name, value: boolean | number): void;
     setShutdown(dut: DutName, delay: FakeDelay): void;
+    silence(dut: DutName): void;
 }
+
+// @public
+export type FakeFolder = 'padded' | 'plain' | 'none';
 
 // @public
 export class FakeHostIo implements HostIo {
@@ -35,6 +47,7 @@ export class FakeHostIo implements HostIo {
     fail(name: Name, times?: number): void;
     // (undocumented)
     input(name: Name): Promise<boolean>;
+    onAnalogOut(listener: (name: Name, volts: number) => void): void;
     onRelay(listener: (name: Name, on: boolean) => void): void;
     // (undocumented)
     relay(name: Name, on: boolean): Promise<void>;
@@ -63,6 +76,20 @@ export type FakeRigCall = {
     readonly dut: DutName;
     readonly command: string;
 };
+
+// @public
+export class FakeRigWires {
+    constructor(opts: {
+        readonly file: Pick<RigFile, 'wires' | 'loops'>;
+        readonly io: FakeHostIo;
+        readonly ssh: FakeDutSsh;
+        readonly delayMs?: number;
+    });
+    break(from: Name, to: Name): void;
+    distort(input: Name, measure: (volts: number) => number): void;
+    hold(input: Name, value: boolean | number): void;
+    swap(first: Name, second: Name): void;
+}
 
 // (No @packageDocumentation comment for this package)
 

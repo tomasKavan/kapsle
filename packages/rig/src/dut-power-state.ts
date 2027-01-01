@@ -2,6 +2,7 @@ import type { DutName } from './dut-name.js';
 import type { DutSsh } from './dut-ssh.js';
 import { poll } from './poll.js';
 import { SHUTDOWN_COMMAND } from './shutdown-command.js';
+import { SSH_DEADLINE_MS } from './ssh-deadline.js';
 
 /** The longest wait for a shutdown (test-rig/02 §2). */
 const SHUTDOWN_DEADLINE_MS = 60_000;
@@ -14,9 +15,6 @@ const STILL_WRITING_MS = 30_000;
 
 /** Between two questions. Not a protocol value: it only limits the number of logins. */
 const POLL_MS = 1_000;
-
-/** For one login and one short command; a DUT on the same switch needs far less. */
-const SSH_DEADLINE_MS = 10_000;
 
 /**
  * Shuts a DUT down. Resolves when it is down, or after 60 s in any case: then its power is cut

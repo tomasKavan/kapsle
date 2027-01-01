@@ -1,5 +1,5 @@
 import { dutOf } from './dut-of.js';
-import { HOST_BOARDS } from './host-boards.js';
+import { isOfHost } from './is-of-host.js';
 import { nameParts } from './name-parts.js';
 import type { Name } from './name.js';
 import { relayContact } from './relay-contact.js';
@@ -13,8 +13,6 @@ interface Use {
   readonly wire?: Wire;
 }
 
-const atHost = (name: Name) => HOST_BOARDS.includes(nameParts(name).component);
-
 /** What the wires, loops and contacts of a file break of test-rig/02 §1, one line each. */
 export function wiringProblems(file: RigFile): readonly string[] {
   return [
@@ -27,11 +25,11 @@ export function wiringProblems(file: RigFile): readonly string[] {
 function wireProblems(file: RigFile, wire: Wire, entry: string): string[] {
   const { from, to } = wire;
   const problems = directionProblems(wire, entry);
-  const far = atHost(from) ? to : from;
-  if (atHost(from) === atHost(to) || dutOf(file.duts, far) === undefined) {
+  const far = isOfHost(from) ? to : from;
+  if (isOfHost(from) === isOfHost(to) || dutOf(file.duts, far) === undefined) {
     problems.push(`${entry}: ${from} → ${to} does not join the host and a DUT`);
   }
-  if (atHost(from) && nameParts(from).signal === 'RO' && relayContact(from) === undefined) {
+  if (isOfHost(from) && nameParts(from).signal === 'RO' && relayContact(from) === undefined) {
     problems.push(`${entry}: ${from} does not say which contact, NO or NC`);
   }
   if (wire.invert && nameParts(from).signal !== 'DO') {
@@ -89,7 +87,7 @@ function usesOf(file: RigFile): Use[] {
 
 /** A host output feeds more than one input; a host input is shared by one output of each DUT. */
 function mayShare(file: RigFile, one: Use, other: Use): boolean {
-  if (one.wire === undefined || other.wire === undefined || !atHost(one.end)) return false;
+  if (one.wire === undefined || other.wire === undefined || !isOfHost(one.end)) return false;
   if (one.wire.from === one.end) return other.wire.from === one.end;
   return dutOf(file.duts, one.wire.from) !== dutOf(file.duts, other.wire.from);
 }

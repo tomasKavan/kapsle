@@ -28,6 +28,7 @@ export class FakeHostIo implements HostIo {
   readonly #analogOuts = new Map<Name, number>(numbered('MC.01.AO', 1).map((n) => [n, 0]));
   readonly #failing = new Map<Name, number>();
   readonly #listeners: ((name: Name, on: boolean) => void)[] = [];
+  readonly #voltsListeners: ((name: Name, volts: number) => void)[] = [];
 
   /** @param opts `calls`: a log to share with another fake, for the order between them */
   constructor(opts: { readonly calls?: FakeRigCall[] } = {}) {
@@ -64,6 +65,11 @@ export class FakeHostIo implements HostIo {
     this.#listeners.push(listener);
   }
 
+  /** Called when an analog output is set. */
+  onAnalogOut(listener: (name: Name, volts: number) => void): void {
+    this.#voltsListeners.push(listener);
+  }
+
   relay(name: Name, on: boolean): Promise<void> {
     return this.#call({ op: 'relay', name, on }, () => {
       if (valueOf(this.#relays, name) === on) return;
@@ -87,6 +93,7 @@ export class FakeHostIo implements HostIo {
         throw new Error(`${name}: ${String(volts)} V is not 0–10 V`);
       }
       this.#analogOuts.set(name, volts);
+      for (const listener of this.#voltsListeners) listener(name, volts);
     });
   }
 
