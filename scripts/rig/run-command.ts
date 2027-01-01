@@ -17,15 +17,13 @@ const MAX_OUTPUT_BYTES = 64 * 1024 * 1024;
 
 /**
  * The environment without what an outer `npm run` adds, which would steer a nested npm, and without
- * the token: the code of a branch has no use for it.
+ * tokens, `GH_TOKEN` or `CLAUDE_CODE_OAUTH_TOKEN`: the code of a branch has no use for them.
  */
-function childEnv(): Record<string, string> {
+export function childEnv(): Record<string, string> {
   return Object.fromEntries(
     // eslint-disable-next-line no-restricted-syntax -- the environment of a child process
     Object.entries(process.env).flatMap(([name, value]) =>
-      value === undefined || /^(npm_|INIT_CWD$|GH_TOKEN$|GITHUB_TOKEN$)/.test(name)
-        ? []
-        : [[name, value]],
+      value === undefined || /^(npm_|INIT_CWD$)|_TOKEN$/.test(name) ? [] : [[name, value]],
     ),
   );
 }

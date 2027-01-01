@@ -1,7 +1,11 @@
 /** What the job `rig` runs on a DUT, as root. The tests themselves have commands of their own. */
 
+export function purgeCommand(packages: readonly string[]): string {
+  return `apt-get purge -y ${packages.join(' ')}`;
+}
+
 /** Cleaning, in this order (test-rig/03 §3). */
-export const PURGE_COMMAND = 'apt-get purge -y kapsle kapsle-unipi';
+export const PURGE_COMMAND: string = purgeCommand(['kapsle', 'kapsle-unipi']);
 export const REMOVE_FILES_COMMAND = 'rm -rf /etc/kapsle /var/lib/kapsle /usr/lib/kapsle';
 
 /**
