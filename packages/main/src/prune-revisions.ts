@@ -1,10 +1,10 @@
 import { rm } from 'node:fs/promises';
 import type { Value } from '@kapsle/module-sdk';
+import { replaceFile } from '@kapsle/plugin-stage';
 import { stringify } from 'yaml';
 
 import { isMapping } from './mapping.js';
 import { readSecrets } from './read-secrets.js';
-import { replaceFile } from './replace-file.js';
 import { isSecretRef } from './secret-ref.js';
 import {
   dynamicPath,

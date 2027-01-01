@@ -1,11 +1,7 @@
-import { join } from 'node:path';
-import {
-  assembleManifest,
-  type Assembly,
-  type PluginRoot,
-  type PluginSettings,
-} from '@kapsle/module-sdk';
+import { assembleManifest, type Assembly, type PluginSettings } from '@kapsle/module-sdk';
 
+import { addedPackageNames } from './added-package-names.js';
+import { pluginRoots } from './plugin-roots.js';
 import { readPluginsJson } from './read-plugins-json.js';
 
 /** The packages a daemon would have: three roots and `plugins.json` (04 §9.1, §9.2). */
@@ -31,21 +27,14 @@ export interface RootsAssembly extends Assembly {
  * Rejects when a built-in package has a problem (04 §7).
  */
 export async function assembleRoots(input: AssembleRootsInput): Promise<RootsAssembly> {
-  const { roots, stateDir, generation, kapsleVersion } = input;
-  const builtIn: PluginRoot = { source: 'builtin', path: roots.builtin };
-  const added: readonly PluginRoot[] = [
-    ...(roots.system === undefined ? [] : [{ source: 'system' as const, path: roots.system }]),
-    { source: 'user', path: join(generation, 'node_modules') },
-  ];
-  const all = [builtIn, ...added];
+  const { stateDir, generation, kapsleVersion } = input;
+  const roots = pluginRoots(input.roots, [generation]);
 
   const file = await readPluginsJson(stateDir);
-  if (file.ok) return assembleManifest({ roots: all, disabled: file.disabled, kapsleVersion });
+  if (file.ok) return assembleManifest({ roots, disabled: file.disabled, kapsleVersion });
 
-  // without the built-in root nothing is fatal, so this only lists the names to disable
-  const { packages } = await assembleManifest({ roots: added, disabled: [], kapsleVersion });
-  const disabled = packages.map(({ name }) => name);
-  const assembly = await assembleManifest({ roots: all, disabled, kapsleVersion });
+  const disabled = await addedPackageNames(roots, kapsleVersion);
+  const assembly = await assembleManifest({ roots, disabled, kapsleVersion });
   const problem = `plugins.json is broken, so no system or user package is loaded: ${file.reason}`;
   return Object.freeze({
     ...assembly,

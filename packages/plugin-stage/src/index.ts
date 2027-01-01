@@ -20,6 +20,14 @@ export type {
   StageDecision,
   StageDone,
 } from './built-generation.js';
+export {
+  changePluginsJson,
+  type ChangePluginsJsonInput,
+  type ChangePluginsJsonResult,
+  type DecidePluginsJson,
+  type PluginsJsonDecision,
+  type PluginsJsonPreview,
+} from './change-plugins-json.js';
 export { checkGeneration, type GenerationCheck } from './check-generation.js';
 export { createNpmRunner, type NpmRunnerDeps } from './create-npm-runner.js';
 export { discardNext } from './discard-next.js';
@@ -36,6 +44,7 @@ export {
 } from './package-lock.js';
 export type { PackageSource } from './package-source.js';
 export { readPluginsJson, type PluginsJson } from './read-plugins-json.js';
+export { replaceFile } from './replace-file.js';
 export { stageInstall, type StageInstallInput, type StageInstallResult } from './stage-install.js';
 export { stageRemoval, type StageRemovalInput, type StageRemovalResult } from './stage-removal.js';
 export {
