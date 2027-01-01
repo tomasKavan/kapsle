@@ -16,6 +16,7 @@ test('licenseAllowed handles SPDX expressions', () => {
   assert.ok(licenseAllowed('(MIT OR GPL-3.0)'));
   assert.ok(licenseAllowed('Apache-2.0 AND MIT'));
   assert.ok(licenseAllowed('MPL-2.0'));
+  assert.ok(licenseAllowed('CC0-1.0'));
   assert.ok(!licenseAllowed('GPL-3.0'));
   assert.ok(!licenseAllowed('MIT AND GPL-3.0'));
   assert.ok(!licenseAllowed(undefined));
@@ -40,6 +41,13 @@ test('addedPackages finds new names and new versions, skips workspace links', ()
   assert.deepEqual(checkLicenses(added), [
     `b@2.0.0 has license GPL-3.0, not in ${ALLOWED.join(', ')}`,
   ]);
+});
+
+test('checkLicenses accepts an exception only for its exact version and a missing license', () => {
+  assert.deepEqual(checkLicenses(new Map([['vaul-vue@0.4.1', null]])), []);
+  assert.equal(checkLicenses(new Map([['vaul-vue@0.4.2', null]])).length, 1);
+  assert.equal(checkLicenses(new Map([['vaul-vue@0.4.1', 'GPL-3.0']])).length, 1);
+  assert.equal(checkLicenses(new Map([['other@0.4.1', null]])).length, 1);
 });
 
 test('addedDirect lists gained dependencies, not ours', () => {
