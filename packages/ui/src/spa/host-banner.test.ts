@@ -10,7 +10,7 @@ const USER = '$ext.inspector.user';
 const NO_USER = new ClientError({ kind: 'inspector', code: 'no-user' });
 
 /** A client before its first server hello, which `FakeKapsleClient` is never. */
-class StartingClient implements Pick<KapsleClient, 'state' | 'onState' | 'get'> {
+class StartingClient implements Pick<KapsleClient, 'state' | 'onState' | 'get' | 'reconnect'> {
   state: ClientState = 'connecting';
   readonly asked: string[] = [];
   readonly #listeners = new Set<(state: ClientState) => void>();
@@ -23,6 +23,10 @@ class StartingClient implements Pick<KapsleClient, 'state' | 'onState' | 'get'> 
   get(address: string): Promise<never> {
     this.asked.push(address);
     return Promise.reject(NO_USER);
+  }
+
+  reconnect(): void {
+    throw new Error('StartingClient: nobody clicks Retry');
   }
 
   enter(state: ClientState): void {
@@ -40,6 +44,11 @@ const asks = ({ requests }: FakeKapsleClient): number =>
   requests.filter(({ op, address }) => op === 'get' && address === USER).length;
 const english = (banner: HostBanner | undefined): string | undefined =>
   banner === undefined ? undefined : resolveText(banner.text, ['en']);
+/** The action of the connection banner. */
+function retryOf(banner: HostBanner | undefined) {
+  if (banner?.kind !== 'connection') throw new Error(`it shows ${String(banner?.kind)}`);
+  return banner.action;
+}
 
 describe('createHostBanners', () => {
   it('[34-02-01 §10] `no-user` raises the no-auth one, with the text and the action of §7', async () => {
@@ -128,28 +137,48 @@ describe('createHostBanners', () => {
     expect(banner.value).toBeUndefined();
   });
 
+  it('[34 §3] `reconnecting` gives the connection banner, with the text and action of 34-02-01 §7', async () => {
+    const client = refusing();
+    const { banner } = createHostBanners(client);
+    await flush();
+
+    client.drop();
+
+    expect(english(banner.value)).toBe('Connection lost · reconnecting');
+    expect(resolveText(retryOf(banner.value)?.label ?? '', ['en'])).toBe('Retry');
+  });
+
+  it('[34-02-01 §10] Retry calls `reconnect()` of the client, once per click', async () => {
+    const client = refusing();
+    const { banner } = createHostBanners(client);
+    await flush();
+    client.drop();
+    expect(client.reconnects).toBe(0);
+
+    retryOf(banner.value)?.run();
+    expect(client.reconnects).toBe(1);
+    retryOf(banner.value)?.run();
+    expect(client.reconnects).toBe(2);
+  });
+
   it.each([
+    ['open', () => undefined],
     [
       'reconnecting',
       (client: FakeKapsleClient) => {
         client.drop();
       },
     ],
-    [
-      'closed',
-      (client: FakeKapsleClient) => {
-        client.close();
-      },
-    ],
-  ] as const)('[34 §3] `%s` gives the banner "disconnected"', async (_state, lose) => {
+  ] as const)('[34-02-01 §10] `closed` after `%s` has no Retry', async (_state, before) => {
     const client = refusing();
     const { banner } = createHostBanners(client);
     await flush();
+    before(client);
 
-    lose(client);
+    client.close();
 
-    expect(banner.value?.kind).toBe('connection');
-    expect(english(banner.value)).toMatch(/disconnected/i);
+    expect(english(banner.value)).toBe('Connection lost');
+    expect(retryOf(banner.value)).toBeUndefined();
   });
 
   it('[34 §3] the first `connecting` gives none, and nothing is asked before the hello', async () => {

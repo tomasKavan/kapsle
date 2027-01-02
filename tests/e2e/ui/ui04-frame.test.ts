@@ -28,6 +28,7 @@ const GARDEN = '/ui/apps/demo.garden';
 const DRAWER = `${DESK}/drawers/top`;
 
 const NO_AUTH = 'Anyone on your network, and any website they open, can control this node';
+const RECONNECTING = 'Connection lost · reconnecting';
 const OLD_DESKS = 'The desks are from yesterday';
 
 /** The client waits up to 30 s before it connects again (34 §3); the rest is our own margin. */
@@ -64,6 +65,19 @@ async function openApps(page: Page, profile: BrowserProfile): Promise<(name: str
   }
   const apps = profile === 'iphone' ? page.getByRole('dialog', { name: 'Apps' }) : menuOf(page);
   return (name) => apps.getByRole('link', { name, exact: true });
+}
+
+const lampOf = (page: Page): Locator =>
+  page.getByRole('button', { name: 'Switch the lamp', exact: true });
+
+/** @returns reads whether a control of the content and one of the header are enabled */
+function controlsOf(page: Page, profile: BrowserProfile): () => Promise<readonly boolean[]> {
+  // on a phone "⋯" is the control the actions are behind
+  const action =
+    profile === 'desktop'
+      ? page.getByRole('button', { name: 'Add desk', exact: true })
+      : pageMenuOf(page);
+  return () => Promise.all([lampOf(page).isEnabled(), action.isEnabled()]);
 }
 
 const pathOf = (page: Page): string => new URL(page.url()).pathname.replace(/\/$/, '');
@@ -273,15 +287,8 @@ uiE2e(config, (test, profile) => {
       const node = await startNode();
       const page = await platform.openPage(node, profile);
       await page.goto(DESK);
-      const lamp = page.getByRole('button', { name: 'Switch the lamp', exact: true });
-      // on a phone "⋯" is the control the actions are behind
-      const action =
-        profile === 'desktop'
-          ? page.getByRole('button', { name: 'Add desk', exact: true })
-          : pageMenuOf(page);
-      const disconnected = text(page, /disconnected/i);
-      const enabled = (): Promise<readonly boolean[]> =>
-        Promise.all([lamp.isEnabled(), action.isEnabled()]);
+      const disconnected = page.getByText(RECONNECTING, { exact: true });
+      const enabled = controlsOf(page, profile);
       await text(page, 'The lamp is off').waitFor();
       await expect.poll(enabled).toEqual([true, true]);
       expect(await disconnected.isVisible()).toBe(false);
@@ -297,9 +304,42 @@ uiE2e(config, (test, profile) => {
       await expect.poll(() => disconnected.isVisible(), RECONNECTED).toBe(false);
       await expect.poll(enabled).toEqual([true, true]);
       await text(page, NO_AUTH).waitFor();
-      await lamp.click();
+      await lampOf(page).click();
       await text(page, 'The lamp is on').waitFor();
       expect(node.sim.relay(1)).toBe(true);
+    },
+  );
+
+  test(
+    '[34-02-01 §7] Retry can be clicked while the page is disabled, and connects to the node that is back',
+    RESTART_TIMEOUT,
+    async () => {
+      const node = await startNode();
+      const page = await platform.openPage(node, profile);
+      await page.clock.install({ time: '2027-01-01T10:00:00Z' });
+      await page.goto(DESK);
+      const banner = page.getByText(RECONNECTING, { exact: true });
+      const retry = page.getByRole('button', { name: 'Retry', exact: true });
+      const enabled = controlsOf(page, profile);
+      await text(page, 'The lamp is off').waitFor();
+      await expect.poll(enabled).toEqual([true, true]);
+      expect(await retry.isVisible()).toBe(false);
+
+      await node.stop();
+      await banner.waitFor();
+      // from here on no wait of the client ends, so only Retry can connect
+      await page.clock.pauseAt('2027-01-01T11:00:00Z');
+      await retry.waitFor();
+      await expect.poll(enabled).toEqual([false, false]);
+      expect(await retry.isEnabled()).toBe(true);
+
+      await node.start();
+      expect(await banner.isVisible()).toBe(true);
+      await retry.click();
+
+      await expect.poll(() => banner.isVisible()).toBe(false);
+      expect(await retry.isVisible()).toBe(false);
+      await expect.poll(enabled).toEqual([true, true]);
     },
   );
 });

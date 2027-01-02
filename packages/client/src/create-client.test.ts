@@ -416,6 +416,194 @@ describe('[33 §3.1] createClient: session', () => {
   });
 });
 
+describe('[33 §3.1] createClient: reconnect()', () => {
+  /** Ends every delay that was not cancelled. */
+  async function endWaits(s: Setup): Promise<void> {
+    for (const timer of [...s.timers]) {
+      s.timers.delete(timer);
+      timer.then();
+    }
+    await flush();
+  }
+
+  /** A client that lost its session and waits for the next attempt. */
+  async function waiting(): Promise<Setup> {
+    const s = await opened();
+    s.first.lose(1001);
+    await flush();
+    expect(s.timers.size).toBe(1);
+    expect(s.sockets).toHaveLength(1);
+    return s;
+  }
+
+  it('[33 §13] during the wait after a lost session it connects at once', async () => {
+    const s = await waiting();
+
+    s.client.reconnect();
+    await flush();
+    expect(s.urls).toEqual([URL, URL]);
+    expect(s.client.state).toBe('reconnecting');
+
+    await s.open('s-2');
+    expect(s.client.state).toBe('open');
+    expect(s.client.hello).toStrictEqual(serverHello('s-2'));
+  });
+
+  it('[33 §13] during the wait before the first server hello it connects at once', async () => {
+    const s = setup();
+    await flush();
+    s.socket().lose(1006);
+    await flush();
+    expect(s.sockets).toHaveLength(1);
+
+    s.client.reconnect();
+    await flush();
+    expect(s.sockets).toHaveLength(2);
+    expect(s.client.state).toBe('connecting');
+
+    await s.open();
+    expect(s.client.state).toBe('open');
+  });
+
+  it('[33 §13] the ended wait makes no second connection', async () => {
+    const s = await waiting();
+
+    s.client.reconnect();
+    await endWaits(s);
+    expect(s.sockets).toHaveLength(2);
+
+    await s.open();
+    await endWaits(s);
+    expect(s.sockets).toHaveLength(2);
+    expect(s.client.state).toBe('open');
+  });
+
+  it('[33 §13] when that attempt fails the next waits are those without reconnect()', async () => {
+    /** The waits after five failed attempts; `reconnect()` ends the one at `ended`. */
+    const waits = async (ended?: number): Promise<number[]> => {
+      const s = setup({ reconnect: { minMs: 100, maxMs: 100_000 } });
+      await flush();
+      const ms: number[] = [];
+      for (let i = 0; i < 5; i += 1) {
+        s.socket().lose(1006);
+        await flush();
+        if (i === ended) {
+          s.client.reconnect();
+          await flush();
+        } else {
+          ms.push(await s.tick());
+        }
+        expect(s.sockets).toHaveLength(i + 2);
+      }
+      return ms;
+    };
+    const alone = await waits();
+    // otherwise a wait that starts again from `minMs` would not show
+    expect(new Set(alone).size).toBe(5);
+
+    await expect(waits(2)).resolves.toEqual(alone.filter((_, i) => i !== 2));
+  });
+
+  it('[33 §13] when open it makes no connection and the session stays', async () => {
+    const s = await opened();
+    const states: ClientState[] = [];
+    s.client.onState((state) => states.push(state));
+    const request = watch(s.client.get(RO));
+    await flush();
+
+    s.client.reconnect();
+    await endWaits(s);
+
+    expect(s.sockets).toHaveLength(1);
+    expect(s.first.closedByClient).toBe(false);
+    expect(states).toEqual([]);
+    s.first.ok(s.first.lastRequest(), true);
+    await flush();
+    expect(request.value).toBe(true);
+  });
+
+  it.each([
+    {
+      name: 'after close()',
+      end: (s: Setup) => {
+        s.client.close();
+      },
+    },
+    {
+      name: 'after close() during a wait',
+      end: (s: Setup) => {
+        s.socket().lose(1001);
+        expect(s.timers.size).toBe(1);
+        s.client.close();
+      },
+    },
+    {
+      name: 'after close code 4426',
+      end: (s: Setup) => {
+        s.socket().lose(4426);
+      },
+    },
+  ])('[33 §13] when closed it makes no connection: $name', async ({ end }) => {
+    const s = await opened();
+    end(s);
+    await flush();
+    expect(s.client.state).toBe('closed');
+
+    s.client.reconnect();
+    await endWaits(s);
+
+    expect(s.sockets).toHaveLength(1);
+    expect(s.client.state).toBe('closed');
+  });
+
+  it.each([
+    { name: 'before the socket opens', isSocketOpen: false },
+    { name: 'between its open and the server hello', isSocketOpen: true },
+  ])('[33 §13] during an attempt it makes no connection: $name', async ({ isSocketOpen }) => {
+    const s = await waiting();
+    await s.tick();
+    if (isSocketOpen) s.socket().open();
+    await flush();
+
+    s.client.reconnect();
+    await endWaits(s);
+
+    expect(s.sockets).toHaveLength(2);
+    expect(s.socket().closedByClient).toBe(false);
+    if (!isSocketOpen) s.socket().open();
+    await flush();
+    s.socket().receive(serverHello('s-2'));
+    await flush();
+    expect(s.client.state).toBe('open');
+  });
+
+  it('[33 §3.1] a second call right after the first makes no second connection', async () => {
+    const s = await waiting();
+
+    s.client.reconnect();
+    s.client.reconnect();
+    await endWaits(s);
+
+    expect(s.sockets).toHaveLength(2);
+  });
+
+  it('[33 §3.1] called by a listener that hears `reconnecting` it makes one connection', async () => {
+    const s = await opened();
+    s.client.onState((state) => {
+      if (state === 'reconnecting') s.client.reconnect();
+    });
+
+    s.first.lose(1001);
+    await flush();
+    expect(s.sockets).toHaveLength(2);
+    await endWaits(s);
+    expect(s.sockets).toHaveLength(2);
+
+    await s.open();
+    expect(s.client.state).toBe('open');
+  });
+});
+
 describe('[33 §3.1] createClient: requests', () => {
   it('[33 §3.1] get, set and call send GET, SET and CALL with unique ids', async () => {
     const s = await opened();

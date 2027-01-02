@@ -82,6 +82,22 @@ describe('createAppHosts', () => {
     expect(heard).toEqual([[], [4]]);
   });
 
+  it.each(['view', 'background'] as const)(
+    '[34-02-03 §12] `client.reconnect()` of a %s does not reach the session, also after its end',
+    (kind) => {
+      const { client, hosts } = world();
+      const module = hosts[kind](SOLAR, ROOF);
+      client.drop();
+
+      module.host.client.reconnect();
+      expect(client.reconnects).toBe(0);
+
+      module.end();
+      module.host.client.reconnect();
+      expect(client.reconnects).toBe(0);
+    },
+  );
+
   it.each([
     ['history', '/apps/acme.solar-board/roof/history'],
     ['history?range=7d', '/apps/acme.solar-board/roof/history?range=7d'],
