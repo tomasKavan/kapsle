@@ -152,9 +152,10 @@ describe.skipIf(inject('packagesTarget') !== 'debian-13')('the archive of a rig 
     await sh('tar', ['-xzf', archive, '-C', root], work);
   }, BUILD);
 
+  // it removes whole copies of node_modules, which a slow disk does not do in the default 10 s
   afterAll(async () => {
     await rm(work, { recursive: true, force: true });
-  });
+  }, BUILD);
 
   /** The directories in `node_modules` of packages that are for some machines only. */
   async function nativePackages(): Promise<string[]> {
@@ -275,7 +276,7 @@ describe.skipIf(inject('packagesTarget') !== 'debian-13')('the archive of a rig 
 
     afterAll(async () => {
       await box?.remove();
-    });
+    }, BUILD);
 
     /** Runs vitest as the host does. */
     async function vitest(...args: readonly string[]): ReturnType<Container['try']> {

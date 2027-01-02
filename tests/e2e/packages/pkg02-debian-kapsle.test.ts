@@ -10,6 +10,7 @@ import { afterAll, beforeAll, describe, expect, inject, test, vi } from 'vitest'
 import { parse } from 'yaml';
 
 import {
+  ask,
   buildImage,
   Container,
   container,
@@ -30,6 +31,7 @@ import {
   START,
   startDaemon,
   WITH_NODESOURCE,
+  WS_PORT,
 } from '../harness/debian.js';
 import { sh, type Ended } from '../harness/shell.js';
 
@@ -433,8 +435,32 @@ describe.skipIf(!DEBIAN)('the Debian package', () => {
 
           expect(answer.status, answer.body).toBe(201);
           const file = `${STATE}/config.dynamic.yaml`;
-          expect(parse(await box.run('cat', file))).toMatchObject({ apis: { ws: { type: 'ws' } } });
+          expect(parse(await box.run('cat', file))).toMatchObject({
+            apis: { ws: { type: 'ws', extensions: [{ use: 'inspector' }] } },
+          });
           expect(await box.run('stat', '--format', '%U:%G', file)).toBe('kapsle:kapsle');
+        },
+      );
+
+      test(
+        '[03 §6.3] after `POST /setup` the new api answers `/` with 302 to `/ui/`, and there the SPA',
+        RUN,
+        async () => {
+          const box = await container(installed);
+          await startDaemon(box, 'kapsle');
+
+          const answer = await setUp(box);
+
+          expect(answer.status, answer.body).toBe(201);
+          // the api starts after the 201
+          const root = await vi.waitFor(
+            () => ask(box, '/', { redirect: 'manual' }, WS_PORT),
+            START,
+          );
+          expect(root).toMatchObject({ status: 302, location: '/ui/' });
+          const page = await ask(box, '/ui/', {}, WS_PORT);
+          expect(page.status).toBe(200);
+          expect(page.body).toContain('<div id="app">');
         },
       );
 

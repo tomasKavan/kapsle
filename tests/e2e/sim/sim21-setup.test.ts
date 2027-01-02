@@ -9,7 +9,7 @@ import { expect, onTestFinished, vi } from 'vitest';
 import { BOOTSTRAP_PORT, takeBootstrapPort } from '../harness/bootstrap-port.js';
 import type { E2eContext } from '../harness/context.js';
 import { e2e, makeConfig } from '../harness/define.js';
-import { freePort } from '../harness/ws.js';
+import { freePort, http } from '../harness/ws.js';
 
 const config = makeConfig({
   id: 'setup',
@@ -27,6 +27,7 @@ const BUILT_IN = [
   'driver-system',
   'api-bootstrap',
   'api-ws',
+  'ui',
 ];
 /** Starting threads and building the listeners takes real time. */
 const TIMEOUT = { timeout: 60_000 };
@@ -168,6 +169,29 @@ e2e(config, (test) => {
     // and `always` stays open, now with the redirect
     await answered(port, 302);
   });
+
+  test(
+    '[03 §6.3] after POST /setup the new api answers `/` with 302 to `/ui/`, and there the SPA',
+    TIMEOUT,
+    async ({ ctx }) => {
+      const port = await freePort();
+      const wsPort = await freePort();
+      await start(ctx, { enabled: 'always', listen: { port } });
+      await answered(port, 200);
+
+      const response = await post(port, { host: '127.0.0.1', port: wsPort });
+
+      expect(response.status).toBe(201);
+      // the api starts after the 201
+      const root = await vi.waitFor(() => http({ port: wsPort, path: '/' }), WAIT);
+      expect(root.status).toBe(302);
+      expect(root.headers.location).toBe('/ui/');
+      const page = await http({ port: wsPort, path: '/ui/' });
+      expect(page.status).toBe(200);
+      expect(page.headers['content-type']).toMatch(/^text\/html\b/);
+      expect(page.body).toContain('<div id="app">');
+    },
+  );
 
   test(
     '[03 §6.3] no ws api in the config: POST /setup on 8088 creates it, a `system` value is read',

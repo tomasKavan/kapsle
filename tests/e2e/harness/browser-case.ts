@@ -7,11 +7,18 @@ import { onTestFinished, type TestContext } from 'vitest';
 import { browserOf, profileOptions, type BrowserProfile } from './browser-profile.js';
 import { FAILURES_DIR, failureFile } from './failure-files.js';
 import { guardRequests, type RequestGuard } from './request-guard.js';
-import type { UiNode } from './ui-node.js';
 
 /** Our own choice: shorter than a test may take, so that the error names the element. */
 const ACTION_TIMEOUT_MS = 15_000;
 const SCREENSHOT_TIMEOUT_MS = 10_000;
+
+/** The node a page may ask. */
+export interface PageTarget {
+  /** Where a path like `/ui/` is opened. As `http://127.0.0.1:8401`. */
+  readonly url: string;
+  /** More addresses of the same node. */
+  readonly otherUrls?: readonly string[];
+}
 
 interface Opened {
   readonly context: BrowserContext;
@@ -24,7 +31,7 @@ const openedBy = new WeakMap<TestContext['task'], Opened[]>();
 /** @param task the test that runs */
 export async function openPage(
   task: TestContext['task'],
-  node: UiNode,
+  node: PageTarget,
   profile: BrowserProfile,
 ): Promise<Page> {
   const browser = await browserOf(profile);
@@ -41,7 +48,7 @@ export async function openPage(
     const all = opened;
     onTestFinished(() => endCase(task, all));
   }
-  const guard = await guardRequests(context, node.url);
+  const guard = await guardRequests(context, [node.url, ...(node.otherUrls ?? [])]);
   opened.push({ context, guard });
   context.setDefaultTimeout(ACTION_TIMEOUT_MS);
   await context.tracing.start({ screenshots: true, snapshots: true });
