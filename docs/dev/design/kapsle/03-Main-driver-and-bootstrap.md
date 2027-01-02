@@ -476,20 +476,22 @@ onChange((c, instances) => {
 });
 ```
 
-**Configured, not running.** A ws api counts in either file, left out or not (02 §7). One that fails to start therefore never reopens a bootstrap. One that a hand edit took out of the file counts until a reload has removed its instance (§2.3): the edit alone never opens `/setup`. **The ws api that `/setup` creates has no auth: everything is open until auth is set up in the Inspector (30 §3.4)** — the Inspector shows a banner while it is. `/setup` runs on plain `http`; the auth setup refuses to run over it (30 §3.4). Bootstrap is setup, not lockout recovery — recovery is a static ws api (02 §4), a rollback over SSH (copy a revision over the dynamic file and `systemctl reload`), or `kapsle auth reset-admin` for a lost admin password (30 §13).
+**Configured, not running.** A ws api counts in either file, left out or not (02 §7). One that fails to start therefore never reopens a bootstrap. One that a hand edit took out of the file counts until a reload has removed its instance (§2.3): the edit alone never opens `/setup`. **The ws api that `/setup` creates has the `public` extension (33 §7.1): everything is open until auth is set up in the Inspector (30 §3.4)** — the setup page says so before the form, and the Inspector shows a banner while it is. `/setup` runs on plain `http`; the auth setup refuses to run over it (30 §3.4). Bootstrap is setup, not lockout recovery — recovery is a static ws api (02 §4), a rollback over SSH (copy a revision over the dynamic file and `systemctl reload`), or `kapsle auth reset-admin` for a lost admin password (30 §13).
 
 ### 6.3. HTTP
 
 ```
 GET  /        → the setup page; 302 to the ws api's URL (§7) once inConfig (§6.2)
 POST /setup   { host?, port, tls?, publicUrl? }
-              → main:apply({ baseRevision, apis: { set: { ws: { type: 'ws', drivers: ['*', 'main'], listen: { host, port, tls }, publicUrl, extensions: [{ use: 'inspector' }] } } } })
+              → main:apply({ baseRevision, apis: { set: { ws: { type: 'ws', drivers: ['*', 'main'], listen: { host, port, tls }, publicUrl, extensions: [{ use: 'public' }, { use: 'inspector' }] } } } })
               → 201 { url } | 409 { error: 'ws-exists' | 'conflict' | 'busy' } | 422 { issues }
 ```
 
 `ws-exists`: a ws api already sees `main`. `conflict` and `busy` are `apply`'s own (§2.4), passed on and not retried: the page asks the user to try again. Any other error of the call is mapped as in 29 §8.
 
-`listen` (with `tls` inside, 29 §9) and `publicUrl` are api-ws's own keys (33); bootstrap knows them because it creates that api. The `inspector` extension serves the SPA (34 §2); without it the 302 would lead nowhere. It answers the POST first, and only then does a reload close its listener in `auto` mode (§3.1's reason).
+`listen` (with `tls` inside, 29 §9) and `publicUrl` are api-ws's own keys (33); bootstrap knows them because it creates that api. The `inspector` extension serves the SPA (34 §2); without it the 302 would lead nowhere. Bootstrap answers the POST first, and only then does a reload close its listener in `auto` mode (§3.1's reason).
+
+**The warning** on the page: "Anyone on your network, and any website they open, can control this node. Set up a login in the Inspector." The form takes no secret, because it is sent over plain `http`: `tls` holds paths of files on the node, and there is no password field.
 
 ## 7. The SPA and the api serving it
 

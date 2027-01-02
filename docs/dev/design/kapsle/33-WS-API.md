@@ -8,7 +8,7 @@ The WS API (`api-ws`, config `type: ws`) is kapsle's own api. It relays internal
 
 **Not here:**
 
-- Who the caller is and what they may do — 30, the `auth` and `acl` extensions.
+- Who the caller is and what they may do — 30, the `auth` and `acl` extensions. Here only that an api must name who decides it (§7.1).
 - Session language and resolving `LocalizedText` — 32, the `l10n` extension.
 - The Inspector SPA, its HTTP routes and its data — 34, the `inspector` extension.
 - Which package holds which part — basics/01 §1.1.
@@ -30,7 +30,7 @@ apis:
 
 ```
 client                                        ws-kit
- ── HTTP upgrade (Origin checked) ──────────▶
+ ── HTTP upgrade ───────────────────────────▶
  ── { type: 'hello', v: 1, … } ─────────────▶
                                               onConnection of each extension, in list order
  ◀────── an extension's own messages ──────▶   e.g. 30 §9.1: auth_required, auth, auth_ok
@@ -38,11 +38,11 @@ client                                        ws-kit
  ── requests ───────────────────────────────▶
 ```
 
-- **Origin.** An upgrade with an `Origin` header must match `publicUrl`'s origin, else HTTP 403. An upgrade without one (another PLC, a script) passes; it is not a browser.
+- **Origin.** ws-kit accepts an upgrade with any `Origin`: a web page served from elsewhere is a client like any other. Whether its caller may connect is for the extension with the role `auth` (§7.1), which finds the header in `session.upgrade.headers`.
 - **The client hello** is the first message, within 10 s. ws-kit reads `v` and `client`; other keys belong to the extensions that document them (32's `lang`).
 - **Extensions in list order.** Each `onConnection` may exchange its own control messages with the client (§7) and may reject. A rejection closes the connection with the extension's code; the following extensions do not run.
 - **The server hello** opens the session. Nothing but control messages before it.
-- **The seam.** The HTTP server checks `Origin` at the upgrade and hands the socket to the session protocol as a `WireConnection`. Everything from the client hello on is in `acceptConnection`; Tier 1 calls it with a fake (§13.1).
+- **The seam.** The HTTP server does the upgrade and hands the socket to the session protocol as a `WireConnection`. Everything from the client hello on is in `acceptConnection`; Tier 1 calls it with a fake (§13.1).
 
 ```ts
 // ws-kit
@@ -354,6 +354,8 @@ const acl: WsExtensionPlugin<AclConfig> = ({ Values, ws }) => ({
 ```ts
 // a ws-extension plugin, nestable (04 §5.2); declaredLinks are its private drivers (05 §9)
 interface WsExtensionDescriptor<Config> extends Configurable<Config> {  // meta, config, rules, declaredLinks — 04 §5.1
+  readonly role?: 'auth';                                             // decides who may connect — §7.1
+  readonly needsPublicUrl?: true;                                     // the api's `publicUrl` must be set — §7.1
   create(ctx: ExtensionContext, config: Config): WsExtension;         // once, at the api's configure
 }
 
@@ -453,6 +455,30 @@ const res = await ctx.call(address(home, tail('manage', 'listHierarchy')));   //
 - **Cleanup by ws-kit:** in the api's `stop`, not in `drain` (§2.1), it drops every subscription and callback of an extension, then calls its `stop()`. An api has no reload (29 §3), so an extension has none either.
 - **In config:** `extensions: Values.array(Values.plugin('ws-extension'))` — list order is the onion order. `main` checks each one's config and adds its `declaredLinks` to the api's links (04 §8). The WS API takes its list from config (§1); the Home API fixes auth and acl (35).
 
+### 7.1. Who may connect
+
+Exactly one extension of a WS API has `role: 'auth'`. An api is open only when its config says so, never because something is missing.
+
+```yaml
+extensions: [{ use: inspector }]                                      # issue: no extension decides who may connect
+extensions: [{ use: public }, { use: inspector }]                     # open to everyone
+extensions: [{ use: auth, … }, { use: acl, … }, { use: inspector }]   # a login — 30
+extensions: [{ use: acme.ldap, … }, { use: inspector }]               # a plugin with `role: 'auth'`
+```
+
+```ts
+// api-ws — checked with the config (04 §5.1), so also by `kapsle config check` and `validate`
+rules: (config, nested) => {
+  // not exactly one `role: 'auth'`                  → { path: ['extensions'], code: 'rule' }
+  // one with `needsPublicUrl`, and no `publicUrl`   → { path: ['publicUrl'],  code: 'rule' }
+}
+```
+
+- **The role is the extension's own word.** Nothing lists ids, so a plugin takes the place of `auth` by setting it. `acl`, `l10n` and `inspector` have no role: they do not decide who the caller is.
+- **What it leaves.** An extension with the role sets `session.state.auth` with at least a string `principal` (30 §9.1). Only `public` leaves it absent, and that is how others see an open api: `inspector` raises its banner (34 §5), `acl` refuses the connection.
+- **`public`** (built in, `api-ws`) has no config and no hooks. Every client may connect, a web page from any site included, and do everything the api relays, `main`'s package and config methods too. What keeps others away is then the network alone. A browser inside it does not count as that: a page from the internet, open in it, reaches the node.
+- **WebSocket only.** The HTTP routes (§8) send no CORS headers, so a page from elsewhere cannot use `/upload`.
+
 ## 8. HTTP
 
 One listener serves the WebSocket and a few HTTP routes. There is no REST copy of the API.
@@ -483,7 +509,7 @@ const res = await route.handle(new Request('https://byt3.t86.cz/auth/login?next=
 - **The body** is read before `handle` is called; above `maxMessageBytes` (§11) → 413.
 - **Two claims on one path** fail the api's `start`: the same method and path twice in one extension, or a path that overlaps ws-kit's or another extension's.
 - **`trustedProxies`** (IPs or CIDRs): only a request from one of them has its `X-Forwarded-For`, `-Proto` and `-Host` believed. `session.upgrade.ip` is the client after them.
-- **mDNS** (`mdns`, on by default): advertises `_kapsle._tcp` with TXT `apiId`, `v`, `path=/ws`, plus every extension's `mdnsTxt()`. An HTTP GET whose `Host` is a `.local` name gets 308 to the same path on `publicUrl` (30 §12); an upgrade is not redirected.
+- **mDNS** (`mdns`, on by default): advertises `_kapsle._tcp` with TXT `apiId`, `v`, `path=/ws`, plus every extension's `mdnsTxt()`. An HTTP GET whose `Host` is a `.local` name gets 308 to the same path on `publicUrl` (30 §12); an upgrade is not redirected. Without `publicUrl` in config there is no redirect: the page is served on the `.local` name.
 
 ## 9. Uploads
 
@@ -546,8 +572,9 @@ const WsApiConfig = Values.struct({
 });
 ```
 
-- **`publicUrl`** is the origin for the `Origin` check (§2), the session cookie, the OIDC redirect and the passkey RP ID (30 §12). Absent: `http(s)://<hostname>:<port>`.
-- Bootstrap creates a WS API with `listen`, `publicUrl` and the `inspector` extension (03 §6.3); the SPA derives its URL from them (03 §7).
+- **`publicUrl`** is the one origin of the session cookie, the OIDC redirect and the passkey RP ID (30 §12); `auth` needs it (§7.1). Absent: the api answers on every address it listens on, and `ctx.api.publicUrl` is `http(s)://<hostname>:<port>`, a name to show and not the only address.
+- **`extensions`** has no usable default: an empty list is an issue (§7.1).
+- Bootstrap creates a WS API with `listen`, `publicUrl` and the extensions `public` and `inspector` (03 §6.3); the SPA derives its URL from them (03 §7).
 - The Home API's config is its own (35); it reuses `listen`, `publicUrl`, `trustedProxies`, `mdns` and `limits` with its own defaults.
 
 ## 11. Keepalive and limits
@@ -586,6 +613,7 @@ Tier 1 (basics/03), with fixture drivers (09 §8.1), a fixture extension and a `
 - **Relay:** `timeoutMs` clamped; `kv`, a private link, a driver outside driver-kit (absent from `$links` too) and an `inClients: 'forbidden'` field → `unknown-address`; a private link that `drivers:` holds too is relayed and in `$links`, its forbidden fields are not; a duplicate `id` refused; a `CALL` with a key in `options` → `bad-payload`, and the driver never sees it; `origin.client` is the session id on `GET`, `SET` and `CALL`; call progress by the client's id, and `unknown-address` for a call of another session; each reserved tail of §5 with its methods, `$subscriptions` and another method → `unknown-address`.
 - **Actor:** a client's `actor` member never reaches the driver, also with no extension; a hook finds it in `ctx.sent`, and what the hook writes reaches the driver; a `CALL` before the driver's introspection → `not-ready`.
 - **Extension `configure`** (§7, with `api-ws`): each is awaited in list order, after all are created and before the api's `configure` resolves; a rejection rejects the api's with the same error, the next ones are not configured and no `stop()` is called.
+- **Who may connect** (§7.1, with `api-ws`): no extension with the role, and two of them → an issue at `['extensions']`; `public` alone, `auth` alone and a fixture extension with the role → none; `needsPublicUrl` without `publicUrl` → an issue at `['publicUrl']`.
 - **Hooks:** onion order; a throwing `beforeRequest` → `internal-error` with a ref; `onPush` returning `null` drops the event.
 - **Extension addresses:** an undeclared `$ext.…` address or method → `unknown-address`; a pattern outside the extension's prefix, an overlap or a repeated extension id fails `start`; `SUBSCRIBE` → a read through `onApiRequest`, then `publish` reaches only the sessions it selects; `ctx.kv` keys land under `ext.<id>.`.
 - **Extension context:** `introspection()` holds each relayed driver in full form, without forbidden fields, `kv`, a private link or a driver outside driver-kit; `onIntrospection` fires on a change, and with `undefined` when a driver is not relayed any more; a request runs no hook and has no `origin.client`; a forbidden field → `unknown-address` in the api's view, reached through `private()`; `private()` of an undeclared driver throws; an extension and a session on one address → one internal subscription, and each starts with the current value.
@@ -595,7 +623,8 @@ Tier 1 (basics/03), with fixture drivers (09 §8.1), a fixture extension and a `
 
 With fixture drivers (09 §8.1), a fixture extension and a real WS client:
 
-- **Connection:** a foreign `Origin` → 403; a hello, a request and its response over a real socket.
+- **Connection:** a hello, a request and its response over a real socket; with `public`, the same with `Origin: http://other.example` and without `publicUrl`.
+- **`.local`** (§8): a GET gets 308 to `publicUrl`; without `publicUrl` in config it is answered on that name.
 - **Drain** (§2.1): with a request in flight a new connection is refused and mDNS is withdrawn, while the open session gets its answer, then 1001; an HTTP request in flight is answered.
 - **Routes:** the longest path wins; a body above `maxMessageBytes` → 413; `X-Forwarded-Proto: https` makes `req.url` `https:` only from a trusted proxy; a throwing `handle` → 500 with an empty body.
 - **Subscriptions:** two sessions on one address → one internal subscription, gone after both leave; `SUBSCRIBE` → a read without `seq`; a read older than a driver's event is dropped.
@@ -645,8 +674,8 @@ class FakeWireClient {
 }
 ```
 
-The hello timer, `stallMs` and the extension hooks run on `ctx.clock`, so a test moves time with `FakeClock.advance()` (07 §8.1). The `Origin` check, the HTTP upgrade and uploads (§9) are HTTP and stay in Tier 2.
+The hello timer, `stallMs` and the extension hooks run on `ctx.clock`, so a test moves time with `FakeClock.advance()` (07 §8.1). The HTTP upgrade and uploads (§9) are HTTP and stay in Tier 2.
 
 ## 14. Open
 
-- **TLS certificates** other than files — Let's Encrypt by DNS-01, and IP + self-signed by the node key (30 §12) → #46.
+- **TLS certificates** other than files — IP + self-signed by the node key (30 §12) → #734; Let's Encrypt → #46.

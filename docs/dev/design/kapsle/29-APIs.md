@@ -43,7 +43,7 @@ An API module is a module like a driver (02 §6): a `ModuleDescriptor`, a `Modul
 
 ```yaml
 apis:
-  ws:     { type: ws,            drivers: ['*', main] }      # every driver, and the main driver (03)
+  ws:     { type: ws,            drivers: ['*', main], extensions: [{ use: public }] }   # every driver, and the main driver (03)
   home:   { type: home-api,      drivers: [home] }           # kv is linked without naming it — 02 §5
   matter: { type: matter-bridge, drivers: [home] }
   mqtt:   { type: mqtt,          drivers: [ONB], broker: { url: 'mqtt://nas:1883' } }
@@ -93,7 +93,7 @@ if (fabrics === undefined) openCommissioningWindow()
 
 ## 5. The gate
 
-**Every message to a driver comes from an api, and the api authenticates and applies its ACL when it is set up to.** An api with no auth plugin enforces nothing — a freshly bootstrapped ws api is open until auth is configured (30 §3.4). A driver never checks and trusts the call it gets. There is no user model shared by all apis: each api authenticates in its own way (30 for apis on `ws-kit`, fabrics for Matter, whatever a plugin brings).
+**Every message to a driver comes from an api, and the api authenticates and applies its ACL when it is set up to.** A WS API has to name what authenticates its clients, and being open is one of the choices: the `public` extension (33 §7.1), which a freshly bootstrapped ws api has until auth is set up (30 §3.4). A driver never checks and trusts the call it gets. There is no user model shared by all apis: each api authenticates in its own way (30 for apis on `ws-kit`, fabrics for Matter, whatever a plugin brings).
 
 - `Origin.client` (05 §2) is for logs and debugging. Nothing decides on it.
 - A refusal by the gate is the api's own wire error, not an `ErrorKind` (05 §8): the driver never sees the call.
@@ -118,7 +118,7 @@ unlock: method('mutates', Values.void, Values.struct({ by: Values.actor() }), { 
 | Annotation | On | The api |
 |---|---|---|
 | `actor` | a struct member of a method's arguments | **always overwrites it** with its own caller: realm, user, level; or removes it. What the client sent there is never relayed — except from a delegating peer, whose `actor` is kept with `via` set (30 §11.4). |
-| `access.proof` | a channel's SET or a method (09 §3.2) | gets the extra proof its auth asks for (30 §8.2: biometry, a PIN, a password, a confirmation) before relaying; an api that cannot obtain proof refuses the call. An api with no auth extension enforces nothing, proof included (30 §3.4). A delegating peer's call counts as proven (30 §11.4) |
+| `access.proof` | a channel's SET or a method (09 §3.2) | gets the extra proof its auth asks for (30 §8.2: biometry, a PIN, a password, a confirmation) before relaying; an api that cannot obtain proof refuses the call. A ws api with `public` enforces nothing, proof included (33 §7.1). A delegating peer's call counts as proven (30 §11.4) |
 | `access.inClients: 'forbidden'` | any field (09 §3.2) | never relays it and leaves it out of its clients' introspection — binding for every api |
 | `access` privileges | any operation (09 §3.2) | uses them if it wishes, as the type wrote them — below |
 

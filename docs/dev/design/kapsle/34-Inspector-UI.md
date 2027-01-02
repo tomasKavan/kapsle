@@ -42,6 +42,7 @@ apis:
   ws:
     type: ws
     drivers: ['*', main]
+    publicUrl: https://byt3.t86.cz:8401
     extensions:
       - { use: auth, config: { idp: auth } }
       - { use: acl,  config: { idp: auth } }
@@ -65,7 +66,7 @@ apis:
 
 ```
 GET /ui/                 SPA, then GET /ui/plugins.json
-WS  /ws                  same origin as the page — 33 §2
+WS  /ws                  same origin as the page — 30 §9.1
 → hello { v: 1, client: 'inspector/<version>', …keys from inspector-extensions, e.g. lang }
    auth: a cookie → auth_ok at once; none → 4401 → the auth inspector-extension sends the browser to /auth/login (30 §7.2, §7.3)
 ← inspector { build }                                      // id of the running plugin set, from the `inspector` extension
@@ -163,10 +164,10 @@ The Inspector's own data — not config, not readings — through the `inspector
 
 - **`null` means no value.** A SET with `null` removes the key, and a missing key reads as `null`. So `null` itself cannot be stored; inside a value it can.
 - **The `/` in the stored key** ends the principal, which may contain dots: `user:jan` with the key `novak.menu` is not `user:jan.novak` with `menu`.
-- **user** is the session's principal, `session.state.auth.principal` (30 §9.1), of any kind: `user:u-42` is stored under `ext.inspector.user.user:u-42/menu`, and a kiosk, `client:wall`, has its own data too. Without an auth extension it is refused: `{ kind: 'inspector', code: 'no-user' }`. Only shared is served. The code has no other meaning, because it raises the no-auth banner (34-02-01 §7).
+- **user** is the session's principal, `session.state.auth.principal` (30 §9.1), of any kind: `user:u-42` is stored under `ext.inspector.user.user:u-42/menu`, and a kiosk, `client:wall`, has its own data too. With `public` (33 §7.1) there is none and it is refused: `{ kind: 'inspector', code: 'no-user' }`. Only shared is served. The code has no other meaning, because it raises the no-auth banner (34-02-01 §7).
 - **`$ext.inspector.shared.apps`** holds the app instances. It is the one key whose value `inspector` checks: a wrong instance is refused with `{ kind: 'inspector', code: 'invalid-instance' }` (34-02-03 §10.1).
 - **SUBSCRIBE** keeps two tabs in step: a SET is published to every session subscribed to that address — for user data, only that user's sessions.
-- **Settings** from the gear menu are user data under `settings.*` with an auth extension, and stay in the browser's `localStorage` without one (34-02-01 §9).
+- **Settings** from the gear menu are user data under `settings.*` when the session has a principal, and stay in the browser's `localStorage` when the api is `public` (34-02-01 §9).
 - A value is any `Value`, at most 64 KiB; keys match `[A-Za-z0-9._-]{1,128}`, upper case because a key may hold a driver id (34-02-03 §10); one user has at most 64 keys and 256 KiB in total. The extension checks these limits before it writes (10 §3); a SET over one is refused with `{ kind: 'inspector', code: 'limit-exceeded' }`. User data and config drafts (34-04-04) live in this namespace and are in the backup (03 §5.3).
 
 ## 6. Safety

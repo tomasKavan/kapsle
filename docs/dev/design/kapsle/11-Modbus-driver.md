@@ -188,6 +188,7 @@ apis:
   ws:
     type: ws
     drivers: [rs485-1]
+    extensions: [{ use: public }]     # or `auth` — 33 §7.1
 
 # PLC2 — uses it
 drivers:
