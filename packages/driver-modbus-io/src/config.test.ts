@@ -8,7 +8,7 @@ async function issues(wire: Value) {
   const driver = await descriptor();
   const shape = checkValue(driver.config.schema, wire, { limits: 'binding' });
   if (shape.length > 0) return shape;
-  return driver.rules?.(driver.config.codec.decode(wire)) ?? [];
+  return driver.rules?.(driver.config.codec.decode(wire), []) ?? [];
 }
 
 /** Path and code of each issue, sorted. */
