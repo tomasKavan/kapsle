@@ -3,6 +3,7 @@ import { connect, createServer, type Socket } from 'node:net';
 
 import type { Page } from 'playwright';
 import { expect, onTestFinished, vi } from 'vitest';
+import { z } from 'zod';
 
 import { makeConfig } from '../harness/define.js';
 import { platform, uiE2e } from '../harness/platform-ui.js';
@@ -48,6 +49,20 @@ async function expectInspector(page: Page, url: string): Promise<void> {
   expect(page.url()).toBe(`${url}/ui/`);
 }
 
+const message = z.looseObject({ type: z.string().optional() });
+
+/** The `type` of each message a WebSocket to `url` brings the page. Call it before the page opens one. */
+function receivedFrom(page: Page, url: string): readonly (string | undefined)[] {
+  const types: (string | undefined)[] = [];
+  page.on('websocket', (socket) => {
+    if (socket.url() !== url) return;
+    socket.on('framereceived', ({ payload }) => {
+      types.push(message.parse(JSON.parse(String(payload))).type);
+    });
+  });
+  return types;
+}
+
 /** Forwards each connection on `port` to `target`, as a reverse proxy in front of the api. */
 async function forward(port: number, target: number): Promise<void> {
   const sockets = new Set<Socket>();
@@ -89,6 +104,23 @@ uiE2e(config, (test, profile) => {
       await sendForm(page, { port });
 
       await expectInspector(page, api);
+    },
+  );
+
+  test(
+    '[03 §6.3] without a public URL the Inspector opens and its WebSocket gets the server hello',
+    TIMEOUT,
+    async () => {
+      const node = await platform.startSetupNode(config, 'auto');
+      const port = await freePort();
+      const api = `http://${HOST}:${String(port)}`;
+      const page = await platform.openPage({ url: node.url, otherUrls: [api] }, profile);
+      const received = receivedFrom(page, `ws://${HOST}:${String(port)}/ws`);
+
+      await sendForm(page, { port });
+
+      await expectInspector(page, api);
+      await expect.poll(() => received, API_START).toContain('hello');
     },
   );
 

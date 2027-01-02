@@ -71,9 +71,9 @@ export interface UiNodeOptions {
 }
 
 /**
- * Starts a daemon with the api `ws`, its extension `inspector` and the driver `ext1`, on a free port
- * and in directories of its own. Resolves once its drivers can be read. All of it is gone after the
- * test.
+ * Starts a daemon with the api `ws`, its extensions `public` and `inspector`, and the driver `ext1`,
+ * on a free port and in directories of its own. Resolves once its drivers can be read. All of it is
+ * gone after the test.
  */
 export async function startNode(
   config: E2eConfig,
@@ -106,7 +106,7 @@ export async function startNode(
         listen: { host: HOST, port },
         publicUrl: url,
         mdns: false,
-        extensions: [{ use: 'inspector' }],
+        extensions: [{ use: 'public' }, { use: 'inspector' }],
       },
     },
   });

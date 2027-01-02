@@ -96,7 +96,13 @@ async function world(ctx: E2eContext) {
     JSON.stringify({
       main: { plugins: { registry: registry.url } },
       apis: {
-        ws: { type: 'ws', drivers: ['main'], listen: { host: '127.0.0.1', port }, mdns: false },
+        ws: {
+          type: 'ws',
+          drivers: ['main'],
+          listen: { host: '127.0.0.1', port },
+          mdns: false,
+          extensions: [{ use: 'public' }],
+        },
       },
     }),
   );
