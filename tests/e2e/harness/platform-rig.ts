@@ -5,6 +5,8 @@ import type { DutName, DutSsh, HostIo, Name, Rig, RigFile } from '@kapsle/rig';
 import { afterAll, beforeAll, inject } from 'vitest';
 
 import { addressOf } from './address-of.js';
+import { baseConfigOf, configText, type RigConfig } from './base-config.js';
+import { createDutFileCopy } from './dut-file-copy.js';
 import { createDut, type Dut } from './dut.js';
 
 /** Where the host has the real file (test-rig/02 §1). */
@@ -16,12 +18,17 @@ const RIG_FILE = '/etc/kapsle-rig/rig.yaml';
  */
 const START_DEADLINE_MS = 6 * 60_000;
 
+/** Two commands over SSH of 1 minute each, then 2 minutes for the WS API (`dut.ts`), and reserve. */
+const BASE_CONFIG_DEADLINE_MS = 5 * 60_000;
+
 /** What a rig test works with (basics/03 §2.2). */
 export interface RigBench {
   readonly rig: Rig;
   readonly dut: Dut;
   /** The address in `kapsle` of a name: `at('MC.02.RO.21')` (test-rig/02 §1.1). */
   readonly at: (name: Name) => string;
+  /** Of this DUT. A file that needs a changed one writes `configText({ ...baseConfig, … })`. */
+  readonly baseConfig: RigConfig;
 }
 
 /** The rig of one test file. */
@@ -32,6 +39,18 @@ export interface RigPlatform {
    * and when `rig.yaml` is missing or wrong; the error holds the path and every problem.
    */
   getRig(): Promise<RigBench>;
+  /**
+   * Writes the base configuration of the DUT and restarts `kapsle` on it. Resolves once the WS API
+   * answers; rejects with the reason when it cannot be written, as without `kapsle`.
+   */
+  useBaseConfig(): Promise<void>;
+  /**
+   * For a file that brings its own configuration, or installs `kapsle` first. Called at the top of
+   * the file, outside its tests, it keeps `startOnBaseConfig` from touching `kapsle`.
+   */
+  bringOwnConfig(): void;
+  /** `bringOwnConfig()` was called. */
+  readonly bringsOwnConfig: boolean;
   /** Closes the connection to the DUT, if there is one. The rig stays as it is. */
   close(): Promise<void>;
 }
@@ -46,25 +65,44 @@ export interface RigPlatformDeps {
   readonly io?: HostIo;
   /** The logins of `rig.yaml` by default. */
   readonly ssh?: DutSsh;
+  /** `createDut` by default; for a test without a WS API that could come back after a restart. */
+  readonly makeDut?: typeof createDut;
 }
 
 /** It reads nothing and moves nothing before the first `getRig()`. */
 export function createRigPlatform(deps: RigPlatformDeps = {}): RigPlatform {
+  const { makeDut = createDut } = deps;
   let bench: Promise<RigBench> | undefined;
+  let bringsOwnConfig = false;
 
   const start = async (): Promise<RigBench> => {
     const name = dutNameOf(deps.dut ?? inject('rigDut'));
     const file = await readRigFile(deps.rigFile ?? RIG_FILE);
+    const entry = file.duts[name];
+    const baseConfig = baseConfigOf(name, entry);
     const ssh = deps.ssh ?? createDutSsh(file.duts);
     const rig = createRig(file, { io: deps.io ?? createHostIo(), ssh });
     // `use()` first: a reset with no DUT in use gives power to both (test-rig/02 §2)
     await rig.use(name);
     await rig.reset();
-    return { rig, dut: createDut(name, file.duts[name], { ssh }), at: addressOf };
+    const dut = makeDut(name, entry, { ssh, files: createDutFileCopy(file.duts) });
+    return { rig, dut, at: addressOf, baseConfig };
   };
+  const getRig = (): Promise<RigBench> => (bench ??= start());
 
   return {
-    getRig: () => (bench ??= start()),
+    getRig,
+    useBaseConfig: async () => {
+      const { dut, baseConfig } = await getRig();
+      await dut.writeConfig(configText(baseConfig));
+      await dut.restart();
+    },
+    bringOwnConfig: () => {
+      bringsOwnConfig = true;
+    },
+    get bringsOwnConfig() {
+      return bringsOwnConfig;
+    },
     close: async () => {
       if (bench === undefined) return;
       // a start that failed has told its caller, and left no connection
@@ -78,11 +116,23 @@ export function createRigPlatform(deps: RigPlatformDeps = {}): RigPlatform {
 export const platform: RigPlatform = createRigPlatform();
 
 /** Starts the file, or the suite it is called in, with the bench, and closes the platform after it. */
-export function startOnRig(rigPlatform: RigPlatform): void {
+export function startOnRig(rigPlatform: Pick<RigPlatform, 'getRig' | 'close'>): void {
   beforeAll(async () => {
     await rigPlatform.getRig();
   }, START_DEADLINE_MS);
   afterAll(() => rigPlatform.close());
+}
+
+/**
+ * After `startOnRig`: goes on with the base configuration, unless the file brings its own. The hook
+ * runs when the whole file is loaded, so it knows of a `bringOwnConfig()` at its top.
+ */
+export function startOnBaseConfig(
+  rigPlatform: Pick<RigPlatform, 'useBaseConfig' | 'bringsOwnConfig'>,
+): void {
+  beforeAll(async () => {
+    if (!rigPlatform.bringsOwnConfig) await rigPlatform.useBaseConfig();
+  }, BASE_CONFIG_DEADLINE_MS);
 }
 
 /** @param name `undefined` in a project that provides no `rigDut` */
