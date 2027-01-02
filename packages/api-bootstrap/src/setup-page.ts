@@ -15,7 +15,7 @@ pre { white-space: pre-wrap; }
 </head>
 <body>
 <h1>Create the WS API</h1>
-<p><strong>The new API has no authentication.</strong> Everything is open until you set it up.</p>
+<p><strong>Anyone on your network, and any website they open, can control this node.</strong> Set up a login in the Inspector.</p>
 <form id="setup">
 <label>Listen host <input name="host" placeholder="0.0.0.0"></label>
 <label>Listen port <input name="port" type="number" min="1" max="65535" value="8401" required></label>
