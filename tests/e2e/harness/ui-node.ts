@@ -92,7 +92,6 @@ export async function startNode(
         type: 'ws',
         drivers: ['*'],
         listen: { host: HOST, port },
-        // the page has this origin, and the upgrade to `/ws` takes no other one (33 §2)
         publicUrl: url,
         mdns: false,
         extensions: [{ use: 'inspector' }],

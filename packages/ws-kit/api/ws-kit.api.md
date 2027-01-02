@@ -285,6 +285,8 @@ export interface WsExtension {
 // @public
 export interface WsExtensionDescriptor<Config> extends Configurable<Config> {
     create(ctx: ExtensionContext, config: Config): WsExtension;
+    readonly needsPublicUrl?: true;
+    readonly role?: 'auth';
 }
 
 // @public

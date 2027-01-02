@@ -15,7 +15,10 @@ import type { Routes } from './routes.js';
 const HANDLE_DEADLINE_MS = millis(30_000);
 
 export interface RequestHandlerOptions {
-  readonly publicUrl: URL;
+  /** Where a GET on a `.local` name is redirected. Absent: no redirect. */
+  readonly publicUrl: URL | undefined;
+  /** `host:port` of a request without a `Host` header. */
+  readonly defaultHost: string;
   readonly forwarded: (req: IncomingMessage) => Forwarded;
   readonly routes: Routes;
   /** Absent: `/upload` is 404. */
@@ -53,7 +56,10 @@ export function createRequestHandler(
   options: RequestHandlerOptions,
 ): (req: IncomingMessage, res: ServerResponse) => void {
   const { publicUrl, routes, uploads, requests, clock, log } = options;
-  const base = `${publicUrl.origin}${publicUrl.pathname.replace(/\/+$/, '')}`;
+  const redirect = publicUrl && {
+    base: `${publicUrl.origin}${publicUrl.pathname.replace(/\/+$/, '')}`,
+    name: canonical(publicUrl.hostname),
+  };
 
   const run = async (
     route: HttpRoute,
@@ -76,7 +82,7 @@ export function createRequestHandler(
   };
 
   const handle = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
-    const { ip, scheme, host = publicUrl.host } = options.forwarded(req);
+    const { ip, scheme, host = options.defaultHost } = options.forwarded(req);
     const target = req.url ?? '';
     const full = `${scheme}://${host}${target}`;
     if (!HOST.test(host) || !target.startsWith('/') || !URL.canParse(full)) {
@@ -86,8 +92,8 @@ export function createRequestHandler(
     const url = new URL(full);
     const name = canonical(url.hostname);
     // `publicUrl`'s own `.local` name would redirect to itself (30 §12)
-    if (req.method === 'GET' && name.endsWith('.local') && name !== canonical(publicUrl.hostname)) {
-      emptyResponse(res, 308, { location: base + target });
+    if (redirect && req.method === 'GET' && name.endsWith('.local') && name !== redirect.name) {
+      emptyResponse(res, 308, { location: redirect.base + target });
       return;
     }
     if (req.method === 'GET' && url.pathname === '/health') {

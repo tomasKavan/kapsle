@@ -11,6 +11,8 @@ const func = z.custom((value) => typeof value === 'function');
 const descriptor = z.object({
   meta: z.object({ label: z.looseObject({ en: z.string() }) }),
   config: z.object({ codec: z.object({ decode: func }), schema: z.looseObject({}) }),
+  role: z.exactOptional(z.literal('auth')),
+  needsPublicUrl: z.exactOptional(z.literal(true)),
   create: func,
   rules: z.exactOptional(func),
   declaredLinks: z.exactOptional(func),

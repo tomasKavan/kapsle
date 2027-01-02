@@ -176,14 +176,13 @@ dist/inspector/Board-<hash>.js    loaded when the page opens
 
 ## 6. Open it
 
-**1.** Turn on the Inspector in your [WS API](../04-Configuration/04-01-WS-API.md). `publicUrl` must be the address you open in the browser:
+**1.** Turn on the Inspector in your [WS API](../04-Configuration/04-01-WS-API.md):
 
 ```yaml
 apis:
   ws:
     type: ws
     drivers: ['*', main]
-    publicUrl: http://localhost:8401
     extensions:
       - { use: inspector }
 ```

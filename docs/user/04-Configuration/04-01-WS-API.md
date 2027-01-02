@@ -14,6 +14,8 @@ apis:
 
 **The API is open:** it has no login yet. Anyone who reaches the port can use every driver listed here. Allow only trusted hosts, with a firewall or `listen.host: 127.0.0.1`.
 
+**Any web page can connect too.** A page from the internet, open in a browser on a trusted host, can use the API. A firewall or `127.0.0.1` does not stop it.
+
 ## Check that it runs
 
 It listens on port 8401, on all network interfaces, without TLS.
@@ -93,7 +95,7 @@ apis:
 |---|---|---|
 | `listen.host`, `listen.port` | `0.0.0.0`, `8401` | where it listens. Two APIs cannot share a port |
 | `listen.tls` | no TLS | `certFile` and `keyFile`, both needed. The URL becomes `wss://` |
-| `publicUrl` | `http(s)://<hostname>:<port>` | the address browsers use, see below |
+| `publicUrl` | none | the address people open, with `http://` or `https://`. A page opened on a `.local` name is redirected to it. It does not limit who can connect |
 | `trustedProxies` | none | IPs or CIDRs of reverse proxies whose `X-Forwarded-*` headers are believed |
 | `mdns` | `true` | announce the API on the local network as `_kapsle._tcp` |
 | `upload.maxBytes`, `upload.maxRefs` | 50 MiB (`52428800`), `2` | size of one upload, and uploads held per connection |
@@ -115,6 +117,3 @@ A change of these settings restarts the API. Clients must connect again.
 | You see | What to do |
 |---|---|
 | the API does not start, the log names the port | another program or API uses it: set `listen.port` |
-| a browser page gets HTTP 403 | set `publicUrl` to the scheme, host and port the page is opened from |
-
-Scripts send no `Origin` header, so `publicUrl` does not affect them.

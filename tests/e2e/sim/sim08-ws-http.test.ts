@@ -295,7 +295,21 @@ e2e(config, (test) => {
     expect(await outside.ask(headers)).toMatchObject({ ip: '::1' });
   });
 
-  test('[33 §8] a GET with a .local Host gets 308 to the same path on publicUrl', async () => {
+  test('[33 §13] without publicUrl a GET with a .local Host is answered on that name', async () => {
+    const { port } = await startListener({ extensions: [serving(probe())] });
+    const headers = { host: 'byt3.local:8401' };
+
+    const page = await http({ port, path: '/probe?tab=1', headers });
+    expect(page.status).toBe(200);
+    expect(page.headers).not.toHaveProperty('location');
+    expect(JSON.parse(page.body)).toMatchObject({ url: 'http://byt3.local:8401/probe?tab=1' });
+
+    const health = await http({ port, path: '/health', headers });
+    expect(health.status).toBe(200);
+    expect(health.headers).not.toHaveProperty('location');
+  });
+
+  test('[33 §13] a GET with a .local Host gets 308 to the same path on publicUrl', async () => {
     const { port } = await startListener({
       publicUrl: `${PUBLIC_URL}/`,
       extensions: [serving(textRoute('/ui/*', 'ui'))],

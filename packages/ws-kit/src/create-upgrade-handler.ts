@@ -10,7 +10,6 @@ import type { SessionHost } from './session-host.js';
 import { socketConnection } from './socket-connection.js';
 
 export interface UpgradeHandlerOptions {
-  readonly publicUrl: URL;
   readonly forwarded: (req: IncomingMessage) => Forwarded;
   readonly host: SessionHost;
   /** True from `drain` on: an upgrade is 503. */
@@ -37,11 +36,11 @@ function headersOf(req: IncomingMessage): Record<string, string> {
   );
 }
 
-/** The upgrade to `/ws`: `Origin`, the session limit, then the session protocol (33 §2, §11). */
+/** The upgrade to `/ws`, with any `Origin`: session limit, then session protocol (33 §2, §11). */
 export function createUpgradeHandler(
   options: UpgradeHandlerOptions,
 ): (req: IncomingMessage, socket: Duplex, head: Buffer) => void {
-  const { publicUrl, host, clock, log } = options;
+  const { host, clock, log } = options;
   // its `clients` are the open sockets, also those before the hello
   const server = new WebSocketServer({ noServer: true, maxPayload: options.maxMessageBytes });
 
@@ -50,10 +49,8 @@ export function createUpgradeHandler(
     socket.on('error', (error) => {
       log.debug('socket failed', { reason: error.message });
     });
-    const { origin } = req.headers;
     if (options.draining()) reject(socket, 503);
     else if (req.url?.split('?')[0] !== '/ws') reject(socket, 404);
-    else if (origin !== undefined && origin !== publicUrl.origin) reject(socket, 403);
     else if (server.clients.size >= options.maxSessions) reject(socket, 503);
     else {
       const upgrade = { ip: options.forwarded(req).ip, headers: headersOf(req) };
