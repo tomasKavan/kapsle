@@ -13,9 +13,10 @@ apis:
   ws:
     type: ws
     drivers: ['*', main]
+    extensions: [{ use: public }]    # no login
 ```
 
-Whoever reaches this API can install code. It has no login, so allow only trusted hosts.
+With `public`, **anyone who reaches this API, and any web page they open, can install code.** See [who may connect](04-Configuration/04-01-WS-API.md#who-may-connect).
 
 Save as `plugins.mjs`. It uses `@kapsle/client` (Node.js 24), which you [build yourself](06-Plugin-development/06-01-Writing-a-plugin.md#2-install-the-types) until the release:
 

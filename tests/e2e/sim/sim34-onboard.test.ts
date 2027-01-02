@@ -162,7 +162,13 @@ async function daemon(dir: string, home: string, runtime: string, autogen: unkno
     JSON.stringify({
       drivers: { PLC: { type: 'onboard', source: 'autogen' } },
       apis: {
-        ws: { type: 'ws', drivers: ['PLC'], listen: { host: '127.0.0.1', port }, mdns: false },
+        ws: {
+          type: 'ws',
+          drivers: ['PLC'],
+          listen: { host: '127.0.0.1', port },
+          mdns: false,
+          extensions: [{ use: 'public' }],
+        },
       },
     }),
   );

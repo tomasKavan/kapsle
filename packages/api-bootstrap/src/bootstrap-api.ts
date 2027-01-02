@@ -250,7 +250,7 @@ export class BootstrapApi implements ModuleInstance<BootstrapConfig> {
               drivers: ['*', 'main'],
               listen,
               ...link,
-              extensions: [{ use: 'inspector' }],
+              extensions: [{ use: 'public' }, { use: 'inspector' }],
             },
           },
         },

@@ -15,6 +15,7 @@ apis:
   ws:
     type: ws
     drivers: [LINE1]
+    extensions: [{ use: public }]    # no login
 ```
 
 A serial line (RS-485):
@@ -28,7 +29,7 @@ drivers:
 
 An instance with a serial port runs in its own process by itself, as with `run: child_process`. `run: worker_thread` here is an error, ``A serial line needs `run: child_process` ``: in the static config kapsle does not start, in the [dynamic config](../04-Configuration/04-02-Dynamic-config.md) only `LINE1` is left out.
 
-The [WebSocket API](../04-Configuration/04-01-WS-API.md) has no login yet: **anyone who reaches it can write to your devices.**
+With `public` the [WebSocket API](../04-Configuration/04-01-WS-API.md#who-may-connect) has no login: **anyone who reaches it can write to your devices.**
 
 Save as `line.mjs` and run `node line.mjs`:
 

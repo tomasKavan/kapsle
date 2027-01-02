@@ -25,7 +25,7 @@ The page needs `dynamicConfig: true`. Without it the daemon does not start (`boo
 
 Open `http://<device>:8088/`, check the form and press **Create**. The new API reaches every driver and `main`.
 
-**The setup page and the new API have no login.** Anyone who reaches them controls the device. Use them only on a network you trust.
+**The setup page and the new API have no login.** Anyone on your network, and any website they open, can control the device. Use them only on a network you trust. The new API is open because the page gives it the extension [`public`](04-Configuration/04-01-WS-API.md#who-may-connect).
 
 | Field | If you leave it as it is |
 |---|---|

@@ -3,13 +3,14 @@ import path from 'node:path';
 import { Writable } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 import { createClient } from '@kapsle/client';
-import { startDaemon } from '@kapsle/main';
+import { startDaemon, type DaemonStart } from '@kapsle/main';
 import { expect, onTestFinished, vi } from 'vitest';
 
 import { BOOTSTRAP_PORT, takeBootstrapPort } from '../harness/bootstrap-port.js';
 import type { E2eContext } from '../harness/context.js';
 import { e2e, makeConfig } from '../harness/define.js';
-import { freePort, http } from '../harness/ws.js';
+import { frames, type Frame, type Frames } from '../harness/ws-frames.js';
+import { client, freePort, http } from '../harness/ws.js';
 
 const config = makeConfig({
   id: 'setup',
@@ -61,12 +62,20 @@ const answered = (port: number, status: number): Promise<Response> =>
     return response;
   }, WAIT);
 
-/** A daemon in dynamic mode with `system` as its one driver. */
-async function start(
+interface Bootstrap {
+  readonly enabled: 'auto' | 'always';
+  readonly listen: { readonly port?: number };
+}
+
+/**
+ * Starts a daemon in dynamic mode with `system` as its one driver. One that did start is stopped
+ * after the test.
+ */
+async function tryStart(
   ctx: E2eContext,
-  bootstrap: { readonly enabled: 'auto' | 'always'; readonly listen: { readonly port?: number } },
-  apis: Readonly<Record<string, unknown>> = {},
-): Promise<void> {
+  bootstrap: Bootstrap,
+  apis: Readonly<Record<string, unknown>>,
+): Promise<{ readonly result: DaemonStart; readonly log: string }> {
   const builtInRoot = path.join(ctx.dir, 'node_modules');
   await mkdir(path.join(builtInRoot, '@kapsle'), { recursive: true });
   for (const name of BUILT_IN) {
@@ -102,14 +111,58 @@ async function start(
       }),
     },
   );
+  if (result.ok) onTestFinished(() => result.daemon.stop());
+  return { result, log };
+}
+
+/** As {@link tryStart}, for a daemon that has to start. */
+async function start(
+  ctx: E2eContext,
+  bootstrap: Bootstrap,
+  apis: Readonly<Record<string, unknown>> = {},
+): Promise<void> {
+  const { result, log } = await tryStart(ctx, bootstrap, apis);
   if (!result.ok) throw new Error(`not started: ${JSON.stringify(result)}\n${log}`);
-  onTestFinished(() => result.daemon.stop());
 }
 
 /** A static `ws` api that sees `main`. */
-const wsSeeingMain = (port: number) => ({
-  ws: { type: 'ws', drivers: ['*', 'main'], listen: { host: '127.0.0.1', port }, mdns: false },
+const wsSeeingMain = (port: number, extension = 'public') => ({
+  ws: {
+    type: 'ws',
+    drivers: ['*', 'main'],
+    listen: { host: '127.0.0.1', port },
+    mdns: false,
+    extensions: [{ use: extension }],
+  },
 });
+
+/** Connects as a web page of `origin` does. Resolves with the server hello. */
+async function openFrom(
+  port: number,
+  origin: string,
+): Promise<{ readonly hello: unknown; readonly session: Frames }> {
+  const connection = client(`ws://127.0.0.1:${String(port)}/ws`, { origin });
+  await connection.opened;
+  connection.send({ type: 'hello', v: 1 });
+  for (;;) {
+    const message = await connection.messages.next();
+    // `inspector` sends a message of its own before the hello (34 §3)
+    if (isHello(message)) return { hello: message, session: frames(connection) };
+  }
+}
+
+const isHello = (message: unknown): boolean =>
+  typeof message === 'object' && message !== null && 'type' in message && message.type === 'hello';
+
+/** The answer to a read of `sys:info`, once the api knows the driver. */
+const systemInfo = (session: Frames): Promise<Frame | undefined> =>
+  vi.waitFor(async () => {
+    const answer = (await session.ask('GET', 'sys:info')).at(-1);
+    expect(answer?.ok).toBe(true);
+    return answer;
+  }, WAIT);
+
+const SERVER_HELLO = { type: 'hello', v: 1, apiId: 'ws' };
 
 e2e(config, (test) => {
   test(
@@ -123,6 +176,62 @@ e2e(config, (test) => {
 
       const response = await answered(port, 302);
       expect(response.headers.get('location')).toBe(`http://127.0.0.1:${String(wsPort)}/`);
+    },
+  );
+
+  test(
+    '[33 §7.1] a static ws api with only `inspector`: the daemon does not start and names `extensions`',
+    TIMEOUT,
+    async ({ ctx }) => {
+      const port = await freePort();
+      const wsPort = await freePort();
+
+      const { result } = await tryStart(
+        ctx,
+        { enabled: 'always', listen: { port } },
+        wsSeeingMain(wsPort, 'inspector'),
+      );
+
+      expect(result).toMatchObject({
+        ok: false,
+        kind: 'config',
+        issues: [{ path: ['apis', 'ws', 'extensions'], code: 'rule' }],
+      });
+    },
+  );
+
+  test(
+    '[33 §13] with `public` and no `publicUrl` a page from elsewhere gets its hello and an answer',
+    TIMEOUT,
+    async ({ ctx }) => {
+      const port = await freePort();
+      const wsPort = await freePort();
+      await start(ctx, { enabled: 'always', listen: { port } }, wsSeeingMain(wsPort));
+
+      const { hello, session } = await openFrom(wsPort, 'http://other.example');
+
+      expect(hello).toMatchObject(SERVER_HELLO);
+      expect(await systemInfo(session)).toMatchObject({ ok: true });
+    },
+  );
+
+  test(
+    '[03 §6.3] after POST /setup with the port only, a page of the address it used gets its hello and an answer',
+    TIMEOUT,
+    async ({ ctx }) => {
+      const port = await freePort();
+      const wsPort = await freePort();
+      await start(ctx, { enabled: 'always', listen: { port } });
+      await answered(port, 200);
+
+      const response = await post(port, { port: wsPort });
+
+      expect(response.status).toBe(201);
+      // the api starts after the 201
+      await vi.waitFor(() => http({ port: wsPort, path: '/health' }), WAIT);
+      const { hello, session } = await openFrom(wsPort, `http://127.0.0.1:${String(wsPort)}`);
+      expect(hello).toMatchObject(SERVER_HELLO);
+      expect(await systemInfo(session)).toMatchObject({ ok: true });
     },
   );
 

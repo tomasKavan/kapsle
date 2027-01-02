@@ -54,6 +54,28 @@ describe('`GET /`', () => {
     }
   });
 
+  it('[03 §6.3] the page warns before the form that everyone can control the node', async () => {
+    const api = await startBootstrap();
+
+    const { body } = await get(api);
+
+    // what a reader sees before the form: without tags, and with single spaces
+    const before = body.slice(body.indexOf('<body'), body.search(/<form[\s>]/));
+    expect(before.replace(/<[^>]*>/g, '').replace(/\s+/g, ' ')).toContain(
+      'Anyone on your network, and any website they open, can control this node. ' +
+        'Set up a login in the Inspector.',
+    );
+  });
+
+  it('[03 §6.3] the form has no password field', async () => {
+    const api = await startBootstrap();
+
+    const response = await get(api);
+
+    expectPage(response);
+    expect(response.body).not.toMatch(/type\s*=\s*["']?password/i);
+  });
+
   it('[03 §6.2] is 302 to the ws api while one sees `main`, the page again after', async () => {
     const api = await startBootstrap({ config: always });
     const entry = { type: 'ws', drivers: ['main'], listen: { port: 9000 } };
@@ -94,7 +116,7 @@ describe('`GET /`', () => {
 });
 
 describe('`POST /setup`', () => {
-  it('[03 §6.3] calls `apply` with the revision and the `ws` entry with `inspector`', async () => {
+  it('[03 §6.3] calls `apply` with the revision and the `ws` entry with `public` and `inspector`', async () => {
     const api = await startBootstrap({ reading: reading({}, 7) });
 
     await post(api, { host: '10.0.0.2', port: 9000, tls, publicUrl: 'https://byt3.t86.cz' });
@@ -109,7 +131,7 @@ describe('`POST /setup`', () => {
             drivers: ['*', 'main'],
             listen: { host: '10.0.0.2', port: 9000, tls },
             publicUrl: 'https://byt3.t86.cz',
-            extensions: [{ use: 'inspector' }],
+            extensions: [{ use: 'public' }, { use: 'inspector' }],
           },
         },
       },
@@ -130,7 +152,7 @@ describe('`POST /setup`', () => {
             type: 'ws',
             drivers: ['*', 'main'],
             listen: { port: 9000 },
-            extensions: [{ use: 'inspector' }],
+            extensions: [{ use: 'public' }, { use: 'inspector' }],
           },
         },
       },

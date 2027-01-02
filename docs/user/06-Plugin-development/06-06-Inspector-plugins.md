@@ -206,6 +206,7 @@ apis:
     type: ws
     drivers: ['*', main]
     extensions:
+      - { use: public }       # no login
       - { use: inspector }
 ```
 

@@ -436,7 +436,7 @@ describe.skipIf(!DEBIAN)('the Debian package', () => {
           expect(answer.status, answer.body).toBe(201);
           const file = `${STATE}/config.dynamic.yaml`;
           expect(parse(await box.run('cat', file))).toMatchObject({
-            apis: { ws: { type: 'ws', extensions: [{ use: 'inspector' }] } },
+            apis: { ws: { type: 'ws', extensions: [{ use: 'public' }, { use: 'inspector' }] } },
           });
           expect(await box.run('stat', '--format', '%U:%G', file)).toBe('kapsle:kapsle');
         },
