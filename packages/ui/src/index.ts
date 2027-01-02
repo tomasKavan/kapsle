@@ -7,6 +7,8 @@
  */
 export const packageName: string = '@kapsle/ui';
 
+export type { InspectorConfig } from './inspector-config.js';
+export { inspectorPlugin } from './inspector-plugin.js';
 export {
   inspectorAppKind,
   inspectorConfigKind,

@@ -1,0 +1,13 @@
+{
+  // `/vite` apart: it runs in Node, in the author's build, and the rest of the package must not see
+  // the Node types.
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "tsBuildInfoFile": ".tsbuildinfo.vite.tsbuildinfo",
+    "lib": ["ES2023"],
+    "types": ["node"]
+  },
+  "include": ["src/vite/**/*.ts"],
+  "exclude": ["src/**/*.test.ts"],
+  "references": []
+}

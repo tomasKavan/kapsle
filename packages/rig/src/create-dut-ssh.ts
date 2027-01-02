@@ -1,6 +1,8 @@
 import { execFile } from 'node:child_process';
 
-import type { DutEntry, DutName, DutSsh, SshResult } from '@kapsle/rig';
+import type { DutName } from './dut-name.js';
+import type { DutSsh, SshResult } from './dut-ssh.js';
+import type { DutEntry } from './rig-file.js';
 
 /** Where a DUT takes an SSH login. */
 export type SshLogin = Pick<DutEntry, 'host' | 'ssh'>;

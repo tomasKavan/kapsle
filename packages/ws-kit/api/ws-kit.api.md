@@ -270,6 +270,7 @@ export interface WsExtension {
     readonly apiAddresses?: readonly ApiAddressDecl[];
     beforeIntrospect?(ctx: IntrospectCtx): void;
     beforeRequest?(ctx: RequestCtx): void | Promise<void>;
+    configure?(): Promise<void>;
     httpRoutes?(): readonly HttpRoute[];
     mdnsTxt?(): Readonly<Record<string, string>>;
     readonly messageTypes?: readonly string[];

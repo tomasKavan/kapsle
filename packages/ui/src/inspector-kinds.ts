@@ -1,3 +1,5 @@
+import { posix } from 'node:path';
+
 import type { KindDefinition, LocalizedText, PluginMeta, ValueType } from '@kapsle/module-sdk';
 import type {
   InspectorAppDescriptor,
@@ -40,6 +42,11 @@ const fileOf = (extension: '.js' | '.css'): z.ZodType<string> =>
       (path) =>
         !ABSOLUTE.test(path) && !path.split(/[\\/]/).includes('..') && path.endsWith(extension),
       `must be a relative path without \`..\` that ends in ${extension}`,
+    )
+    // its whole directory is served (34-02-03 §7)
+    .refine(
+      (path) => posix.dirname(posix.normalize(path)) !== '.',
+      'must not be directly in the package root',
     );
 
 const absent = z.exactOptional(z.never());

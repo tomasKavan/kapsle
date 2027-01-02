@@ -1,4 +1,5 @@
 import js from '@eslint/js';
+import vue from 'eslint-plugin-vue';
 import tseslint from 'typescript-eslint';
 
 /**
@@ -92,7 +93,7 @@ export default tseslint.config(
   },
 
   {
-    files: ['**/*.ts'],
+    files: ['**/*.ts', '**/*.vue'],
     extends: [js.configs.recommended, tseslint.configs.strictTypeChecked],
     languageOptions: {
       parserOptions: {
@@ -128,7 +129,12 @@ export default tseslint.config(
   // only `src/**`, so these files belong to no project and cannot be typechecked.
   // Linted without type information rather than left unlinted.
   {
-    files: ['vitest.config.ts', 'packages/*/vitest.config.ts', 'tests/e2e/vitest.config.ts'],
+    files: [
+      'vitest.config.ts',
+      'packages/*/vitest.config.ts',
+      'packages/*/vite.config.ts',
+      'tests/e2e/vitest.config.ts',
+    ],
     extends: [tseslint.configs.disableTypeChecked],
     languageOptions: { parserOptions: { projectService: false } },
   },
@@ -149,6 +155,35 @@ export default tseslint.config(
     },
   })),
 
+  // Code outside the tsconfig.json of its package: the preset of ui-sdk runs in Node, the SPA of ui
+  // in a browser.
+  {
+    files: ['packages/ui-sdk/src/vite/**/*.ts'],
+    languageOptions: {
+      parserOptions: {
+        projectService: false,
+        project: './packages/ui-sdk/tsconfig.typecheck.json',
+      },
+    },
+  },
+  {
+    files: ['packages/ui/src/spa/**/*.ts', 'packages/ui/src/spa/**/*.vue'],
+    languageOptions: {
+      parserOptions: {
+        projectService: false,
+        project: './packages/ui/tsconfig.typecheck.json',
+        extraFileExtensions: ['.vue'],
+      },
+    },
+  },
+
+  // The parser of Vue reads the template and gives the script to the one of TypeScript.
+  {
+    files: ['**/*.vue'],
+    extends: [vue.configs['flat/essential']],
+    languageOptions: { parserOptions: { parser: tseslint.parser } },
+  },
+
   // The runner of `node:test` itself waits for what these calls return.
   {
     files: ['scripts/rig/*.test.ts'],
@@ -164,11 +199,12 @@ export default tseslint.config(
     },
   },
 
-  // A package entrypoint is the one legitimate barrel. The `testing` subpaths are entrypoints too
-  // (basics/03 §1.1.6, §1.1.7).
+  // A package entrypoint is the one legitimate barrel. The `testing` subpaths (basics/03 §1.1.6,
+  // §1.1.7) and `/vite` of ui-sdk (34-02-03 §6.5) are entrypoints too.
   {
     files: [
       'packages/*/src/index.ts',
+      'packages/ui-sdk/src/vite/index.ts',
       'packages/*/src/testing/index.ts',
       'packages/*/src/testing/contract/index.ts',
     ],

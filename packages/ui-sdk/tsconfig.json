@@ -9,8 +9,11 @@
     "types": []
   },
   "include": ["src/**/*.ts"],
-  "exclude": ["src/**/*.test.ts", "src/**/*.test-d.ts", "src/testing/contract/**"],
+  "exclude": ["src/**/*.test.ts", "src/**/*.test-d.ts", "src/testing/contract/**", "src/vite/**"],
   "references": [
+    {
+      "path": "./tsconfig.vite.json"
+    },
     {
       "path": "../module-sdk"
     },

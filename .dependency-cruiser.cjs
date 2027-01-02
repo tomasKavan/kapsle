@@ -315,7 +315,8 @@ module.exports = {
         'An import nothing resolves is either a typo or a dependency nobody declared. Either way it is not a runtime problem we want to discover on the box.',
       severity: 'error',
       from: {},
-      to: { couldNotResolve: true },
+      // `virtual:` is a module a Vite plugin makes (`hostPreset` of ui-sdk)
+      to: { couldNotResolve: true, pathNot: '^virtual:' },
     },
 
     {
@@ -330,9 +331,12 @@ module.exports = {
     {
       name: 'not-to-dev-dep',
       comment:
-        'Shipped code importing a devDependency works on our machine and fails on the box, where devDependencies are not installed. The `testing` subpath is not shipped (basics/03 §1.1.6), so it may.',
+        'Shipped code importing a devDependency works on our machine and fails on the box, where devDependencies are not installed. The `testing` subpath is not shipped (basics/03 §1.1.6), so it may. So may the browser code of `ui`: its build bundles what it imports.',
       severity: 'error',
-      from: { path: '^packages/[^/]+/src/', pathNot: ['\\.test(-d)?\\.ts$', '/src/testing/'] },
+      from: {
+        path: '^packages/[^/]+/src/',
+        pathNot: ['\\.test(-d)?\\.ts$', '/src/testing/', '^packages/ui/src/spa/'],
+      },
       to: { dependencyTypes: ['npm-dev'] },
     },
   ],

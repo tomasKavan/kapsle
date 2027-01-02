@@ -9,7 +9,7 @@
     "packages/*"
   ],
   "scripts": {
-    "build": "tsc -b",
+    "build": "tsc -b && npm run build:spa -w @kapsle/ui",
     "clean": "tsc -b --clean",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
@@ -41,6 +41,7 @@
     "@vitest/coverage-v8": "~4.1.10",
     "dependency-cruiser": "^18.9.1",
     "eslint": "^10.17.0",
+    "eslint-plugin-vue": "^10.14.0",
     "fast-check": "~5.0.1",
     "prettier": "~3.10.3",
     "typescript": "~6.0.3",

@@ -181,7 +181,7 @@ type IssueCode =
   | 'unknown-field'                                         // only when binding (§5.1)
   | 'min' | 'max' | 'max-length' | 'pattern' | 'enum'       // limits — only when binding (§5.1)
   | 'sensitive-missing'                                     // main's, never checkValue's: a ref with no stored value — 03 §4
-  | 'rule';                                                 // ModuleDescriptor.rules (02 §6), main's cross-instance checks (03 §2.4)
+  | 'rule';                                                 // ModuleDescriptor.rules (02 §6), main's cross-instance checks (03 §2.4), the Inspector's app instances (34-02-03 §10.1)
 ```
 
 - **Data in, issues out.** No plugin code runs, so the same function runs in `main`, in the `main` driver and in a browser — a form is checked on every edit without asking the daemon.

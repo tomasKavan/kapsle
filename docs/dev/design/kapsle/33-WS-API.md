@@ -358,6 +358,7 @@ interface WsExtensionDescriptor<Config> extends Configurable<Config> {  // meta,
 }
 
 interface WsExtension {
+  configure?(): Promise<void>;                                     // async init `create` can't do; a rejection fails the api's `configure`
   readonly messageTypes?: readonly string[];                       // control types it owns, e.g. ['auth'] (30 §9.1)
   onConnection?(session: Session): Promise<void>;                  // throw `ws.refusal(code)` to close with its code
   onMessage?(session: Session, msg: Control): void | Promise<void>; // its types, once the session is open
@@ -399,7 +400,7 @@ interface ApiAddressDecl {
   readonly pattern: string;                         // '$ext.inspector.user.*' — a trailing '*' matches one or more segments
   readonly methods: readonly ('GET' | 'SET' | 'CALL' | 'SUBSCRIBE')[];
   readonly access?: { readonly read?: Privilege; readonly write?: Privilege; readonly call?: Privilege };   // 09 §3.2; absent ⇒ its defaults
-  readonly self?: true;                             // serves only the caller's own data: any signed-in user, no grant (30 §5.3)
+  readonly self?: true;                             // serves only the caller's own data: any signed-in principal, no grant (30 §5.3)
 }
 interface ApiRequestCtx { readonly session: Session; readonly msg: WireRequest; refuse(error: { kind: string; code: string; detail?: string }): never }
 
@@ -421,6 +422,14 @@ interface ExtensionContext extends DriverAccess {   // its own DriverAccess is t
   publish(address: ApiAddress, value: Value, to?: (s: Session) => boolean): void;   // to sessions subscribed to one of its addresses
   readonly log: Logger;                             // 07
 }
+```
+
+- **`configure`.** Every api on ws-kit creates all its extensions, then awaits their `configure` one by one in list order, as a part of its own `configure`. So 02 §8 holds: 30 s for all together, and it never waits for a driver. After a rejection the next ones are not configured and no `stop()` is called, so `configure` opens nothing that has to be closed.
+
+```text
+extensions: [auth, inspector, l10n]      all three are created
+auth has no `configure` · inspector rejects → the api's `configure` rejects with the same error;
+                                              l10n is not configured, the api never listens
 ```
 
 - **Onion order.** `onConnection` and `before*` run in list order; `after*` and `onPush` in reverse. `session.state` is how one extension leaves typed data for the next (auth → acl); each extension exports the type of its key.
@@ -576,6 +585,7 @@ Tier 1 (basics/03), with fixture drivers (09 §8.1), a fixture extension and a `
 - **`onClose`** (§7): once per extension when an open session ends; after a refusal, only the extensions reached, the refusing one included; a client that drops while an `onConnection` runs → that extension gets it after its `onConnection` settles, the next ones never.
 - **Relay:** `timeoutMs` clamped; `kv`, a private link, a driver outside driver-kit (absent from `$links` too) and an `inClients: 'forbidden'` field → `unknown-address`; a private link that `drivers:` holds too is relayed and in `$links`, its forbidden fields are not; a duplicate `id` refused; a `CALL` with a key in `options` → `bad-payload`, and the driver never sees it; `origin.client` is the session id on `GET`, `SET` and `CALL`; call progress by the client's id, and `unknown-address` for a call of another session; each reserved tail of §5 with its methods, `$subscriptions` and another method → `unknown-address`.
 - **Actor:** a client's `actor` member never reaches the driver, also with no extension; a hook finds it in `ctx.sent`, and what the hook writes reaches the driver; a `CALL` before the driver's introspection → `not-ready`.
+- **Extension `configure`** (§7, with `api-ws`): each is awaited in list order, after all are created and before the api's `configure` resolves; a rejection rejects the api's with the same error, the next ones are not configured and no `stop()` is called.
 - **Hooks:** onion order; a throwing `beforeRequest` → `internal-error` with a ref; `onPush` returning `null` drops the event.
 - **Extension addresses:** an undeclared `$ext.…` address or method → `unknown-address`; a pattern outside the extension's prefix, an overlap or a repeated extension id fails `start`; `SUBSCRIBE` → a read through `onApiRequest`, then `publish` reaches only the sessions it selects; `ctx.kv` keys land under `ext.<id>.`.
 - **Extension context:** `introspection()` holds each relayed driver in full form, without forbidden fields, `kv`, a private link or a driver outside driver-kit; `onIntrospection` fires on a change, and with `undefined` when a driver is not relayed any more; a request runs no hook and has no `origin.client`; a forbidden field → `unknown-address` in the api's view, reached through `private()`; `private()` of an undeclared driver throws; an extension and a session on one address → one internal subscription, and each starts with the current value.

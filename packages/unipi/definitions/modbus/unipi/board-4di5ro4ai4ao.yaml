@@ -1,4 +1,4 @@
-# A section 2 or 3 of a Patron with board code 13.
+# A section 2 or 3 of a Patron or a Neuron with board code 13.
 # Addresses: the vendor map of Patron_M527, section 2. AI mode codes and conversion time:
 # research/02 §4.5.
 schema: 1
@@ -6,7 +6,7 @@ id: modbus/unipi/board-4di5ro4ai4ao
 transport: modbus
 vendor: unipi
 device: board-4di5ro4ai4ao
-name: Patron 4DI 5RO 4AI 4AO board
+name: Unipi 4DI 5RO 4AI 4AO board
 handshake: unipi.handshake
 identifies: { boardCodes: ['13'] }
 census: { di: 4, ro: 5, ai: 4, ao: 4 }

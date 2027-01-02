@@ -267,6 +267,24 @@ describe('the Patron definitions', () => {
     });
   });
 
+  // These boards are in a Neuron too.
+  describe.each(['00', '08', '13'])('board code %s', (code) => {
+    it('[14 §4] the `name` of its definition does not say "Patron"', async () => {
+      const { name } = await board(code);
+
+      expect(name).toBeTruthy();
+      expect(JSON.stringify(name)).not.toMatch(/patron/i);
+    });
+
+    it('[14 §4] the label of its plugin does not say "Patron"', async () => {
+      const { id } = await board(code);
+      const label = (await plugins()).find((p) => p.id === id)?.definition.meta.label;
+
+      expect(label).toBeTruthy();
+      expect(JSON.stringify(label)).not.toMatch(/patron/i);
+    });
+  });
+
   it('[12 §11] board code 00 has the kinds of its board and no other', async () => {
     expect(channelCounts(await board('00'))).toEqual({
       'unipi.di': 4,

@@ -112,11 +112,12 @@ Each kind has an alias, `Plugin<descriptor>` (04 §5.1a): `InspectorDriverPlugin
 
 **The guard** (`ui`'s `KindDefinition`s) refuses:
 - `module` or a `styles` entry absolute, with `..`, or not ending in `.js` / `.css`;
+- `module` or a `styles` entry directly in the package root, as `./entry.js`: its whole directory is served (§7);
 - `for` missing on a kind that needs it, or present on `inspector-app`;
 - `forKind` missing on `inspector-config` or not one of its four values, or present on another kind;
 - `app.config` present with `fixed`, or absent with `single` / `multi`.
 
-**Why the descriptor carries the menu and the config schema:** the menu is drawn without importing any browser code; `inspector` checks an instance's config with `checkValue` (06 §5) on SET; `describe` (04 §6.2) gives the schema the generic config form renders.
+**Why the descriptor carries the menu and the config schema:** the menu is drawn without importing any browser code; `inspector` checks an instance's config with `checkValue` (06 §5), on SET and on read (§10.1); `describe` (04 §6.2) gives the schema the generic config form renders.
 
 ## 4. Browser modules
 
@@ -367,7 +368,7 @@ One Vue, one router, one WS session. `@kapsle/ui`'s version is the contract: the
 
 ## 7. Serving
 
-`inspector` builds `/ui/plugins.json` at the api's configure (34 §2):
+`inspector` builds `/ui/plugins.json` in its `configure` (33 §7), so it is ready before the api listens:
 
 ```
 for kind of inspector-driver | -app | -config | -extension
@@ -399,10 +400,10 @@ two plugins for one target → `conflicts`                 below
   |---|---|
   | one of a built-in package, any number of others | the built-in package's |
   | two or more, none of a built-in package | none |
-  | two of built-in packages | our bug (04 §7): the api's `configure` fails, naming both |
+  | two of built-in packages | our bug (04 §7): `configure` rejects, naming both, and the api's fails with it |
 
   What is not used is in `conflicts`, and the log names the target and every plugin for it. The status of the packages does not change, so a driver in the same package still runs. A package is built in when its `root` is in the same `node_modules` as the one of `@kapsle/ui`.
-- **Only the directories of `module` and `styles`** are served, never the rest of the package root.
+- **Only the directories of `module` and `styles`** are served, never the rest of the package root. The guard keeps them below the root (§3).
 - **Built-in plugins are plugins.** The Overview, Drivers, Logs, Config, Plugins and Console apps and the `generic` driver view are listed in `plugins.json` and served under `/ui/plugins/@kapsle/ui@<version>-<key>/` like any other; the SPA has no second path for them. Only the shared libraries of §6.2 are `/ui/assets`.
 - **The version and a content key are in the URL,** so every plugin file is cached as immutable and a changed package never serves old files; `plugins.json` is not cached. The key is a hash of the package's served files, their paths and contents, so it works for a package from any root (04 §9.1). A path under `/ui/plugins/` that is no served file, an old key included, → 404.
 - **`build`** is a hash of `plugins` and `conflicts`. The keys are in it, so it changes when a plugin is added or removed, and when a used one changes. The page compares it with the one sent on each connection (34 §3).
@@ -426,7 +427,7 @@ two plugins for one target → `conflicts`                 below
 3. WS hello (extensions' hello()) → auth_ok → inspector { build }, another one than in 1: reload → server hello
 4. GET $ext.inspector.shared.apps                               → { roof: { app: 'acme.solar-board', label: 'Roof', config: {…} } }, or null: no instances
 5. menu from plugins.json and the instances                     — no app module imported
-6. each app with an instance: import module and styles; run background(host) if present
+6. each app with an instance without `issues` (§10.1): import module and styles; run background(host) if present
    the Drivers app (built-in): for each relayed driver whose type has an inspector-driver with
    background — import it and run background(host) with that driver's DriverHost
 7. the rest on first use: an app on navigation, an inspector-driver when its driver opens,
@@ -467,6 +468,47 @@ host.data.user.remove('range')        // SET null
 host.data.user.list()                 // GET $ext.inspector.user → ['range']: the module's own keys, without the prefix
 ```
 
+### 10.1. App instances
+
+The value of `$ext.inspector.shared.apps` (34 §5), by instance id:
+
+```ts
+type AppInstances = Readonly<Record<string, AppInstance>>;   // an id matches ^[A-Za-z0-9_-]+$, as a driver's: it is in the URL (§9) and in data keys
+
+interface AppInstance {
+  readonly app: string;                                      // the id of an `inspector-app`
+  readonly label: LocalizedText;
+  readonly config: Value;
+  readonly issues?: readonly Issue[];                        // 06 §5 — added by `inspector` on read, never stored; absent when there are none
+}
+```
+
+`inspector` checks an instance in one way. An issue's `path` starts at the instance:
+
+| Check | Issue |
+|---|---|
+| the id, and the shape above | `checkValue`'s, binding (06 §5.1) |
+| `app` is in `plugins` of `plugins.json` (§7) | `rule: 'unknown-app'` at `['app']`; without a schema, `config` is not checked |
+| the app is not `fixed` | `rule: 'fixed-app'` at `['app']` |
+| a `single` app has no other instance | `rule: 'single-app'` at `['app']` |
+| `config` passes `app.config` | `checkValue`'s, binding, under `['config']` |
+
+- **On read** every instance is checked, and one with issues carries them: in a GET, in the answer to a SET and in an event.
+- **On SET** `inspector` first drops every `issues`, because a client writes back what it read. Then it checks only the instances that are new or differ from the stored ones; an unchanged one is kept as it is. So a broken instance never blocks the others, as in 03 §2.4. One issue refuses the whole SET and nothing is written. A value that is not an object is refused the same way.
+
+```jsonc
+// stored: roof, whose updated plugin now requires `inverter` · yard, whose package was removed
+← { "re": "4", "ok": true, "body": {
+    "roof": { "app": "acme.solar-board", "label": "Roof", "config": {},
+              "issues": [{ "path": ["config", "inverter"], "code": "required", "message": { "en": "…" } }] },
+    "yard": { "app": "acme.gone", "label": "Yard", "config": { "x": 1 },
+              "issues": [{ "path": ["app"], "code": "rule", "rule": "unknown-app", "message": { "en": "…" } }] } } }
+
+// SET: roof fixed, yard as it was      → ok, yard keeps its issue
+// SET: roof with { "inverter": 5 }     → refused
+← { "re": "5", "ok": false, "error": { "kind": "inspector", "code": "invalid-instance", "detail": "roof: config.inverter: …" } }
+```
+
 ## 11. Failures
 
 | Problem | Seen | Result |
@@ -477,7 +519,8 @@ host.data.user.list()                 // GET $ext.inspector.user → ['range']: 
 | the browser module fails to import, or its export has the wrong shape | SPA | a driver or config target falls back to the built-in, with a notice; an app's menu item stays, marked failed, and shows the error and the package |
 | an inspector-extension fails | SPA, before the hello | a notice; the hello goes on without it, and its ws-extension may refuse the session |
 | `background` throws | SPA | logged, one notification; the app or driver view still opens |
-| an instance's config no longer passes `app.config` | `inspector`, on read | the instance opens on its config form |
+| an instance's config no longer passes `app.config` | `inspector`, on read: `issues` (§10.1) | its `background` does not run; the instance opens on its config form |
+| an instance's app is gone, is now `fixed`, or is now `single` and has two | the same | its `background` does not run; Config lists the instance with the issue, and it can be removed (34-04-04 §9) |
 
 ## 12. Testing
 
@@ -485,7 +528,8 @@ Tier 1 (basics/03), logic only — no DOM, no HTTP server:
 
 - **Guards:** each refusal of §3; a descriptor that imports a browser global fails at `resolve`, not later.
 - **SPA,** with fixture plugin modules: `background` cleanup runs when its instance is removed; `host.data` writes under the §10 prefix only; its `get` of a missing key is `undefined`, `remove` sends `null`, `list` gives only the module's own keys, without the prefix; a `build` other than the one of `plugins.json` reloads the page, on the first connection too.
-- **`inspector`,** with a `FakeKv`: a SET of `null` removes the key, and a GET of it answers `null`; a GET of `$ext.inspector.user` lists only the caller's keys, also when another user's id starts with theirs and a dot (`jan`, `jan.novak`); a key with the driver id `PLC` is accepted.
+- **`inspector`,** with a `FakeKv`: a SET of `null` removes the key, and a GET of it answers `null`; a GET of `$ext.inspector.user` lists only the caller's keys, also when another user's id starts with theirs and a dot (`jan`, `jan.novak`); a key with the driver id `PLC` is accepted; `user:x` and `client:x` each have their own data.
+- **App instances** (§10.1), with a `FakeKv` and a `FakePluginRegistry`: each row of the table refuses a SET with `invalid-instance`, naming the instance, and nothing is written; a SET that fixes one broken instance and leaves another as it was is accepted; a GET, the answer to a SET and an event carry `issues`, but the stored value never does, also after a SET of what was read; an instance that passes has no `issues`. The SPA runs no `background` for an instance with `issues`.
 - **Content key and `build`,** with fixture packages in a temp directory: a changed file at the same version changes both; the same files give the same ones.
 - **Two plugins for one target** (§7), with a `FakePluginRegistry`: two `inspector-driver`s for `dali` are both in `conflicts`, not in `plugins`, and the log names both; with a third one of a built-in package only that one is in `plugins`; one that does not resolve does not count; two of built-in packages fail `configure`, naming both; an `inspector-config` for the driver `auth` and one for the ws-extension `auth` are both in `plugins`; a plugin added to `conflicts` changes `build`. The SPA shows one notice per target.
 - **Drivers app wrapping:** a driver plugin's notification carries its driver id as origin and a `to` under `/ui/apps/drivers/<driverId>/`; its `background` runs once per driver of its type.

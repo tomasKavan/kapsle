@@ -21,6 +21,7 @@
     { "path": "../../packages/plugin-stage" },
     { "path": "../../packages/rig" },
     { "path": "../../packages/simulator" },
+    { "path": "../../packages/ui-sdk/tsconfig.vite.json" },
     { "path": "../../packages/unipi" },
     { "path": "../../packages/ws-kit" }
   ]

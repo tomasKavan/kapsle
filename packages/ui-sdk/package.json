@@ -18,6 +18,10 @@
       "types": "./dist/descriptor.d.ts",
       "default": "./dist/descriptor.js"
     },
+    "./vite": {
+      "types": "./dist/vite/index.d.ts",
+      "default": "./dist/vite/index.js"
+    },
     "./testing": {
       "types": "./dist/testing/index.d.ts",
       "default": "./dist/testing/index.js"
@@ -40,10 +44,17 @@
   },
   "dependencies": {
     "@kapsle/client": "0.0.0",
-    "@kapsle/module-sdk": "0.0.0"
+    "@kapsle/module-sdk": "0.0.0",
+    "@tailwindcss/vite": "^4.3.5",
+    "@vitejs/plugin-vue": "^6.1.2",
+    "tailwindcss": "^4.3.5",
+    "unplugin-vue-components": "^32.1.0",
+    "vite": "^8.4.6"
   },
   "peerDependencies": {
-    "vue": "^3.5.0"
+    "@nuxt/ui": "^4.13.3",
+    "vue": "^3.5.0",
+    "vue-router": "^5.7.7"
   },
   "publishConfig": {
     "access": "public"

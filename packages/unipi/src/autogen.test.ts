@@ -53,6 +53,18 @@ const PATRON: readonly (readonly [id: string, model: string, codes: string])[] =
   ['0f07', 'M567_2', '00 13'],
 ];
 
+/** The Neuron rows of research/21 with only the boards `00`, `08` and `13`, without L203. */
+const NEURON: readonly (readonly [id: string, model: string, codes: string])[] = [
+  ['0103', 'S103', '00'],
+  ['1103', 'S103_E', '00'],
+  ['1203', 'S103_I', '00'],
+  ['0a03', 'S103_G', '00'],
+  ['0303', 'M203', '00 08'],
+  ['0503', 'M523', '00 13'],
+  ['0803', 'L523', '00 13 08'],
+  ['0903', 'L533', '00 13 13'],
+];
+
 const devicesOf = (codes: string): readonly object[] =>
   codes.split(' ').map((boardCode, index) => ({
     unit: index + 1,
@@ -265,6 +277,24 @@ describe('autogen: the boards', () => {
     },
   );
 
+  it('[14 §10] a Neuron L203 gives the units 1–3 with the boards 00, 08 and 08', async () => {
+    const system = await generate(world({ product: ['0603', 'L203'] }));
+
+    expect(written(system, ONBOARD)).toMatchObject({
+      fingerprint: sha256('0603 L203'),
+      devices: devicesOf('00 08 08'),
+    });
+  });
+
+  it.each(NEURON)(
+    '[14 §4] the Neuron %s %s gives the boards %s, units from 1',
+    async (platformId, model, codes) => {
+      const system = await generate(world({ product: [platformId, model] }));
+
+      expect(written(system, ONBOARD)).toMatchObject({ devices: devicesOf(codes) });
+    },
+  );
+
   it('[14 §10] `ff07` with `S167` gives the boards of an S167', async () => {
     const system = await generate(world({ product: ['ff07', 'S167'] }));
 
@@ -298,7 +328,19 @@ describe('autogen: the boards', () => {
 
   it.each([
     ['[14 §10] `ff07` with an unknown model', 'ff07', 'X999'],
-    ['[14 §10] a Neuron M203', '0303', 'M203'],
+    // Board 01 has a definition, but only for a Patron.
+    ['[14 §10] a Neuron M103', '0203', 'M103'],
+    ['[14 §10] a Neuron L303', '0e03', 'L303'],
+    ['[14 §4] a Neuron M303', '0403', 'M303'],
+    ['[14 §4] a Neuron L403', '0703', 'L403'],
+    ['[14 §4] a Neuron M403', '0b03', 'M403'],
+    ['[14 §4] a Neuron M503', '0c03', 'M503'],
+    ['[14 §4] a Neuron L503', '0f03', 'L503'],
+    ['[14 §4] a Neuron L513', '1003', 'L513'],
+    // The model finds only a Patron, and only among the Patrons.
+    ['[14 §4] a Neuron with an unknown id and the model L203', 'ff03', 'L203'],
+    ['[14 §4] a Neuron with an unknown id and the model S167', 'ff03', 'S167'],
+    ['[14 §4] a Patron with an unknown id and the model L203', 'ff07', 'L203'],
     ['[14 §10] a Unipi 1.1', '0101', 'UNIPI11'],
     ['[14 §10] an M537', '1007', 'M537'],
     ['[14 §4] an Edge E410', '0306', 'E410'],
@@ -472,7 +514,7 @@ describe('autogen: the daemon', () => {
   });
 
   it('[14 §4] a refused run does not restart it', async () => {
-    const system = await refuse({ product: ['0303', 'M203'] });
+    const system = await refuse({ product: ['0203', 'M103'] });
 
     expect(restarts(system)).toEqual([]);
   });

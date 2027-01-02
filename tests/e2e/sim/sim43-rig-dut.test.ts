@@ -6,12 +6,11 @@ import path from 'node:path';
 import { ClientError } from '@kapsle/client';
 import { fixtureTypes, type FixtureDevice } from '@kapsle/driver-kit/testing';
 import { createKit, tail } from '@kapsle/module-sdk';
-import type { DutSsh } from '@kapsle/rig';
+import { createDutSsh, type DutSsh } from '@kapsle/rig';
 import { expect, onTestFinished, vi } from 'vitest';
 
 import type { E2eContext } from '../harness/context.js';
 import { e2e, makeConfig } from '../harness/define.js';
-import { createDutSsh } from '../harness/dut-ssh.js';
 import { createDut, type Dut } from '../harness/dut.js';
 import { startWsApi, type WsApi } from '../harness/ws-api.js';
 import { runtimeDir, startDriver } from '../harness/ws-driver.js';

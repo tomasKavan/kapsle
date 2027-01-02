@@ -1,6 +1,6 @@
 # 09.04 — Use the I/O of a Unipi controller
 
-The `onboard` driver gives names to the inputs and outputs of a Unipi Patron itself. It reaches them through `unipitcp` (Modbus TCP), which must run already. It comes with the `@kapsle/unipi` plugin. For extensions on a serial line use [Modbus I/O](09-01-Modbus-IO.md).
+The `onboard` driver gives names to the inputs and outputs of a Unipi Patron or Neuron itself ([supported models](../02-Getting-started/02-03-Unipi.md#1-install)). It reaches them through `unipitcp` (Modbus TCP), which must run already. It comes with the `@kapsle/unipi` plugin. For extensions on a serial line use [Modbus I/O](09-01-Modbus-IO.md).
 
 ## Using it
 
@@ -71,7 +71,7 @@ drivers:
 | `definition` | Board |
 |---|---|
 | `modbus/unipi/brain-s107` | section 1: 4 DI, 4 DO, 1 AI, 1 AO |
-| `modbus/unipi/brain-s207` | section 1: 8 DI, 8 relays |
+| `modbus/unipi/brain-s207` | section 1 of a Patron, not of a Neuron: 8 DI, 8 relays |
 | `modbus/unipi/board-16di14ro` | 16 DI, 14 relays |
 | `modbus/unipi/board-4di5ro4ai4ao` | 4 DI, 5 relays, 4 AI, 4 AO |
 
