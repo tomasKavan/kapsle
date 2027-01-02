@@ -10,9 +10,14 @@ apis:
   ws:
     type: ws
     drivers: [SYS]    # what clients reach; '*' is every driver but main
+    extensions: [{ use: public }]    # everyone may connect
 ```
 
-**The API is open:** it has no login yet. Anyone who reaches the port can use every driver listed here. Allow only trusted hosts, with a firewall or `listen.host: 127.0.0.1`.
+## Who may connect
+
+Exactly one of the `extensions` decides it. With none or two, the configuration is refused. Built in is only `public` so far; a plugin can bring another one.
+
+**`public` means no login.** Anyone who reaches the port can use every driver in `drivers`. Allow only trusted hosts, with a firewall or `listen.host: 127.0.0.1`.
 
 **Any web page can connect too.** A page from the internet, open in a browser on a trusted host, can use the API. A firewall or `127.0.0.1` does not stop it.
 
@@ -51,6 +56,7 @@ apis:
     type: ws
     drivers: [SYS]
     extensions:
+      - { use: public }
       - { use: l10n, config: { defaultLang: cs } }
 ```
 
@@ -78,13 +84,14 @@ If you also use the `acl` extension, list `l10n` after it. In the other order, a
 
 ## Change the settings
 
-All keys are optional.
+All keys except `extensions` are optional.
 
 ```yaml
 apis:
   ws:
     type: ws
     drivers: ['*']
+    extensions: [{ use: public }]
     publicUrl: https://plc.example.com:8401
     listen:
       port: 8401
@@ -93,9 +100,10 @@ apis:
 
 | Key | Default | What it does |
 |---|---|---|
+| `extensions` | none | [who may connect](#who-may-connect) and extra functions. Built in: `public`, [`l10n`](#get-texts-in-your-language), `inspector` (the Inspector UI) |
 | `listen.host`, `listen.port` | `0.0.0.0`, `8401` | where it listens. Two APIs cannot share a port |
 | `listen.tls` | no TLS | `certFile` and `keyFile`, both needed. The URL becomes `wss://` |
-| `publicUrl` | none | the address people open, with `http://` or `https://`. A page opened on a `.local` name is redirected to it. It does not limit who can connect |
+| `publicUrl` | none | the address people open, with `http://` or `https://`. A page opened on a `.local` name is redirected to it. It does not limit who can connect. `public` does not need it; an extension with a login can |
 | `trustedProxies` | none | IPs or CIDRs of reverse proxies whose `X-Forwarded-*` headers are believed |
 | `mdns` | `true` | announce the API on the local network as `_kapsle._tcp` |
 | `upload.maxBytes`, `upload.maxRefs` | 50 MiB (`52428800`), `2` | size of one upload, and uploads held per connection |
@@ -117,3 +125,4 @@ A change of these settings restarts the API. Clients must connect again.
 | You see | What to do |
 |---|---|
 | the API does not start, the log names the port | another program or API uses it: set `listen.port` |
+| the log says `No extension decides who may connect` | add `{ use: public }` to `extensions`. Until then kapsle does not start; with the API in the [dynamic config](04-02-Dynamic-config.md), only the API is missing |

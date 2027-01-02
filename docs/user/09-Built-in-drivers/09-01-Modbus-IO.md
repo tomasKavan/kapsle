@@ -18,6 +18,7 @@ apis:
   ws:
     type: ws
     drivers: [EXT]
+    extensions: [{ use: public }]    # no login
 ```
 
 | `definition` | Device |
@@ -39,7 +40,7 @@ kapsle does not search the line for devices. Set `unit` and `parity` as the devi
 
 A Modbus TCP gateway works too: `transport: { kind: modbus-tcp, host: 192.168.1.50, port: 502 }`.
 
-The [WebSocket API](../04-Configuration/04-01-WS-API.md) has no login yet: **anyone who reaches it can switch your relays.**
+With `public` the [WebSocket API](../04-Configuration/04-01-WS-API.md#who-may-connect) has no login: **anyone who reaches it can switch your relays.**
 
 ## Read and switch
 

@@ -13,11 +13,12 @@ apis:
   ws:
     type: ws
     drivers: [PLC]
+    extensions: [{ use: public }]    # no login
 ```
 
 `kapsle-unipi` writes `autogen-onboard.yaml`. Use one `onboard` instance only. A Gate has no I/O of its own.
 
-The [WebSocket API](../04-Configuration/04-01-WS-API.md) has no login yet: **anyone who reaches it can switch your outputs.**
+With `public` the [WebSocket API](../04-Configuration/04-01-WS-API.md#who-may-connect) has no login: **anyone who reaches it can switch your outputs.**
 
 ## Read and switch
 
