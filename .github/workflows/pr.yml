@@ -90,6 +90,29 @@ jobs:
       - run: npm run build
       - run: npm run test:simulate
 
+  # 07-CI §2: the browser tests (03-Testing §2.3), in Chromium and WebKit.
+  ui:
+    name: ui
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: ./.github/actions/setup
+      # The daemon of the tests serves the built SPA.
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium webkit
+      # The limit is on the step, so installing the browsers does not count.
+      - run: npm run test:ui
+        timeout-minutes: 10
+      - name: Traces and screenshots of the failed cases
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ui-failures
+          path: tests/e2e/ui-failures/
+          if-no-files-found: ignore # the job failed before the tests
+          retention-days: 14
+
   # The tests of the tooling itself: CI gates (scripts/ci) and the Project manager (scripts/pm).
   scripts:
     name: scripts
