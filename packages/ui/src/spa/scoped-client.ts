@@ -1,5 +1,7 @@
 import type { KapsleClient } from '@kapsle/client';
 
+import type { SpaLog } from './spa-log.js';
+
 /** The one session as a view or a `background` gets it. */
 export interface ScopedClient {
   /**
@@ -11,7 +13,13 @@ export interface ScopedClient {
   end(): void;
 }
 
-export function scopeClient(session: KapsleClient): ScopedClient {
+export interface ScopedClientDeps {
+  readonly session: KapsleClient;
+  /** Gets what a subscriber or a state listener threw. The others are still told (34-02-03 §5). */
+  readonly log: SpaLog;
+}
+
+export function scopeClient({ session }: ScopedClientDeps): ScopedClient {
   const open = new Set<() => void>();
   let ended = false;
 

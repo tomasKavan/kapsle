@@ -71,6 +71,9 @@ export interface ButtonCondition {
     readonly label: string;
 }
 
+// @public
+export function checkHostArgument(call: HostCall, argument: unknown): void;
+
 export { checkValue }
 
 // @public
@@ -158,6 +161,9 @@ export interface GatingMarkerProps {
     // (undocumented)
     readonly gate: Gate;
 }
+
+// @public
+export type HostCall = 'notify' | 'confirm' | 'menu.setLabel' | 'page.title' | 'page.crumbs' | 'page.actions' | 'page.banner';
 
 // @public
 export interface InspectorAppModule<C = unknown> {
@@ -439,6 +445,9 @@ export type StatusWord = 'running' | 'degraded' | 'down' | 'unreachable' | 'stal
 
 // @public
 export type Tone = 'primary' | 'success' | 'warning' | 'error' | 'info' | 'neutral';
+
+// @public
+export function updateNotification(shown: NotificationSpec, patch: unknown): NotificationSpec;
 
 // @public
 export function useInspector<H extends InspectorHost = InspectorHost>(): H;

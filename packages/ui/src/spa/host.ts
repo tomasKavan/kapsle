@@ -9,6 +9,7 @@ import { notifyInside, pageInside } from './links-inside.js';
 import { namespaceOf, pathInside } from './routes.js';
 import { scopeClient } from './scoped-client.js';
 import type { Shell } from './shell.js';
+import type { SpaLog } from './spa-log.js';
 
 /** A host, and the end of what its module did through it. */
 export interface ScopedHost {
@@ -29,6 +30,8 @@ export interface AppHostsDeps {
   readonly client: KapsleClient;
   readonly can: Access['can'];
   readonly shell: Shell;
+  /** Gets what a callback of a module threw. */
+  readonly log: SpaLog;
   /** Goes to a path of the router: `/apps/logs`. */
   navigate(path: string): void;
   /** The languages of the browser, the preferred one first. */
@@ -40,7 +43,7 @@ export function createAppHosts(deps: AppHostsDeps): AppHosts {
 
   const hostOf = (app: AppEntry, instance: AppHost['instance'], page?: PageHost): ScopedHost => {
     const namespace = namespaceOf(app, instance.id);
-    const scoped = scopeClient(deps.client);
+    const scoped = scopeClient({ session: deps.client, log: deps.log });
     const { client } = scoped;
     const owner: DataOwner = {
       kind: 'app',
@@ -96,7 +99,7 @@ export function createAppHosts(deps: AppHostsDeps): AppHosts {
 /** @param session gives the client, `undefined` before the first server hello */
 export function createExtensionHost(
   session: () => KapsleClient | undefined,
-  deps: Pick<AppHostsDeps, 'shell' | 'languages'>,
+  deps: Pick<AppHostsDeps, 'shell' | 'languages' | 'log'>,
 ): ExtensionHost {
   const host: ExtensionHost = {
     notify: (spec) => deps.shell.notify(spec),
