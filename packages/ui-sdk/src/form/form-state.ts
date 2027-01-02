@@ -1,10 +1,10 @@
 import type { Issue, Value, ValueSchema } from '@kapsle/client';
 
-import { notImplemented } from '../not-implemented.js';
-import type { FormLimits } from './check-draft.js';
-import type { Draft } from './draft.js';
-import type { DraftEdit, FieldPath } from './edit-draft.js';
-import type { PlacedIssue } from './place-issues.js';
+import { checkDraft, type FormLimits } from './check-draft.js';
+import { draftOf, type Draft } from './draft.js';
+import { draftPart, isSelector, type DraftPart } from './draft-part.js';
+import { editDraft, type DraftEdit, type FieldPath } from './edit-draft.js';
+import { placeIssues, type PlacedIssue } from './place-issues.js';
 
 /** What a form is made for. */
 export interface FormSpec {
@@ -25,7 +25,7 @@ export interface FormState {
 
 /** A form that was just opened. */
 export function startForm(spec: FormSpec, value?: Value): FormState {
-  return notImplemented('startForm', spec, value);
+  return { draft: draftOf(spec.schema, value), tried: false, ownIssues: [], serverIssues: [] };
 }
 
 /** After an edit: checked again. The server's issues on that field, and inside it, are gone. */
@@ -35,12 +35,21 @@ export function editForm(
   at: FieldPath,
   edit: DraftEdit,
 ): FormState {
-  return notImplemented('editForm', spec, state, at, edit);
+  const draft = editDraft(spec.schema, state.draft, at, edit);
+  // another variant has other fields, so a pick changes the whole union
+  const isPick = isAtSelector({ schema: spec.schema, draft: state.draft }, at);
+  const changed = isPick ? at.slice(0, -1) : at;
+  return {
+    draft,
+    tried: state.tried,
+    ownIssues: state.tried ? issuesOf(spec, draft) : [],
+    serverIssues: state.serverIssues.filter((it) => !isInside(it.at, changed)),
+  };
 }
 
 /** After an answer of the server. Its issues replace the earlier ones. */
 export function answerForm(spec: FormSpec, state: FormState, issues: readonly Issue[]): FormState {
-  return notImplemented('answerForm', spec, state, issues);
+  return { ...state, serverIssues: placeIssues(spec.schema, state.draft, issues) };
 }
 
 /** What a try to submit gives. */
@@ -52,5 +61,24 @@ export interface SubmittedForm {
 
 /** A try to submit. The server's issues are gone: the server checks the new value again. */
 export function submitForm(spec: FormSpec, state: FormState): SubmittedForm {
-  return notImplemented('submitForm', spec, state);
+  const checked = checkDraft(spec.schema, state.draft, spec.limits);
+  const tried = { draft: state.draft, tried: true, serverIssues: [] };
+  return checked.ok
+    ? { state: { ...tried, ownIssues: [] }, value: checked.value }
+    : { state: { ...tried, ownIssues: checked.issues } };
+}
+
+function issuesOf({ schema, limits }: FormSpec, draft: Draft): readonly PlacedIssue[] {
+  const checked = checkDraft(schema, draft, limits);
+  return checked.ok ? [] : checked.issues;
+}
+
+const isInside = (at: FieldPath, field: FieldPath): boolean =>
+  field.every((step, i) => at[i] === step);
+
+function isAtSelector(form: DraftPart, at: FieldPath): boolean {
+  const around = at
+    .slice(0, -1)
+    .reduce<DraftPart | undefined>((part, step) => part && draftPart(part, step), form);
+  return around !== undefined && isSelector(around, at.at(-1));
 }

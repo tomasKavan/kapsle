@@ -1,6 +1,14 @@
-import type { LocalizedText, Semantics, ValueSchema } from '@kapsle/client';
+import type {
+  Annotations,
+  LocalizedText,
+  PrimitiveSchema,
+  Semantics,
+  UnionSchema,
+  ValueSchema,
+} from '@kapsle/client';
 
-import { notImplemented } from '../not-implemented.js';
+import { isActor } from './is-actor.js';
+import { variantSchema } from './variant-schema.js';
 
 /** When the value of a control is sent: with a submit, or on each change (34-02-02 §9.3). */
 export type SentWhen = 'on-submit' | 'at-once';
@@ -68,5 +76,102 @@ export type FormControl =
 
 /** The input of `schema`. `sent` decides between a checkbox and a switch. */
 export function formControl(schema: ValueSchema, sent: SentWhen = 'on-submit'): FormControl {
-  return notImplemented('formControl', schema, sent);
+  switch (schema.type) {
+    case 'void':
+      return { kind: 'none' };
+    case 'primitive':
+      return primitiveControl(schema, sent);
+    case 'array':
+      return { kind: 'array', item: formField('', schema.items) };
+    case 'record':
+      return { kind: 'record', value: formField('', schema.values) };
+    case 'struct': {
+      const shown = Object.entries(schema.fields).filter(([, field]) => !isActor(field));
+      return { kind: 'struct', fields: shown.map(([name, field]) => formField(name, field)) };
+    }
+    case 'union':
+      return unionControl(schema);
+  }
+}
+
+function primitiveControl(schema: PrimitiveSchema, sent: SentWhen): FormControl {
+  const { format, unit, min, max, step, enumValues, ref } = schema;
+  // first: a select would show what is set
+  if (schema.sensitive === true) return { kind: 'text', unit, secret: true };
+  if (ref !== undefined) return { kind: 'ref', ref };
+  if (enumValues !== undefined) return selectControl(enumOptions(schema, enumValues));
+  switch (format) {
+    case 'bool':
+      return { kind: sent === 'at-once' ? 'switch' : 'checkbox' };
+    case 'string':
+    case 'bytes':
+    case 'tlv8':
+      return { kind: 'text', unit, secret: false };
+    case 'int8':
+    case 'int16':
+    case 'int32':
+    case 'int64':
+    case 'uint8':
+    case 'uint16':
+    case 'uint32':
+    case 'uint64':
+    case 'float32':
+    case 'float64':
+      return { kind: 'number', unit, min, max, step };
+    case 'timestamp':
+      return { kind: 'timestamp' };
+    case 'json':
+    case 'schema':
+      return { kind: 'json' };
+    case 'text':
+      return { kind: 'localized-text' };
+  }
+}
+
+// 34-02-02 §9.3
+const MAX_WITHOUT_SEARCH = 10;
+
+function selectControl(options: readonly SelectOption[]): FormControl {
+  return { kind: 'select', options, search: options.length > MAX_WITHOUT_SEARCH };
+}
+
+function enumOptions(
+  { format, enumLabels }: PrimitiveSchema,
+  values: readonly (string | number)[],
+): readonly SelectOption[] {
+  // such a number is a decimal text on the wire (06 §2)
+  const isText = format === 'int64' || format === 'uint64';
+  return values.map((value) => {
+    const text = String(value);
+    return { value: isText ? text : value, label: enumLabels?.[text] ?? text };
+  });
+}
+
+function unionControl(schema: UnionSchema): FormControl {
+  const variants = Object.keys(schema.variants).flatMap((tag) => {
+    const variant = variantSchema(schema, tag);
+    return variant === undefined ? [] : [formField(tag, variant)];
+  });
+  return {
+    kind: 'union',
+    tag: {
+      name: schema.tag,
+      label: schema.tag,
+      hint: undefined,
+      optional: false,
+      control: selectControl(variants.map(({ name, label }) => ({ value: name, label }))),
+    },
+    variants: Object.fromEntries(variants.map(({ name, control }) => [name, control])),
+  };
+}
+
+function formField(name: string, schema: ValueSchema): FormField {
+  const { label, hint, optional }: Annotations = schema.type === 'void' ? {} : schema;
+  return {
+    name,
+    label: label ?? name,
+    hint,
+    optional: optional === true,
+    control: formControl(schema),
+  };
 }

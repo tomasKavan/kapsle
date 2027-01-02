@@ -1,6 +1,5 @@
 import type { Value } from '@kapsle/client';
 
-import { notImplemented } from '../not-implemented.js';
 import type { SelectOption } from './form-control.js';
 import type { RefAnswer } from './ref-source.js';
 
@@ -22,5 +21,15 @@ export function refOptions(
   answer: RefAnswer | undefined,
   value: Value | undefined,
 ): readonly RefOption[] {
-  return notImplemented('refOptions', answer, value);
+  const choices = answer?.ok === true ? answer.choices : undefined;
+  const listed = (choices ?? []).map(({ id, label, path }): RefOption => ({
+    value: id,
+    label,
+    path,
+    isMissing: false,
+  }));
+  if (typeof value !== 'string' && typeof value !== 'number') return listed;
+  if (listed.some((option) => option.value === value)) return listed;
+  const isMissing = choices !== undefined;
+  return [{ value, label: String(value), path: undefined, isMissing }, ...listed];
 }
