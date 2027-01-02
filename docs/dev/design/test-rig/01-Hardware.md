@@ -218,8 +218,8 @@ Once, by hand, in this order. The scripts are in [`/scripts/rig`](/scripts/rig);
 ### 3.1. Host
 
 1. Write *Raspberry Pi OS Lite (64-bit)*, Debian 13, with Raspberry Pi Imager. In its settings: host name `rig-host`, your user, SSH with your key.
-2. Fit the Unipi 1.1, set the address jumpers of IE.01 and IE.05 and connect both, still without any wire on the terminals. Connect LAN, the USB-Ethernet adapter and the USB SSD. Power on.
-3. Give the SSD a partition for the runner. **This erases it**; check the name with `lsblk` first.
+2. Fit the Unipi 1.1, set the address jumpers of IE.01 and IE.05 and connect both, still without any wire on the terminals. Connect LAN and the USB-Ethernet adapter. Power on.
+3. Optional: a USB SSD for the work folder of the runner. Without it the folder is on the microSD card, enough for runs started by hand; use a high-endurance card of 32 GB or more. The SSD takes its power from the same 1.5 A as the Pi (§4). Connect it and give it a partition. **This erases it**; check the name with `lsblk` first.
    ```bash
    sudo mkfs.ext4 -L rigwork /dev/sda1
    ```
@@ -266,7 +266,7 @@ Everything off while wiring. After each group, power on and test it before the n
 | 1-Wire | `check` finds two sensors; with `./io.sh relay MC.01.RO.03 on` only TH.01 is left |
 | RS485 | units and parity as in §1.1 and §2.4; an extension leaves the factory with address 15. On MC.02, `mbpoll` reads each unit ([`02-Library`](02-Library.md) §3.2) |
 | DALI | DL.02 set to two addresses; about 16 V on the bus, 0 V with `./io.sh relay MC.01.RO.05 on` |
-| 5 V | all relays on, the SSD in use: at least 4.9 V at MC.01 and 5 V at DL.01, and `vcgencmd get_throttled` prints `0x0` |
+| 5 V | all relays on, the SSD in use if there is one: at least 4.9 V at MC.01 and 5 V at DL.01, and `vcgencmd get_throttled` prints `0x0` |
 
 The commands need `sudo`. End with `sudo ./io.sh reset`.
 
@@ -274,7 +274,7 @@ The commands need `sudo`. End with `sudo ./io.sh reset`.
 
 1. Create the private repository `kapsle-rig` ([`03-Runs`](03-Runs.md) §1).
 2. `sudo ./setup-host.sh runner`; it asks for the token of the repository.
-3. `sudo ./setup-host.sh check`: everything is ok.
+3. `sudo ./setup-host.sh check`: no line says `FAIL`.
 
 ## 4. To check on the hardware
 

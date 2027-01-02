@@ -105,6 +105,7 @@ const HOST_COMMANDS: Readonly<Record<string, string>> = {
   sudo: AS_USER,
   runuser: AS_USER,
   blkid: 'echo /dev/sda1',
+  mountpoint: '[ ! -e "$STANDIN/unmounted" ]',
   curl: String.raw`
 while [ $# -gt 0 ]; do
   if [ "$1" = -o ]; then echo stand-in > "$2"; fi
@@ -256,7 +257,7 @@ esac`,
 
 /** Commands that only have to succeed. */
 const SILENT =
-  'chgrp chown clear groupadd hostnamectl loginctl modprobe mount mountpoint nft ping poweroff reboot sshd sync sysctl udevadm update-initramfs useradd usermod';
+  'chgrp chown clear groupadd hostnamectl loginctl modprobe mount nft ping poweroff reboot sshd sync sysctl udevadm update-initramfs useradd usermod';
 
 const DUT_COMMANDS: Readonly<Record<string, string>> = {
   curl: '',
@@ -962,6 +963,24 @@ describe('setup-host.sh check', () => {
       assert.deepEqual(c.part(name).fail, [], c.all);
     }
     assert.equal(c.status, 0, c.all);
+  });
+
+  test('[test-rig/01 §3.1] no SSD set up: a note about the SD card, and no FAIL', () => {
+    const world = rigWorld();
+    world.write('etc/fstab', 'PARTUUID=0-2 / ext4 defaults,noatime 0 1\n');
+    world.state('unmounted', '');
+    const c = check(world);
+    assert.equal(c.status, 0, c.all);
+    assert.match(c.all, /^\s+note\s+.*SD card/m);
+  });
+
+  test('[test-rig/01 §3.1] the SSD is set up but not mounted: FAIL in Host', () => {
+    const world = rigWorld();
+    world.state('unmounted', '');
+    const c = check(world);
+    assertFailsOnlyIn(c, 'Host');
+    assert.equal(c.part('Host').fail.length, 1, c.all);
+    assert.match(c.part('Host').fail.join(), /SSD/);
   });
 
   for (const { component, address } of CHIPS) {
