@@ -89,7 +89,7 @@ export function createAppBackgrounds(
       } catch (error) {
         scoped.end();
         log.error('a background threw', error, fields);
-        shell.notify(failureNotice(app, error));
+        shell.notify(failureNotice(app, error), { kind: 'host' });
       }
     };
 

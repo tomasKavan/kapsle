@@ -113,7 +113,7 @@ export function createPluginModules(
     oncePerPlugin(async (plugin) => {
       const loaded = await load(plugin, shape);
       if (loaded.ok) return { plugin, module: loaded.module };
-      shell.notify(failureNotice(plugin, loaded.error));
+      shell.notify(failureNotice(plugin, loaded.error), { kind: 'host' });
       return undefined;
     });
 

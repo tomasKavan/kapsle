@@ -1,6 +1,11 @@
+import type { Tone } from '@kapsle/ui-sdk';
+
 import type { MenuGroup, MenuItem } from './menu.js';
 
-/** An entry of the bottom bar: an item of the menu, or a sheet with groups of it. */
+/**
+ * An entry of the bottom bar: an item of the menu, or a sheet with groups of it. The dot of an item
+ * has the tone of its count.
+ */
 export type PhoneBarEntry =
   | { readonly kind: 'item'; readonly item: MenuItem }
   | {
@@ -8,6 +13,8 @@ export type PhoneBarEntry =
       readonly id: 'apps' | 'more';
       /** Whole groups, also with an item the bar shows itself. */
       readonly groups: readonly MenuGroup[];
+      /** Of its dot: the highest of the counts in `groups`. Left out when there is none. */
+      readonly tone?: Tone;
     };
 
 /**

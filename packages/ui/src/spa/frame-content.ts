@@ -37,7 +37,7 @@ export interface FollowedInspector {
 }
 
 export interface FrameSources {
-  readonly shell: Pick<FrameShell, 'menuLabels' | 'page'>;
+  readonly shell: Pick<FrameShell, 'menuLabels' | 'notifications' | 'page'>;
   /** `undefined` until the Inspector started: the menu is empty then. */
   readonly followed: Readonly<ShallowRef<FollowedInspector | undefined>>;
   /** The preferred one first. */
@@ -77,6 +77,7 @@ export function createFrameContent(sources: FrameSources): () => FrameContent {
       apps: appsOf(inspector.plugins),
       instances: inspector.instances.value,
       labels: shell.menuLabels.value,
+      notifications: shell.notifications.center.value,
       failedApps: inspector.modules.failedApps.value,
       languages,
     });

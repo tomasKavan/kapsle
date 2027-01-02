@@ -1,4 +1,4 @@
-import type { KapsleClient, LanguageTag } from '@kapsle/client';
+import type { KapsleClient, LanguageTag, LocalizedText } from '@kapsle/client';
 import { resolveText } from '@kapsle/module-sdk';
 import { checkHostArgument, type AppHost, type ExtensionHost, type PageHost } from '@kapsle/ui-sdk';
 
@@ -56,7 +56,9 @@ export function createAppHosts(deps: AppHostsDeps): AppHosts {
       host: {
         client,
         instance,
-        notify: checkedNotify(notifyInside(namespace, (spec) => shell.notify(spec))),
+        notify: checkedNotify(
+          notifyInside(namespace, (spec) => shell.notify(spec, { kind: 'app', namespace })),
+        ),
         confirm: checkedConfirm((req) => shell.confirm(req)),
         can: deps.can,
         data: {
@@ -99,13 +101,20 @@ export function createAppHosts(deps: AppHostsDeps): AppHosts {
   };
 }
 
+export interface ExtensionHostDeps extends Pick<AppHostsDeps, 'shell' | 'languages' | 'log'> {
+  /** The `meta.label` of the extension, for the origin of its notifications. */
+  readonly label: LocalizedText;
+}
+
 /** @param session gives the client, `undefined` before the first server hello */
 export function createExtensionHost(
   session: () => KapsleClient | undefined,
-  deps: Pick<AppHostsDeps, 'shell' | 'languages' | 'log'>,
+  deps: ExtensionHostDeps,
 ): ExtensionHost {
   const host: ExtensionHost = {
-    notify: checkedNotify((spec) => deps.shell.notify(spec)),
+    notify: checkedNotify((spec) =>
+      deps.shell.notify(spec, { kind: 'extension', label: deps.label }),
+    ),
     t: (text) => resolveText(text, deps.languages),
     askProof: (req) => deps.shell.askProof(req),
   };
