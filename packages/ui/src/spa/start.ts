@@ -55,17 +55,21 @@ export interface StartDeps
 export async function startInspector(deps: StartDeps): Promise<Inspector> {
   const { shell, log, navigate, languages } = deps;
   const plugins = parsePluginList(await deps.getJson('/ui/plugins.json'));
-  for (const notice of conflictNotices(plugins.conflicts)) shell.notify(notice);
+  for (const notice of conflictNotices(plugins.conflicts)) {
+    shell.notify(notice, { kind: 'host' });
+  }
 
   const modules = createPluginModules(plugins.plugins, deps);
   const extensions = await modules.extensions();
   const session: { client?: KapsleClient } = {};
   const hooks = createExtensionHooks(extensions, {
-    host: createExtensionHost(() => (session.client?.hello ? session.client : undefined), {
-      shell,
-      languages,
-      log,
-    }),
+    hostOf: ({ meta }) =>
+      createExtensionHost(() => (session.client?.hello ? session.client : undefined), {
+        shell,
+        languages,
+        log,
+        label: meta.label,
+      }),
     shell,
     log,
   });

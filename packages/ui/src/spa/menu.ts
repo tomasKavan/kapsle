@@ -3,6 +3,8 @@ import { resolveText } from '@kapsle/module-sdk';
 
 import type { AppInstances } from '../app-instance.js';
 import type { AppEntry } from './app-entry.js';
+import type { OpenNotification } from './notifications.js';
+import type { OpenCount } from './open-count.js';
 import { namespaceOf } from './routes.js';
 
 /** One app, or one instance of a `multi` app. */
@@ -14,6 +16,8 @@ export interface MenuItem {
   readonly icon: string;
   /** The app did not load (34-02-03 §11). */
   readonly isFailed: boolean;
+  /** Of the notifications its app or instance raised. Left out when none is open. */
+  readonly count?: OpenCount;
 }
 
 /** `main` is the first group, which has no heading. */
@@ -32,6 +36,8 @@ export interface MenuSources {
   readonly instances: AppInstances | undefined;
   /** What `menu.setLabel` set, by namespace. */
   readonly labels: ReadonlyMap<string, LocalizedText>;
+  /** The open ones, whoever raised them. */
+  readonly notifications: readonly OpenNotification[];
   /** The ids of the apps that did not load. */
   readonly failedApps: ReadonlySet<string>;
   /** The preferred one first. */

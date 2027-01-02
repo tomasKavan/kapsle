@@ -1,9 +1,11 @@
 import { createClient } from '@kapsle/client';
+import { systemCalendar } from '@kapsle/module-sdk';
 import { h, shallowRef, type FunctionalComponent } from 'vue';
 import type { Router } from 'vue-router';
 
 import { version } from '../../package.json';
 import AppPage from './AppPage.vue';
+import { browserClock } from './browser-clock.js';
 import { browserFiles } from './browser-files.js';
 import { consoleLog } from './console-log.js';
 import { createMountedApps } from './create-mounted-apps.js';
@@ -33,7 +35,7 @@ export function openInspector(
 ): FunctionalComponent {
   const inspector = shallowRef<Inspector>();
   const followed = shallowRef<FollowedInspector>();
-  const shell = createFrameShell(consoleLog);
+  const shell = createFrameShell(consoleLog, { clock: browserClock, calendar: systemCalendar });
   const { languages } = navigator;
   router.addRoute({
     path: '/apps/:appId/:rest(.*)*',

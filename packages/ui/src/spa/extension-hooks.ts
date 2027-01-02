@@ -1,13 +1,15 @@
 import type { ClientConfig, Value } from '@kapsle/client';
 import type { ExtensionHost, InspectorExtensionModule } from '@kapsle/ui-sdk';
 
+import type { PluginEntry } from '../plugin-list.js';
 import { failureNotice } from './failure-notice.js';
 import type { LoadedModule } from './load-module.js';
 import type { Shell } from './shell.js';
 import type { SpaLog } from './spa-log.js';
 
 export interface ExtensionHooksDeps {
-  readonly host: ExtensionHost;
+  /** The host of one extension. Called once for each. */
+  readonly hostOf: (plugin: PluginEntry) => ExtensionHost;
   readonly shell: Pick<Shell, 'notify'>;
   readonly log: SpaLog;
 }
@@ -17,16 +19,20 @@ export type ExtensionHooks = Required<Pick<ClientConfig, 'hello' | 'onControl' |
   Pick<ClientConfig, 'proof'>;
 
 export function createExtensionHooks(
-  extensions: readonly LoadedModule<InspectorExtensionModule>[],
-  { host, shell, log }: ExtensionHooksDeps,
+  loaded: readonly LoadedModule<InspectorExtensionModule>[],
+  { hostOf, shell, log }: ExtensionHooksDeps,
 ): ExtensionHooks {
+  const extensions = loaded.map(({ plugin, module }) => ({ plugin, module, host: hostOf(plugin) }));
   /** The ids of those whose `hello` threw: each reconnect sends a hello again. */
   const noticed = new Set<string>();
 
-  const each = (hook: string, run: (module: InspectorExtensionModule) => void): void => {
-    for (const { plugin, module } of extensions) {
+  const each = (
+    hook: string,
+    run: (module: InspectorExtensionModule, host: ExtensionHost) => void,
+  ): void => {
+    for (const { plugin, module, host } of extensions) {
       try {
-        run(module);
+        run(module, host);
       } catch (error) {
         log.error(`an extension threw in ${hook}`, error, { plugin: plugin.id });
       }
@@ -44,21 +50,22 @@ export function createExtensionHooks(
           Object.assign(keys, own);
         } catch (error) {
           log.error('an extension threw in hello', error, { plugin: plugin.id });
-          if (!noticed.has(plugin.id)) shell.notify(failureNotice(plugin, error));
+          if (!noticed.has(plugin.id)) shell.notify(failureNotice(plugin, error), { kind: 'host' });
           noticed.add(plugin.id);
         }
       }
       return keys;
     },
     onControl: (msg) => {
-      each('onControl', (module) => module.onControl?.(msg, host));
+      each('onControl', (module, host) => module.onControl?.(msg, host));
     },
     onClose: (code) => {
-      each('onClose', (module) => module.onClose?.(code, host));
+      each('onClose', (module, host) => module.onClose?.(code, host));
     },
   };
 
-  const proving = extensions.find(({ module }) => module.proof !== undefined)?.module;
-  const proof = proving?.proof?.bind(proving);
-  return proof === undefined ? hooks : { ...hooks, proof: (need) => proof(need, host) };
+  const proving = extensions.find(({ module }) => module.proof !== undefined);
+  const proof = proving?.module.proof?.bind(proving.module);
+  if (proving === undefined || proof === undefined) return hooks;
+  return { ...hooks, proof: (need) => proof(need, proving.host) };
 }
