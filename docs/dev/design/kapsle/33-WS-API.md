@@ -601,10 +601,10 @@ node-ca.pem                CN "kapsle <hostname>", 20 years, signed by node-key
 server.pem, server-key.pem signed by node-ca, 397 days, own P-256 key
 ```
 
-- **Why an authority and not one self-signed certificate.** A browser shows a warning for both. But Safari on a phone is known to refuse `wss://` to a self-signed certificate also after the user accepted the warning, and only an authority can be installed there as trusted. Once it is installed, there is no warning and the server certificate can change without notice.
+- **Why an authority and not one self-signed certificate.** A browser shows a warning for both, and most work once it is accepted: Safari 27 on an iPhone then opens `wss://` too, older versions are reported to refuse it. But only an authority can be installed as trusted on a phone, and the server certificate can then change without a new warning. Installing it is the user's choice.
 - **Why P-256.** Browsers do not accept an Ed25519 certificate.
 - **Names.** The server certificate holds the hostname, `<hostname>.local`, `localhost`, the host of `publicUrl`, and every address of the machine, as far as the constraints below allow them. It is made again when one is missing, 30 days before its end, and when the clock is outside its dates; checked at start and every hour. Otherwise it is kept over a restart, so a browser that accepted it does not ask again.
-- **Limits of the authority.** Whoever installs it trusts a key that lies on this node. So `node-ca.pem` has critical name constraints: the hostname when it was made, `local`, `lan`, `home.arpa`, `internal`, and the private and link-local address ranges. It cannot vouch for a site on the internet. Without `trustedProxies`, a `publicUrl` outside them is an issue at `['publicUrl']`: such a name needs `files`, or a proxy that holds it.
+- **Limits of the authority.** Whoever installs it trusts a key that lies on this node. So `node-ca.pem` has critical name constraints: the hostname when it was made, `localhost`, `local`, `lan`, `home.arpa`, `internal`, and the loopback, private and link-local address ranges. It cannot vouch for a site on the internet. Without `trustedProxies`, a `publicUrl` outside them is an issue at `['publicUrl']`: such a name needs `files`, or a proxy that holds it.
 - **`GET /node-ca.crt`** serves `node-ca.pem` as `application/x-x509-ca-cert`, while the source is `generated`. It is public.
 - **The fingerprint** is the SHA-256 of the node key's public part (SPKI). It is the one 30 shows and pins (§12 there). At start ws-kit logs it, and the SHA-256 of the server certificate, which is what a browser shows.
 
@@ -719,4 +719,4 @@ The hello timer, `stallMs` and the extension hooks run on `ctx.clock`, so a test
 ## 14. Open
 
 - **Let's Encrypt** (30 §12) → #46.
-- **The generated certificate on real devices** (§10.1): `wss` and the name constraints in Safari on an iPhone, with the authority installed and trusted, and Chrome on Android.
+- **The generated certificate in Chrome on Android** (§10.1), with the authority installed. Safari 27.2 on an iPhone is tested: page, `wss`, cookie and a passkey work on a `.local` name with the authority installed, name constraints included.
