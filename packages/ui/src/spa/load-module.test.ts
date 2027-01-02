@@ -1,5 +1,6 @@
 import { FakeLogger } from '@kapsle/module-sdk/testing';
 import { describe, expect, it } from 'vitest';
+import { computed } from 'vue';
 
 import type { PluginEntry } from '../plugin-list.js';
 import {
@@ -237,5 +238,23 @@ describe('createPluginModules: failures', () => {
 
     expect(errorOf(loaded)).toContain('no board today');
     expect(loaded.plugin.package).toBe('@acme/acme.solar-board');
+  });
+
+  it('[34-02-03 §11] `failedApps` has each app that failed, and who shows it follows', async () => {
+    const METER = appEntry('acme.meter');
+    const STATUS = appEntry('acme.status');
+    const { files, modules } = load(SOLAR, METER, STATUS);
+    files.answers(SOLAR.id, () => Promise.reject(new Error('404')));
+    files.exports(METER.id, {});
+    files.exports(STATUS.id, VIEW);
+    const failed = computed(() => [...modules.failedApps.value].toSorted());
+    expect(failed.value).toEqual([]);
+
+    await modules.app(STATUS);
+    expect(failed.value).toEqual([]);
+    await modules.app(SOLAR);
+    expect(failed.value).toEqual([SOLAR.id]);
+    await modules.app(METER);
+    expect(failed.value).toEqual([METER.id, SOLAR.id]);
   });
 });

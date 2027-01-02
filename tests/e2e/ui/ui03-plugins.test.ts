@@ -39,9 +39,9 @@ async function openSolar(profile: BrowserProfile): Promise<Page> {
   return platform.openPage(await startSolar(), profile);
 }
 
-/** Waits until the page shows it. */
+/** Waits until the view shows it; the header of the frame, outside `main`, may have it as well. */
 const heading = (page: Page, name: string): Promise<void> =>
-  page.getByRole('heading', { name, exact: true }).waitFor();
+  page.getByRole('main').getByRole('heading', { name, exact: true }).waitFor();
 const text = (page: Page, shown: string | RegExp): Promise<void> =>
   page.getByText(shown).first().waitFor();
 

@@ -131,6 +131,22 @@ e2e({ ...config, title: `${config.title}: the node` }, (test) => {
     expect(node.sim.relay(2)).toBe(false);
   });
 
+  test('[basics/03 §2.3] a node can be stopped and started again, with its port, its files and its unit', async () => {
+    const node = await platform.startNode(config, { system: 'plc' });
+    const shared = '$ext.inspector.shared.note';
+    await apiOf(node).set(shared, 'kept');
+    await apiOf(node).set('ext1:1.unipi.ro.01', true);
+
+    await node.stop();
+    expect(await isListening(node.port)).toBe(false);
+
+    await node.start();
+    const api = apiOf(node);
+    expect(await api.get(shared)).toBe('kept');
+    expect(await api.get('plc:info')).toHaveProperty('hostname');
+    expect(node.sim.relay(1)).toBe(true);
+  });
+
   test('[basics/03 §2.3] two nodes in one case have their own port, directory and unit', async () => {
     const [a, b] = [await platform.startNode(config), await platform.startNode(config)];
     expect(a.port).not.toBe(b.port);
