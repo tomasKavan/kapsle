@@ -6,6 +6,7 @@ import {
   countFromHistory,
   decideJob,
   designPrNumber,
+  endStage,
   execute,
   findStatus,
   loadChain,
@@ -670,4 +671,48 @@ test('a step that starts at scout again does not take the clock of the earlier s
 
   await execute(api, { type: 'setStage', issue: 4, stage: 'build' }, []);
   assert.equal(saved.length, 1, 'a later stage keeps the clock to its trackStage');
+});
+
+const SET_STAGE = '+ /issues/4/issue-field-values';
+
+test('[06 §4] a stage that ended without a next one starts again, once', async () => {
+  const { api, comments, log } = world({ stage: 'build' });
+  assert.match(await endStage(api, 4, 'build'), /started again/);
+  assert.deepEqual(log, ['- stage', SET_STAGE]);
+  assert.match(comments[0].body, /Stage: build since 20/);
+  assert.match(comments[0].body, /Ended early: build/);
+  log.length = 0;
+  assert.match(await endStage(api, 4, 'build'), /needs-human/);
+  assert.deepEqual(log, ['+ needs-human']);
+  assert.match(comments[1].body, /build ended twice without a next stage/);
+});
+
+test('[06 §4] a stage that moved on is left alone, and a later early end counts from zero', async () => {
+  const { api, issue, comments, log } = world({ stage: 'build' });
+  await endStage(api, 4, 'build');
+  log.length = 0;
+  issue.issue_field_values[1] = field('Stage', 'freeze');
+  await endStage(api, 4, 'build');
+  assert.deepEqual(log, []);
+  assert.doesNotMatch(comments[0].body, /Ended early/);
+  assert.match(await endStage(api, 4, 'freeze'), /started again/);
+});
+
+test('[06 §4] a step that was stopped or closed is not started again', async () => {
+  for (const label of ['needs-human', 'needs-spec', 'needs-planning']) {
+    const { api, log } = world({ labels: [label] });
+    await endStage(api, 4, 'build');
+    assert.deepEqual(log, [], label);
+  }
+  const { api, issue, log } = world({});
+  issue.state = 'closed';
+  await endStage(api, 4, 'build');
+  assert.deepEqual(log, []);
+});
+
+test('[06 §4] a restart after needs-human gives the stage its second start again', async () => {
+  const { api, comments } = world({});
+  await endStage(api, 4, 'build');
+  await execute(api, { type: 'resetCounters', issue: 4 }, []);
+  assert.doesNotMatch(comments[0].body, /Ended early/);
 });

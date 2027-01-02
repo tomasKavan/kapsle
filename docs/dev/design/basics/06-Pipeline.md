@@ -26,6 +26,8 @@ An approved PR that is behind `main` cannot merge. The Project manager turns its
 
 The current stage is the issue field `Stage` ([`05-Planning`](05-Planning.md) §5.2). Each stage job's last act sets the next value with `node scripts/pm/run.mjs set-stage <issue> <stage>` (the Controller sets an earlier one the same way); `freeze` sets `review` directly when nothing user-visible changed. `merge` is no value: `Stage` stays `review` until the PR merges and the Task closes.
 
+An agent ends its turn only after that last act. Ending the turn ends the job, and nothing wakes the agent: it waits in the foreground for its commands, sub-agents and CI.
+
 The Tester writes tests from the design and the stubs, never from an implementation: tests written from code mirror the code.
 
 A harness declared in a contract suite is part of the test ([`03-Testing`](03-Testing.md) §1.1.7): after `tests` starts, only the Tester changes it.
@@ -84,7 +86,7 @@ from GitHub   rejections     the PR's "changes requested" reviews
               CI fix pushes  commits pushed after the first red run of the stage, from `freeze` on
               questions      the Controller's `ask` comments
 status        fixes of one test, full suite runs, coverage returns, the clock of the stage
-comment
+comment        the stage that was started again
 ```
 
 ```markdown
@@ -94,6 +96,7 @@ Baseline: rejections 1
 Fixes of [33 §7]: 2 of 3
 Full suite runs: 4 of 10
 Coverage returns: 1 of 2
+Ended early: build
 ```
 
 The Coder reports each fix and each full run with `node scripts/pm/run.mjs count fix <issue> <test>` `count suite <issue>` and, for a return to `tests`, `count coverage <issue>`. At a limit the command exits with code 3 and the Coder stops. `Baseline` is the rejections GitHub already showed at the last restart, so a restart counts from zero. Until `freeze` the PR is red by design, so CI fix pushes are not counted.
@@ -115,6 +118,8 @@ review  2 rejections per PR → needs-human
 CI      2 fix pushes after a red PR, from `freeze` on → needs-human
 ask     3 questions per PR, in one message, each with a recommended default
 ```
+
+When a stage job ends and the agent set neither a next stage nor a label that stops the step, the same stage starts once more. The second time in a row the step gets `needs-human`. This does not apply to `review`, whose `Stage` stays after an approval, nor to a run that ended with an error, such as a rate limit: there the clock below decides.
 
 A stage that runs 4 hours without a new stage, a PR or a report gets `needs-human` too (stuck stage). At a limit the step stops and gets `needs-human`; its `Stage` stays and other steps go on. The message always has the same form:
 

@@ -6,6 +6,7 @@
 //   node scripts/pm/run.mjs gate <issue>      exit 1 unless a stage job may work on the Task
 //   node scripts/pm/run.mjs count fix <issue> <test> | count suite|coverage <issue>   the Coder's report of a fix, a suite run or a coverage return
 //   node scripts/pm/run.mjs set-stage <issue> <stage>   set the `Stage` field (the stage jobs' last act)
+//   node scripts/pm/run.mjs end-stage <issue> <stage>   after a stage job: start the stage again if the agent set no next one
 //   node scripts/pm/run.mjs mode              print the trial mode: advise | decide
 //   node scripts/pm/run.mjs verdict <issue> retry|answer|spec|human   the Decider's verdict
 //   node scripts/pm/run.mjs decide-job|design-pr|settle <issue>       the steps of `agent-decide`
@@ -19,6 +20,7 @@ import {
   approvedHead,
   decideJob,
   designPrNumber,
+  endStage,
   execute,
   loadChain,
   loadSnapshot,
@@ -80,10 +82,14 @@ async function main() {
     if (why) console.error(`::error title=gate::${why}`);
     process.exit(why ? 1 : 0);
   }
-  if (mode === 'set-stage') {
+  if (mode === 'set-stage' || mode === 'end-stage') {
     if (!STAGES.includes(arg2)) {
       console.error(`stage must be one of ${STAGES.join(', ')}`);
       process.exit(2);
+    }
+    if (mode === 'end-stage') {
+      console.log(await endStage(api, Number(arg), arg2));
+      return;
     }
     console.log(await execute(api, { type: 'setStage', issue: Number(arg), stage: arg2 }, []));
     return;
@@ -101,7 +107,7 @@ async function main() {
       task && task.type === 'Task' && !task.labels.includes('needs-human') ? restart(task) : [];
   } else {
     console.error(
-      'usage: run.mjs run | restart <n> | role <stage> | gate <n> | set-stage <n> <stage> | ' +
+      'usage: run.mjs run | restart <n> | role <stage> | gate <n> | set-stage|end-stage <n> <stage> | ' +
         'mode | verdict <n> <verdict> | decide-job|design-pr|settle <n> | approved-head <pr>',
     );
     process.exit(2);

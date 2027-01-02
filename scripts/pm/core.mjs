@@ -143,6 +143,7 @@ function plannable(i, kids, ix) {
 export function plan(issues, now = new Date()) {
   const ix = index(issues);
   const actions = [];
+  const timedOut = new Set();
   for (const t of issues) {
     const kids = ix.children.get(t.number) ?? [];
     const open = t.state === 'open';
@@ -156,8 +157,10 @@ export function plan(issues, now = new Date()) {
       if (t.trackedStage !== t.stage) {
         actions.push({ type: 'trackStage', issue: t.number, stage: t.stage });
       } else {
-        const why = (t.counters && limitReached(t.counters)) ?? stuck(t, now);
+        const limit = t.counters && limitReached(t.counters);
+        const why = limit ?? stuck(t, now);
         if (why) actions.push({ type: 'needsHuman', issue: t.number, reason: why });
+        if (why && !limit) timedOut.add(t.number);
       }
     }
 
@@ -212,7 +215,12 @@ export function plan(issues, now = new Date()) {
       }
     }
   }
-  const decider = deciderActions(issues, ix, now);
+  // No job runs for a stage that timed out, and no event follows: the Decider can start now. At a
+  // limit the stage job may still run, and its end starts the Project manager.
+  const labelled = issues.map((i) =>
+    timedOut.has(i.number) ? { ...i, labels: [...i.labels, 'needs-human'] } : i,
+  );
+  const decider = deciderActions(labelled, ix, now);
   actions.push(...decider);
   const handedOver = new Set(decider.filter((a) => a.type === 'handOver').map((a) => a.issue));
   const next = nextRebase(issues.filter((i) => !handedOver.has(i.number)));
@@ -358,7 +366,8 @@ const MARK = '<!-- pm-status -->';
  * GitHub does not record.
  * @typedef {{stage: string|null, since: string|null, base: {rejections: number},
  *   fixes: Record<string, number>, suiteRuns: number, coverageReturns?: number,
- *   decidingSince?: string, decided?: number}} Status
+ *   decidingSince?: string, decided?: number, endedEarly?: string}} Status
+ *   `endedEarly`: the stage that was started again because its job ended without a next stage
  */
 
 /** @returns {Status} */
@@ -383,6 +392,7 @@ export function renderStatus(s) {
       : []),
     ...(s.decidingSince ? [`Deciding since: ${s.decidingSince}`] : []),
     ...(s.decided ? [`Decided: ${s.decided} of ${DECIDER_ANSWERS}`] : []),
+    ...(s.endedEarly ? [`Ended early: ${s.endedEarly}`] : []),
   ].join('\n');
 }
 
@@ -405,6 +415,8 @@ export function parseStatus(comment) {
     if (d) s.decidingSince = d[1];
     const a = /^Decided: (\d+) of \d+$/.exec(line);
     if (a) s.decided = Number(a[1]);
+    const e = /^Ended early: (\S+)$/.exec(line);
+    if (e) s.endedEarly = e[1];
   }
   return s;
 }

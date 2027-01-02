@@ -235,6 +235,7 @@ test('the status comment round-trips', () => {
     base: { rejections: 1 },
     fixes: { '[33 §7]': 2 },
     suiteRuns: 4,
+    endedEarly: 'build',
   };
   const text = renderStatus(s);
   assert.equal(
@@ -245,6 +246,7 @@ test('the status comment round-trips', () => {
       'Baseline: rejections 1',
       'Fixes of [33 §7]: 2 of 3',
       'Full suite runs: 4 of 10',
+      'Ended early: build',
     ].join('\n'),
   );
   assert.deepEqual(parseStatus(text), s);
@@ -292,6 +294,7 @@ test('a stage gets a clock; limits and the timeout stop it', () => {
   const old = { stageSince: '2026-12-21T15:30:00Z' };
   assert.deepEqual(plan(working(old), NOW), [
     { type: 'needsHuman', issue: 2, reason: 'stage build has made no progress for 4 hours' },
+    { type: 'startDecider', issue: 2 },
   ]);
   const waiting = { ...old, labels: ['needs-human', 'for-maintainer'] };
   assert.deepEqual(plan(working(waiting), NOW), [{ type: 'stopClock', issue: 2 }]);
