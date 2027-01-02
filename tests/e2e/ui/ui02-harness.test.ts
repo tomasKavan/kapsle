@@ -4,7 +4,6 @@
  */
 import { access, mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
-import { connect } from 'node:net';
 import path from 'node:path';
 
 import type { Page } from 'playwright';
@@ -15,6 +14,7 @@ import { PROFILES, type BrowserProfile } from '../harness/browser-profile.js';
 import { createE2eContext, type E2eContext } from '../harness/context.js';
 import { e2e, makeConfig } from '../harness/define.js';
 import { DutApi } from '../harness/dut-api.js';
+import { isListening } from '../harness/is-listening.js';
 import { nodeFiles } from '../harness/node-files.js';
 import { givenByOs } from '../harness/os-ports.js';
 import { gotoPlainPage } from '../harness/plain-page.js';
@@ -196,9 +196,11 @@ const NESTED_HEAD = `
   import { createServer } from 'node:http';
   import { expect, onTestFinished } from 'vitest';
   import { makeConfig } from '../harness/define.js';
+  import { isListening } from '../harness/is-listening.js';
   import { nodeFiles } from '../harness/node-files.js';
   import { gotoPlainPage } from '../harness/plain-page.js';
   import { platform, uiE2e } from '../harness/platform-ui.js';
+  import { freePort } from '../harness/ws.js';
 `;
 
 /** Cases whose own checks pass. Each asks the other server for a path that names the case. */
@@ -271,15 +273,26 @@ const REQUEST_CASES = [
   'redirect',
 ];
 
-/** Cases that end in each way. Each writes down its node. */
-const endingCases = (log: string): string => `
+/**
+ * Cases that end in each way. Each writes down its node, and after its end whether somebody listens
+ * on the port. It looks while the port is reserved: later another test may have it.
+ */
+const endingCases = (log: string, portLog: string): string => `
   ${NESTED_HEAD}
   const config = makeConfig({ id: 'endings', title: 'endings', description: '' });
   uiE2e(config, (test, profile) => {
     const start = async (name) => {
-      const node = await platform.startNode(config);
-      const entry = { name, profile, port: node.port, dir: await nodeFiles(node.port) };
-      appendFileSync(${JSON.stringify(log)}, JSON.stringify(entry) + '\\n');
+      const write = (file, entry) =>
+        appendFileSync(file, JSON.stringify({ name, profile, ...entry }) + '\\n');
+      const port = await freePort();
+      // hooks run last registered first: after the daemon has ended, before the port is released
+      onTestFinished(async () => {
+        write(${JSON.stringify(portLog)}, { listening: await isListening(port) });
+      });
+      const node = await platform.startNode(config, { port });
+      // shows that the look sees an open port
+      expect(await isListening(port)).toBe(true);
+      write(${JSON.stringify(log)}, { dir: await nodeFiles(port) });
       return node;
     };
     const open = async (name) => {
@@ -321,9 +334,16 @@ const reportSchema = z.looseObject({
 const loggedNode = z.object({
   name: z.string(),
   profile: z.string(),
-  port: z.number(),
   dir: z.string(),
 });
+const loggedPort = z.object({ name: z.string(), profile: z.string(), listening: z.boolean() });
+
+/** One JSON value per line. */
+const parseLines = <T>(text: string, schema: z.ZodType<T>): T[] =>
+  text
+    .trim()
+    .split('\n')
+    .map((line) => schema.parse(JSON.parse(line)));
 
 interface NestedCase {
   /** The titles of the suites around it. */
@@ -336,6 +356,8 @@ interface NestedCase {
 interface NestedRun {
   readonly cases: readonly NestedCase[];
   readonly nodes: readonly z.infer<typeof loggedNode>[];
+  /** What each of these cases saw of its port after its end. */
+  readonly ports: readonly z.infer<typeof loggedPort>[];
   /** What the other server was asked for. */
   readonly arrived: readonly string[];
   readonly failuresDir: string;
@@ -364,9 +386,10 @@ async function runNested(ctx: E2eContext): Promise<NestedRun> {
     await (await fetch(`${other}/control`)).text();
 
     const log = path.join(ctx.dir, 'nodes');
+    const portLog = path.join(ctx.dir, 'ports');
     const root = await workspace(ctx.dir, {
       'tests/e2e/ui/ui01-requests.test.ts': requestCases(other),
-      'tests/e2e/ui/ui02-endings.test.ts': endingCases(log),
+      'tests/e2e/ui/ui02-endings.test.ts': endingCases(log, portLog),
     });
     const failuresDir = path.join(root, 'tests/e2e/ui-failures');
     await mkdir(failuresDir);
@@ -383,6 +406,9 @@ async function runNested(ctx: E2eContext): Promise<NestedRun> {
     const nodes = await readFile(log, 'utf8').catch((cause: unknown) => {
       throw new Error(`no case started a node\n${text}`, { cause });
     });
+    const ports = await readFile(portLog, 'utf8').catch((cause: unknown) => {
+      throw new Error(`no case looked at its port\n${text}`, { cause });
+    });
     return {
       cases: reportSchema
         .parse(JSON.parse(text))
@@ -393,10 +419,8 @@ async function runNested(ctx: E2eContext): Promise<NestedRun> {
           status,
           errors: failureMessages,
         })),
-      nodes: nodes
-        .trim()
-        .split('\n')
-        .map((line) => loggedNode.parse(JSON.parse(line))),
+      nodes: parseLines(nodes, loggedNode),
+      ports: parseLines(ports, loggedPort),
       arrived,
       failuresDir,
       failureFiles: await readdir(failuresDir),
@@ -406,18 +430,6 @@ async function runNested(ctx: E2eContext): Promise<NestedRun> {
     await new Promise((resolve) => server.close(resolve));
   }
 }
-
-const isListening = (port: number): Promise<boolean> =>
-  new Promise((resolve) => {
-    const socket = connect(port, '127.0.0.1');
-    socket.on('connect', () => {
-      socket.destroy();
-      resolve(true);
-    });
-    socket.on('error', () => {
-      resolve(false);
-    });
-  });
 
 const exists = (file: string): Promise<boolean> =>
   access(file).then(
@@ -513,10 +525,14 @@ e2e({ ...config, title: `${config.title}: cases in a run of their own` }, (test)
       test.for(ENDING_CASES)(
         '[basics/03 §2.1] after a case the daemon is stopped, its port closed and its directory gone: %s',
         async (title) => {
-          const node = nested().nodes.find((it) => it.name === title && it.profile === profile);
+          const isOfCase = (it: { name: string; profile: string }): boolean =>
+            it.name === title && it.profile === profile;
+          const node = nested().nodes.find(isOfCase);
           if (node === undefined) throw new Error('the case started no node');
+          const port = nested().ports.find(isOfCase);
+          if (port === undefined) throw new Error('the case did not look at its port');
           expect({
-            port: await isListening(node.port),
+            port: port.listening,
             dir: await exists(node.dir),
           }).toEqual({ port: false, dir: false });
         },

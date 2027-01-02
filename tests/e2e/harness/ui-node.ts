@@ -70,6 +70,8 @@ export interface UiNodeOptions {
   readonly system?: string;
   /** More drivers by their id, such as one of a package in `plugins`. */
   readonly drivers?: Readonly<Record<string, { readonly type: string }>>;
+  /** From `freePort()`, for a test that needs the port before the node starts. Left out: a new one. */
+  readonly port?: number;
 }
 
 /**
@@ -79,10 +81,12 @@ export interface UiNodeOptions {
  */
 export async function startNode(
   config: E2eConfig,
-  { plugins = [], system, drivers = {} }: UiNodeOptions = {},
+  { plugins = [], system, drivers = {}, port: reserved }: UiNodeOptions = {},
 ): Promise<UiNode> {
+  // before the rest, so that it is kept until the daemon and its directory are gone
+  const port = reserved ?? (await freePort());
   const ctx = await createE2eContext();
-  // first, so that it runs last
+  // before the daemon starts, so that it runs after its end
   onTestFinished(() => ctx.dispose());
   const sim = await startSimulator({
     transport: 'tcp',
@@ -90,7 +94,6 @@ export async function startNode(
   });
   if (sim.endpoint.kind !== 'tcp') throw new Error('a TCP line was asked for');
 
-  const port = await freePort();
   const url = `http://${HOST}:${String(port)}`;
   await writeConfig(ctx, {
     drivers: {
