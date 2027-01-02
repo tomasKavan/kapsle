@@ -201,7 +201,7 @@ A panel has an `id`. The slot `<id>` is its content, `<id>-footer` its buttons:
 
 ```vue
 <script setup lang="ts">
-import { ActionButton, openPanel, type SlideoverPanels, SlideoverStack } from '@kapsle/ui-sdk';
+import { ActionButton, openPanel, PageBlock, type SlideoverPanels, SlideoverStack } from '@kapsle/ui-sdk';
 import { shallowRef } from 'vue';
 
 const panels = shallowRef<SlideoverPanels>([]);
@@ -213,11 +213,13 @@ function openSettings() {
 </script>
 
 <template>
-  <ActionButton label="Settings" look="outline" @click="openSettings" />
-  <SlideoverStack v-model:panels="panels">
-    <template #settings>The limit of the inverter</template>
-    <template #settings-footer><ActionButton label="Close" @click="panels = []" /></template>
-  </SlideoverStack>
+  <PageBlock>
+    <ActionButton label="Settings" look="outline" @click="openSettings" />
+    <SlideoverStack v-model:panels="panels">
+      <template #settings>The limit of the inverter</template>
+      <template #settings-footer><ActionButton label="Close" @click="panels = []" /></template>
+    </SlideoverStack>
+  </PageBlock>
 </template>
 ```
 
