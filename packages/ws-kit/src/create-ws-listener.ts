@@ -54,8 +54,8 @@ function listen(server: Server, host: string, port: number): Promise<number> {
 }
 
 /**
- * The configured `publicUrl`. Only an `http:` or `https:` URL has an origin to compare with: without
- * a scheme, `host:port` still parses and its origin is the string `null` (33 §2).
+ * The configured `publicUrl`. Only an `http:` or `https:` URL has an origin to redirect to: without
+ * a scheme, `host:port` still parses and its origin is the string `null` (33 §8).
  */
 function parsePublicUrl(text: string): URL {
   const url = new URL(text);
@@ -74,9 +74,7 @@ function parsePublicUrl(text: string): URL {
 export function createWsListener(options: WsListenerOptions, deps?: WsListenerDeps): WsListener {
   const { apiId, extensions, clock, log } = options;
   const { host, port: wanted, tls } = options.listen;
-  const scheme = tls === undefined ? 'http' : 'https';
-  const configured =
-    options.publicUrl === undefined ? undefined : parsePublicUrl(options.publicUrl);
+  const publicUrl = options.publicUrl === undefined ? undefined : parsePublicUrl(options.publicUrl);
   const forwarded = createForwarding(options.trustedProxies ?? [], tls !== undefined);
   const routes = createRoutes(extensions);
   const { sessions, uploads } = createHost(options);
@@ -114,12 +112,13 @@ export function createWsListener(options: WsListenerOptions, deps?: WsListenerDe
       log.error('listener failed', error);
     });
     // no connection is handled before these: nothing has been awaited since `listening`
-    const publicUrl = configured ?? new URL(`${scheme}://${hostname()}:${String(port)}`);
-    const shared = { publicUrl, forwarded, clock, log };
+    const shared = { forwarded, clock, log };
     created.on(
       'request',
       createRequestHandler({
         ...shared,
+        publicUrl,
+        defaultHost: publicUrl?.host ?? `${hostname()}:${String(port)}`,
         routes,
         uploads,
         maxBodyBytes: maxMessageBytes,
