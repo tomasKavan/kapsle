@@ -232,7 +232,7 @@ export function context(): Context {
     throw new Error('not part of this fake');
   };
   const ctx: ExtensionContext = {
-    api: { id: apiId('ws'), publicUrl: 'http://127.0.0.1:8401' },
+    api: { id: apiId('ws'), publicUrl: 'http://127.0.0.1:8401', extensions: ['l10n'] },
     plugins: new FakePluginRegistry(),
     log: new FakeLogger(),
     kv: kvClient(fakeContext().messaging),

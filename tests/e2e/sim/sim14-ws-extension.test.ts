@@ -29,6 +29,7 @@ e2e(config, (test) => {
         const contexts = createExtensionContexts({
           apiId: apiId('ws'),
           publicUrl: 'http://127.0.0.1:8401',
+          extensions: ['fixture'],
           messaging,
           plugins: new FakePluginRegistry(),
           clock: new SystemClock(),

@@ -6,6 +6,7 @@ import { createKit, driverId, type Value } from '@kapsle/module-sdk';
 import { fakeContext, FakePluginRegistry } from '@kapsle/module-sdk/testing';
 import {
   ws,
+  type ExtensionContext,
   type ExtensionContexts,
   type ExtensionContextsOptions,
   type WsExtension,
@@ -69,7 +70,7 @@ function recordingKit() {
 
 type FixtureDescriptor = WsExtensionDescriptor<{ readonly name: string }>;
 
-function fixture(create: () => WsExtension = () => ({})): FixtureDescriptor {
+function fixture(create: (ctx: ExtensionContext) => WsExtension = () => ({})): FixtureDescriptor {
   return {
     meta: { label: { en: 'Fixture' } },
     config: Values.struct({ name: Values.string({ default: 'unnamed' }) }),
@@ -323,6 +324,25 @@ describe('the api `ws`', () => {
     const [options] = api.listeners;
     expect(options?.extensions.map((e) => e.id)).toEqual(['second', 'first']);
     expect(options?.contexts).toBe(api.contexts[0]);
+  });
+
+  it('[33 §13] each extension sees the list of the config, in its order', async () => {
+    const seen: (readonly string[])[] = [];
+    const reads = fixture(({ api }) => {
+      seen.push([...api.extensions]);
+      return {};
+    });
+    const api = await make(
+      { extensions: [{ use: 'second' }, { use: 'first' }] },
+      { first: reads, second: reads },
+    );
+
+    await api.configure();
+
+    expect(seen).toEqual([
+      ['second', 'first'],
+      ['second', 'first'],
+    ]);
   });
 
   it('[33 §7] each extension gets its own config, decoded', async () => {

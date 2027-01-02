@@ -79,6 +79,7 @@ export interface ExtensionContext extends DriverAccess {
     readonly api: {
         readonly id: ApiId;
         readonly publicUrl: string;
+        readonly extensions: readonly string[];
     };
     introspection(): ReadonlyMap<DriverId, DriverKitIntrospection>;
     readonly kv: KvClient;
@@ -101,6 +102,7 @@ export interface ExtensionContextsOptions {
     readonly apiId: ApiId;
     // (undocumented)
     readonly clock: Clock;
+    readonly extensions: readonly string[];
     // (undocumented)
     readonly log: Logger;
     readonly messaging: MessagingHandle;

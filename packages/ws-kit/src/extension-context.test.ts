@@ -48,6 +48,7 @@ describe('create', () => {
     const contexts = createExtensionContexts({
       apiId: apiId('ws'),
       publicUrl: PUBLIC_URL,
+      extensions: ['a'],
       messaging,
       plugins,
       clock,
@@ -83,10 +84,31 @@ describe('create', () => {
     expect(made).toHaveLength(1);
     expect(made[0]?.config).toEqual({ name: 'given' });
     const ctx = made[0]?.ctx;
-    expect(ctx?.api).toEqual({ id: 'ws', publicUrl: PUBLIC_URL });
+    expect(ctx?.api).toEqual({ id: 'ws', publicUrl: PUBLIC_URL, extensions: ['a'] });
     expect(ctx?.plugins).toBe(plugins);
     ctx?.log.warn('from the extension');
     expect(logged(log, 'from the extension')).toBe(true);
+  });
+
+  it('[33 §13] api.extensions has every id of the list, in its order, already in `create`', () => {
+    const seen: (readonly [string, readonly string[]])[] = [];
+    const reads = (id: string) => ({
+      id,
+      create: ({ api }: ExtensionContext): WsExtension => {
+        // a copy: what it has now, before the next ones are created
+        seen.push([id, [...api.extensions]]);
+        return {};
+      },
+    });
+
+    extensionRig({}, [reads('c'), reads('a'), reads('b')]);
+
+    const list = ['c', 'a', 'b'];
+    expect(seen).toEqual([
+      ['c', list],
+      ['a', list],
+      ['b', list],
+    ]);
   });
 });
 

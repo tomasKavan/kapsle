@@ -16,7 +16,12 @@ import type { Session } from './session.js';
  * clients see, without the hooks.
  */
 export interface ExtensionContext extends DriverAccess {
-  readonly api: { readonly id: ApiId; readonly publicUrl: string };
+  readonly api: {
+    readonly id: ApiId;
+    readonly publicUrl: string;
+    /** The id of every extension in the api's list, in its order, this one included. */
+    readonly extensions: readonly string[];
+  };
   /** The api process's own (04 §6.2). */
   readonly plugins: PluginRegistry;
   /** Every relayed driver whose introspection has come, without what clients do not see. */

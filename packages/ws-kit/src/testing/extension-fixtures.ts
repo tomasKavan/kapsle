@@ -77,6 +77,7 @@ export function extensionRig<K extends string>(
   const contexts = createExtensionContexts({
     apiId: apiId('ws'),
     publicUrl: PUBLIC_URL,
+    extensions: specs.map(({ id }) => id),
     messaging,
     plugins,
     clock,

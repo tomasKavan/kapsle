@@ -6,7 +6,7 @@ import { choosePlugins } from './choose-plugins.js';
 import { createClientData } from './client-data.js';
 import { contentType } from './content-type.js';
 import type { InspectorControl } from './inspector-control.js';
-import { loadPlugins } from './load-plugins.js';
+import { loadPlugins, type LoadedPlugin } from './load-plugins.js';
 import { findPluginFiles } from './plugin-files.js';
 import type { ListedApp, PluginEntry, PluginList } from './plugin-list.js';
 import { shortHash } from './short-hash.js';
@@ -34,6 +34,11 @@ function pathOf(req: Request): string | undefined {
   } catch {
     return undefined;
   }
+}
+
+/** An `inspector-extension` needs its ws-extension in the api (34-02-03 §7). */
+function hasItsExtension({ subject }: LoadedPlugin, extensions: readonly string[]): boolean {
+  return subject.kind !== 'inspector-extension' || extensions.includes(subject.for);
 }
 
 /**
@@ -115,7 +120,11 @@ export function createInspector(ctx: ExtensionContext): WsExtension {
     async configure() {
       const own = plugins.locate('ws-extension', 'inspector');
       const spa = await findSpaFiles(own.root);
-      const { used, conflicts } = choosePlugins(await loadPlugins(plugins, log), own, log);
+      // before the targets are compared: one that is left out is no conflict
+      const usable = (await loadPlugins(plugins, log)).filter((plugin) =>
+        hasItsExtension(plugin, ctx.api.extensions),
+      );
+      const { used, conflicts } = choosePlugins(usable, own, log);
       const { files, urlOf } = await findPluginFiles(used, log);
       const entries = used.map((plugin): PluginEntry => {
         const { id, package: name, version, meta, module, styles, subject } = plugin;
