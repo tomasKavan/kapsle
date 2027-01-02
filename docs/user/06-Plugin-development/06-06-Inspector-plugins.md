@@ -124,7 +124,7 @@ host.client.subscribe(`${host.instance.config.inverter}:power`, ({ value }) => {
 - `background` is optional. It runs when the Inspector starts, once for each instance, also when the app is not open. It returns its cleanup, which runs when the instance is removed or changed.
 - Call `useInspector()` in `setup`. The subscriptions of a view end when the view closes.
 - The Inspector shows the title above your view, so the view needs no `<h1>`.
-- While the connection to the node is lost, the Inspector disables the buttons and fields of your view.
+- While the connection to the node is lost, the Inspector disables the buttons and fields of your view. A banner at the top has **Retry**, which connects at once. `host.client.reconnect()` does nothing in a view or in `background`.
 - Nuxt UI components need no import. `UChart` and the `UEditor` components are not available.
 - Tailwind classes work, with the colors of the Inspector, light and dark.
 - Put images next to the code: `new URL('./panel.svg', import.meta.url)`. Load nothing from the internet.

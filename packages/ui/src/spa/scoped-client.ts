@@ -2,7 +2,10 @@ import type { KapsleClient } from '@kapsle/client';
 
 /** The one session as a view or a `background` gets it. */
 export interface ScopedClient {
-  /** Its `close` is `end`: a module cannot close the session of the others. */
+  /**
+   * Its `close` is `end`: a module cannot close the session of the others. Its `reconnect` does
+   * nothing: when to connect is the host's (34-02-03 §5).
+   */
   readonly client: KapsleClient;
   /** Ends the subscriptions and state listeners made through `client`, and no others. */
   end(): void;
@@ -40,6 +43,7 @@ export function scopeClient(session: KapsleClient): ScopedClient {
       call: (address, payload, opts) => session.call(address, payload, opts),
       subscribe: (address, on) => keep(() => session.subscribe(address, on)),
       onState: (fn) => keep(() => session.onState(fn)),
+      reconnect: () => undefined,
       close: end,
     },
     end,

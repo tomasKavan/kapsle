@@ -4,8 +4,8 @@ import type { ShownBanner } from './shown-banner.js';
 
 defineProps<{
   banner: ShownBanner;
-  /** Without it an action of the page is disabled; a link of the host is not. */
-  isLive: boolean;
+  /** Without it a `run` action is disabled; a link is not. */
+  canRun: boolean;
 }>();
 </script>
 
@@ -33,7 +33,7 @@ defineProps<{
         color="neutral"
         variant="outline"
         size="xs"
-        :disabled="!isLive"
+        :disabled="!canRun"
         v-bind="banner.action.icon === undefined ? {} : { icon: banner.action.icon }"
         @click="banner.action.run()"
       >

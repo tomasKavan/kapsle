@@ -53,10 +53,16 @@ export function createFrameContent(sources: FrameSources): () => FrameContent {
   const shown = (action: PageAction): ShownAction => ({ ...action, label: t(action.label) });
 
   const ofHost = (banner: HostBanner): ShownBanner => {
-    const { tone, text } = banner;
-    if (banner.kind === 'connection') return { tone, text: t(text) };
-    const { label, to } = banner.action;
-    return { tone, text: t(text), action: { kind: 'link', label: t(label), to } };
+    const shownText = { tone: banner.tone, text: t(banner.text) };
+    if (banner.kind === 'no-auth') {
+      const { label, to } = banner.action;
+      return { ...shownText, action: { kind: 'link', label: t(label), to } };
+    }
+    if (banner.action === undefined) return shownText;
+    return {
+      ...shownText,
+      action: { ...banner.action, kind: 'run', label: t(banner.action.label) },
+    };
   };
   const ofPage = ({ tone, text, action }: Parameters<PageHost['banner']>[0]): ShownBanner => ({
     tone,

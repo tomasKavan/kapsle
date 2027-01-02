@@ -14,7 +14,11 @@ interface BannerText {
 
 /** The banner of the host, on every screen (34-02-01 §7). */
 export type HostBanner =
-  | (BannerText & { readonly kind: 'connection' })
+  | (BannerText & {
+      readonly kind: 'connection';
+      /** Retry. None with a `closed` client, which does not connect again. */
+      readonly action?: { readonly label: LocalizedText; run(): void };
+    })
   | (BannerText & {
       readonly kind: 'no-auth';
       /** `to` is a path of the router. */
@@ -27,15 +31,10 @@ export interface HostBanners {
   stop(): void;
 }
 
-const RECONNECTING: HostBanner = {
-  kind: 'connection',
-  tone: 'warning',
-  text: { en: 'Disconnected from the node. Connecting again…' },
-};
 const CLOSED: HostBanner = {
   kind: 'connection',
   tone: 'error',
-  text: { en: 'Disconnected from the node' },
+  text: { en: 'Connection lost' },
 };
 const NO_AUTH: HostBanner = {
   kind: 'no-auth',
@@ -50,13 +49,26 @@ const isNoUser = (error: unknown): boolean =>
   error.error.kind === 'inspector' &&
   error.error.code === 'no-user';
 
-function connectionBanner(state: ClientState): HostBanner | undefined {
+function connectionBanner(
+  state: ClientState,
+  client: Pick<KapsleClient, 'reconnect'>,
+): HostBanner | undefined {
   switch (state) {
     case 'connecting':
     case 'open':
       return undefined;
     case 'reconnecting':
-      return RECONNECTING;
+      return {
+        kind: 'connection',
+        tone: 'warning',
+        text: { en: 'Connection lost · reconnecting' },
+        action: {
+          label: { en: 'Retry' },
+          run: () => {
+            client.reconnect();
+          },
+        },
+      };
     case 'closed':
       return CLOSED;
   }
@@ -67,7 +79,7 @@ function connectionBanner(state: ClientState): HostBanner | undefined {
  * server hello it GETs `$ext.inspector.user`: only the refusal `no-user` means no auth (34 §5).
  */
 export function createHostBanners(
-  client: Pick<KapsleClient, 'state' | 'onState' | 'get'>,
+  client: Pick<KapsleClient, 'state' | 'onState' | 'get' | 'reconnect'>,
 ): HostBanners {
   const banner = shallowRef<HostBanner>();
   /** Counts the states, so an answer of an earlier session is known. */
@@ -83,7 +95,7 @@ export function createHostBanners(
   };
   const enter = (state: ClientState): void => {
     current += 1;
-    banner.value = connectionBanner(state);
+    banner.value = connectionBanner(state, client);
     if (state === 'open') void ask();
   };
 

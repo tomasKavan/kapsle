@@ -217,6 +217,38 @@ describe('[33 §13.1] FakeKapsleClient', () => {
     expect(di.events).toHaveLength(1);
   });
 
+  it('[33 §13.1] counts each reconnect() in every state, and not as a request', () => {
+    const client = new FakeKapsleClient();
+    expect(client.reconnects).toBe(0);
+
+    client.reconnect();
+    expect(client.reconnects).toBe(1);
+    client.drop();
+    client.reconnect();
+    client.reconnect();
+    expect(client.reconnects).toBe(3);
+    client.close();
+    client.reconnect();
+
+    expect(client.reconnects).toBe(4);
+    expect(client.requests).toEqual([]);
+  });
+
+  it('[33 §13.1] reconnect() does not open it after drop(); restore() does', async () => {
+    const client = new FakeKapsleClient();
+    client.drop();
+    const states: ClientState[] = [];
+    client.onState((s) => states.push(s));
+
+    client.reconnect();
+    await flush();
+    expect(client.state).toBe('reconnecting');
+    expect(states).toEqual([]);
+
+    client.restore();
+    expect(client.state).toBe('open');
+  });
+
   it('[33 §13.1] logs all five ops and lists the live subscriptions', async () => {
     const client = new FakeKapsleClient();
     client.answer(RO, 'get', false);
