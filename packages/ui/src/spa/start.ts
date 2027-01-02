@@ -6,7 +6,7 @@ import type { AppInstances } from '../app-instance.js';
 import type { PluginList } from '../plugin-list.js';
 import { createAppBackgrounds } from './app-backgrounds.js';
 import { appsOf } from './apps-of.js';
-import { createAccess } from './can.js';
+import { createAccess, type Access } from './can.js';
 import { conflictNotices } from './conflict-notices.js';
 import { createExtensionHooks } from './extension-hooks.js';
 import { createAppHosts, createExtensionHost, type AppHosts, type AppHostsDeps } from './host.js';
@@ -24,6 +24,7 @@ export interface Inspector {
   readonly client: KapsleClient;
   readonly modules: PluginModules;
   readonly hosts: AppHosts;
+  readonly access: Access;
   /** `$ext.inspector.shared.apps`, followed. `undefined` until it came; `{}` when it is `null`. */
   readonly instances: Readonly<ShallowRef<AppInstances | undefined>>;
   /** Cleans up every `background` and closes the session. */
@@ -102,6 +103,7 @@ export async function startInspector(deps: StartDeps): Promise<Inspector> {
     client,
     modules,
     hosts,
+    access,
     instances,
     stop: () => {
       unsubscribe();

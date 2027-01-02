@@ -19,6 +19,8 @@ import { EndpointTable } from './endpoint-table.js';
 export interface Access {
   /** Reactive: a render or a `computed` that calls it runs again when the answer may differ. */
   readonly can: InspectorHost['can'];
+  /** Reactive too. The ids of the relayed drivers of this type, in the order of `$links`. */
+  driversOf(driverTypeName: string): readonly string[];
   stop(): void;
 }
 
@@ -104,6 +106,9 @@ export function createAccess(client: KapsleClient): Access {
       const followed = drivers.value.get(address.slice(0, colon));
       // without `acl` a device has no `privilege`, so no mark is enforced
       return followed === undefined || followed.table?.has(tail) === true;
+    },
+    driversOf(driverTypeName) {
+      throw new Error(`NotImplemented: driversOf ${driverTypeName}`);
     },
     stop() {
       unlink();

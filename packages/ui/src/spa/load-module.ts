@@ -4,6 +4,7 @@ import type {
   InspectorDriverModule,
   InspectorExtensionModule,
 } from '@kapsle/ui-sdk';
+import { shallowRef, type ShallowRef } from 'vue';
 import { z } from 'zod';
 
 import type { PluginEntry, PluginList, Target } from '../plugin-list.js';
@@ -34,6 +35,8 @@ export type ConfigTarget = Omit<Extract<Target, { readonly kind: 'inspector-conf
  * here rejects.
  */
 export interface PluginModules {
+  /** The ids of the apps that failed so far. A failure makes a new set. */
+  readonly failedApps: Readonly<ShallowRef<ReadonlySet<string>>>;
   app(plugin: AppEntry): Promise<LoadedApp>;
   /**
    * The view of a driver type: of the plugin for it, else of the one for `*`. One that fails gives
@@ -128,6 +131,8 @@ export function createPluginModules(
     plugins.find((plugin) => plugin.kind === 'inspector-driver' && plugin.for === target);
 
   return {
+    // TODO(#673): NotImplemented, it stays empty
+    failedApps: shallowRef<ReadonlySet<string>>(new Set()),
     app: loadApp,
     driver: async (driverTypeName) => {
       const own = driverFor(driverTypeName);
