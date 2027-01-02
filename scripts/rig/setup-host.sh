@@ -213,6 +213,14 @@ ok() { # ok <text> <command…>
   local text=$1; shift
   if "$@" >/dev/null 2>&1; then printf '  ok    %s\n' "$text"; else printf '  FAIL  %s\n' "$text"; FAILED=1; fi
 }
+# The SSD is optional. Once set up, it must be mounted: otherwise runs fill the SD card unnoticed.
+work_folder() {
+  if grep -q '^LABEL=rigwork' "$ROOT/etc/fstab"; then
+    ok 'work folder is on the SSD' mountpoint -q "$WORK"
+  else
+    printf '  note  %s\n' 'work folder is on the SD card, no SSD set up'
+  fi
+}
 dut() { sudo -u "$RIG_USER" ssh -o BatchMode=yes "$@"; } # dut <address> <command>
 # The driver adds the gpiochip only when the chip answers.
 relay_chip() { compgen -G "$ROOT/sys/bus/i2c/devices/1-00$1/gpiochip*"; }
@@ -236,7 +244,7 @@ check() {
   ok 'firewall loaded' nft list table inet rig
   ok 'routing on' grep -qx 1 "$ROOT/proc/sys/net/ipv4/ip_forward"
   ok 'node 24 or newer' node_24
-  ok 'work folder is not the SD card' mountpoint -q "$WORK"
+  work_folder
   ok 'runner service' bash -c 'systemctl is-active --quiet "actions.runner.*"'
 
   check_dut MC.02 "$net.2" "$net.1" "$gw"
