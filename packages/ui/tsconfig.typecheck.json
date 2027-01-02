@@ -1,8 +1,18 @@
 {
-  // For eslint: the browser code with its tests, which use the Node types.
+  // For eslint: the browser code with its tests, which use the Node types. CI lints without a build,
+  // so our packages resolve to their source, the same as the alias in vitest.config.ts.
   "extends": "./tsconfig.spa.json",
   "compilerOptions": {
-    "types": ["node"]
+    "types": ["node"],
+    "paths": {
+      "@kapsle/client": ["../client/src/index.ts"],
+      "@kapsle/client/testing": ["../client/src/testing/index.ts"],
+      "@kapsle/module-sdk": ["../module-sdk/src/index.ts"],
+      "@kapsle/module-sdk/testing": ["../module-sdk/src/testing/index.ts"],
+      "@kapsle/ui-sdk": ["../ui-sdk/src/index.ts"],
+      "@kapsle/ui-sdk/descriptor": ["../ui-sdk/src/descriptor.ts"],
+      "@kapsle/ui-sdk/testing": ["../ui-sdk/src/testing/index.ts"]
+    }
   },
   "exclude": []
 }

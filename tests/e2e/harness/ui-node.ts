@@ -1,9 +1,11 @@
 /** A real daemon that serves the Inspector, over a simulated unit with relays (basics/03 §2.3). */
-import { mkdir, writeFile } from 'node:fs/promises';
+import { cp, mkdir, readFile, symlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 import type { SimUnit } from '@kapsle/simulator';
 import { expect, onTestFinished, vi } from 'vitest';
+import { z } from 'zod';
 
 import { createE2eContext, type E2eContext } from './context.js';
 import type { E2eConfig } from './define.js';
@@ -23,6 +25,11 @@ const BUILT_INS = [
   '@kapsle/ui',
   '@kapsle/unipi',
 ];
+
+/** Each directory is a package of Inspector plugins (basics/03 §2.1). */
+const PLUGINS = fileURLToPath(new URL('../ui/plugins/', import.meta.url));
+const packageJson = z.looseObject({ name: z.string() });
+const GENERATION = 'gen-0001';
 
 const HOST = '127.0.0.1';
 const UNIT = 1;
@@ -46,12 +53,21 @@ export interface UiNode {
   readonly sim: NodeSim;
 }
 
+/** What a node has beside the api and the driver. */
+export interface UiNodeOptions {
+  /** Directories of `tests/e2e/ui/plugins/`, installed as packages of the user. */
+  readonly plugins?: readonly string[];
+}
+
 /**
  * Starts a daemon with the api `ws`, its extension `inspector` and the driver `ext1`, on a free port
  * and in directories of its own. Resolves once the relays can be read. All of it is gone after the
  * test.
  */
-export async function startNode(config: E2eConfig): Promise<UiNode> {
+export async function startNode(
+  config: E2eConfig,
+  { plugins = [] }: UiNodeOptions = {},
+): Promise<UiNode> {
   const ctx = await createE2eContext();
   // first, so that it runs last
   onTestFinished(() => ctx.dispose());
@@ -83,6 +99,7 @@ export async function startNode(config: E2eConfig): Promise<UiNode> {
       },
     },
   });
+  await installPlugins(ctx, plugins);
   await runNode(ctx, config, () => untilUp(port));
 
   const unit = sim.unit(UNIT);
@@ -163,6 +180,20 @@ async function untilSetup(port: number): Promise<void> {
     },
     { timeout: START_DEADLINE_MS, interval: 50 },
   );
+}
+
+/** Copies them into the user root, a generation that `current` links to (04 §9.1, §9.2). */
+async function installPlugins(ctx: E2eContext, plugins: readonly string[]): Promise<void> {
+  if (plugins.length === 0) return;
+  const root = path.join(ctx.env.KAPSLE_HOME, 'state', 'plugins');
+  for (const plugin of plugins) {
+    const from = path.join(PLUGINS, plugin);
+    const { name } = packageJson.parse(
+      JSON.parse(await readFile(path.join(from, 'package.json'), 'utf8')),
+    );
+    await cp(from, path.join(root, GENERATION, 'node_modules', name), { recursive: true });
+  }
+  await symlink(GENERATION, path.join(root, 'current'));
 }
 
 async function untilUp(port: number): Promise<void> {

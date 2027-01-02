@@ -1,0 +1,26 @@
+{
+  "name": "@acme/kapsle-solar",
+  "version": "1.4.0",
+  "private": true,
+  "type": "module",
+  "kapsle": {
+    "manifest": 2,
+    "namespaces": [
+      "acme"
+    ],
+    "contributes": [
+      {
+        "kind": "inspector-app",
+        "id": "acme.solar-board",
+        "path": "./lib/plugin.js",
+        "export": "solarBoard"
+      },
+      {
+        "kind": "inspector-app",
+        "id": "acme.status",
+        "path": "./lib/plugin.js",
+        "export": "status"
+      }
+    ]
+  }
+}

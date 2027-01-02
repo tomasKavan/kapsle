@@ -4,12 +4,18 @@ import { afterAll, TestRunner } from 'vitest';
 import { openPage, type PageTarget } from './browser-case.js';
 import { closeBrowsers, PROFILES, type BrowserProfile } from './browser-profile.js';
 import { e2e, type E2eConfig, type E2eTest } from './define.js';
-import { startNode, startSetupNode, type SetupNode, type UiNode } from './ui-node.js';
+import {
+  startNode,
+  startSetupNode,
+  type SetupNode,
+  type UiNode,
+  type UiNodeOptions,
+} from './ui-node.js';
 
 /** What a browser test works with (basics/03 §2.3). Call all of it inside a test. */
 export interface UiPlatform {
   /** A real daemon over a simulated unit; see {@link startNode}. */
-  startNode(config: E2eConfig): Promise<UiNode>;
+  startNode(config: E2eConfig, options?: UiNodeOptions): Promise<UiNode>;
   /** A real daemon without a ws api; see {@link startSetupNode}. */
   startSetupNode(config: E2eConfig, enabled: 'auto' | 'always'): Promise<SetupNode>;
   /**

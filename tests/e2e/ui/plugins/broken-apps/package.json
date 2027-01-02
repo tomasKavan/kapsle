@@ -1,0 +1,32 @@
+{
+  "name": "@broken/kapsle-apps",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "kapsle": {
+    "manifest": 2,
+    "namespaces": [
+      "broken"
+    ],
+    "contributes": [
+      {
+        "kind": "inspector-app",
+        "id": "broken.wrong-export",
+        "path": "./lib/plugin.js",
+        "export": "wrongExport"
+      },
+      {
+        "kind": "inspector-app",
+        "id": "broken.no-import",
+        "path": "./lib/plugin.js",
+        "export": "noImport"
+      },
+      {
+        "kind": "inspector-app",
+        "id": "broken.noisy",
+        "path": "./lib/plugin.js",
+        "export": "noisy"
+      }
+    ]
+  }
+}
