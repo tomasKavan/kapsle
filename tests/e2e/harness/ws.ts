@@ -2,7 +2,6 @@
 import { execFile } from 'node:child_process';
 import { request as httpRequest, type IncomingHttpHeaders } from 'node:http';
 import { request as httpsRequest } from 'node:https';
-import { createServer } from 'node:net';
 import path from 'node:path';
 import { promisify } from 'node:util';
 
@@ -17,6 +16,8 @@ import {
 } from '@kapsle/ws-kit';
 import { onTestFinished } from 'vitest';
 import WebSocket, { type ClientOptions } from 'ws';
+
+import { freePortIn } from './free-port.js';
 
 /** What a test sets; the rest is a plain listener on a free loopback port, with mDNS off. */
 export type ListenerSetup = Partial<Omit<WsListenerOptions, 'extensions' | 'clock' | 'log'>> & {
@@ -70,14 +71,12 @@ export async function certificate(dir: string): Promise<TlsFiles> {
   return { certFile, keyFile };
 }
 
-/** A port that was free a moment ago. */
-export async function freePort(): Promise<number> {
-  const server = createServer();
-  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
-  const address = server.address();
-  await new Promise((resolve) => server.close(resolve));
-  if (address === null || typeof address === 'string') throw new Error('no port');
-  return address.port;
+/**
+ * A port where nobody listens, kept for this test until it ends. Call it before the server starts;
+ * see {@link freePortIn}.
+ */
+export function freePort(): Promise<number> {
+  return freePortIn();
 }
 
 /** What arrived, in order, for the test to await. */
