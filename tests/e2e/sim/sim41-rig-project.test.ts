@@ -1,13 +1,13 @@
 /** The project `e2e-rig`, in a copy of the workspace: it has rig files of its own. */
-import { cp, mkdir, readdir, readFile, symlink, writeFile } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 
 import { expect } from 'vitest';
 import { z } from 'zod';
 
 import { e2e, makeConfig } from '../harness/define.js';
 import { cleanEnv, sh, tryRun } from '../harness/shell.js';
+import { EMPTY_TEST, REPO, selectedBy, TSC, workspace } from '../harness/workspace-copy.js';
 
 const config = makeConfig({
   id: 'rig-project',
@@ -18,71 +18,7 @@ const config = makeConfig({
 /** Each case starts Vitest or `tsc` a few times. A generous upper bound. */
 const TIMEOUT_MS = 120_000;
 
-const REPO = fileURLToPath(new URL('../../../', import.meta.url));
-const TSC = path.join(REPO, 'node_modules/typescript/bin/tsc');
-const VITEST = path.join(REPO, 'node_modules/vitest/vitest.mjs');
 const RIG_DIR = 'tests/e2e/rig';
-
-const COPIED = [
-  'package.json',
-  'tsconfig.base.json',
-  'vitest.config.ts',
-  'tests/e2e/tsconfig.json',
-  'tests/e2e/vitest.config.ts',
-  'tests/e2e/packages/vitest.config.ts',
-  'tests/e2e/rig/vitest.config.ts',
-  'tests/e2e/harness',
-];
-
-/** Links each entry of a directory of the repository, so that the copy can add its own. */
-async function linkEntries(root: string, dir: string): Promise<void> {
-  await mkdir(path.join(root, dir), { recursive: true });
-  const names = await readdir(path.join(REPO, dir));
-  await Promise.all(
-    names
-      // the cache of Vitest: the copy has its own results of the last run
-      .filter((name) => name !== '.vite')
-      .map((name) => symlink(path.join(REPO, dir, name), path.join(root, dir, name))),
-  );
-}
-
-/** The configuration of the repository, with `files` as its E2E tests. */
-async function workspace(dir: string, files: Readonly<Record<string, string>>): Promise<string> {
-  const root = path.join(dir, 'workspace');
-  await mkdir(root);
-  for (const file of COPIED) {
-    await cp(path.join(REPO, file), path.join(root, file), { recursive: true });
-  }
-  await linkEntries(root, 'node_modules');
-  await symlink(path.join(REPO, 'packages'), path.join(root, 'packages'));
-  for (const [file, text] of Object.entries(files)) {
-    await mkdir(path.dirname(path.join(root, file)), { recursive: true });
-    await writeFile(path.join(root, file), text);
-  }
-  return root;
-}
-
-const EMPTY_TEST = "import { test } from 'vitest';\ntest('empty', () => undefined);\n";
-
-const manifest = z.looseObject({ scripts: z.record(z.string(), z.string()) });
-const listed = z.array(z.looseObject({ file: z.string(), projectName: z.string() }));
-
-/** The files a script of `package.json` would run, by Vitest itself. */
-async function selectedBy(root: string, script: string) {
-  const { scripts } = manifest.parse(
-    JSON.parse(await readFile(path.join(root, 'package.json'), 'utf8')),
-  );
-  const [program, ...args] = (scripts[script] ?? '')
-    .split(' ')
-    .map((word) => word.replaceAll("'", ''));
-  expect(program, script).toBe('vitest');
-  const options = args.filter((arg) => arg !== 'run');
-  const json = path.join(root, `${script.replace(':', '-')}.json`);
-  await sh(process.execPath, [VITEST, 'list', '--filesOnly', `--json=${json}`, ...options], root);
-  return listed
-    .parse(JSON.parse(await readFile(json, 'utf8')))
-    .map(({ file, projectName }) => ({ file: path.relative(root, file), projectName }));
-}
 
 /** A rig file that writes when it starts and ends. */
 function logging(log: string, name: string, body: string): string {
