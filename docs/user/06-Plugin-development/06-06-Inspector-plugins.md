@@ -127,7 +127,7 @@ host.client.subscribe(`${host.instance.config.inverter}:power`, ({ value }) => {
 - Call `useInspector()` in `setup`. The subscriptions of a view end when the view closes.
 - The Inspector shows the title above your view, so the view needs no `<h1>`.
 - Wrap each view in `PageBlock`: the Inspector puts no padding around it.
-- While the connection to the node is lost, the Inspector disables the buttons and fields of your view. A banner at the top has **Retry**, which connects at once. `host.client.reconnect()` does nothing in a view or in `background`.
+- While the connection to the node is lost, the Inspector disables the buttons and fields of your view, also in the panels of §4.1, which the user can still close. A banner at the top has **Retry**, which connects at once. `host.client.reconnect()` does nothing in a view or in `background`.
 - Nuxt UI components need no import. `UChart` and the `UEditor` components are not available.
 - Tailwind classes work, with the colors of the Inspector, light and dark.
 - Put images next to the code: `new URL('./panel.svg', import.meta.url)`. Load nothing from the internet.
@@ -194,8 +194,8 @@ With them your view looks like the rest of the Inspector. Import them from `@kap
 | `KeyValue` | facts of one object. A slot named as the `key` replaces the value |
 | `ItemList` | `items` to open, each with `id`, `title` and optional `meta` and `state`. Emits `open` with the `id` |
 | `CodeBlock` | a `text`, such as JSON, with a copy button |
-| `ListDetail` | the slot `list`, and beside it the slot `detail` while the prop `detail`, its title, is set. On a phone the detail is a full page. Emits `close` |
-| `SlideoverStack` | panels from the right, at most two |
+| `ListDetail` | the slot `list`. While the prop `detail`, a title, is set, the slot `detail` opens in a panel from the right. Emits `close` |
+| `SlideoverStack` | panels from the right, at most two. On a phone each is a full page |
 
 A panel has an `id`. The slot `<id>` is its content, `<id>-footer` its buttons:
 
