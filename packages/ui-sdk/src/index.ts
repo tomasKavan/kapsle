@@ -36,3 +36,5 @@ export type { ProofEntry } from './proof-entry.js';
 export type { SettingItem } from './setting-item.js';
 export type { Tone } from './tone.js';
 export type { VueComponent } from './vue-component.js';
+export { provideInspector } from './provide-inspector.js';
+export { useInspector } from './use-inspector.js';

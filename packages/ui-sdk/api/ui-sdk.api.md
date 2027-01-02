@@ -230,6 +230,9 @@ export type ProofEntry = {
 export type ProofRequest = ProofNeed;
 
 // @public
+export function provideInspector(host: InspectorHost): void;
+
+// @public
 export interface SettingItem {
     apply(value: Value, host: ExtensionHost): void;
     // (undocumented)
@@ -243,6 +246,9 @@ export interface SettingItem {
 
 // @public
 export type Tone = 'primary' | 'success' | 'warning' | 'error' | 'info' | 'neutral';
+
+// @public
+export function useInspector<H extends InspectorHost = InspectorHost>(): H;
 
 export { Value }
 
