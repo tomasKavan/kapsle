@@ -79,8 +79,6 @@ watchEffect(() => {
 </script>
 
 <template>
-  <main class="min-h-dvh bg-muted p-5">
-    <RouterView v-if="shown.kind === 'view'" :key="shown.key" />
-    <MessagePage v-else :text="shown.text" />
-  </main>
+  <RouterView v-if="shown.kind === 'view'" :key="shown.key" />
+  <MessagePage v-else :text="shown.text" />
 </template>

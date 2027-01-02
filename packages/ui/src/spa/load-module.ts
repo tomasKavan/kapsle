@@ -117,11 +117,12 @@ export function createPluginModules(
       return undefined;
     });
 
+  const failedApps = shallowRef<ReadonlySet<string>>(new Set());
   const loadApp = oncePerPlugin(async (plugin: AppEntry): Promise<LoadedApp> => {
     const loaded = await load(plugin, moduleShapes.app);
-    return loaded.ok
-      ? { ok: true, plugin, module: loaded.module }
-      : { ok: false, plugin, error: errorText(loaded.error) };
+    if (loaded.ok) return { ok: true, plugin, module: loaded.module };
+    failedApps.value = new Set([...failedApps.value, plugin.id]);
+    return { ok: false, plugin, error: errorText(loaded.error) };
   });
   const loadDriver = loadOrNotice(moduleShapes.driver);
   const loadConfig = loadOrNotice(moduleShapes.config);
@@ -131,8 +132,7 @@ export function createPluginModules(
     plugins.find((plugin) => plugin.kind === 'inspector-driver' && plugin.for === target);
 
   return {
-    // TODO(#673): NotImplemented, it stays empty
-    failedApps: shallowRef<ReadonlySet<string>>(new Set()),
+    failedApps,
     app: loadApp,
     driver: async (driverTypeName) => {
       const own = driverFor(driverTypeName);

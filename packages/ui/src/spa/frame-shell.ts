@@ -1,7 +1,8 @@
 import type { LocalizedText } from '@kapsle/client';
-import type { ShallowRef } from 'vue';
+import { shallowRef, type ShallowRef } from 'vue';
 
-import type { PageStack } from './page-stack.js';
+import { createLogShell } from './log-shell.js';
+import { createPageStack, type PageStack } from './page-stack.js';
 import type { Shell } from './shell.js';
 import type { SpaLog } from './spa-log.js';
 
@@ -14,5 +15,15 @@ export interface FrameShell extends Shell {
 
 /** `notify`, `confirm` and `askProof` only go to the log, as in `createLogShell`. */
 export function createFrameShell(log: SpaLog): FrameShell {
-  throw new Error(`NotImplemented: createFrameShell over a ${typeof log}`);
+  const menuLabels = shallowRef<ReadonlyMap<string, LocalizedText>>(new Map());
+  const pages = createPageStack();
+  return {
+    ...createLogShell(log),
+    menuLabels,
+    page: pages.content,
+    setMenuLabel: (namespace, text) => {
+      menuLabels.value = new Map([...menuLabels.value, [namespace, text]]);
+    },
+    openPage: pages.open,
+  };
 }

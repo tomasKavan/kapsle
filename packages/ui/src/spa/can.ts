@@ -108,7 +108,9 @@ export function createAccess(client: KapsleClient): Access {
       return followed === undefined || followed.table?.has(tail) === true;
     },
     driversOf(driverTypeName) {
-      throw new Error(`NotImplemented: driversOf ${driverTypeName}`);
+      return [...(drivers.value ?? [])]
+        .filter(([, { table }]) => table?.driverTypeName === driverTypeName)
+        .map(([driver]) => driver);
     },
     stop() {
       unlink();

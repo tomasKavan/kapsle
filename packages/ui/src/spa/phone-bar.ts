@@ -15,5 +15,16 @@ export type PhoneBarEntry =
  * is always the last entry.
  */
 export function phoneBarOf(menu: readonly MenuGroup[]): readonly PhoneBarEntry[] {
-  throw new Error(`NotImplemented: phoneBarOf ${String(menu.length)} groups`);
+  const itemOf = (appId: string): readonly PhoneBarEntry[] =>
+    menu
+      .flatMap(({ items }) => items)
+      .filter(({ to }) => to === `/apps/${appId}`)
+      .map((item) => ({ kind: 'item', item }));
+  const apps = menu.filter(({ id }) => id === 'apps');
+
+  return [
+    ...['overview', 'drivers', 'config'].flatMap(itemOf),
+    ...(apps.length > 0 ? [{ kind: 'sheet', id: 'apps', groups: apps } as const] : itemOf('logs')),
+    { kind: 'sheet', id: 'more', groups: menu.filter(({ id }) => id !== 'main') },
+  ];
 }

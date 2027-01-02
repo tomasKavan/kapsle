@@ -19,7 +19,7 @@ function choose(next: ColorModeChoice): void {
 </script>
 
 <template>
-  <main class="min-h-dvh bg-muted p-5">
+  <div>
     <h1 class="mb-4 text-lg font-semibold">Kapsle</h1>
     <UFieldGroup>
       <UButton
@@ -34,5 +34,5 @@ function choose(next: ColorModeChoice): void {
         {{ label }}
       </UButton>
     </UFieldGroup>
-  </main>
+  </div>
 </template>
