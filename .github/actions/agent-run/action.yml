@@ -57,6 +57,12 @@ runs:
   steps:
     - uses: ./.github/actions/setup
 
+    # The roles that write or run browser tests (07-CI.md §4).
+    - name: Install the browsers
+      if: inputs.role == 'Tester' || inputs.role == 'Coder'
+      shell: bash
+      run: npx playwright install --with-deps chromium webkit
+
     # Outputs: bot-id, tools, effort, prompt, json-schema (empty: the answer is free text).
     - name: The App's git identity, and the tools and the prompt of the role
       id: prep
