@@ -1,5 +1,6 @@
 import type { KapsleClient } from '@kapsle/client';
 
+import { loggedClient } from './logged-client.js';
 import type { SpaLog } from './spa-log.js';
 
 /** The one session as a view or a `background` gets it. */
@@ -19,7 +20,8 @@ export interface ScopedClientDeps {
   readonly log: SpaLog;
 }
 
-export function scopeClient({ session }: ScopedClientDeps): ScopedClient {
+export function scopeClient({ session, log }: ScopedClientDeps): ScopedClient {
+  const logged = loggedClient(session, log);
   const open = new Set<() => void>();
   let ended = false;
 
@@ -49,8 +51,8 @@ export function scopeClient({ session }: ScopedClientDeps): ScopedClient {
       get: (address, opts) => session.get(address, opts),
       set: (address, payload, opts) => session.set(address, payload, opts),
       call: (address, payload, opts) => session.call(address, payload, opts),
-      subscribe: (address, on) => keep(() => session.subscribe(address, on)),
-      onState: (fn) => keep(() => session.onState(fn)),
+      subscribe: (address, on) => keep(() => logged.subscribe(address, on)),
+      onState: (fn) => keep(() => logged.onState(fn)),
       reconnect: () => undefined,
       close: end,
     },

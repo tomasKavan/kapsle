@@ -1,54 +1,25 @@
-import { PageBlock, provideInspector, type AppRoute } from '@kapsle/ui-sdk';
-import {
-  defineAsyncComponent,
-  defineComponent,
-  h,
-  onUnmounted,
-  shallowReactive,
-  type Component,
-} from 'vue';
+import type { AppRoute } from '@kapsle/ui-sdk';
+import { shallowReactive } from 'vue';
 import type { Router, RouteRecordRaw } from 'vue-router';
 
+import { appView, type AppViewDeps } from './app-view.js';
 import AppPage from './AppPage.vue';
 import { appsOf } from './apps-of.js';
 import { errorText } from './error-text.js';
 import type { ScopedHost } from './host.js';
-import { LOAD_DEADLINE_MS } from './load-deadline.js';
-import MessagePage from './MessagePage.vue';
 import type { MountedApp, MountedApps } from './mounted-apps.js';
 import { openApp, routesIn } from './routes.js';
+import type { SpaLog } from './spa-log.js';
 
-/** A view of an app: each time it is mounted it has a host of its own, which ends with it. */
-function viewOf(component: AppRoute['component'], openHost: () => ScopedHost): Component {
-  const View = defineAsyncComponent({
-    loader: component,
-    timeout: LOAD_DEADLINE_MS,
-    errorComponent: ({ error }: { readonly error: Error }) =>
-      h(PageBlock, null, () =>
-        h(MessagePage, { text: `This page failed to load: ${error.message}` }),
-      ),
-  });
-  return defineComponent({
-    setup() {
-      const scoped = openHost();
-      provideInspector(scoped.host);
-      onUnmounted(() => {
-        scoped.end();
-      });
-      return () => h(View);
-    },
-  });
-}
-
-function recordsOf(routes: readonly AppRoute[], openHost: () => ScopedHost): RouteRecordRaw[] {
+function recordsOf(routes: readonly AppRoute[], deps: AppViewDeps): RouteRecordRaw[] {
   return routes.map(({ path, name, component, children = [] }) => {
     // the router takes such a path from its root, outside the namespace
     if (path.startsWith('/')) throw new Error(`the route "${path}" is not relative`);
     return {
       path,
       ...(name === undefined ? {} : { name }),
-      component: viewOf(component, openHost),
-      children: recordsOf(children, openHost),
+      component: appView(component, deps),
+      children: recordsOf(children, deps),
     };
   });
 }
@@ -56,6 +27,7 @@ function recordsOf(routes: readonly AppRoute[], openHost: () => ScopedHost): Rou
 export function createMountedApps(
   router: Router,
   inspector: MountedApps['inspector'],
+  log: SpaLog,
 ): MountedApps {
   const mounted = shallowReactive(new Map<string, MountedApp>());
   const started = new Set<string>();
@@ -86,7 +58,11 @@ export function createMountedApps(
           component: AppPage,
           props: { apps },
           meta: { namespace },
-          children: recordsOf(routesIn(namespace, loaded.module.routes), () => openHost(namespace)),
+          children: recordsOf(routesIn(namespace, loaded.module.routes), {
+            package: app.package,
+            log,
+            openHost: () => openHost(namespace),
+          }),
         });
         mounted.set(namespace, { ok: true });
       } catch (error) {
