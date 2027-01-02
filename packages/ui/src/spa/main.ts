@@ -13,7 +13,7 @@ import { registerIcons } from './register-icons.js';
 
 // The content security policy has no `unsafe-eval` (34-02-03 §7), and zod tries `new Function` when
 // an object schema is made. So this runs before any module that has a schema is imported: our own
-// packages have some, so only `open-inspector` may import them.
+// packages have some, so nothing above may import them; below, `import()` does.
 z.config({ jitless: true });
 
 registerIcons();

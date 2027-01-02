@@ -9,6 +9,8 @@ import {
 
 import { panelButtons } from './panel-buttons.js';
 import { closePanel, type SlideoverPanels } from './slideover-panels.js';
+import { useIsLive } from './use-is-live.js';
+import { useText } from './use-text.js';
 
 /** The props of {@link SlideoverStack}. */
 export interface SlideoverStackProps {
@@ -29,7 +31,8 @@ function focusPanel(event: Event): void {
  * The slideovers of a view (34-02-01 §6): at the right, the second level over the first; on a phone
  * each is a full page. The back arrow and Escape close the upper level, the close button all.
  *
- * The slot `<id>` is the content of a panel, `<id>-footer` its buttons.
+ * The slot `<id>` is the content of a panel, `<id>-footer` its buttons. Without a connection the
+ * controls in both are disabled (34 §3).
  *
  * ```vue
  * <SlideoverStack v-model:panels="panels">
@@ -44,8 +47,14 @@ export const SlideoverStack: DefineSetupFnComponent<
   { 'update:panels': (panels: SlideoverPanels) => void },
   SlotsType<Record<string, () => VNode[]>>
 > = defineComponent(
-  (props: SlideoverStackProps, { slots, emit }) =>
-    () =>
+  (props: SlideoverStackProps, { slots, emit }) => {
+    const text = useText();
+    const isLive = useIsLive();
+    // a panel is drawn in `body`, outside the fieldset of the frame
+    const controls = (content: VNode[] | undefined): VNode =>
+      h('fieldset', { class: 'contents', disabled: !isLive.value }, content);
+
+    return () =>
       props.panels.map(({ id, title }, i) => {
         const level = i === 0 ? 1 : 2;
         const close = (): void => {
@@ -79,12 +88,14 @@ export const SlideoverStack: DefineSetupFnComponent<
                 onClose: () => {
                   emit('update:panels', []);
                 },
+                text,
               }),
-            body: () => slots[id]?.(),
-            ...(footer === undefined ? {} : { footer: () => footer() }),
+            body: () => controls(slots[id]?.()),
+            ...(footer === undefined ? {} : { footer: () => controls(footer()) }),
           },
         );
-      }),
+      });
+  },
   {
     name: 'SlideoverStack',
     props: { panels: { required: true } },

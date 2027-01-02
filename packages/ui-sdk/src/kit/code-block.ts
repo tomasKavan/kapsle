@@ -2,6 +2,7 @@ import { defineComponent, h, ref, useTemplateRef, watch, type DefineSetupFnCompo
 
 import { ActionButton } from './action-button.js';
 import { copyText } from './copy-text.js';
+import { useText } from './use-text.js';
 
 /** The props of {@link CodeBlock}. */
 export interface CodeBlockProps {
@@ -12,6 +13,7 @@ export interface CodeBlockProps {
 /** JSON or a message, read-only, with a button that copies it (34-02-02 §9.4). */
 export const CodeBlock: DefineSetupFnComponent<CodeBlockProps> = defineComponent(
   (props: CodeBlockProps) => {
+    const text = useText();
     const shown = useTemplateRef<HTMLElement>('shown');
     const isCopied = ref(false);
     const reset = (): void => {
@@ -37,7 +39,7 @@ export const CodeBlock: DefineSetupFnComponent<CodeBlockProps> = defineComponent
           look: 'ghost',
           size: 'xs',
           iconOnly: true,
-          label: isCopied.value ? 'Copied' : 'Copy',
+          label: text(isCopied.value ? { en: 'Copied' } : { en: 'Copy' }),
           icon: isCopied.value ? 'check' : 'copy',
           onClick: () => void copy(),
           // the next time it is a button to copy again

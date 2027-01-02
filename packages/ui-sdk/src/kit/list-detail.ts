@@ -1,6 +1,6 @@
 import { defineComponent, h, type DefineSetupFnComponent, type SlotsType, type VNode } from 'vue';
 
-import { panelButtons } from './panel-buttons.js';
+import { SlideoverStack } from './slideover-stack.js';
 
 /** The props of {@link ListDetail}. */
 export interface ListDetailProps {
@@ -9,8 +9,8 @@ export interface ListDetailProps {
 }
 
 /**
- * A list and the detail of one item (34-02-01 §6): beside the list, which stays in use; on a phone
- * a full page with a back arrow.
+ * A list and the detail of one item (34-02-01 §6): a slideover beside the list; on a phone a full
+ * page with a back arrow. For a detail that opens a second level use `SlideoverStack`.
  *
  * ```vue
  * <ListDetail :detail="device?.name" @close="nav.to('')">
@@ -25,35 +25,21 @@ export const ListDetail: DefineSetupFnComponent<
   SlotsType<{ list?: () => VNode[]; detail?: () => VNode[] }>
 > = defineComponent(
   (props: ListDetailProps, { slots, emit }) =>
-    () => {
-      const isOpen = props.detail !== undefined;
-      const close = (): void => {
-        emit('close');
-      };
-      return h('div', { class: 'flex items-start' }, [
-        h('div', { class: ['min-w-0 flex-1', isOpen && 'max-md:hidden'] }, slots['list']?.()),
-        isOpen
-          ? h(
-              'section',
-              {
-                'aria-label': props.detail,
-                class: 'min-w-0 flex-1 border-default md:self-stretch md:border-s',
-              },
-              [
-                h('div', { class: 'flex min-h-13 items-center gap-2 px-4' }, [
-                  h(
-                    'h2',
-                    { class: 'min-w-0 flex-1 truncate text-base font-semibold' },
-                    props.detail,
-                  ),
-                  ...panelButtons({ back: 'phone', onBack: close, onClose: close }),
-                ]),
-                h('div', { class: 'p-4' }, slots['detail']?.()),
-              ],
-            )
-          : undefined,
-      ]);
-    },
+    () =>
+      h('div', [
+        slots['list']?.(),
+        h(
+          SlideoverStack,
+          {
+            panels: props.detail === undefined ? [] : [{ id: 'detail', title: props.detail }],
+            // its only level: each change closes it
+            'onUpdate:panels': () => {
+              emit('close');
+            },
+          },
+          { detail: () => slots['detail']?.() ?? [] },
+        ),
+      ]),
   {
     name: 'ListDetail',
     props: { detail: {} },
