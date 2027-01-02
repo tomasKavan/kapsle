@@ -1,4 +1,4 @@
-import { provideInspector, type AppRoute } from '@kapsle/ui-sdk';
+import { PageBlock, provideInspector, type AppRoute } from '@kapsle/ui-sdk';
 import {
   defineAsyncComponent,
   defineComponent,
@@ -24,7 +24,9 @@ function viewOf(component: AppRoute['component'], openHost: () => ScopedHost): C
     loader: component,
     timeout: LOAD_DEADLINE_MS,
     errorComponent: ({ error }: { readonly error: Error }) =>
-      h(MessagePage, { text: `This page failed to load: ${error.message}` }),
+      h(PageBlock, null, () =>
+        h(MessagePage, { text: `This page failed to load: ${error.message}` }),
+      ),
   });
   return defineComponent({
     setup() {

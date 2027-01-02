@@ -1,10 +1,9 @@
-import type { AppHost } from '@kapsle/ui-sdk';
+import { isEqualValue, type AppHost } from '@kapsle/ui-sdk';
 
 import type { AppInstances } from '../app-instance.js';
 import type { AppEntry } from './app-entry.js';
 import { failureNotice } from './failure-notice.js';
 import type { AppHosts } from './host.js';
-import { isEqualValue } from './is-equal-value.js';
 import type { PluginModules } from './load-module.js';
 import type { Shell } from './shell.js';
 import type { SpaLog } from './spa-log.js';

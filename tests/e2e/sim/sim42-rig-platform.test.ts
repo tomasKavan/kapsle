@@ -7,8 +7,15 @@ import type { DutName, Name } from '@kapsle/rig';
 import { FakeDutSsh, FakeHostIo, type FakeRigCall } from '@kapsle/rig/testing';
 import { afterAll, beforeAll, describe, expect, onTestFinished, vi } from 'vitest';
 
+import { configText } from '../harness/base-config.js';
 import { e2e, makeConfig } from '../harness/define.js';
-import { createRigPlatform, startOnRig, type RigPlatform } from '../harness/platform-rig.js';
+import { createDut } from '../harness/dut.js';
+import {
+  createRigPlatform,
+  startOnBaseConfig,
+  startOnRig,
+  type RigPlatform,
+} from '../harness/platform-rig.js';
 
 const config = makeConfig({
   id: 'rig-platform',
@@ -47,6 +54,104 @@ async function usedRig(dut: DutName) {
   await io.analogOut('MC.01.AO.01', 5);
   calls.length = 0;
   return { calls, io, ssh };
+}
+
+/** What happens to `kapsle` on the DUT, with the state of the rig at that moment. */
+interface Step {
+  readonly op: 'write' | 'restart';
+  readonly dut: DutName;
+  /** Of a write. */
+  readonly text?: string;
+  readonly relaysOn: readonly Name[];
+  readonly volts: number;
+}
+
+/**
+ * A platform over the fakes that logs each write and restart that succeeds. The write is the real
+ * one; `sim43` has the real restart, which needs a WS API that comes back.
+ */
+async function loggedPlatform(name: DutName) {
+  const { calls, io, ssh } = await usedRig(name);
+  const steps: Step[] = [];
+  const log = (step: Pick<Step, 'op' | 'dut' | 'text'>): void => {
+    steps.push({ ...step, relaysOn: io.relaysOn.toSorted(), volts: io.volts('MC.01.AO.01') });
+  };
+  const platform = createRigPlatform({
+    dut: name,
+    rigFile: EXAMPLE,
+    io,
+    ssh,
+    makeDut: (dutName, entry, deps) => {
+      const dut = createDut(dutName, entry, deps);
+      return {
+        ...dut,
+        writeConfig: async (text) => {
+          await dut.writeConfig(text);
+          log({ op: 'write', dut: dutName, text });
+        },
+        restart: () => {
+          log({ op: 'restart', dut: dutName });
+          return Promise.resolve();
+        },
+      };
+    },
+  });
+  const isWrite = (_: DutName, command: string): boolean =>
+    command.includes('/etc/kapsle/config.yaml');
+  return {
+    platform,
+    steps,
+    /** The commands that have to do with `kapsle`, failed ones too. */
+    kapsleCommands: () =>
+      calls.flatMap((call) =>
+        call.op === 'ssh' && call.command.includes('kapsle') ? [call.command] : [],
+      ),
+    /** `kapsle` is installed: its configuration can be written. */
+    install: () => {
+      ssh.answer(isWrite, { ok: true, stdout: '' });
+    },
+    /** Every write ends with this error. */
+    refuseWrites: (stderr: string) => {
+      ssh.answer(isWrite, { ok: false, kind: 'failed', code: 1, stdout: '', stderr });
+    },
+  };
+}
+type LoggedPlatform = Awaited<ReturnType<typeof loggedPlatform>>;
+
+/**
+ * Starts the suite it is called in as `rig-setup.ts` starts a file. `prepare` runs before the start.
+ *
+ * @returns the platform, once the suite runs
+ */
+function startedLikeAFile(
+  name: DutName,
+  prepare: (logged: LoggedPlatform) => void,
+): () => LoggedPlatform {
+  let logged: LoggedPlatform | undefined;
+  let stopFast = (): void => undefined;
+  const get = (): LoggedPlatform => {
+    if (logged === undefined) throw new Error('not set up');
+    return logged;
+  };
+  afterAll(() => {
+    stopFast();
+  });
+  beforeAll(async () => {
+    logged = await loggedPlatform(name);
+    prepare(logged);
+    stopFast = runFast();
+  });
+  startOnRig({
+    getRig: () => get().platform.getRig(),
+    close: () => get().platform.close(),
+  });
+  startOnBaseConfig({
+    useBaseConfig: () => get().platform.useBaseConfig(),
+    get bringsOwnConfig() {
+      return get().platform.bringsOwnConfig;
+    },
+  });
+  return get;
 }
 
 e2e(config, (test) => {
@@ -208,5 +313,60 @@ e2e(config, (test) => {
       expect(io?.relaysOn.toSorted()).toEqual(CUTS_OF_USE[name]);
       expect(io?.volts('MC.01.AO.01')).toBe(0);
     });
+  });
+
+  describe.each(['MC.02', 'MC.03'] as const)('a file on %s with the base configuration', (name) => {
+    const logged = startedLikeAFile(name, ({ install }) => {
+      install();
+    });
+
+    test('[test-rig/02 §4] it starts with the reset, then this configuration, then a restart', async () => {
+      const { platform, steps } = logged();
+      const { baseConfig } = await platform.getRig();
+      const afterReset = { dut: name, relaysOn: CUTS_OF_USE[name], volts: 0 };
+
+      expect(steps).toEqual([
+        { op: 'write', text: configText(baseConfig), ...afterReset },
+        { op: 'restart', ...afterReset },
+      ]);
+      // of this DUT: only MC.02 has something on its buses
+      expect(Object.keys(baseConfig.drivers).includes('EXT')).toBe(name === 'MC.02');
+    });
+  });
+
+  describe('a file that brings its own configuration', () => {
+    // no `install()`: on this DUT every command about `kapsle` fails
+    const logged = startedLikeAFile('MC.02', ({ platform }) => {
+      platform.bringOwnConfig();
+    });
+
+    test('[test-rig/02 §4] it starts with the reset, also without `kapsle`, which is not touched', async () => {
+      const { platform, steps, kapsleCommands } = logged();
+
+      expect((await platform.getRig()).rig.ends('DI')).toContain('MC.02.DI.12');
+      expect(steps).toEqual([]);
+      expect(kapsleCommands()).toEqual([]);
+    });
+  });
+
+  test('[test-rig/02 §4] a file with its own configuration can ask for the base one later', async () => {
+    onTestFinished(runFast());
+    const { platform, steps, install } = await loggedPlatform('MC.03');
+    platform.bringOwnConfig();
+    install();
+
+    await platform.useBaseConfig();
+
+    expect(steps.map(({ op }) => op)).toEqual(['write', 'restart']);
+  });
+
+  test('[test-rig/02 §4] a base configuration that cannot be written rejects with the reason, without a restart', async () => {
+    onTestFinished(runFast());
+    const { platform, steps, refuseWrites } = await loggedPlatform('MC.02');
+    refuseWrites('No space left on device');
+
+    await expect(platform.useBaseConfig()).rejects.toThrow('No space left on device');
+
+    expect(steps).toEqual([]);
   });
 });

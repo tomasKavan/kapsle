@@ -50,6 +50,13 @@ export class DutApi {
     return this.#answer(client, client.set(address, value));
   }
 
+  /** Is not sent again when the connection ends before the answer: the method may have run. */
+  async call(address: string, payload?: Value, timeoutMs?: number): Promise<Value> {
+    const client = await this.#open(this.#end());
+    const answer = client.call(address, payload, timeoutMs === undefined ? {} : { timeoutMs });
+    return this.#answer(client, answer, timeoutMs);
+  }
+
   async subscribe(address: string): Promise<DutEvents> {
     const end = this.#end();
     let newest: WireEvent | undefined;
@@ -128,10 +135,13 @@ export class DutApi {
     this.#client = this.#connect();
   }
 
-  async #answer<T>(client: KapsleClient, answer: Promise<T>): Promise<T> {
-    const timer = setTimeout(() => {
-      this.#replace(client);
-    }, answerMs(client));
+  async #answer<T>(client: KapsleClient, answer: Promise<T>, timeoutMs?: number): Promise<T> {
+    const timer = setTimeout(
+      () => {
+        this.#replace(client);
+      },
+      answerMs(client, timeoutMs),
+    );
     try {
       return await answer;
     } finally {
@@ -149,9 +159,9 @@ export class DutApi {
   }
 }
 
-/** The API ends a request by itself after its default time limit (33 §2). */
-function answerMs(client: KapsleClient): number {
-  return (client.hello?.limits.defaultTimeoutMs ?? 0) + ANSWER_MARGIN_MS;
+/** The API ends a request by itself after `timeoutMs`, or its default time limit (33 §2, §5). */
+function answerMs(client: KapsleClient, timeoutMs?: number): number {
+  return (timeoutMs ?? client.hello?.limits.defaultTimeoutMs ?? 0) + ANSWER_MARGIN_MS;
 }
 
 /** Resolves when the state changes, or after `ms`. */

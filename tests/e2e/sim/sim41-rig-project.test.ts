@@ -139,6 +139,56 @@ e2e(config, (test) => {
   );
 
   test(
+    '[test-rig/02 §4] every file starts with the reset, then the base configuration unless it brings its own',
+    { timeout: TIMEOUT_MS },
+    async ({ ctx }) => {
+      const log = path.join(ctx.dir, 'log');
+      const platformFile = 'tests/e2e/harness/platform-rig.ts';
+      const body = (name: string): string => `
+        import { appendFileSync } from 'node:fs';
+        import { test } from 'vitest';
+        test('runs', () => appendFileSync(${JSON.stringify(log)}, '${name}\\n'));
+      `;
+      const root = await workspace(ctx.dir, {
+        // the real hooks and the real setup file, over a platform that only notes what it is asked
+        'tests/e2e/harness/platform-rig-real.ts': await readFile(
+          path.join(REPO, platformFile),
+          'utf8',
+        ),
+        [platformFile]: `
+          import { appendFileSync } from 'node:fs';
+          import { createRigPlatform } from './platform-rig-real.js';
+          export * from './platform-rig-real.js';
+          const note = (what) => async () => appendFileSync(${JSON.stringify(log)}, what + '\\n');
+          const real = createRigPlatform();
+          export const platform = {
+            getRig: note('reset'),
+            useBaseConfig: note('base configuration'),
+            close: note('close'),
+            bringOwnConfig: () => real.bringOwnConfig(),
+            get bringsOwnConfig() { return real.bringsOwnConfig; },
+          };
+        `,
+        [`${RIG_DIR}/rig01-a.test.ts`]: `
+          import { platform } from '../harness/platform-rig.js';
+          ${body('rig01')}
+          platform.bringOwnConfig();
+        `,
+        [`${RIG_DIR}/rig02-b.test.ts`]: body('rig02'),
+      });
+
+      const { code, stdout } = await tryRun('npm', ['run', 'test:rig', '--', '--run'], root);
+
+      expect(code, stdout).toBe(0);
+      expect((await readFile(log, 'utf8')).trim().split('\n')).toEqual([
+        ...['reset', 'rig01', 'close'],
+        // what the file before said does not count here
+        ...['reset', 'base configuration', 'rig02', 'close'],
+      ]);
+    },
+  );
+
+  test(
     '[basics/03 §1.3.2] `npm run build` type-checks a test in tests/e2e/rig',
     { timeout: TIMEOUT_MS },
     async ({ ctx }) => {

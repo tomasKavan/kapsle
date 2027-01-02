@@ -129,16 +129,17 @@ function extraColors(): string {
 /**
  * The styles of the SPA: Tailwind with its preflight, Nuxt UI, and the tokens.
  *
- * @param sources the directory whose classes are made
+ * @param sources the directories whose classes are made
  * @param classes more classes to make
  */
-export function hostCss(sources: string, classes: readonly string[]): string {
+export function hostCss(sources: readonly string[], classes: readonly string[]): string {
   const aliases = Object.fromEntries(
     Object.entries(NUXT_UI_ALIASES).map(([name, token]) => [name, `var(--${token})`]),
   );
   // The tokens are in no layer: Nuxt UI sets its own ones in `theme`, at runtime too.
-  return `@import ${tailwind('index.css')} source(${quoted(sources)});
+  return `@import ${tailwind('index.css')} source(none);
 @import ${quoted(path.join(runtimeDir, 'index.css'))};
+${sources.map((directory) => `@source ${quoted(directory)};`).join('\n')}
 @source inline(${JSON.stringify(classes.join(' '))});
 
 @theme static {

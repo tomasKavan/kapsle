@@ -80,7 +80,7 @@ packages() {
   apt-get update
   apt-get install -y ca-certificates curl jq git gpiod i2c-tools nftables libicu76
   install -d -m 0755 "$ROOT/etc/apt/keyrings"
-  curl -fsSL https://deb.nodesource.com/gpgkey/nsolid.gpg.key -o "$ROOT/etc/apt/keyrings/nodesource.asc"
+  curl -fsSL https://deb.nodesource.com/gpgkey/nodesource-repo.gpg.key -o "$ROOT/etc/apt/keyrings/nodesource.asc"
   echo 'deb [signed-by=/etc/apt/keyrings/nodesource.asc] https://deb.nodesource.com/node_24.x nodistro main' \
     > "$ROOT/etc/apt/sources.list.d/nodesource.list"
   apt-get update
