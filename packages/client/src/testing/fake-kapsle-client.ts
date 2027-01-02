@@ -75,6 +75,11 @@ export class FakeKapsleClient implements KapsleClient {
     return [...new Set([...this.#subscriptions].map((s) => s.address))];
   }
 
+  /** How often `reconnect()` was called. */
+  get reconnects(): number {
+    throw new Error('NotImplemented: reconnects');
+  }
+
   /** What the api says to `op` on `address` from now on. A function gets the payload, or `null`. */
   answer(address: string, op: Op, reply: Reply): void {
     const replies = this.#replies.get(address) ?? new Map<Op, Reply>();
@@ -135,6 +140,11 @@ export class FakeKapsleClient implements KapsleClient {
     return () => {
       this.#stateListeners.delete(fn);
     };
+  }
+
+  /** Only counted: `restore()` brings the connection back. */
+  reconnect(): void {
+    throw new Error('NotImplemented: reconnect');
   }
 
   close(): void {

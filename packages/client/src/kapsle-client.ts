@@ -17,5 +17,7 @@ export interface KapsleClient {
   subscribe(address: string, on: (e: WireEvent) => void): () => void;
   /** @returns removes `fn` */
   onState(fn: (s: ClientState) => void): () => void;
+  /** Connects now instead of waiting for the next attempt. Does nothing when it does not wait. */
+  reconnect(): void;
   close(): void;
 }

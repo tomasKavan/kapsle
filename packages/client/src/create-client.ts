@@ -80,6 +80,10 @@ class SessionClient implements KapsleClient {
     };
   }
 
+  reconnect(): void {
+    throw new Error('NotImplemented: reconnect');
+  }
+
   close(): void {
     if (this.#state === 'closed') return;
     this.#cancelReconnect?.();

@@ -22,6 +22,8 @@ export class FakeKapsleClient implements KapsleClient {
     // (undocumented)
     onState(fn: (s: ClientState) => void): () => void;
     push(address: string, value: Value, seq?: number): void;
+    reconnect(): void;
+    get reconnects(): number;
     get requests(): readonly FakeRequest[];
     restore(): void;
     // (undocumented)
