@@ -76,7 +76,7 @@ class SessionClient implements KapsleClient {
   }
 
   send(msg: Control): void {
-    throw new Error(`NotImplemented: send ${msg.type}`);
+    if (this.#state === 'open') this.#connection.send(msg);
   }
 
   onState(fn: (s: ClientState) => void): () => void {

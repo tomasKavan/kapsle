@@ -52,9 +52,7 @@ export function scopeClient({ session, log }: ScopedClientDeps): ScopedClient {
       set: (address, payload, opts) => session.set(address, payload, opts),
       call: (address, payload, opts) => session.call(address, payload, opts),
       subscribe: (address, on) => keep(() => logged.subscribe(address, on)),
-      send: () => {
-        throw new Error('NotImplemented: send of a module');
-      },
+      send: () => undefined,
       onState: (fn) => keep(() => logged.onState(fn)),
       reconnect: () => undefined,
       close: end,

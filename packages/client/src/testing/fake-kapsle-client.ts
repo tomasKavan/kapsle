@@ -38,6 +38,7 @@ export class FakeKapsleClient implements KapsleClient {
   readonly #replies = new Map<string, Map<Op, Reply>>();
   readonly #current = new Map<string, Reply>();
   readonly #requests: FakeRequest[] = [];
+  readonly #sent: Control[] = [];
   readonly #subscriptions = new Set<Subscription>();
   readonly #inFlight = new Set<(reason: ClientError) => void>();
   readonly #stateListeners = new Set<(s: ClientState) => void>();
@@ -84,7 +85,7 @@ export class FakeKapsleClient implements KapsleClient {
 
   /** What `send` sent, in order: nothing while not `open`. */
   get sent(): readonly Control[] {
-    throw new Error('NotImplemented: sent');
+    return this.#sent;
   }
 
   /** What the api says to `op` on `address` from now on. A function gets the payload, or `null`. */
@@ -143,7 +144,7 @@ export class FakeKapsleClient implements KapsleClient {
   }
 
   send(msg: Control): void {
-    throw new Error(`NotImplemented: send ${msg.type}`);
+    if (this.#state === 'open') this.#sent.push(msg);
   }
 
   onState(fn: (s: ClientState) => void): () => void {
