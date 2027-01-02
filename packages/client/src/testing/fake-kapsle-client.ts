@@ -3,6 +3,7 @@ import type { CallOptions } from '../call-options.js';
 import { ClientError } from '../client-error.js';
 import type { ClientState } from '../client-state.js';
 import { connectionLost } from '../connection-lost.js';
+import type { Control } from '../control.js';
 import type { KapsleClient } from '../kapsle-client.js';
 import type { ServerHello } from '../server-hello.js';
 import type { Value } from '../value.js';
@@ -37,6 +38,7 @@ export class FakeKapsleClient implements KapsleClient {
   readonly #replies = new Map<string, Map<Op, Reply>>();
   readonly #current = new Map<string, Reply>();
   readonly #requests: FakeRequest[] = [];
+  readonly #sent: Control[] = [];
   readonly #subscriptions = new Set<Subscription>();
   readonly #inFlight = new Set<(reason: ClientError) => void>();
   readonly #stateListeners = new Set<(s: ClientState) => void>();
@@ -79,6 +81,11 @@ export class FakeKapsleClient implements KapsleClient {
   /** How often `reconnect()` was called. */
   get reconnects(): number {
     return this.#reconnects;
+  }
+
+  /** What `send` sent, in order: nothing while not `open`. */
+  get sent(): readonly Control[] {
+    return this.#sent;
   }
 
   /** What the api says to `op` on `address` from now on. A function gets the payload, or `null`. */
@@ -134,6 +141,10 @@ export class FakeKapsleClient implements KapsleClient {
         this.#requests.push({ op: 'unsubscribe', address });
       }
     };
+  }
+
+  send(msg: Control): void {
+    if (this.#state === 'open') this.#sent.push(msg);
   }
 
   onState(fn: (s: ClientState) => void): () => void {

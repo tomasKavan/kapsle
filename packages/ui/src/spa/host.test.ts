@@ -1,4 +1,4 @@
-import type { LanguageTag } from '@kapsle/client';
+import type { Control, LanguageTag } from '@kapsle/client';
 import { FakeKapsleClient } from '@kapsle/client/testing';
 import { FakeLogger } from '@kapsle/module-sdk/testing';
 import type { AppHost, ExtensionHost, NotificationSpec } from '@kapsle/ui-sdk';
@@ -13,6 +13,8 @@ const POWER = 'inv1:power';
 const SCAN: NotificationSpec = { mode: 'sticky', tone: 'info', title: 'Scan', progress: 0.5 };
 /** A text without `en`. */
 const NO_EN = { cs: 'Střecha' };
+/** A control message of an extension. */
+const SET_LANG: Control = { type: 'setLang', lang: ['cs', 'en'] };
 
 interface World {
   readonly client: FakeKapsleClient;
@@ -102,6 +104,21 @@ describe('createAppHosts', () => {
       module.end();
       module.host.client.reconnect();
       expect(client.reconnects).toBe(0);
+    },
+  );
+
+  it.each(['view', 'background'] as const)(
+    '[34-02-03 §12] `client.send()` of a %s does not reach the session, also after its end',
+    (kind) => {
+      const { client, hosts } = world();
+      const module = hosts[kind](SOLAR, ROOF);
+
+      module.host.client.send(SET_LANG);
+      expect(client.sent).toEqual([]);
+
+      module.end();
+      module.host.client.send(SET_LANG);
+      expect(client.sent).toEqual([]);
     },
   );
 
@@ -430,5 +447,18 @@ describe('createExtensionHost', () => {
     session.client = client;
 
     expect(host.client?.state).toBe('open');
+  });
+
+  it('[34-02-03 §5] `client.send()` of an extension reaches the session, the message as it is', () => {
+    const client = new FakeKapsleClient();
+    const host = createExtensionHost(() => client, {
+      shell: new FakeShell(),
+      languages: ['en'],
+      log: new FakeLogger(),
+    });
+
+    host.client?.send(SET_LANG);
+
+    expect(client.sent).toStrictEqual([SET_LANG]);
   });
 });

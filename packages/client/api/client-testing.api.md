@@ -27,6 +27,9 @@ export class FakeKapsleClient implements KapsleClient {
     get requests(): readonly FakeRequest[];
     restore(): void;
     // (undocumented)
+    send(msg: Control): void;
+    get sent(): readonly Control[];
+    // (undocumented)
     set(address: string, payload: Value, opts?: CallOptions): Promise<Value>;
     // (undocumented)
     get state(): ClientState;

@@ -6,8 +6,8 @@ import type { SpaLog } from './spa-log.js';
 /** The one session as a view or a `background` gets it. */
 export interface ScopedClient {
   /**
-   * Its `close` is `end`: a module cannot close the session of the others. Its `reconnect` does
-   * nothing: when to connect is the host's (34-02-03 §5).
+   * Its `close` is `end`: a module cannot close the session of the others. Its `reconnect` and `send`
+   * do nothing: when to connect is the host's, control messages are the extensions' (34-02-03 §5).
    */
   readonly client: KapsleClient;
   /** Ends the subscriptions and state listeners made through `client`, and no others. */
@@ -52,6 +52,7 @@ export function scopeClient({ session, log }: ScopedClientDeps): ScopedClient {
       set: (address, payload, opts) => session.set(address, payload, opts),
       call: (address, payload, opts) => session.call(address, payload, opts),
       subscribe: (address, on) => keep(() => logged.subscribe(address, on)),
+      send: () => undefined,
       onState: (fn) => keep(() => logged.onState(fn)),
       reconnect: () => undefined,
       close: end,
