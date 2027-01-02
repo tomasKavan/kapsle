@@ -199,6 +199,7 @@ interface KapsleClient {
   set(address: string, payload: Value, opts?: CallOptions): Promise<Value>;
   call(address: string, payload?: Value, opts?: CallOptions): Promise<Value>;
   subscribe(address: string, on: (e: WireEvent) => void): () => void;   // returns the unsubscribe
+  send(msg: Control): void;                                         // a control message of an extension, e.g. 32's `setLang`
   onState(fn: (s: ClientState) => void): () => void;
   reconnect(): void;                                                // ends the wait for the next attempt: connects now
   close(): void;
@@ -227,6 +228,7 @@ client.onState((s) => { if (s === 'open') void readAll(client); });   // a get w
 
 - **A failed request rejects with `ClientError`** carrying the `WireError`; a lost connection rejects what is in flight with `{ kind: 'ws', code: 'connection-lost' }`.
 - **A request needs `open`.** In any other state `get`, `set` and `call` reject at once with `connection-lost` and are never sent later, as `link-down` inside (05 §8). `subscribe` does not wait: its `SUBSCRIBE` goes out after the server hello.
+- **`send` needs `open` too.** In any other state the message is dropped: what the next connection must know belongs in `hello`. An answer, if the extension sends one, comes to `onControl`.
 - **Subscriptions survive a reconnect:** the client subscribes again and the api sends the current value first (§6.2), so a handler sees the gap as one event.
 - **An event reaches every handler whose address covers it:** the same driver, and `covers` on the tails. An address of the api (§4) covers only itself.
 - **A refused `SUBSCRIBE`** calls the handler with `{ address, error }`, the address as subscribed. The subscription stays and is sent again after a reconnect.
@@ -416,7 +418,7 @@ interface DriverAccess extends Pick<MessagingHandle, 'get' | 'set' | 'call'> {  
 interface Subscription { readonly address: Address }   // each `subscribe` makes its own; two on one address both get its events
 
 interface ExtensionContext extends DriverAccess {   // its own DriverAccess is the api's view: what clients see, without the hooks
-  readonly api: { readonly id: ApiId; readonly publicUrl: string };
+  readonly api: { readonly id: ApiId; readonly publicUrl: string; readonly extensions: readonly string[] };   // the ids in the api's list, in its order
   readonly plugins: PluginRegistry;                 // the api process's own — 04 §6.2; the Inspector's plugins (34 §2)
   introspection(): ReadonlyMap<DriverId, DriverKitIntrospection>;   // every relayed driver whose introspection has come
   onIntrospection(cb: (driver: DriverId, introspection: DriverKitIntrospection | undefined) => void): void;   // new or changed; undefined: not relayed any more
@@ -641,7 +643,7 @@ server.pem, server-key.pem signed by node-ca, 397 days, own P-256 key
 Tier 1 (basics/03), with fixture drivers (09 §8.1), a fixture extension and a `FakeWireClient` (§13.1) — no socket:
 
 - **Wire types** (in `client`, data only): every message of §2 and §3 round-trips through JSON unchanged, optional fields set and absent (property test).
-- **`createClient`** (in `client`, §3.1): a request while not `open` rejects and is not sent after the hello; an event of a pattern and of a device tail reaches its handler; a refused `SUBSCRIBE` reaches its handler and is sent again after a reconnect; 4426 → `closed`, 4401 → reconnects; a second `proofNeeded` rejects; `reconnect()` during the wait connects at once and the ended wait makes no second connection; when that attempt fails, the backoff goes on and does not start again from `minMs`; when `open`, when `closed` and during an attempt `reconnect()` makes no connection.
+- **`createClient`** (in `client`, §3.1): a request while not `open` rejects and is not sent after the hello; `send` while `open` sends the message as it is, in any other state nothing, also not later; an event of a pattern and of a device tail reaches its handler; a refused `SUBSCRIBE` reaches its handler and is sent again after a reconnect; 4426 → `closed`, 4401 → reconnects; a second `proofNeeded` rejects; `reconnect()` during the wait connects at once and the ended wait makes no second connection; when that attempt fails, the backoff goes on and does not start again from `minMs`; when `open`, when `closed` and during an attempt `reconnect()` makes no connection.
 - **Connection:** no hello in 10 s → 4408 (`FakeClock`); wrong `v` → `unsupported`, 4426; a request before the server hello → 4400; extensions run in list order and a `WsRefusal` stops the next ones.
 - **Drain** (§2.1, `FakeClock`): a new request → `not-ready`, and neither a hook nor the driver sees it; one in flight is answered, through `afterRequest`, before drain resolves; one never answered → drain resolves at 2 s; a connection before the server hello → 1001; an extension keeps its subscriptions until `stop`, which closes the sessions with 1001 and then calls its `stop()`.
 - **`onClose`** (§7): once per extension when an open session ends; after a refusal, only the extensions reached, the refusing one included; a client that drops while an `onConnection` runs → that extension gets it after its `onConnection` settles, the next ones never.
@@ -653,7 +655,7 @@ Tier 1 (basics/03), with fixture drivers (09 §8.1), a fixture extension and a `
 - **`onlyProxies`** without `trustedProxies` → an issue.
 - **Hooks:** onion order; a throwing `beforeRequest` → `internal-error` with a ref; `onPush` returning `null` drops the event.
 - **Extension addresses:** an undeclared `$ext.…` address or method → `unknown-address`; a pattern outside the extension's prefix, an overlap or a repeated extension id fails `start`; `SUBSCRIBE` → a read through `onApiRequest`, then `publish` reaches only the sessions it selects; `ctx.kv` keys land under `ext.<id>.`.
-- **Extension context:** `introspection()` holds each relayed driver in full form, without forbidden fields, `kv`, a private link or a driver outside driver-kit; `onIntrospection` fires on a change, and with `undefined` when a driver is not relayed any more; a request runs no hook and has no `origin.client`; a forbidden field → `unknown-address` in the api's view, reached through `private()`; `private()` of an undeclared driver throws; an extension and a session on one address → one internal subscription, and each starts with the current value.
+- **Extension context:** `api.extensions` has every id of the list in its order, for the first extension too; `introspection()` holds each relayed driver in full form, without forbidden fields, `kv`, a private link or a driver outside driver-kit; `onIntrospection` fires on a change, and with `undefined` when a driver is not relayed any more; a request runs no hook and has no `origin.client`; a forbidden field → `unknown-address` in the api's view, reached through `private()`; `private()` of an undeclared driver throws; an extension and a session on one address → one internal subscription, and each starts with the current value.
 - **Routes:** the same route twice in one extension, or a path overlapping ws-kit's or another extension's, fails `start`.
 
 **Tier 2/3 (E2E)** — cases that join modules or touch a transport:
@@ -688,6 +690,7 @@ class FakeKapsleClient implements KapsleClient {
   readonly requests: readonly { op: 'get' | 'set' | 'call' | 'subscribe' | 'unsubscribe'; address: string; payload?: Value; opts?: CallOptions }[]
   readonly subscriptions: readonly string[]                                  // live ones
   readonly reconnects: number                                                // calls of `reconnect()`
+  readonly sent: readonly Control[]                                          // what `send` sent: nothing while not `open`
 }
 
 const client = new FakeKapsleClient()

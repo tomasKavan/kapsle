@@ -94,7 +94,7 @@ Everything the Inspector shows is a module of one of four plugin kinds, owned by
 | `inspector-driver` | `generic`, for every driver without a view of its own | the driver's `driverTypeName` | in the Drivers app, for that driver |
 | `inspector-app` | Overview, Drivers, Logs, Config, Plugins, Console; Access (ships with `driver-auth`) | the user | in the main menu |
 | `inspector-config` | no plugin: the generic form, drawn from the schema (06 §4), is a part of the Config app | module type, app id or ws-extension id | in Config, for that entry |
-| `inspector-extension` | — | a ws-extension id in the api's list | no screen of its own: hooks and slots (§4.4) |
+| `inspector-extension` | `l10n` (32 §3a); `auth` (ships with `driver-auth`) | a ws-extension id in the api's list | no screen of its own: hooks and slots (§4.4) |
 
 - **Two plugins for one target** (two `inspector-driver`s for `dali`): the one of a built-in package is used; without one, none is, and the target falls back as below. The Inspector shows a notice, and the packages stay `active` (34-02-03 §7).
 - **A plugin that fails to load** falls back to the built-in for its target, with a notice. The built-ins are fatal if broken, as every built-in (04 §7).
@@ -131,7 +131,7 @@ A plugin of each `inspector-*` kind has two parts (34-02-03 §2):
 | descriptor — the manifest's export | the daemon (04 §5.1) | `meta`, the target (`for`), the browser `module` and `styles`; an app's menu, `instances` and config schema |
 | browser module | the SPA | the code: an app's routes, a view's or a config editor's component, an extension's hooks |
 
-- `/ui/plugins.json` lists every `inspector-*` plugin of an `active` package (04 §7) that resolves; one that does not is left out and its target falls back to the built-in (§4.1). So is one that is not used because another has the same target (34-02-03 §7).
+- `/ui/plugins.json` lists every `inspector-*` plugin of an `active` package (04 §7) that resolves; one that does not is left out and its target falls back to the built-in (§4.1). So is one that is not used because another has the same target, and an `inspector-extension` whose ws-extension is not in the api's list (34-02-03 §7).
 - **Order:** extensions before the WS hello; apps with an instance at start; the rest on first use (34-02-03 §8).
 - **Host libraries** — Vue, vue-router, Nuxt UI, the WS client, `@kapsle/ui-sdk` — are the host's, shared through an import map and never bundled into a plugin. `requires @kapsle/ui` in the manifest is the plugin's claim on that API (34-02-03 §6).
 - **The host's parts** — menu, header, notifications, banners, confirm, proof — are reached only through the host context (34-02-03 §5).
@@ -140,7 +140,7 @@ A plugin of each `inspector-*` kind has two parts (34-02-03 §2):
 
 The browser half of a ws-extension; auth and l10n are the v1 ones. It may add keys to the hello (l10n's `lang`), react to its ws-extension's control messages and close codes (auth: 4401 → `/auth/login`), answer a `proof` before a call (auth: passkey, PIN or password, 30 §8.2), draw the user item (auth) and add items to the settings menu (l10n: language) — 34-02-03 §4.
 
-The user item and its menu are wholly the auth extension's; the gear beside it opens the settings menu — theme and about built in, then the extensions' items (34-02-01 §9). With neither extension there is no login and no language choice.
+The user item and its menu are wholly the auth extension's; the gear beside it opens the settings menu — theme and about built in, then the extensions' items (34-02-01 §9). With neither extension there is no login and no language choice: the page is in the language of the browser.
 
 ## 5. Client data
 

@@ -152,7 +152,7 @@ interface SettingItem {
   readonly label: LocalizedText;
   readonly type: ValueSchema;                              // 06 — the host draws the control from it
   readonly default: Value;
-  apply(value: Value, host: ExtensionHost): void;          // l10n: setLang now, `lang` in the next hello
+  apply(value: Value, host: ExtensionHost): void;          // only while the session is open: at startup (§8) and on a change. l10n: 32 §3a
 }
 // the host keeps each value at settings.<extId>.<key>: user data with an auth extension, localStorage without one
 ```
@@ -191,7 +191,8 @@ interface InspectorHost {
   confirm(req: ConfirmRequest): Promise<boolean>;                   // 34 §6
   can(address: string, op: 'read' | 'write' | 'call'): boolean;     // may this session do it, as far as the introspection tells — below
   readonly data: { readonly user: DataScope; readonly shared: DataScope };   // §10
-  t(text: LocalizedText): string;
+  t(text: LocalizedText): string;                                   // in the languages of the page
+  readonly languages: Readonly<Ref<readonly LanguageTag[]>>;        // of the page, most wanted first — for `Intl`, and to know of a change
 }
 
 interface NotificationSpec {
@@ -236,6 +237,7 @@ interface ExtensionHost {                                           // before th
   readonly client?: KapsleClient;
   notify: InspectorHost['notify'];
   t: InspectorHost['t'];
+  setLanguages(langs: readonly LanguageTag[]): void;                // of the page — below
   askProof(req: ProofRequest): Promise<ProofEntry | null>;          // the host's prompt (34 §6): the address, the method, one way per kind in `req.kinds`; null when cancelled
 }
 ```
@@ -263,7 +265,16 @@ interface ExtensionHost {                                           // before th
   ```
 - **`t` throws** on a text without `en` only when it has none of the user's languages.
 - **A callback that throws** is logged, and nothing else stops: the view stays, and the other subscribers of the same event still get it. A callback is what runs after the setup and outside a render: of a subscription or `onState`, `run` of an action, an event handler, a watcher, a lifecycle hook.
-- **`client.reconnect()` does nothing** in an app or a driver view. When to connect is the host's: Retry on its banner (34-02-01 §7).
+- **`client.reconnect()` and `client.send()` do nothing** in an app or a driver view. When to connect is the host's: Retry on its banner (34-02-01 §7). Control messages are the extensions'.
+- **The languages of the page** are the browser's (`navigator.languages`) until an extension calls `setLanguages`. An empty list, or a tag that is not BCP 47, throws. After a call that changes the list, nothing is reloaded or mounted again:
+
+  | What | How it changes |
+  |---|---|
+  | what the host draws — menu, header, banners, notifications | at once |
+  | `t` and `languages` in a render or a `computed` | it runs again, as with `can` |
+  | subscriptions of every module and of the host | while the session is open, the host ends each and subscribes again: a handler gets the current value, as after a reconnect |
+  | `introspection` of a `DriverHost` | the Drivers app starts `followIntrospection` (09 §6) again, from a full answer: the generation does not change with the language |
+  | what a module got by a `get` or a `call`, or keeps as a string | the module watches `languages`, if it needs to |
 - **`askProof` only asks.** The extension makes the `Proof` from the answer. The host does not store or log what the user entered.
 
 ```ts
@@ -368,7 +379,7 @@ One Vue, one router, one WS session. `@kapsle/ui`'s version is the contract: the
                 InspectorConfigPlugin, InspectorExtensionPlugin and the descriptor types (§3)
   .             browser: the module types (§4), useInspector() and the host types (§5) with
                 their supporting types, GenericEndpoints (34-03-01), the kit components (34-02-02),
-                and from @kapsle/client: KapsleClient, Value, ValueSchema, LocalizedText, checkValue, Issue
+                and from @kapsle/client: KapsleClient, Value, ValueSchema, LocalizedText, LanguageTag, checkValue, Issue
   /vite         the preset (§6.1)
   /testing      a fake host and a mount function for a module's own tests (§12)
 ```
@@ -387,6 +398,7 @@ for kind of inspector-driver | -app | -config | -extension
     d   = await ctx.plugins.resolve(kind, id)           import dist/plugin.js → guard → meta.label
     loc = ctx.plugins.locate(kind, id)                  { package, version, root }
     serve the directories of d.module and d.styles under /ui/plugins/<package>@<version>-<key>/
+an inspector-extension with `for` not in ctx.api.extensions → left out
 two plugins for one target → `conflicts`                 below
 ```
 
@@ -405,7 +417,13 @@ two plugins for one target → `conflicts`                 below
 ```
 
 - **The target** is in the entry as in the descriptor: `for`, and `forKind` of an `inspector-config`.
-- **Two plugins for one target** have the same kind, `for` and `forKind`. Only plugins that resolve count:
+- **An `inspector-extension` needs its ws-extension** in the api's list (33 §7). Without it the plugin is in neither `plugins` nor `conflicts`, and that is no failure. An `inspector-config` for a ws-extension stays: Config edits an entry before the api has it.
+
+  ```text
+  extensions: [public, inspector]        → no l10n and no auth in plugins.json: no Language, no user item
+  extensions: [public, l10n, inspector]  → l10n; `build` differs, so an open page reloads (34 §3)
+  ```
+- **Two plugins for one target** have the same kind, `for` and `forKind`. Only plugins that resolve and are not left out count:
 
   | Plugins with one target | Used |
   |---|---|
@@ -415,7 +433,7 @@ two plugins for one target → `conflicts`                 below
 
   What is not used is in `conflicts`, and the log names the target and every plugin for it. The status of the packages does not change, so a driver in the same package still runs. A package is built in when its `root` is in the same `node_modules` as the one of `@kapsle/ui`.
 - **Only the directories of `module` and `styles`** are served, never the rest of the package root. The guard keeps them below the root (§3).
-- **Built-in plugins are plugins.** The Overview, Drivers, Logs, Config, Plugins and Console apps and the `generic` driver view are listed in `plugins.json` and served under `/ui/plugins/@kapsle/ui@<version>-<key>/` like any other; the SPA has no second path for them. Only the shared libraries of §6.2 are `/ui/assets`.
+- **Built-in plugins are plugins.** The Overview, Drivers, Logs, Config, Plugins and Console apps, the `generic` driver view and the `l10n` extension are listed in `plugins.json` and served under `/ui/plugins/@kapsle/ui@<version>-<key>/` like any other; the SPA has no second path for them. Only the shared libraries of §6.2 are `/ui/assets`.
 - **The version and a content key are in the URL,** so every plugin file is cached as immutable and a changed package never serves old files; `plugins.json` is not cached. The key is a hash of the package's served files, their paths and contents, so it works for a package from any root (04 §9.1). A path under `/ui/plugins/` that is no served file, an old key included, → 404.
 - **`build`** is a hash of `plugins` and `conflicts`. The keys are in it, so it changes when a plugin is added or removed, and when a used one changes. The page compares it with the one sent on each connection (34 §3).
 - **Strict content security policy** on every `/ui/*` answer. A plugin runs in the page with the page's rights (04 §10).
@@ -437,6 +455,7 @@ two plugins for one target → `conflicts`                 below
 2. import every inspector-extension module and its styles      — needed for the hello
 3. WS hello (extensions' hello()) → auth_ok → inspector { build }, another one than in 1: reload → server hello
 4. GET $ext.inspector.shared.apps                               → { roof: { app: 'acme.solar-board', label: 'Roof', config: {…} } }, or null: no instances
+   read the settings (34-02-01 §9), then apply() of each extension's items
 5. menu from plugins.json and the instances                     — no app module imported
 6. each app with an instance without `issues` (§10.1): import module and styles; run background(host) if present
    the Drivers app (built-in): for each relayed driver whose type has an inspector-driver with
@@ -539,17 +558,19 @@ interface AppInstance {
 Tier 1 (basics/03), logic only — no DOM, no HTTP server:
 
 - **Guards:** each refusal of §3; a descriptor that imports a browser global fails at `resolve`, not later.
-- **SPA,** with fixture plugin modules: `background` cleanup runs when its instance is removed; `host.client.reconnect()` does not reach the session; `host.data` writes under the §10 prefix only; its `get` of a missing key is `undefined`, `remove` sends `null`, `list` gives only the module's own keys, without the prefix; a `build` other than the one of `plugins.json` reloads the page, on the first connection too.
+- **SPA,** with fixture plugin modules: `background` cleanup runs when its instance is removed; `host.client.reconnect()` and `host.client.send()` do not reach the session; `host.data` writes under the §10 prefix only; its `get` of a missing key is `undefined`, `remove` sends `null`, `list` gives only the module's own keys, without the prefix; a `build` other than the one of `plugins.json` reloads the page, on the first connection too.
 - **`inspector`,** with a `FakeKv`: a SET of `null` removes the key, and a GET of it answers `null`; a GET of `$ext.inspector.user` lists only the caller's keys, also when another user's id starts with theirs and a dot (`jan`, `jan.novak`); a key with the driver id `PLC` is accepted; `user:x` and `client:x` each have their own data.
 - **App instances** (§10.1), with a `FakeKv` and a `FakePluginRegistry`: each row of the table refuses a SET with `invalid-instance`, naming the instance, and nothing is written; a SET that fixes one broken instance and leaves another as it was is accepted; a GET, the answer to a SET and an event carry `issues`, but the stored value never does, also after a SET of what was read; an instance that passes has no `issues`. The SPA runs no `background` for an instance with `issues`.
 - **Content key and `build`,** with fixture packages in a temp directory: a changed file at the same version changes both; the same files give the same ones.
 - **Two plugins for one target** (§7), with a `FakePluginRegistry`: two `inspector-driver`s for `dali` are both in `conflicts`, not in `plugins`, and the log names both; with a third one of a built-in package only that one is in `plugins`; one that does not resolve does not count; two of built-in packages fail `configure`, naming both; an `inspector-config` for the driver `auth` and one for the ws-extension `auth` are both in `plugins`; a plugin added to `conflicts` changes `build`. The SPA shows one notice per target.
+- **An extension without its ws-extension** (§7): an `inspector-extension` for `l10n` is in `plugins` when `ctx.api.extensions` has `l10n`; without it, it is in neither list, also when there are two; an `inspector-config` for the ws-extension `l10n` is in `plugins` both times.
+- **Languages** (§5): before any call the page has those of the browser; `setLanguages` changes the menu, the header, an open notification, `t` and `languages`; each open subscription, of an app, of a driver view and of the host, gets its current value once more, and an equal list changes nothing and sends nothing; a call before the server hello sends nothing; an empty list and `*` throw, and the languages stay. The `introspection` of a driver has the new labels at the same generation.
 - **Drivers app wrapping:** a driver plugin's notification carries its driver id as origin and a `to` under `/ui/apps/drivers/<driverId>/`; its `background` runs once per driver of its type.
 - **Wrong arguments** (§5): each checked call throws, and `confirm` rejects, on a text without `en` and on a missing member, and what was shown before stays; a `background` that calls `menu.setLabel` with such a text gives one notification, and the item keeps its label; an `update` to a `flash` drops `progress`, and one that brings both throws; an optional member that is `undefined` is accepted.
 - **Callbacks:** a subscriber that throws is logged, and another one of the same address gets the event.
 - **`can`:** each row of §5's table; a default mark above the `privilege` gives `false` like a declared one; the answer changes when the introspection comes.
 - **Proof:** `askProof` offers only the kinds of the request and resolves with what was entered; a cancelled one is `null`, and the request rejects with `proofNeeded`.
-- **Settings items:** an extension's item is drawn from its `type`, stored under `settings.<extId>.<key>` (user data or `localStorage`, 34-02-01 §9) and `apply` runs on change and at startup.
+- **Settings items:** an extension's item is drawn from its `type`, stored under `settings.<extId>.<key>` (user data or `localStorage`, 34-02-01 §9) and `apply` runs on change and at startup, never before the server hello.
 
 **Tier 2/3 (E2E)** — rendering, routing and DOM behaviour in a browser:
 
