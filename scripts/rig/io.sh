@@ -10,6 +10,7 @@ set -euo pipefail
 
 ROOT=${RIG_ROOT:-}                         # only for tests: a folder that stands in for /
 INPUTS=(4 17 27 23 22 24 11 7 8 9 25 10)   # GPIO of MC.01.DI.01 … .12 (test-rig/02 §2)
+ANALOG_CHIP=1-0068                         # MCP3422; its driver names it by bus and address
 DIVIDER=5.517                              # voltage divider before the ADC
 PERIOD=2500000                             # ns, 400 Hz
 
@@ -54,7 +55,7 @@ inputs() {
 analog_in() {
   local d f
   for d in "$ROOT"/sys/bus/iio/devices/iio:device*; do
-    [ "$(cat "$d/name")" = mcp3422 ] || continue
+    [ "$(cat "$d/name")" = "$ANALOG_CHIP" ] || continue
     for f in 0 1; do
       awk -v n="$((f + 1))" -v r="$(cat "$d/in_voltage${f}_raw")" -v s="$(cat "$d/in_voltage${f}_scale")" -v k="$DIVIDER" \
         'BEGIN {printf "MC.01.AI.%02d: %.3f V\n", n, r * s * k}'

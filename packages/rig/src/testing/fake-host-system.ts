@@ -182,7 +182,7 @@ export class FakeHostSystem implements HostSystem {
     files.set(`${IIO}/iio:device${this.#analogChip === 0 ? '1' : '0'}/name`, 'other\n');
     if (this.#analogChip !== 'missing') {
       const device = `${IIO}/iio:device${String(this.#analogChip)}`;
-      files.set(`${device}/name`, 'mcp3422\n');
+      files.set(`${device}/name`, '1-0068\n');
       this.#analog.forEach(({ raw, scale }, i) => {
         files.set(`${device}/in_voltage${String(i)}_raw`, `${String(raw)}\n`);
         files.set(`${device}/in_voltage${String(i)}_scale`, `${scale.toFixed(9)}\n`);

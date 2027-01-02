@@ -41,6 +41,9 @@ const ANALOG_INS = new Map([
   ['MC.01.AI.02', 1],
 ]);
 
+/** The MCP3422. Its driver names the IIO device by bus and address, not by chip. */
+const ANALOG_CHIP = '1-0068';
+
 /** The voltage divider before the analog chip, from `scripts/rig/io.sh`. */
 const DIVIDER = 5.517;
 
@@ -130,9 +133,9 @@ class KernelHostIo implements HostIo {
     for (const entry of await this.#system.list(IIO)) {
       if (!entry.startsWith('iio:device')) continue;
       const device = `${IIO}/${entry}`;
-      if ((await this.#system.readFile(`${device}/name`)).trim() === 'mcp3422') return device;
+      if ((await this.#system.readFile(`${device}/name`)).trim() === ANALOG_CHIP) return device;
     }
-    throw new Error('no analog chip mcp3422');
+    throw new Error(`no analog chip ${ANALOG_CHIP}`);
   }
 
   /** Tries all files again until each is there and may be written: udev prepares them one by one. */

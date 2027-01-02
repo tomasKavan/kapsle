@@ -441,7 +441,7 @@ function addChips(world: World, numbers: readonly number[], missing?: string): v
 
 function addAnalog(world: World, raw: readonly [number, number] = [400, 900]): void {
   world.write('sys/bus/iio/devices/iio:device0/name', 'other\n');
-  world.write('sys/bus/iio/devices/iio:device1/name', 'mcp3422\n');
+  world.write('sys/bus/iio/devices/iio:device1/name', '1-0068\n');
   raw.forEach((value, i) => {
     const channel = `sys/bus/iio/devices/iio:device1/in_voltage${String(i)}`;
     world.write(`${channel}_raw`, `${String(value)}\n`);
