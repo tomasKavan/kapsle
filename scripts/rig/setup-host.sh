@@ -224,6 +224,7 @@ work_folder() {
 dut() { sudo -u "$RIG_USER" ssh -o BatchMode=yes "$@"; } # dut <address> <command>
 # The driver adds the gpiochip only when the chip answers.
 relay_chip() { compgen -G "$ROOT/sys/bus/i2c/devices/1-00$1/gpiochip*"; }
+# The driver of the MCP3422 names it by bus and address.
 iio_has() { grep -qx "$1" "$ROOT"/sys/bus/iio/devices/iio:device*/name; }
 two_sensors() { [ "$(dut "$1" owdir | grep -cE '^/28\.')" -ge 2 ]; }
 node_24() { [ "$(node -p 'process.versions.node.split(".")[0]')" -ge 24 ]; }
@@ -238,7 +239,7 @@ check() {
   ok 'relay chip of MC.01 (0x20)' relay_chip 20
   ok 'relay chip of IE.01 (0x21)' relay_chip 21
   ok 'relay chip of IE.05 (0x25)' relay_chip 25
-  ok 'analog inputs (MCP3422)' iio_has mcp3422
+  ok 'analog inputs (MCP3422)' iio_has 1-0068
   ok 'analog output (PWM)' test -d "$ROOT/sys/class/pwm/pwmchip0"
   ok "rig0 has $net.1" bash -c "ip -4 addr show rig0 | grep -q '$net\\.1/24'"
   ok 'firewall loaded' nft list table inet rig
