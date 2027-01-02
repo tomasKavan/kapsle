@@ -45,6 +45,45 @@ l10n owns `lang` and `setLang` (33 §7):
 
 After a `lang` that changed, the client fetches introspection again — `GET <driver>:$introspect` without `since` — and every value it shows. l10n does not push it.
 
+## 3a. In the Inspector
+
+The browser half is the built-in `inspector-extension` `l10n` of `ui`, with `for: 'l10n'` (34 §4.4). It is used only when the api has `l10n` in its list (34-02-03 §7).
+
+```ts
+// its browser module — sketch
+let asked: readonly LanguageTag[] = navigator.languages;            // what the session was last asked for
+
+export default {
+  hello(out) { out.lang = [...asked]; },
+  onControl(msg, host) { if (msg.type === 'lang') host.setLanguages(tagsOf(msg.lang)); },
+  slots: { settings: [{
+    key: 'lang',
+    label: { en: 'Language', cs: 'Jazyk' },
+    type: { type: 'primitive', format: 'string', enumValues: ['auto', 'en', 'cs'],
+            enumLabels: { auto: { en: 'As the browser', cs: 'Podle prohlížeče' }, en: 'English', cs: 'Čeština' } },
+    default: 'auto',
+    apply(value, host) {
+      const wanted = value === 'auto' ? navigator.languages : [String(value)];
+      if (isSameList(wanted, asked)) return;
+      asked = wanted;
+      host.client?.send({ type: 'setLang', lang: [...wanted] });
+    },
+  }] },
+} satisfies InspectorExtensionModule;
+```
+
+```text
+the browser is English, the user has picked Čeština
+→ hello { lang: ['en-US', 'en'] }      the setting is read only after the server hello
+← lang ['en-US', 'en'] · server hello  the page is English
+  settings.l10n.lang = 'cs' → apply
+→ setLang ['cs']  ← lang ['cs']        the page turns Czech, without a reload
+  a reconnect: → hello { lang: ['cs'] }
+```
+
+- **The page has the language of the session:** it follows the `lang` the api answers, not the setting. What the host does with it is 34-02-03 §5.
+- **The list is fixed:** the languages kapsle's own texts are written in. A module that also has German shows it to a German browser with "As the browser".
+
 ## 4. What is resolved
 
 Only what a schema marks, so l10n never guesses which string is text:
@@ -98,6 +137,7 @@ Tier 1 (basics/03), with a fixture driver whose schemas and values carry `Locali
 - **Fallback:** `['de', 'cs']` gets `cs`; `cs-CZ` gets `cs`; a language no text has gets `en`; no `lang` and no `Accept-Language` gets `defaultLang`.
 - **`*`:** schemas and values arrive as the driver sent them.
 - **Formats:** a `text` value, the annotations inside a `schema` value and a `$refs` label are resolved; a plain `string` member holding a record is not.
+- **In the Inspector** (§3a), the browser module with a fake host: the first hello has the languages of the browser; `apply('cs')` sends `setLang` once, and the next hello has `cs`; `apply('auto')` at startup sends nothing; a `lang` reaches `setLanguages`.
 
 **Tier 2/3 (E2E)** — cases that join modules or touch a transport:
 
@@ -105,3 +145,7 @@ With a fixture driver and `ws-kit`, over a WS client:
 
 - **`setLang`:** a `lang` message follows; a full `GET $introspect` then arrives in the new language.
 - **Cache:** two sessions with one language list share one entry; with `acl` before it, each still sees only what its grants allow.
+
+In a browser (basics/03 §2.3), with a fixture driver and a fixture app that have `cs` texts:
+
+- **Language:** picking Čeština in the gear menu turns the app's menu item and the driver's labels Czech without a reload, and what is typed in an open form stays; after a reload both are Czech. With an api without `l10n` the gear menu has no Language.
