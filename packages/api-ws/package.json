@@ -45,6 +45,12 @@
         "id": "l10n",
         "path": "./dist/index.js",
         "export": "l10nPlugin"
+      },
+      {
+        "kind": "ws-extension",
+        "id": "public",
+        "path": "./dist/index.js",
+        "export": "publicPlugin"
       }
     ]
   }

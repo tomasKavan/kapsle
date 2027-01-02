@@ -29,6 +29,12 @@ export interface L10nState {
 export const packageName: string;
 
 // @public
+export type PublicConfig = Readonly<Record<string, never>>;
+
+// @public
+export const publicPlugin: WsExtensionPlugin<PublicConfig>;
+
+// @public
 export interface WsApiConfig {
     readonly extensions: readonly PluginRef[];
     // (undocumented)
