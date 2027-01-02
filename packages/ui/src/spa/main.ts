@@ -27,11 +27,11 @@ const failure = shallowRef<string>();
 
 // before the mount, so the first navigation knows the paths of the apps
 const { openInspector } = await import('./open-inspector.js');
-openInspector(router, (error) => {
+const frame = openInspector(router, (error) => {
   failure.value = error;
 });
 
-createApp(() => h(App, { failure: failure.value }))
+createApp(() => h(App, { frame, failure: failure.value }))
   .use(router)
   .use(ui)
   .mount('#app');

@@ -5,16 +5,19 @@ import type {
   KindEntry,
 } from '@kapsle/module-sdk';
 
-/** The tails one driver's introspection lists (09 §4). A change makes a new one. */
+/** The type of one driver and the tails its introspection lists (09 §4). A change makes a new one. */
 export class EndpointTable {
+  readonly driverTypeName: string;
   readonly #kinds: ReadonlyMap<string, KindEntry>;
   readonly #devices: ReadonlyMap<string, DeviceRef>;
   readonly #tails: ReadonlySet<string>;
 
   private constructor(
+    driverTypeName: string,
     kinds: ReadonlyMap<string, KindEntry>,
     devices: ReadonlyMap<string, DeviceRef>,
   ) {
+    this.driverTypeName = driverTypeName;
     this.#kinds = kinds;
     this.#devices = devices;
     this.#tails = new Set(
@@ -27,8 +30,9 @@ export class EndpointTable {
     );
   }
 
-  static of({ kinds, devices }: DriverKitIntrospection): EndpointTable {
+  static of({ driverTypeName, kinds, devices }: DriverKitIntrospection): EndpointTable {
     return new EndpointTable(
+      driverTypeName,
       new Map(Object.entries(kinds)),
       new Map(devices.map((ref) => [ref.tail, ref])),
     );
@@ -41,6 +45,7 @@ export class EndpointTable {
       else devices.set(tail, ref);
     }
     return new EndpointTable(
+      this.driverTypeName,
       new Map([...this.#kinds, ...Object.entries(change.kinds ?? {})]),
       devices,
     );

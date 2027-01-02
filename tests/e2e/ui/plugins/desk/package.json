@@ -1,0 +1,26 @@
+{
+  "name": "@demo/kapsle-desk",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "kapsle": {
+    "manifest": 2,
+    "namespaces": [
+      "demo"
+    ],
+    "contributes": [
+      {
+        "kind": "inspector-app",
+        "id": "demo.desk",
+        "path": "./lib/plugin.js",
+        "export": "desk"
+      },
+      {
+        "kind": "inspector-app",
+        "id": "demo.garden",
+        "path": "./lib/plugin.js",
+        "export": "garden"
+      }
+    ]
+  }
+}

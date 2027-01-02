@@ -1,6 +1,6 @@
 # 06.06 — Writing an Inspector plugin
 
-> Not implemented yet: the menu, the page header (`host.page`), and notifications and questions on the screen. The Inspector runs apps and extensions, but does not use an `inspector-driver` or `inspector-config` yet.
+> Not implemented yet: notifications and questions on the screen. The Inspector runs apps and extensions, but does not use an `inspector-driver` or `inspector-config` yet.
 
 An Inspector plugin has two parts: a **descriptor**, which kapsle loads on the node, and a **browser module**, which the Inspector loads in the browser. Start with [Writing a plugin](06-01-Writing-a-plugin.md); this page shows only what is different.
 
@@ -104,11 +104,11 @@ export default {
 ```vue
 <script setup lang="ts">
 import { type AppHost, useInspector, type Value } from '@kapsle/ui-sdk';
-import { ref } from 'vue';
+import { shallowRef } from 'vue';
 import type { SolarConfig } from './entry';
 
 const host = useInspector<AppHost<SolarConfig>>();
-const power = ref<Value>();
+const power = shallowRef<Value>();
 
 host.client.subscribe(`${host.instance.config.inverter}:power`, ({ value }) => {
   power.value = value;
@@ -116,7 +116,6 @@ host.client.subscribe(`${host.instance.config.inverter}:power`, ({ value }) => {
 </script>
 
 <template>
-  <h1>{{ host.t(host.instance.label) }}</h1>
   <p>Power: {{ power }} W</p>
   <UButton class="mt-4" @click="power = undefined">Clear</UButton>
 </template>
@@ -124,6 +123,8 @@ host.client.subscribe(`${host.instance.config.inverter}:power`, ({ value }) => {
 
 - `background` is optional. It runs when the Inspector starts, once for each instance, also when the app is not open. It returns its cleanup, which runs when the instance is removed or changed.
 - Call `useInspector()` in `setup`. The subscriptions of a view end when the view closes.
+- The Inspector shows the title above your view, so the view needs no `<h1>`.
+- While the connection to the node is lost, the Inspector disables the buttons and fields of your view.
 - Nuxt UI components need no import. `UChart` and the `UEditor` components are not available.
 - Tailwind classes work, with the colors of the Inspector, light and dark.
 - Put images next to the code: `new URL('./panel.svg', import.meta.url)`. Load nothing from the internet.
@@ -138,7 +139,28 @@ What the host gives you:
 | `can('inv1:limit', 'write')` | `false` when this user cannot do it, or the address does not exist |
 | `data.user`, `data.shared` | small stored values, for this user or for everyone: `get`, `set`, `remove`, `list`. Without a login, `data.user` fails with `no-user` |
 | `t(text)` | the text in the language of the browser |
+| `menu.setLabel({ en: 'East roof' })` | changes the label of your own menu item |
+| `page` | the header and the banner of your view, as below; not in `background` |
 | `notify`, `confirm` | for now, a notification goes to the browser console, and `confirm` always answers `false` |
+
+Set the header in `setup`, here in `Board.vue`:
+
+```ts
+host.page?.title({ en: 'Today' });
+host.page?.crumbs([{ label: { en: 'History' }, to: 'history' }]);
+host.page?.actions([
+  { id: 'clear', label: { en: 'Clear' }, primary: true, run: () => { power.value = undefined; } },
+]);
+const banner = host.page?.banner({ tone: 'warning', text: { en: 'The inverter is off' } });
+// when it is on again: banner?.cancel();
+```
+
+- A desktop shows `Roof > History > Today` and the button "Clear". The Inspector adds the menu label, here "Roof"; `to` is a route of your app.
+- A phone shows a back arrow instead of the crumbs, and the actions under "⋯".
+- Without a `title`, the menu label is the title.
+- At most one action is `primary`: of several, the first.
+- A view has one banner: a new one replaces it.
+- When the view closes, its header and banner go too.
 
 ## 5. Build
 

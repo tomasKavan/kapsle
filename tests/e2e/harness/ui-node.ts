@@ -10,7 +10,12 @@ import { z } from 'zod';
 import { createE2eContext, type E2eContext } from './context.js';
 import type { E2eConfig } from './define.js';
 import { DutApi } from './dut-api.js';
-import { installKapsle, runKapsle } from './kapsle-process.js';
+import {
+  installKapsle,
+  runKapsle,
+  type KapsleInstall,
+  type KapsleProcess,
+} from './kapsle-process.js';
 import { startSimulator } from './platform-sim.js';
 import { freePort, http } from './ws.js';
 
@@ -51,22 +56,28 @@ export interface UiNode {
   readonly url: string;
   readonly port: number;
   readonly sim: NodeSim;
+  /** Ends the daemon; the simulated unit goes on. */
+  stop(): Promise<void>;
+  /** Starts it again on the same port and files. Resolves once its drivers can be read. */
+  start(): Promise<void>;
 }
 
 /** What a node has beside the api and the driver. */
 export interface UiNodeOptions {
   /** Directories of `tests/e2e/ui/plugins/`, installed as packages of the user. */
   readonly plugins?: readonly string[];
+  /** The id of a driver of type `system`. Left out: there is none. */
+  readonly system?: string;
 }
 
 /**
  * Starts a daemon with the api `ws`, its extension `inspector` and the driver `ext1`, on a free port
- * and in directories of its own. Resolves once the relays can be read. All of it is gone after the
+ * and in directories of its own. Resolves once its drivers can be read. All of it is gone after the
  * test.
  */
 export async function startNode(
   config: E2eConfig,
-  { plugins = [] }: UiNodeOptions = {},
+  { plugins = [], system }: UiNodeOptions = {},
 ): Promise<UiNode> {
   const ctx = await createE2eContext();
   // first, so that it runs last
@@ -86,6 +97,7 @@ export async function startNode(
         transport: { kind: 'modbus-tcp', host: sim.endpoint.host, port: sim.endpoint.port },
         devices: [{ unit: UNIT, definition: 'modbus/unipi/xs11' }],
       },
+      ...(system === undefined ? {} : { [system]: { type: 'system' } }),
     },
     apis: {
       ws: {
@@ -99,13 +111,24 @@ export async function startNode(
     },
   });
   await installPlugins(ctx, plugins);
-  await runNode(ctx, config, () => untilUp(port));
+  const installed = await installKapsle(ctx.dir, BUILT_INS);
+  const lastUp = [LAST_UP, ...(system === undefined ? [] : [`${system}:info`])];
+  const run = (): Promise<KapsleProcess> =>
+    runNode(ctx, installed, config, () => untilUp(port, lastUp));
+  let daemon = await run();
 
   const unit = sim.unit(UNIT);
   return {
     url,
     port,
     sim: { relay: (n) => unit.get(`Relay Output 1.${String(n)}`) === true, unit },
+    stop: async () => {
+      daemon.child.kill('SIGTERM');
+      await daemon.exit;
+    },
+    start: async () => {
+      daemon = await run();
+    },
   };
 }
 
@@ -132,18 +155,25 @@ export async function startSetupNode(
     drivers: { sys: { type: 'system' } },
     apis: {},
   });
-  await runNode(ctx, config, () => untilSetup(port));
+  const installed = await installKapsle(ctx.dir, BUILT_INS);
+  await runNode(ctx, installed, config, () => untilSetup(port));
   return { url: `http://${HOST}:${String(port)}` };
 }
 
 /** Starts the daemon on the configuration in `ctx`. Resolves when `up` does. */
-async function runNode(ctx: E2eContext, config: E2eConfig, up: () => Promise<void>): Promise<void> {
-  const daemon = runKapsle(ctx, await installKapsle(ctx.dir, BUILT_INS));
+async function runNode(
+  ctx: E2eContext,
+  installed: KapsleInstall,
+  config: E2eConfig,
+  up: () => Promise<void>,
+): Promise<KapsleProcess> {
+  const daemon = runKapsle(ctx, installed);
   const ended = daemon.exit.then((code) => {
     throw new Error(`it ended with ${String(code)}`);
   });
   try {
     await Promise.race([up(), ended]);
+    return daemon;
   } catch (error) {
     throw new Error(
       `the node of '${config.id}' did not start: ${String(error)}\n${daemon.output()}`,
@@ -195,10 +225,14 @@ async function installPlugins(ctx: E2eContext, plugins: readonly string[]): Prom
   await symlink(GENERATION, path.join(root, 'current'));
 }
 
-async function untilUp(port: number): Promise<void> {
+/** @param addresses each can be read when it resolves */
+async function untilUp(port: number, addresses: readonly string[]): Promise<void> {
   const api = new DutApi(`ws://${HOST}:${String(port)}/ws`, START_DEADLINE_MS);
   try {
-    await vi.waitFor(() => api.get(LAST_UP), { timeout: START_DEADLINE_MS, interval: 50 });
+    await vi.waitFor(() => Promise.all(addresses.map((address) => api.get(address))), {
+      timeout: START_DEADLINE_MS,
+      interval: 50,
+    });
   } finally {
     api.close();
   }

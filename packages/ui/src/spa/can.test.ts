@@ -34,9 +34,9 @@ const KINDS: Value = {
 const RO_1: Value = { tail: '1.ro.01', kind: 'RO', unbound: ['directSwitch'] };
 const RO_2: Value = { tail: '1.ro.02', kind: 'RO' };
 
-const full = (driver: string, devices: readonly Value[]): Value => ({
+const full = (driver: string, devices: readonly Value[], typeName = 'modbus-io'): Value => ({
   driverId: driver,
-  driverTypeName: 'modbus-io',
+  driverTypeName: typeName,
   type: 'driver-kit',
   form: 'full',
   generation: { epoch: 'e1', n: 1 },
@@ -155,6 +155,25 @@ describe('createAccess', () => {
     client.push('ext1:$introspect', change('ext1', 2, { '1.ro.01': null }));
     await flush();
     expect([first.value, second.value]).toEqual([false, true]);
+  });
+
+  it('[34-04-01 §2] `driversOf` has the relayed drivers of a type, and a view follows it', async () => {
+    const { client, access } = await linked();
+    const system = computed(() => access.driversOf('system'));
+    expect(system.value).toEqual([]);
+    expect(access.driversOf('modbus-io')).toEqual(['ext1']);
+
+    client.push('plc:$introspect', full('plc', [], 'system'));
+    client.push('sys:$introspect', full('sys', [], 'system'));
+    client.push('$links', links('sys', 'ext1', 'plc'));
+    await flush();
+    expect(system.value).toEqual(['sys', 'plc']);
+
+    // a change does not say the type again
+    client.push('sys:$introspect', change('sys', 1, { '1.ro.01': RO_1 }));
+    client.push('$links', links('sys', 'ext1'));
+    await flush();
+    expect(system.value).toEqual(['sys']);
   });
 
   it('[34 §3] `stop` ends its subscriptions', async () => {

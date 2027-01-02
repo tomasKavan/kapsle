@@ -4,6 +4,7 @@ import type {
   InspectorDriverModule,
   InspectorExtensionModule,
 } from '@kapsle/ui-sdk';
+import { shallowRef, type ShallowRef } from 'vue';
 import { z } from 'zod';
 
 import type { PluginEntry, PluginList, Target } from '../plugin-list.js';
@@ -34,6 +35,8 @@ export type ConfigTarget = Omit<Extract<Target, { readonly kind: 'inspector-conf
  * here rejects.
  */
 export interface PluginModules {
+  /** The ids of the apps that failed so far. A failure makes a new set. */
+  readonly failedApps: Readonly<ShallowRef<ReadonlySet<string>>>;
   app(plugin: AppEntry): Promise<LoadedApp>;
   /**
    * The view of a driver type: of the plugin for it, else of the one for `*`. One that fails gives
@@ -114,11 +117,12 @@ export function createPluginModules(
       return undefined;
     });
 
+  const failedApps = shallowRef<ReadonlySet<string>>(new Set());
   const loadApp = oncePerPlugin(async (plugin: AppEntry): Promise<LoadedApp> => {
     const loaded = await load(plugin, moduleShapes.app);
-    return loaded.ok
-      ? { ok: true, plugin, module: loaded.module }
-      : { ok: false, plugin, error: errorText(loaded.error) };
+    if (loaded.ok) return { ok: true, plugin, module: loaded.module };
+    failedApps.value = new Set([...failedApps.value, plugin.id]);
+    return { ok: false, plugin, error: errorText(loaded.error) };
   });
   const loadDriver = loadOrNotice(moduleShapes.driver);
   const loadConfig = loadOrNotice(moduleShapes.config);
@@ -128,6 +132,7 @@ export function createPluginModules(
     plugins.find((plugin) => plugin.kind === 'inspector-driver' && plugin.for === target);
 
   return {
+    failedApps,
     app: loadApp,
     driver: async (driverTypeName) => {
       const own = driverFor(driverTypeName);
