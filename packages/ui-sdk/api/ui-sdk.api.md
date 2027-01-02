@@ -15,6 +15,7 @@ import { FunctionalComponent } from 'vue';
 import { Issue } from '@kapsle/client';
 import { KapsleClient } from '@kapsle/client';
 import { LocalizedText } from '@kapsle/client';
+import type { PrimitiveSchema } from '@kapsle/client';
 import type { Privilege } from '@kapsle/module-sdk';
 import type { ProofNeed } from '@kapsle/client';
 import type { Ref } from 'vue';
@@ -142,6 +143,9 @@ export interface ExtensionHost {
 }
 
 // @public
+export type FormLimits = 'advisory' | 'binding';
+
+// @public
 export type Gate = {
     readonly kind: 'privilege';
     readonly privilege: Exclude<Privilege, 'view'>;
@@ -215,6 +219,9 @@ export interface InspectorHost {
 
 // @public
 export function isEqualValue(a: unknown, b: unknown): boolean;
+
+// @public
+export function isLongForm(schema: ValueSchema): boolean;
 
 export { Issue }
 
@@ -398,6 +405,27 @@ export interface ReadValue {
 }
 
 // @public
+export const SchemaForm: DefineSetupFnComponent<SchemaFormProps, {
+    submit: (value: Value) => void;
+}, SlotsType<{
+    actions?: () => VNode[];
+}>>;
+
+// @public
+export interface SchemaFormProps {
+    readonly busy?: string | undefined;
+    readonly disabled?: DisabledReason | undefined;
+    readonly driverId?: DriverId | undefined;
+    readonly issues?: readonly Issue[] | undefined;
+    // (undocumented)
+    readonly limits: FormLimits;
+    // (undocumented)
+    readonly schema: ValueSchema;
+    readonly submitLabel: string;
+    readonly value?: Value | undefined;
+}
+
+// @public
 export interface SettingItem {
     apply(value: Value, host: ExtensionHost): void;
     // (undocumented)
@@ -459,6 +487,24 @@ export const ValueCell: DefineSetupFnComponent<ValueCellProps>;
 
 // @public
 export type ValueCellProps = ReadValue;
+
+// @public
+export const ValueControl: DefineSetupFnComponent<ValueControlProps, {
+    change: (value: Value) => void;
+}>;
+
+// @public
+export interface ValueControlProps {
+    readonly disabled?: DisabledReason | undefined;
+    readonly driverId?: DriverId | undefined;
+    readonly label: string;
+    readonly labelHidden?: boolean | undefined;
+    // (undocumented)
+    readonly limits: FormLimits;
+    readonly pending?: boolean | undefined;
+    readonly schema: PrimitiveSchema;
+    readonly value: Value | undefined;
+}
 
 export { ValueSchema }
 
