@@ -34,7 +34,9 @@ Open `http://<device>:8088/`, check the form and press **Create**. The new API r
 | Certificate file, Key file | no TLS. Fill in both or none |
 | Public URL | made from the host and port |
 
-The browser then goes to the new API. There is no Inspector there yet.
+The page waits until the new API answers, then opens the Inspector there. The Inspector does not show your drivers yet.
+
+With a certificate the browser does not trust, for example a self-signed one, the page waits 30 seconds. Then the browser shows its warning: accept the certificate to go on.
 
 | `main.bootstrap` key | What it does |
 |---|---|
