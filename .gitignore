@@ -8,3 +8,6 @@ coverage/
 # Stale copies of the file beside them; never ours to commit.
 .fuse_hidden*
 packages/*/api/temp/
+
+# Traces and screenshots of failed browser tests (docs/dev/design/basics/03-Testing.md §2.3).
+tests/e2e/ui-failures/
