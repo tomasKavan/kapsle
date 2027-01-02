@@ -1,0 +1,26 @@
+{
+  "name": "@acme/kapsle-form",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "kapsle": {
+    "manifest": 2,
+    "namespaces": [
+      "acme"
+    ],
+    "contributes": [
+      {
+        "kind": "inspector-app",
+        "id": "acme.form",
+        "path": "./lib/plugin.js",
+        "export": "form"
+      },
+      {
+        "kind": "driver",
+        "id": "acme.rooms",
+        "path": "./lib/plugin.js",
+        "export": "rooms"
+      }
+    ]
+  }
+}

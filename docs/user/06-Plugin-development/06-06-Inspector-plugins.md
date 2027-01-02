@@ -250,6 +250,78 @@ host.notify({ mode: 'flash', tone: 'info', title: { en: 'Saving' }, progress: 0.
 | `setup` or a render | the view is replaced by `This page of <package> failed: <error>`. The rest of the Inspector works, and the next navigation opens the view again |
 | a callback: of `subscribe` or `onState`, `run`, an event handler, a watcher, `onMounted` | the error is in the browser console, and the view stays |
 
+### 4.3. Ask for values with a form
+
+Describe the values in a schema, and `SchemaForm` draws the inputs, checks them and gives you the result:
+
+```vue
+<script setup lang="ts">
+import { type AppHost, PageBlock, SchemaForm, useInspector, type Value, type ValueSchema } from '@kapsle/ui-sdk';
+import { shallowRef } from 'vue';
+import type { SolarConfig } from './entry';
+
+const host = useInspector<AppHost<SolarConfig>>();
+const inverter = host.instance.config.inverter;
+const calling = shallowRef(false);
+
+const schema: ValueSchema = {
+  type: 'struct',
+  fields: {
+    power: { type: 'primitive', format: 'uint16', label: 'Power', unit: 'W', max: 5000 },
+    source: { type: 'primitive', format: 'string', label: 'Source', enumValues: ['grid', 'solar'] },
+    note: { type: 'primitive', format: 'string', label: 'Note', optional: true },
+  },
+};
+
+async function charge(value: Value) { // { power: 3000, source: 'solar' }
+  calling.value = true;
+  try {
+    await host.client.call(`${inverter}:charge`, value);
+  } catch (e) {
+    console.error(e);
+  } finally {
+    calling.value = false;
+  }
+}
+</script>
+
+<template>
+  <PageBlock>
+    <SchemaForm
+      :schema="schema"
+      limits="advisory"
+      submit-label="Charge"
+      :busy="calling ? 'Charging…' : undefined"
+      @submit="charge"
+    />
+  </PageBlock>
+</template>
+```
+
+- The button or Enter submits. `submit` comes only with a value that has no errors. Errors show under their fields after the first try.
+- `limits`: with `binding`, `min`, `max`, `maxLength`, `pattern`, `enumValues` and unknown fields are checked. With `advisory` they are not, because the device checks its own limits: use it for a `SET` or a `CALL` to a driver, and `binding` for a config.
+- `value` fills the form at the start. A `sensitive` value is never shown.
+- A field with a `ref` is a select. `:driver-id="inverter as DriverId"` names the driver that lists its choices; the type is in `@kapsle/module-sdk`.
+- `issues` takes the errors that a server answered with, and shows each at its field.
+- `disabled` takes a reason, as in `ActionButton`. The slot `actions` is for more buttons, such as Cancel.
+- `isLongForm(schema)` is `true` when the form can have more than 5 fields. Then open it in a panel (§4.1), not in a modal.
+
+For one value that acts at once, use `ValueControl`. A `bool` is a switch:
+
+```vue
+<ValueControl
+  :schema="{ type: 'primitive', format: 'bool' }"
+  :value="enabled"
+  limits="advisory"
+  label="Enabled"
+  @change="(value) => host.client.set(`${inverter}:enabled`, value)"
+/>
+```
+
+- A switch or a select emits `change` when the user picks. Typed text or a number is sent with Enter or the button **Set**.
+- A switch or a select shows the old value until you pass the new one in `value`, for example from a subscription.
+- It takes a single value. For a struct, a union, an array or a record use `SchemaForm`.
+
 ## 5. Build
 
 `vite.config.ts`:
