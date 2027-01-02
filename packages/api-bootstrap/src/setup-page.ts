@@ -48,12 +48,14 @@ const explain = (answer) => {
 // 30 s as in 03 §7.
 const untilAnswered = async (url) => {
   const end = performance.now() + 30000;
+  const atMost = (ms) => Math.max(0, Math.min(ms, end - performance.now()));
   while (performance.now() < end) {
     try {
-      await fetch(url, { mode: 'no-cors', cache: 'no-store', signal: AbortSignal.timeout(5000) });
+      const signal = AbortSignal.timeout(atMost(5000));
+      await fetch(url, { mode: 'no-cors', cache: 'no-store', signal });
       return;
     } catch {
-      await new Promise((resolve) => setTimeout(resolve, 500));
+      await new Promise((resolve) => setTimeout(resolve, atMost(500)));
     }
   }
 };
