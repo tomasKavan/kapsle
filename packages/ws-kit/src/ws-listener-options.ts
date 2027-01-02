@@ -7,7 +7,7 @@ import type { SessionHostOptions } from './session-host-options.js';
  */
 export interface WsListenerOptions extends SessionHostOptions {
   readonly listen: ListenOptions;
-  /** Its origin is the one allowed. Absent: `http(s)://<hostname>:<port>` (33 §10). */
+  /** Where a GET on a `.local` name is redirected (33 §8). Absent: no redirect. */
   readonly publicUrl?: string;
   /** IPs or CIDRs whose `X-Forwarded-*` headers are believed (33 §8). Absent: none. */
   readonly trustedProxies?: readonly string[];
