@@ -46,6 +46,7 @@ import type {
   ModbusTransport,
   ModuleDescriptor,
   ModuleInstance,
+  NestedPlugin,
   Plugin,
   PluginMeta,
   PluginRegistry,
@@ -96,6 +97,7 @@ describe('the types `kapsle` exports are those of their owners', () => {
     expectTypeOf<Configurable<ExampleConfig>>().toEqualTypeOf<
       moduleSdk.Configurable<ExampleConfig>
     >();
+    expectTypeOf<NestedPlugin>().toEqualTypeOf<moduleSdk.NestedPlugin>();
     expectTypeOf<PluginRegistry>().toEqualTypeOf<moduleSdk.PluginRegistry>();
     expectTypeOf<HostKits>().toEqualTypeOf<moduleSdk.HostKits>();
     expectTypeOf<DevicePlugin<Fields>>().toEqualTypeOf<moduleSdk.DevicePlugin<Fields>>();

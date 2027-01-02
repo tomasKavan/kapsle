@@ -1,4 +1,12 @@
-import { createPluginRegistry, type Value } from '@kapsle/module-sdk';
+import {
+  createPluginRegistry,
+  Values,
+  type Configurable,
+  type NestedPlugin,
+  type Value,
+  type ValueType,
+} from '@kapsle/module-sdk';
+import { FakePluginRegistry } from '@kapsle/module-sdk/testing';
 import { describe, expect, it } from 'vitest';
 
 import { assemblePlugins } from './assemble-plugins.js';
@@ -237,6 +245,191 @@ describe('checkInstances: a `Values.plugin` wherever it sits', () => {
     expect(await issuesOfDriver(nested({ part: part(), choice: { mode: 'preset' } }))).toEqual([
       rule(['drivers', 'A', 'choice', 'part', 'config', 'unitId'], 'unit-13'),
     ]);
+  });
+});
+
+describe('checkInstances: the nested plugins `rules` gets', () => {
+  type Rules = NonNullable<Configurable<unknown>['rules']>;
+
+  /** A plugin, and the `nested` of each call of its `rules`. */
+  function recording(config: ValueType<unknown>, rules: Rules = () => [], more: object = {}) {
+    const calls: (readonly NestedPlugin[])[] = [];
+    const plugin = {
+      meta: { label: { en: 'Recording' } },
+      config,
+      rules: (...args: Parameters<Rules>) => {
+        calls.push(args[1]);
+        return rules(...args);
+      },
+      isConfigEqual: () => false,
+      createInstance: () => {
+        throw new Error('the check creates no instance');
+      },
+      ...more,
+    };
+    return { plugin, calls };
+  }
+
+  const partRef = () => Values.plugin('part');
+  const hostConfig = Values.struct({
+    one: Values.optional(partRef()),
+    extensions: Values.optional(Values.array(partRef())),
+    named: Values.optional(Values.record(partRef())),
+    choice: Values.optional(
+      Values.union('mode', {
+        chosen: Values.struct({ part: partRef() }),
+        preset: Values.struct({
+          part: Values.plugin('part', { default: { use: 'leaf', config: {} } }),
+        }),
+      }),
+    ),
+  });
+
+  const unit13: Rules = (config) =>
+    JSON.stringify(config) === '{"unitId":13}'
+      ? [{ path: ['unitId'], code: 'rule', rule: 'unit-13', message: { en: 'unit-13' } }]
+      : [];
+
+  /** The api `host`; the parts `leaf`, `holder`, which holds a `child`, and `login`, with a role. */
+  function world(hostRules?: Rules) {
+    const host = recording(hostConfig, hostRules);
+    const leaf = recording(Values.struct({ unitId: Values.uint8({ min: 1, default: 1 }) }), unit13);
+    const holder = recording(Values.struct({ child: partRef() }));
+    const login = recording(Values.struct({}), undefined, { role: 'auth' });
+    const registry = new FakePluginRegistry()
+      .add('driver', 'kv-store', recording(Values.struct({})).plugin)
+      .add('api', 'host', host.plugin)
+      .add('part', 'leaf', leaf.plugin)
+      .add('part', 'holder', holder.plugin)
+      .add('part', 'login', login.plugin);
+    const check = (body: Readonly<Record<string, Value>>) =>
+      checkContents(
+        {
+          staticContent: { apis: { ws: { type: 'host', ...body } } },
+          dynamic: { state: 'off' },
+        },
+        registry,
+      );
+    return { host, leaf, holder, login, check };
+  }
+
+  /** The refs of each call, sorted: the design gives them no order. */
+  const refs = (calls: readonly (readonly NestedPlugin[])[]) =>
+    calls.map((nested) =>
+      nested
+        .map(({ path, use }) => ({ path, use }))
+        .sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b))),
+    );
+
+  it('[04 §11] one item per nested plugin: its path in the config, `use` and the resolved plugin', async () => {
+    const { host, leaf, login, check } = world();
+
+    passed(await check({ extensions: [{ use: 'login' }, { use: 'leaf' }] }));
+
+    expect(refs(host.calls)).toEqual([
+      [
+        { path: ['extensions', 0], use: 'login' },
+        { path: ['extensions', 1], use: 'leaf' },
+      ],
+    ]);
+    const pluginOf = (id: string) => host.calls[0]?.find(({ use }) => use === id)?.plugin;
+    expect(pluginOf('login')).toBe(login.plugin);
+    expect(pluginOf('leaf')).toBe(leaf.plugin);
+  });
+
+  it('[04 §11] a plugin nested deeper is not in the list of the module', async () => {
+    const { host, check } = world();
+
+    passed(await check({ one: { use: 'holder', config: { child: { use: 'leaf' } } } }));
+
+    expect(refs(host.calls)).toEqual([[{ path: ['one'], use: 'holder' }]]);
+  });
+
+  it('[04 §8] a nested plugin gets those of its own config, with paths that start there', async () => {
+    const { holder, leaf, check } = world();
+
+    passed(await check({ one: { use: 'holder', config: { child: { use: 'leaf' } } } }));
+
+    expect(refs(holder.calls)).toEqual([[{ path: ['child'], use: 'leaf' }]]);
+    expect(holder.calls[0]?.[0]?.plugin).toBe(leaf.plugin);
+  });
+
+  it('[04 §8] refs in a member, an array, a record and a union are all there', async () => {
+    const { host, check } = world();
+
+    passed(
+      await check({
+        one: { use: 'leaf' },
+        extensions: [{ use: 'leaf' }],
+        named: { first: { use: 'login' } },
+        choice: { mode: 'chosen', part: { use: 'login' } },
+      }),
+    );
+
+    expect(refs(host.calls)).toEqual([
+      [
+        { path: ['choice', 'part'], use: 'login' },
+        { path: ['extensions', 0], use: 'leaf' },
+        { path: ['named', 'first'], use: 'login' },
+        { path: ['one'], use: 'leaf' },
+      ],
+    ]);
+  });
+
+  it('[04 §8] a ref that comes from a `default` is there', async () => {
+    const { host, check } = world();
+
+    passed(await check({ choice: { mode: 'preset' } }));
+
+    expect(refs(host.calls)).toEqual([[{ path: ['choice', 'part'], use: 'leaf' }]]);
+  });
+
+  it('[04 §8] one plugin used twice gives two items', async () => {
+    const { host, leaf, check } = world();
+
+    passed(await check({ extensions: [{ use: 'leaf' }, { use: 'leaf', config: { unitId: 2 } }] }));
+
+    expect(refs(host.calls)).toEqual([
+      [
+        { path: ['extensions', 0], use: 'leaf' },
+        { path: ['extensions', 1], use: 'leaf' },
+      ],
+    ]);
+    for (const { plugin } of host.calls[0] ?? []) expect(plugin).toBe(leaf.plugin);
+  });
+
+  it('[04 §8] a config without a nested plugin gives an empty list', async () => {
+    const { host, check } = world();
+
+    passed(await check({}));
+
+    expect(host.calls).toEqual([[]]);
+  });
+
+  it("[04 §8] a rule on a member of the plugin gives its issue at the ref's path", async () => {
+    const { check } = world((_config, nested) =>
+      nested
+        .filter(({ plugin }) => 'role' in plugin && plugin.role === 'auth')
+        .map(({ path }) => ({ path, code: 'rule', rule: 'no-auth', message: { en: 'no-auth' } })),
+    );
+
+    const { result } = await check({ extensions: [{ use: 'leaf' }, { use: 'login' }] });
+
+    expect(result.ok).toBe(false);
+    expect(causes(result.issues)).toEqual([rule(['apis', 'ws', 'extensions', 1], 'no-auth')]);
+  });
+
+  it.each<[string, Value]>([
+    ['an unknown `use`', { use: 'gone' }],
+    ['a bad config', { use: 'leaf', config: { unitId: 0 } }],
+    ['an issue of its own `rules`', { use: 'leaf', config: { unitId: 13 } }],
+  ])('[02 §7] `rules` does not run when a nested plugin has %s', async (_, one) => {
+    const { host, check } = world();
+
+    const { result } = await check({ one });
+
+    expect(result.issues).toHaveLength(1);
+    expect(host.calls).toEqual([]);
   });
 });
 

@@ -27,7 +27,7 @@ async function checked(ids: readonly string[]) {
   const wire = { log: { sources: ids.map((id) => ({ id, kind: 'file', path: LOG_PATH })) } };
   if (!descriptor.config.codec.validate(wire)) return { accepted: false };
   const config = descriptor.config.codec.decode(wire);
-  return { accepted: (descriptor.rules?.(config) ?? []).length === 0 };
+  return { accepted: (descriptor.rules?.(config, []) ?? []).length === 0 };
 }
 
 describe('log sources: kapsle', () => {

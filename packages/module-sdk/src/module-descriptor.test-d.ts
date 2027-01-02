@@ -10,6 +10,7 @@ import {
   type InstanceContext,
   type ModuleDescriptor,
   type ModuleInstance,
+  type NestedPlugin,
   type Plugin,
   type PluginMeta,
   type ValuesApi,
@@ -103,11 +104,29 @@ describe('module contract: types', () => {
     expectTypeOf<Omit<Required, 'meta'>>().not.toExtend<Subject>();
     expectTypeOf<Omit<Required, 'config'>>().not.toExtend<Subject>();
     expectTypeOf<Subject['rules']>().toEqualTypeOf<
-      ((config: ExampleConfig) => readonly Issue[]) | undefined
+      ((config: ExampleConfig, nested: readonly NestedPlugin[]) => readonly Issue[]) | undefined
     >();
     expectTypeOf<Subject['declaredLinks']>().toEqualTypeOf<
       ((config: ExampleConfig) => { readonly drivers: readonly DriverId[] }) | undefined
     >();
+  });
+
+  it('[04 §5.1] `rules` may take only the config', () => {
+    interface OneArgument {
+      readonly meta: PluginMeta;
+      readonly config: ValueType<ExampleConfig>;
+      readonly rules: (config: ExampleConfig) => readonly Issue[];
+    }
+
+    expectTypeOf<OneArgument>().toExtend<Configurable<ExampleConfig>>();
+  });
+
+  it('[04 §5.1] NestedPlugin is the path of the ref, its `use` and the plugin', () => {
+    expectTypeOf<NestedPlugin>().toEqualTypeOf<{
+      readonly path: Issue['path'];
+      readonly use: string;
+      readonly plugin: Configurable<unknown>;
+    }>();
   });
 
   it('[04 §5.1] declaredResources is optional and names strings', () => {
