@@ -1,6 +1,6 @@
 # 06.06 — Writing an Inspector plugin
 
-> Not implemented yet, except the descriptor, the types and the build below. A WS API with the `inspector` extension lists plugins and serves their files, but the Inspector does not load them yet.
+> Not implemented yet: the menu, the page header (`host.page`), and notifications and questions on the screen. The Inspector runs apps and extensions, but does not use an `inspector-driver` or `inspector-config` yet.
 
 An Inspector plugin has two parts: a **descriptor**, which kapsle loads on the node, and a **browser module**, which the Inspector loads in the browser. Start with [Writing a plugin](06-01-Writing-a-plugin.md); this page shows only what is different.
 
@@ -85,28 +85,60 @@ npm also installs Vite, Vue, Vue Router and Nuxt UI.
 ```ts
 import type { InspectorAppModule } from '@kapsle/ui-sdk';
 
+export interface SolarConfig {
+  inverter: string;
+}
+
 export default {
   routes: [{ path: '', component: () => import('./Board.vue') }],
-} satisfies InspectorAppModule;
+  background(host) {
+    return host.client.subscribe(`${host.instance.config.inverter}:alarm`, ({ value }) => {
+      if (value === true) host.notify({ mode: 'flash', tone: 'error', title: { en: 'Inverter alarm' } });
+    });
+  },
+} satisfies InspectorAppModule<SolarConfig>;
 ```
 
 `src/inspector/Board.vue`:
 
 ```vue
 <script setup lang="ts">
+import { type AppHost, useInspector, type Value } from '@kapsle/ui-sdk';
 import { ref } from 'vue';
+import type { SolarConfig } from './entry';
 
-const count = ref(0);
+const host = useInspector<AppHost<SolarConfig>>();
+const power = ref<Value>();
+
+host.client.subscribe(`${host.instance.config.inverter}:power`, ({ value }) => {
+  power.value = value;
+});
 </script>
 
 <template>
-  <UButton class="m-4" @click="count++">Clicked {{ count }} times</UButton>
+  <h1>{{ host.t(host.instance.label) }}</h1>
+  <p>Power: {{ power }} W</p>
+  <UButton class="mt-4" @click="power = undefined">Clear</UButton>
 </template>
 ```
 
+- `background` is optional. It runs when the Inspector starts, once for each instance, also when the app is not open. It returns its cleanup, which runs when the instance is removed or changed.
+- Call `useInspector()` in `setup`. The subscriptions of a view end when the view closes.
 - Nuxt UI components need no import. `UChart` and the `UEditor` components are not available.
 - Tailwind classes work, with the colors of the Inspector, light and dark.
 - Put images next to the code: `new URL('./panel.svg', import.meta.url)`. Load nothing from the internet.
+
+What the host gives you:
+
+| `host.` | What it does |
+|---|---|
+| `client` | `get`, `set`, `call` and `subscribe` on every driver of the WS API |
+| `instance` | `id`, `label` and the checked `config` |
+| `nav.to('history?range=7d')` | opens another route of your app; it cannot leave the app |
+| `can('inv1:limit', 'write')` | `false` when this user cannot do it, or the address does not exist |
+| `data.user`, `data.shared` | small stored values, for this user or for everyone: `get`, `set`, `remove`, `list`. Without a login, `data.user` fails with `no-user` |
+| `t(text)` | the text in the language of the browser |
+| `notify`, `confirm` | for now, a notification goes to the browser console, and `confirm` always answers `false` |
 
 ## 5. Build
 
@@ -141,5 +173,45 @@ dist/inspector/Board-<hash>.js    loaded when the page opens
 
 - Vite does not check types.
 - `vue`, `vue-router`, `@nuxt/ui`, `@kapsle/ui-sdk` and `@kapsle/client` are not in the output: the Inspector provides them.
+
+## 6. Open it
+
+**1.** Turn on the Inspector in your [WS API](../04-Configuration/04-01-WS-API.md). `publicUrl` must be the address you open in the browser:
+
+```yaml
+apis:
+  ws:
+    type: ws
+    drivers: ['*', main]
+    publicUrl: http://localhost:8401
+    extensions:
+      - { use: inspector }
+```
+
+**2.** Run `npm pack` and [install the `.tgz`](../05-Plugins.md#2-install-or-update).
+
+**3.** A `single` or `multi` app needs an instance. Save as `add-app.mjs` and run `node add-app.mjs`. Here `inv1` is the id of your inverter driver:
+
+```js
+import { createClient } from '@kapsle/client';
+
+const APPS = '$ext.inspector.shared.apps';
+const client = createClient({ url: 'ws://localhost:8401/ws' });
+client.onState(async (state) => {
+  if (state !== 'open') return;
+  try {
+    const apps = await client.get(APPS);    // keep the others: `set` replaces them all
+    const roof = { app: 'acme.solar-board', label: 'Roof', config: { inverter: 'inv1' } };
+    await client.set(APPS, { ...apps, roof });
+  } catch (e) {
+    console.error(e.error ?? e);
+  }
+  client.close();
+});
+```
+
+**4.** Open `http://localhost:8401/ui/apps/acme.solar-board/roof`. The instance is in the path only for a `multi` app; the others open at `/ui/apps/<appId>`.
+
+If the app fails to load, its page shows the error and the package. The browser console has the details, also of a failed extension or `background`.
 
 **Source:** [34-02-03](../../dev/design/kapsle/34-Inspector-UI/34-02-Common-concepts/34-02-03-Plugins.md), [04](../../dev/design/kapsle/04-Plugins.md)
