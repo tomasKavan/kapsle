@@ -48,7 +48,7 @@ apt-get install -y ca-certificates curl
 # Only MC.02 has sensors and extensions on its buses (test-rig/01 §1.3).
 if [ "$DUT" = MC.02 ]; then apt-get install -y owserver ow-shell mbpoll; fi
 install -d -m 0755 "$ROOT/etc/apt/keyrings"
-curl -fsSL https://deb.nodesource.com/gpgkey/nsolid.gpg.key -o "$ROOT/etc/apt/keyrings/nodesource.asc"
+curl -fsSL https://deb.nodesource.com/gpgkey/nodesource-repo.gpg.key -o "$ROOT/etc/apt/keyrings/nodesource.asc"
 echo 'deb [signed-by=/etc/apt/keyrings/nodesource.asc] https://deb.nodesource.com/node_24.x nodistro main' \
   > "$ROOT/etc/apt/sources.list.d/nodesource.list"
 apt-get update
