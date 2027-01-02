@@ -241,6 +241,56 @@ e2e(config, (test) => {
     expect(calls).toEqual([]);
   });
 
+  test('[test-rig/02 §1] toleranceOf() gives the tolerance of each analog wire and loop, by its DUT end', async ({
+    ctx,
+  }) => {
+    onTestFinished(runFast());
+    const { io, ssh } = await usedRig('MC.02');
+    const rigFile = path.join(ctx.dir, 'rig.yaml');
+    const withTolerance = (text: string, link: string, tolerance: number): string => {
+      const line = `{ ${link}, tolerance: 0.1 }`;
+      expect(text).toContain(line);
+      return text.replace(line, `{ ${link}, tolerance: ${String(tolerance)} }`);
+    };
+    let text = await readFile(EXAMPLE, 'utf8');
+    text = withTolerance(text, 'from: MC.01.AO.01, to: MC.02.AI.11', 0.2);
+    text = withTolerance(text, 'from: MC.01.AO.01, to: MC.02.AI.21', 0.3);
+    text = withTolerance(text, 'from: MC.02.AO.11, to: MC.01.AI.01', 0.4);
+    text = withTolerance(text, 'from: MC.02.AO.21, to: MC.02.AI.22', 0.5);
+    text = withTolerance(text, 'from: IE.02.AO.02, to: IE.02.AI.01', 0.6);
+    await writeFile(rigFile, text);
+
+    const { toleranceOf } = await createRigPlatform({ dut: 'MC.02', rigFile, io, ssh }).getRig();
+
+    const ends = ['MC.02.AI.11', 'MC.02.AI.21', 'MC.02.AO.11'];
+    const loopEnds = ['MC.02.AO.21', 'MC.02.AI.22', 'IE.02.AO.02', 'IE.02.AI.01'];
+    expect(ends.map(toleranceOf)).toEqual([0.2, 0.3, 0.4]);
+    expect(loopEnds.map(toleranceOf)).toEqual([0.5, 0.5, 0.6, 0.6]);
+    expect(toleranceOf('MC.02.AO.24')).toBe(0.1);
+  });
+
+  test('[test-rig/02 §1] toleranceOf() throws with the name of an end that has no tolerance of its own', async ({
+    ctx,
+  }) => {
+    onTestFinished(runFast());
+    const { io, ssh } = await usedRig('MC.02');
+    const rigFile = path.join(ctx.dir, 'rig.yaml');
+    const line = '{ from: MC.02.AO.21, to: MC.02.AI.22, tolerance: 0.1 }';
+    const text = await readFile(EXAMPLE, 'utf8');
+    expect(text).toContain(line);
+    await writeFile(rigFile, text.replace(line, '{ from: MC.02.AO.21, to: MC.02.AI.22 }'));
+
+    const { toleranceOf } = await createRigPlatform({ dut: 'MC.02', rigFile, io, ssh }).getRig();
+
+    const without = [
+      'MC.02.AI.22', // a loop without one
+      'MC.02.RO.21', // a digital wire
+      'MC.02.AI.24', // in no wire and no loop
+      'MC.01.AO.01', // two wires, each with its own
+    ];
+    for (const end of without) expect(() => toleranceOf(end), end).toThrow(end);
+  });
+
   // It fails where the file exists: on the host of the rig, which runs no simulator tests.
   test('[test-rig/02 §1] the file is /etc/kapsle-rig/rig.yaml when nothing else is said', async () => {
     const { io, ssh } = await usedRig('MC.02');
