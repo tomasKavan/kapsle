@@ -34,7 +34,11 @@ const FORMS: readonly Rule[] = [
     placeholder: SENSOR,
     pattern: new RegExp(`(?<!${HEX})${HEX}{2}[-.]${HEX}{12}(?:\\.?${HEX}{2})?(?!${HEX})`, 'gi'),
   },
-  { placeholder: SENSOR, pattern: new RegExp(`(?<!${HEX})${HEX}{16}(?!${HEX})`, 'gi') },
+  {
+    // the same without a separator: kapsle writes 14 digits (16 §5), with the checksum it is 16
+    placeholder: SENSOR,
+    pattern: new RegExp(`(?<!${HEX})${HEX}{14}(?:${HEX}{2})?(?!${HEX})`, 'gi'),
+  },
 ];
 
 /**
@@ -44,7 +48,7 @@ const FORMS: readonly Rule[] = [
  *     address         [address]   those of `hide`, a MAC also with `-`; any other by its form
  *     host name       [host]
  *     serial number   [serial]
- *     1-Wire ROM id   [sensor]    by its form: `28-…`, `28.…`, 16 hex digits
+ *     1-Wire ROM id   [sensor]    by its form: `28-…`, `28.…`, 14 or 16 hex digits
  *
  * Commit ids, times, issue numbers and the names of the rig, `MC.02.RO.21`, stay. Redact first and
  * cut after: half of a value is not found any more.
