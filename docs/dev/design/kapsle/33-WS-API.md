@@ -477,7 +477,7 @@ rules: (config, nested) => {
 - **The role is the extension's own word.** Nothing lists ids, so a plugin takes the place of `auth` by setting it. `acl`, `l10n` and `inspector` have no role: they do not decide who the caller is.
 - **What it leaves.** An extension with the role sets `session.state.auth` with at least a string `principal` (30 §9.1). Only `public` leaves it absent, and that is how others see an open api: `inspector` raises its banner (34 §5), `acl` refuses the connection.
 - **`public`** (built in, `api-ws`) has no config and no hooks. Every client may connect, a web page from any site included, and do everything the api relays, `main`'s package and config methods too. What keeps others away is then the network alone. A browser inside it does not count as that: a page from the internet, open in it, reaches the node.
-- **WebSocket only.** The HTTP routes (§8) send no CORS headers, so a page from elsewhere cannot use `/upload`.
+- **WebSocket only.** ws-kit's own HTTP routes (§8) send no CORS headers, so a page from elsewhere cannot use `/upload`. An extension may send them on a route of its own (30 §7.6).
 
 ## 8. HTTP
 
@@ -488,6 +488,7 @@ One listener serves the WebSocket and a few HTTP routes. There is no REST copy o
 | `/ws` | GET + upgrade | the WebSocket (§2) |
 | `/upload` | POST | §9 |
 | `/health` | GET | `200 { "ok": true }`, no auth |
+| `/node-ca.crt` | GET | the node's certificate authority, with a generated certificate (§10.1) |
 | an extension's routes | its own | under the path it names (30: `/auth/*`; 34 §2: `/` and `/ui/*`) |
 
 Anything else is 404.
@@ -559,10 +560,14 @@ const WsApiConfig = Values.struct({
   listen: Values.optional(Values.struct({                                    // 29 §9
     host: Values.string({ default: '0.0.0.0' }),
     port: Values.uint16({ default: 8401 }),
-    tls:  Values.optional(Values.struct({ certFile: Values.string(), keyFile: Values.string() })),
+    tls:  Values.optional(Values.union('source', {                           // §10.1
+      generated: Values.struct({}),
+      files:     Values.struct({ certFile: Values.string(), keyFile: Values.string() }),
+    })),
   })),
   publicUrl:      Values.optional(Values.string({ label: 'Public URL', hint: 'https://byt3.t86.cz:8401' })),
   trustedProxies: Values.array(Values.string({ label: 'IP or CIDR' }), { default: [] }),
+  onlyProxies:    Values.bool({ default: false }),                            // §10.1; with no `trustedProxies` an issue
   mdns:           Values.bool({ default: true }),
   extensions:     Values.array(Values.plugin('ws-extension'), { default: [] }),   // §7
   limits: Values.optional(Values.struct({                                    // §11 — defaults there
@@ -575,7 +580,35 @@ const WsApiConfig = Values.struct({
 - **`publicUrl`** is the one origin of the session cookie, the OIDC redirect and the passkey RP ID (30 §12); `auth` needs it (§7.1). Absent: the api answers on every address it listens on, and `ctx.api.publicUrl` is `http(s)://<hostname>:<port>`, a name to show and not the only address.
 - **`extensions`** has no usable default: an empty list is an issue (§7.1).
 - Bootstrap creates a WS API with `listen`, `publicUrl` and the extensions `public` and `inspector` (03 §6.3); the SPA derives its URL from them (03 §7).
-- The Home API's config is its own (35); it reuses `listen`, `publicUrl`, `trustedProxies`, `mdns` and `limits` with its own defaults.
+- The Home API's config is its own (35); it reuses `listen`, `publicUrl`, `trustedProxies`, `onlyProxies`, `mdns` and `limits` with its own defaults.
+
+### 10.1. TLS
+
+| How the node is reached | `listen.tls` | Also |
+|---|---|---|
+| by address or local name | `{ source: generated }` | — |
+| by the admin's own domain | `{ source: files, certFile, keyFile }` | files of any tool, e.g. certbot |
+| through a reverse proxy | absent, or either of the above | `trustedProxies`, `onlyProxies: true` |
+| without TLS | absent | `auth` cannot be set up (30 §3.4) |
+
+**Generated.** The node is a small certificate authority for itself. The files are in `<state dir>/tls/`, mode 0600, one set per node for all its apis. Whoever needs them first makes them, with an exclusive create.
+
+```text
+node-key.pem               ECDSA P-256, made once — also 30's node key (30 §11.1)
+node-ca.pem                CN "kapsle <hostname>", 20 years, signed by node-key
+server.pem, server-key.pem signed by node-ca, 397 days, own P-256 key
+```
+
+- **Why an authority and not one self-signed certificate.** A browser shows a warning for both. But Safari on a phone is known to refuse `wss://` to a self-signed certificate also after the user accepted the warning, and only an authority can be installed there as trusted. Once it is installed, there is no warning and the server certificate can change without notice.
+- **Why P-256.** Browsers do not accept an Ed25519 certificate.
+- **Names.** The server certificate holds the hostname, `<hostname>.local`, `localhost`, the host of `publicUrl`, and every address of the machine, as far as the constraints below allow them. It is made again when one is missing, 30 days before its end, and when the clock is outside its dates; checked at start and every hour. Otherwise it is kept over a restart, so a browser that accepted it does not ask again.
+- **Limits of the authority.** Whoever installs it trusts a key that lies on this node. So `node-ca.pem` has critical name constraints: the hostname when it was made, `local`, `lan`, `home.arpa`, `internal`, and the private and link-local address ranges. It cannot vouch for a site on the internet. Without `trustedProxies`, a `publicUrl` outside them is an issue at `['publicUrl']`: such a name needs `files`, or a proxy that holds it.
+- **`GET /node-ca.crt`** serves `node-ca.pem` as `application/x-x509-ca-cert`, while the source is `generated`. It is public.
+- **The fingerprint** is the SHA-256 of the node key's public part (SPKI). It is the one 30 shows and pins (§12 there). At start ws-kit logs it, and the SHA-256 of the server certificate, which is what a browser shows.
+
+**Files that change.** ws-kit reads the modification time of both files every 60 s, through symlinks. After a change it loads the pair and, when certificate and key match, calls `setSecureContext`: open connections stay, new ones get the new certificate. A pair that does not load or match keeps the old one; it is logged once as `warn` and tried again at the next check, because a tool may be halfway through writing. A certificate with less than 14 days left is a `warn` once a day.
+
+**Only the proxy.** With `onlyProxies`, a TCP connection from an address that is not in `trustedProxies` is closed before anything is read, and mDNS is off. A proxy on the same machine is listed as `127.0.0.1`. Plain `http` from the proxy to the node is allowed; across a LAN, passwords and tokens are then readable there, so `generated` is recommended: the proxy trusts `node-ca.pem`.
 
 ## 11. Keepalive and limits
 
@@ -614,6 +647,8 @@ Tier 1 (basics/03), with fixture drivers (09 §8.1), a fixture extension and a `
 - **Actor:** a client's `actor` member never reaches the driver, also with no extension; a hook finds it in `ctx.sent`, and what the hook writes reaches the driver; a `CALL` before the driver's introspection → `not-ready`.
 - **Extension `configure`** (§7, with `api-ws`): each is awaited in list order, after all are created and before the api's `configure` resolves; a rejection rejects the api's with the same error, the next ones are not configured and no `stop()` is called.
 - **Who may connect** (§7.1, with `api-ws`): no extension with the role, and two of them → an issue at `['extensions']`; `public` alone, `auth` alone and a fixture extension with the role → none; `needsPublicUrl` without `publicUrl` → an issue at `['publicUrl']`.
+- **Generated certificate** (§10.1, a temp directory, `FakeClock`): two starts use one key, authority and server certificate; a new address, and 30 days before the end, give a new server certificate under the same authority; two apis that start at once end with one set; the server certificate verifies against `node-ca.pem` for each of its names; a `publicUrl` outside the constraints is an issue, and none with `trustedProxies`.
+- **`onlyProxies`** without `trustedProxies` → an issue.
 - **Hooks:** onion order; a throwing `beforeRequest` → `internal-error` with a ref; `onPush` returning `null` drops the event.
 - **Extension addresses:** an undeclared `$ext.…` address or method → `unknown-address`; a pattern outside the extension's prefix, an overlap or a repeated extension id fails `start`; `SUBSCRIBE` → a read through `onApiRequest`, then `publish` reaches only the sessions it selects; `ctx.kv` keys land under `ext.<id>.`.
 - **Extension context:** `introspection()` holds each relayed driver in full form, without forbidden fields, `kv`, a private link or a driver outside driver-kit; `onIntrospection` fires on a change, and with `undefined` when a driver is not relayed any more; a request runs no hook and has no `origin.client`; a forbidden field → `unknown-address` in the api's view, reached through `private()`; `private()` of an undeclared driver throws; an extension and a session on one address → one internal subscription, and each starts with the current value.
@@ -624,6 +659,7 @@ Tier 1 (basics/03), with fixture drivers (09 §8.1), a fixture extension and a `
 With fixture drivers (09 §8.1), a fixture extension and a real WS client:
 
 - **Connection:** a hello, a request and its response over a real socket; with `public`, the same with `Origin: http://other.example` and without `publicUrl`.
+- **TLS** (§10.1): a client that trusts `/node-ca.crt` connects over `wss`; new files are served to a new connection while an open session goes on; a key that does not match keeps the old pair; with `onlyProxies`, a connection from another address is closed.
 - **`.local`** (§8): a GET gets 308 to `publicUrl`; without `publicUrl` in config it is answered on that name.
 - **Drain** (§2.1): with a request in flight a new connection is refused and mDNS is withdrawn, while the open session gets its answer, then 1001; an HTTP request in flight is answered.
 - **Routes:** the longest path wins; a body above `maxMessageBytes` → 413; `X-Forwarded-Proto: https` makes `req.url` `https:` only from a trusted proxy; a throwing `handle` → 500 with an empty body.
@@ -678,4 +714,5 @@ The hello timer, `stallMs` and the extension hooks run on `ctx.clock`, so a test
 
 ## 14. Open
 
-- **TLS certificates** other than files — IP + self-signed by the node key (30 §12) → #734; Let's Encrypt → #46.
+- **Let's Encrypt** (30 §12) → #46.
+- **The generated certificate on real devices** (§10.1): `wss` and the name constraints in Safari on an iPhone, with the authority installed and trusted, and Chrome on Android.

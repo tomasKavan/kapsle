@@ -439,7 +439,7 @@ systemctl start kapsle
 ```
 
 - The archive holds secrets in plain text — protect it.
-- Never restore one backup onto two boxes running at the same time: KV holds protocol identity — Matter fabrics, TLS keys (29 §4).
+- Never restore one backup onto two boxes running at the same time: KV holds protocol identity (29 §4), e.g. Matter fabrics, and `/var/lib/kapsle/tls/` the node key (33 §10.1).
 
 ## 6. The bootstrap api
 
@@ -483,6 +483,7 @@ onChange((c, instances) => {
 ```
 GET  /        → the setup page; 302 to the ws api's URL (§7) once inConfig (§6.2)
 POST /setup   { host?, port, tls?, publicUrl? }
+              // `tls` is written as { source: 'files', certFile, keyFile } — 33 §10.1
               → main:apply({ baseRevision, apis: { set: { ws: { type: 'ws', drivers: ['*', 'main'], listen: { host, port, tls }, publicUrl, extensions: [{ use: 'public' }, { use: 'inspector' }] } } } })
               → 201 { url } | 409 { error: 'ws-exists' | 'conflict' | 'busy' } | 422 { issues }
 ```

@@ -195,6 +195,8 @@ The same `@kapsle/unipi` installs on any system as a user package (04 §9). `aut
 | `config check [file]` | [02 §7](/docs/dev/design/kapsle/02-Main-and-configuration.md) steps 1–5, read-only: no generation swap, nothing spawned. `file` stands in for the static config; the dynamic file is the current one. Plugins come from `next` when one is staged and would be accepted (04 §9.2), else `current` — what the daemon will start with. | 0; 1 with the issues |
 | `plugins rollback` | [04 §9.2](/docs/dev/design/kapsle/04-Plugins.md) — stages `previous` as `next`; needs no daemon | 0 with `staged`; 1 with the reason (no `previous`) |
 | `plugins sync [--config file] [--update]` | [04 §9.5](/docs/dev/design/kapsle/04-Plugins.md) — `main.plugins.packages` from `file`, by default the static config | 0 with `unchanged` or `staged`; 1 with the reason |
+| `auth reset-admin [--user id]` | [30 §13](/docs/dev/design/kapsle/30-Auth-and-ACL.md) — a new password for an admin, `local` mode | 0; 1 with the reason |
+| `auth recovery-code` | [30 §7.7](/docs/dev/design/kapsle/30-Auth-and-ACL.md) — prints a one-time code for an admin session, both modes | 0 with the code; 1 with the reason |
 
 - **The user it runs as.** In service mode it runs as the owner of the state directory in use (§3.2, §3.5): started as root, it switches to that user before reading anything; started as another user, or when the directory is missing, it exits 1. `config check` imports plugins (04 §6.2), so this holds for it too. In user mode it runs as whoever started it.
 - **Output** is for people on stdout; `--json` prints the same result as JSON, for automation.

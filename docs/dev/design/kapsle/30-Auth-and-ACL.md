@@ -14,7 +14,8 @@ It assumes 29 §5 (the gate, `actor`), 09 §3.2 (access marks), 19 §9 (zones) a
 | **Node** | one kapsle; its `nodeId` is unique in the site (§3.2) |
 | **IdP** | the authoritative directory: users, groups, grants, nodes, clients. A **site IdP** is external — authentik first; a **local IdP** is `driver-auth` itself |
 | **Replica** | `driver-auth` on a node with a site IdP: a synced, read-only copy of the directory plus its own sessions |
-| **Principal** | who a session acts for: `user:<id>`, `node:<nodeId>` (another PLC), `client:<id>` (an enrolled kiosk) |
+| **Principal** | who a session acts for: `user:<id>`, `node:<nodeId>` (another PLC), `client:<id>` (a kiosk, a script), `recovery` (§7.7) |
+| **App** | a web page or program from elsewhere that acts for a user, with a login on the node (§7.6) |
 | **Shell** | the mobile app hosting the web apps (31); holds the site's IdP session and the phone's keys |
 | **Session** | a node's own login of one principal on that node; never valid on another node |
 
@@ -74,7 +75,12 @@ const AuthDriver = device('auth.Driver', {
   setPin:       method('mutates', Values.void, PinArgs, CHANGE),                                                                              // local
   putGroup:     method('mutates', Values.void, Values.struct({ id: GroupId, parents: Values.array(GroupId), grants: Values.array(GrantV) }), CHANGE),   // local
   removeGroup:  method('mutates', Values.void, Values.struct({ id: GroupId }), CHANGE),                                                       // local
+  putClient:    method('mutates', Values.void, Values.struct({ id: Values.string(), groups: Values.array(GroupId) }), CHANGE),                 // local
   enrolClient:  method('mutates', Enrolment, ClientArgs, CHANGE),   // §10
+  createToken:  method('mutates', NewToken, Values.struct({ client: Values.string(), label: Values.string(), expires: Values.timestamp() }), CHANGE),   // §10.1
+  revokeToken:  method('mutates', Values.void, Values.struct({ id: Values.string() }), { access: { call: 'administer' } }),
+  putApp:       method('mutates', Values.void, App, CHANGE),        // §7.6
+  removeApp:    method('mutates', Values.void, Values.struct({ id: Values.string() }), CHANGE),
   removeClient: method('mutates', Values.void, Values.struct({ id: Values.string() }), CHANGE),                                               // local
   pairPeer:     method('mutates', Values.void, PeerArgs, CHANGE),   // §11, local
 });
@@ -99,9 +105,11 @@ interface DirectoryView {
                                hasPassword: boolean; hasPin: boolean; passkeys: number }[];
   readonly groups:  readonly { id: string; parents: readonly string[]; grants: readonly Grant[] }[];
   readonly nodes:   readonly { id: string }[];
-  readonly clients: readonly { id: string; groups: readonly string[]; disabled: boolean; enrolled: boolean }[];
+  readonly clients: readonly { id: string; groups: readonly string[]; disabled: boolean; enrolled: boolean;
+                               tokens: readonly { id: string; label: string; created: Date; expires: Date; lastUsed?: Date }[] }[];
+  readonly apps:    readonly { id: string; name: string; redirectUris: readonly string[]; privilege: 'view' | 'operate' | 'manage' }[];
 }
-type SessionList = readonly { sid: string; principal: string; kind: 'browser' | 'shell' | 'local';
+type SessionList = readonly { sid: string; principal: string; kind: 'browser' | 'shell' | 'local' | 'app' | 'token' | 'recovery'; app?: string;
                               created: Date; lastSeen: Date; ip?: string; agent?: string }[];
 ```
 
@@ -146,11 +154,11 @@ The auth package ships one Inspector app, **Access** (34-04-07), that sets up an
                      apis.ws.publicUrl, when not set                    → the login page (§7.3)
 ```
 
-Step 3 runs only after step 2 succeeded. The app refuses to configure anything while the browser is on plain `http` (the page's `location.protocol`, or a request without TLS that no `trustedProxies` entry vouches for), except `http://localhost`. TLS itself — certificate files in `listen.tls` (33 §10), or a terminator in front — is the admin's.
+Step 3 runs only after step 2 succeeded. The app refuses to configure anything while the browser is on plain `http` (the page's `location.protocol`, or a request without TLS that no `trustedProxies` entry vouches for), except `http://localhost`. It links to the ws api in the Config app, where the admin chooses how the node is reached (34-04-04 §4.4): a generated certificate, files, or a proxy (33 §10.1).
 
 ### 3.5. Own account
 
-A signed-in user manages their own account on the `auth` extension's addresses. They are `self` (33 §7): no grant is needed, and each serves only the session's own user — a `node:` or `client:` principal is refused.
+A signed-in user manages their own account on the `auth` extension's addresses. They are `self` (33 §7): no grant is needed, and each serves only the session's own user — any other principal is refused.
 
 | Address | Methods | |
 |---|---|---|
@@ -273,7 +281,7 @@ allowed = privilege(session, address) >= markOrDefault(element)        // 09 §3
 Short, node-signed, a session id inside; validity is decided by the session table, so a revoke acts at once.
 
 ```jsonc
-{ "typ": "at+jwt", "alg": "EdDSA", "kid": "house-1" }
+{ "typ": "at+jwt", "alg": "ES256", "kid": "house-1" }
 { "iss": "kapsle:house", "aud": "kapsle:house", "sub": "user:u-42", "sid": "s-91c",
   "iat": 1793376000, "exp": 1793376600, "acr": "l1", "auth_time": 1793370000 }
 ```
@@ -289,10 +297,13 @@ No grants inside — they come from the directory (§4). Signed with the node ke
 | one-time local session (§7.4) | the same | single connection, ≤ 12 h, no refresh |
 | IdP refresh token | shell only | the IdP's (authentik: 30 d, rotated on use) |
 | ID token bound to K | shell → node, once | minutes |
+| session of an app (§7.6) — refresh token | the app; the node keeps a hash | 30 d idle, 30 d absolute |
+| client token (§10.1) | the script; the node keeps a hash | until the date the admin set |
+| recovery code, recovery session (§7.7) | the admin; the node keeps a hash | 10 min, one use; 1 h, no refresh |
 | K, B private keys | phone hardware | per install; B until biometry changes |
 | K, B public keys | each node where they were registered | until removed |
 | PIN hash | IdP attribute, synced; or `driver-auth` | until changed |
-| node key | node, sensitive (10 §7) | per install; rotation §11.3 |
+| node key | node, a file (§11.1) | per install; rotation §11.3 |
 | sync `apiToken` | node config, sensitive (03 §4) | set by the admin |
 
 - **Refresh tokens** are opaque, rotated on every use; reusing an old one revokes the session (RFC 9700).
@@ -340,7 +351,7 @@ POST /auth/logout                ends the session, clears the cookie
 
 - **The page** is static HTML with one script (for the passkey), works as a plain form without it, and loads nothing from elsewhere (CSP `default-src 'self'`). A failed login returns to it with one message, the same for an unknown user and a wrong password.
 - **`next`** is a path on this node (one leading `/`); anything else becomes `/`.
-- **Every `POST`** with an `Origin` header must match `publicUrl`.
+- **Every `POST`** with an `Origin` header must match `publicUrl`, except `/auth/token` (§7.6).
 - **No password over plain `http`** (§3.4's test), except `http://localhost`: the page says to use `https`.
 - **Failures** are counted and delayed like PINs (§8.2).
 
@@ -358,6 +369,48 @@ When the IdP cannot be reached for a new session: `POST /auth/local` with the de
 ### 7.5. Phone keys
 
 Two keys per install and site, both in hardware: **K** — the session key, no user prompt, DPoP; **B** — the step-up key, biometry only (`biometryCurrentSet` / `AUTH_BIOMETRIC_STRONG`). Registered **per node**, at the first online login there, never published through the IdP. When B becomes invalid (a new finger), the PIN is the fallback until the shell registers a new B while online.
+
+### 7.6. Apps — a user from elsewhere
+
+A web page served from elsewhere, or a program on a computer, acts for a user without seeing the password. The node is a small OAuth 2 authorization server: code flow with PKCE, public clients only. It works the same in both modes, because the login inside it is the node's own (§7.2, §7.3): in `site` mode the user logs in at the site IdP.
+
+```
+app     → browser : GET  /auth/authorize?response_type=code&client_id=dash&redirect_uri=…&code_challenge=…&code_challenge_method=S256&state=…
+node              : no session → /auth/login, then back here · first time → "Allow Dash to act as you?"
+node    → app     : 303 to redirect_uri?code=…&state=…
+app     → node    : POST /auth/token  grant_type=authorization_code&code=…&code_verifier=…&client_id=dash&redirect_uri=…
+                    → { access_token, token_type: "Bearer", expires_in: 600, refresh_token }
+app     → node    : WS hello, { "type": "auth", "token": "<access_token>" }      (§9.1)
+```
+
+```ts
+putApp({ id: 'dash', name: 'Dash', redirectUris: ['https://dash.lan/callback'], privilege: 'operate' })
+```
+
+- **Registered by an admin** in the Access app, on each node; the IdP does not know it. An unknown `client_id` or `redirect_uri` shows an error page and never redirects.
+- **`redirect_uri`** must be equal to a registered one. A program on a computer registers `http://127.0.0.1/…`, which matches any port (RFC 8252).
+- **What it may do:** the user's own grants, cut to the app's `privilege`. The highest is `manage`, so no app can change config, packages or who may do what. The cut holds for a call that a PIN makes run as another user (§8.2), too.
+- **Proof** in an app session is the PIN only. `password` is not offered, because no page from elsewhere may ask for it, and a passkey works only on the node's own origin.
+- **The code** lives 60 s and works once; a second use ends the session made from it. Refresh tokens rotate (§6.2). `grant_type=refresh_token` goes to the same address.
+- **The consent page** sends its answer as `POST /auth/authorize`, under §7.3's rule for a `POST`, and forbids being framed.
+- **CORS:** `/auth/token` answers with `Access-Control-Allow-Origin` only for the origin of a registered `redirect_uri`. Its body is a form, so a browser sends no preflight.
+- **Consent** is asked once per user and app, and kept until the app is removed. For a `127.0.0.1` address it is asked every time, because any program on that computer can use it. The user sees and ends the session among their own (§3.5); `removeApp` ends all of them.
+- **`GET /.well-known/oauth-authorization-server`** describes it (RFC 8414), so a standard OAuth library needs only the node's address. With a generated certificate (33 §10.1) a page from elsewhere connects only in a browser that trusts the node's authority.
+
+### 7.7. Recovery
+
+For an admin who cannot log in: the password is lost, the site IdP is down and no PIN or passkey is known here, or the synced groups give nobody `administer`. There is no standing backup password; access to the machine is the proof.
+
+```
+$ kapsle auth recovery-code
+K7QF-29XM-4TWD      open https://byt3.lan:8401/auth/recovery — valid 10 min, one use
+```
+
+- **The command** writes the code's hash into `driver-auth`'s SQLite file (§13), and a new code replaces the last one. It runs beside the daemon and as its user (basics/01 §3.4).
+- **`/auth/recovery`** is a page with one field, linked from the login page and from the page a failed IdP login ends on. Plain `http` and wrong codes are treated as in §7.3.
+- **The session** is a browser session of the principal `recovery`: `administer` on `node:<this node>`, level `l2`, 1 h, no refresh. It has no key or password to prove anything with, so a call marked `proof` gets a `proofNeeded` of the kind `ack` for the whole session.
+- **It leaves a trace:** a `warn` in the log for the code and for the login, `recovery` in `sessions`, and `actor` in what it changes.
+- **In `local` mode** the admin then sets a new password in the Access app; `kapsle auth reset-admin` (§13) does the same without a browser. In `site` mode the directory stays read-only: what can be repaired here is the config of `driver-auth`, or taking `auth` out.
 
 ## 8. Levels and proof
 
@@ -387,8 +440,8 @@ The frames are 33 §3's: the client sends the same request again with a `proof` 
 |---|---|---|
 | `uv` | B signs `{ nonce, exp, node, sid, address, method, argsHash }` after biometry; a passkey assertion over the same in a browser | always |
 | `pin` | the PIN, over the session's TLS; checked against the synced hashes | always |
-| `password` | the password of the session's own user, over the session's TLS | `local` mode, a `user:` session |
-| `ack` | a confirmation only | when the session proved `uv` within the last 5 minutes |
+| `password` | the password of the session's own user, over the session's TLS | `local` mode, a `user:` session that is not an app's (§7.6) |
+| `ack` | a confirmation only | when the session proved `uv` within the last 5 minutes; always in a recovery session (§7.7) |
 
 - **The nonce** is single use, ~60 s, bound to the call's address, method and arguments; a proof never serves another call.
 - **The PIN identifies the user** and makes that one call run as them: their grants are checked, `actor` is them at `l1`; the session itself does not change. That is how a kiosk (§10) and a guest open a door.
@@ -406,7 +459,8 @@ Message framing is 33's; the content below is binding.
 
 ```jsonc
 ← { "type": "auth_required", "node": "house", "nonce": "n1", "time": 1793376000 }   // first, after the upgrade
-→ { "type": "auth", "token": "<node access token>" }                                // a user from the shell
+→ { "type": "auth", "token": "<node access token>" }                                // a user from the shell, an app (§7.6)
+→ { "type": "auth", "token": "kpt_…" }                                              // a script (§10.1)
 → { "type": "auth", "principal": "node:garden", "nonce": "n2", "sig": "…" }          // a key principal (§10, §11.2)
 ← { "type": "auth_ok", "principal": "user:u-42", "level": "l1", "exp": 1793376600 } // + "sig" for a key principal
 ← { "type": "auth_invalid", "code": "expired" }                                      // then close
@@ -414,7 +468,7 @@ Message framing is 33's; the content below is binding.
 
 - **Nothing before `auth_ok`.** 10 s to authenticate; no token ever in a URL.
 - **A browser** with a valid cookie gets `auth_ok` at once, without `auth_required`.
-- **The cookie counts only with `publicUrl`'s `Origin`.** A browser sends cookies by itself, so a page from elsewhere could otherwise act as the user. With another `Origin`, or none, the cookie is ignored and the client gets `auth_required`: a page from elsewhere connects with a token or a key of its own.
+- **The cookie counts only with `publicUrl`'s `Origin`.** A browser sends cookies by itself, so a page from elsewhere could otherwise act as the user. With another `Origin`, or none, the cookie is ignored and the client gets `auth_required`: a page from elsewhere connects with a token: for its user (§7.6), or of its own (§10.1).
 
 ```text
 Origin = publicUrl's, cookie       → auth_ok
@@ -459,13 +513,30 @@ node              : the key is the client's; from now on the hello with the key 
 - **Proof on it is the PIN** of the person at it (§8.2).
 - **Where the record lives** follows §4.1: with a site IdP, the admin creates the service account and the enrolment writes nothing to the IdP — the node shows the key to paste into `kapsle.clientKeys`, and the client works once the replica syncs it; with a local IdP, `enrolClient` stores it at once.
 
+### 10.1. Scripts
+
+A program that acts for itself, not for a user — a backup job, a logger, Node-RED — is a `client:<id>` too, and logs in with a token.
+
+```
+admin (Access) → createToken { client: 'logger', label: 'nas', expires: 2028-01-02 } → kpt_Zk3…   shown once
+script         → { "type": "auth", "token": "kpt_Zk3…" }
+node           → { "type": "auth_ok", "principal": "client:logger", "level": "l1", "exp": 1830384000 }
+```
+
+- **The token** is `kpt_` and 256 random bits. The node keeps its SHA-256, its label, its dates and when it was last used.
+- **What it may do** comes from the client's groups (§4.1), as for a kiosk. In `local` mode `putClient` makes the record; in `site` mode the service account at the IdP is the client, and the token is this node's alone.
+- **`expires` is required.** The connection closes then, as for any `exp` (§9.1). 14 days before, `issues` names the token.
+- **`revokeToken`**, and disabling or removing the client, close its connections at once. One client may hold several tokens, so a new one can be rolled out before the old one is revoked.
+- **No token over plain `http`** (§3.4's test), except from the machine itself.
+- **Proof:** a call marked `proof` needs the PIN of a person (§8.2). A script has none, so such a call is refused.
+
 ## 11. PLC to PLC
 
 > Not in the first coding batch (M4): designed here, built in #48.
 
 ### 11.1. Node key
 
-An Ed25519 key pair, made by `driver-auth` at install. The private key never leaves the node (10 §7); the public key is shown in the Inspector as text and QR. It signs the node's access tokens (§6.1), its TLS certificate when it has no public one (§12), and its hello as a peer.
+An ECDSA P-256 key pair, the file `node-key.pem` of 33 §10.1. Whoever needs it first makes it, the ws api for its certificate or `driver-auth`, through one function of ws-kit; `driver-auth` takes the key that is there. The private key never leaves the node; the public key and its fingerprint are shown in the Inspector as text and QR. It signs the node's access tokens (§6.1), the node's certificate authority (33 §10.1), and its hello as a peer.
 
 ### 11.2. Connecting
 
@@ -501,10 +572,10 @@ A call relayed for a user — Petr unlocks a `DoorLock` imported from `garden`: 
 ## 12. Names and TLS
 
 - **One canonical name per node** (`byt3.t86.cz`), its `publicUrl` (33) — one origin, so one cookie, one passkey, one redirect URI. At home, split-horizon DNS points it to the LAN address; hairpin NAT is the fallback.
-- **The node holds its own certificate** for that name (not in the first batch: until then the admin brings `listen.tls` files or a terminator) — Let's Encrypt via DNS-01, no open port — so the LAN never depends on a reverse proxy. A reverse proxy for the public side is optional; `X-Forwarded-*` is believed only from `trustedProxies` (33).
+- **The node holds its own certificate** for that name (from files, 33 §10.1; by itself from Let's Encrypt → #46), so the LAN never depends on a reverse proxy. A reverse proxy for the public side is optional; `X-Forwarded-*` is believed only from `trustedProxies` (33).
 - **`.local`** (mDNS) only for discovery and a redirect to `publicUrl` — never a second login origin.
 - **The shell** finds a node on the LAN by mDNS (`_kapsle._tcp`, with `nodeId` and the key fingerprint), connects to its LAN address and checks it as the canonical name (SNI) or by the pinned node key; elsewhere it uses `publicUrl`. It offers advertised nodes to add, confirmed by the fingerprint.
-- **IP + self-signed** (signed by the node key) stays possible: secure in the shell by pinning; a plain browser gets a warning and no passkeys.
+- **A generated certificate** (33 §10.1) for a node with no domain: secure in the shell by pinning the node key. A browser warns until the node's authority is installed; after that it does not, and passkeys work on a name, never on an IP address. `publicUrl` should be a name for another reason too: when an address changes, the login stops working.
 - **Passkey RP ID** is the node's host, or the site's parent domain (`t86.cz`) when all nodes share it.
 
 ## 13. Storage and secrets
@@ -512,11 +583,13 @@ A call relayed for a user — Petr unlocks a `DoorLock` imported from `garden`: 
 | What | Where |
 |---|---|
 | directory copy, sessions (hashed refresh tokens), registered keys, PIN and password hashes, failure counters, issues | `driver-auth`'s SQLite file, 0600 |
-| node key, `apiToken` | secrets (03 §4, 10 §7) |
-| tokens | `jose` (EdDSA JWT); the IdP side with `openid-client` (OIDC discovery, code flow, JWKS); `oidc-provider` only if third-party OIDC clients ever come |
+| node key | `<state dir>/tls/node-key.pem`, 0600 (33 §10.1) |
+| hashes of client tokens and of the recovery code, apps, consents | `driver-auth`'s SQLite file |
+| `apiToken` | secrets (03 §4) |
+| tokens | `jose` (ES256 JWT); the IdP side with `openid-client` (OIDC discovery, code flow, JWKS). §7.6 is own code on `jose`, not `oidc-provider`: one flow, public clients, no ID token |
 | PIN and password hashes on a local IdP | Argon2id (`crypto.argon2`; scrypt where missing) |
 
-**Lost admin access:** `kapsle auth reset-admin` on the machine sets a new password for the admin in `driver-auth`'s SQLite file (the file's 0600 mode is the proof of access to the machine). The config holds only the file's path and, in `site` mode, the sync `apiToken` — never users or hashes, and KV is not used for them.
+**Lost admin access:** §7.7. In `local` mode also `kapsle auth reset-admin` on the machine, which sets a new password for the admin in `driver-auth`'s SQLite file (the file's 0600 mode is the proof of access to the machine). The config holds only the file's path and, in `site` mode, the sync `apiToken` — never users or hashes, and KV is not used for them. In `site` mode `reset-admin` is refused and names `recovery-code`.
 
 **Clock:** after a power cut with no NTP and no IdP, the saved time is used — behind, never ahead — and new offline sessions are logged. `auth_ok` carries the node's time.
 
@@ -543,6 +616,9 @@ Tier 1 (basics/03), with a `FakeClock`, a `FakeIdp` (§15.1), fixture grants and
 - **Own account:** a user with only `zone:` grants reads `$ext.auth.me`; no address reaches another user's data; `passkey-add` 6 min after the login is `login-again`.
 - **In clients:** `inClients: 'forbidden'` fields of `driver-auth` never appear in a client's introspection and answer `unknown-address` (33 §5), even with `auth` in `drivers:`.
 - **Enrolment:** a code works once and for 10 min; a client's key from another node is refused.
+- **Client tokens** (§10.1): a token opens a session with its client's grants; after `expires`, `revokeToken` or `disable` it is refused and its connections close; `issues` names it 14 days before; the stored record holds no token; a `proof` call is refused.
+- **Apps** (§7.6): an unregistered `redirect_uri` does not redirect; a wrong `code_verifier`, an old code and a second use are refused, and the second use ends the session; an admin's app session has at most `manage`, also in a call with an admin's PIN; `proofNeeded` there offers `pin` alone; `http://127.0.0.1/cb` matches any port.
+- **Recovery** (§7.7): a code works once and for 10 min, and a new one replaces it; the session has `administer` on this node only, passes `proof` with `ack`, and ends after 1 h; `reset-admin` in `site` mode is refused.
 
 **Tier 2/3 (E2E)** — cases that join modules or touch a transport:
 
@@ -553,6 +629,8 @@ Against a fixture IdP — a `FakeIdp` served over HTTP: OIDC discovery, JWKS, to
 - **Login page:** a password login sets the cookie and redirects to `next`; a foreign `next` goes to `/`; a foreign `Origin` and plain `http` are refused.
 - **Setup:** §3.4's three writes against a ws api with `public` and no `publicUrl` end at the login page; `public` is gone and `publicUrl` is the one entered.
 - **Browser:** the callback sets the cookie with HttpOnly, Secure, SameSite=Strict; the node keeps no IdP token.
+- **An app from another origin** (§7.6), in both modes: a page logs in through the node with a standard OAuth library, connects, and is refused `main:apply`; a page whose origin is not registered cannot read `/auth/token`.
+- **Recovery** (§7.7): with the fixture IdP stopped, the code of the CLI gives an Inspector session that changes the config.
 - **Offline:** with the fixture IdP stopped, sessions refresh; §7.4 by PIN works on a fresh node; by K + B only where registered.
 - **Peers:** the hello fails with a wrong key or a replayed nonce; a peer without `delegate` gets `actor` overwritten and `proof` refused; with it, `via` is set.
 
