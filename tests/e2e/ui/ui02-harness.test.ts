@@ -28,7 +28,7 @@ const config = makeConfig({
   description: 'Profiles, nodes, the requests a page may make, and what a failed case leaves',
 });
 
-/** 28 cases, each with a daemon and a page. A generous upper bound. */
+/** 30 cases, each with a daemon and a page. A generous upper bound. */
 const NESTED_TIMEOUT_MS = 300_000;
 const API_DEADLINE_MS = 10_000;
 
@@ -164,7 +164,8 @@ const ASKS = {
 
 const NESTED_HEAD = `
   import { appendFileSync } from 'node:fs';
-  import { expect } from 'vitest';
+  import { createServer } from 'node:http';
+  import { expect, onTestFinished } from 'vitest';
   import { makeConfig } from '../harness/define.js';
   import { nodeFiles } from '../harness/node-files.js';
   import { gotoPlainPage } from '../harness/plain-page.js';
@@ -215,6 +216,21 @@ const requestCases = (other: string): string => `
       await gotoPlainPage(second);
       await ask(second, 'fetch', url('second-tab'));
     });
+    // A server that redirects stands in for the node. It leads to a host that does not exist: the
+    // browser follows a redirect by itself, so the guard sees the request but cannot stop it.
+    test('redirect', async () => {
+      const location = 'http://cdn.invalid/' + profile + '/redirect';
+      const server = createServer((req, res) => res.writeHead(302, { location }).end());
+      await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+      onTestFinished(() => {
+        server.closeAllConnections();
+        server.close();
+      });
+      const node = { url: 'http://127.0.0.1:' + server.address().port };
+      const page = await platform.openPage(node, profile);
+      await gotoPlainPage(page);
+      await ask(page, 'image', node.url + '/moved');
+    });
   });
 `;
 const REQUEST_CASES = [
@@ -223,6 +239,7 @@ const REQUEST_CASES = [
   'host-name',
   'second-openPage',
   'second-tab',
+  'redirect',
 ];
 
 /** Cases that end in each way. Each writes down its node. */
