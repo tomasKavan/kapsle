@@ -185,6 +185,7 @@ async function build(
   const contexts = createExtensionContexts({
     apiId: apiId('ws'),
     publicUrl: 'http://node.example:8401',
+    extensions: [fakeAuth.id, 'inspector'],
     messaging,
     plugins: registry,
     clock,

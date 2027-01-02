@@ -188,7 +188,13 @@ export class ContextRegistry implements ExtensionContexts {
     const { apiId, publicUrl, messaging, plugins, log } = this.options;
     return {
       ...this.view(),
-      api: { id: apiId, publicUrl },
+      api: {
+        id: apiId,
+        publicUrl,
+        get extensions(): readonly string[] {
+          throw new Error('NotImplemented: api.extensions');
+        },
+      },
       plugins,
       log,
       kv: extensionKv(kvClient(messaging), id),

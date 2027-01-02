@@ -73,6 +73,7 @@ export function createWsApi(ctx: InstanceContext, ws: WsKit['ws']): ModuleInstan
       const contexts = ws.createExtensionContexts({
         apiId: id,
         publicUrl: config.publicUrl ?? `${scheme}://${hostname()}:${String(port)}`,
+        extensions: config.extensions.map(({ use }) => use),
         messaging,
         plugins,
         clock,

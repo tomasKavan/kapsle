@@ -48,6 +48,7 @@ describe('create', () => {
     const contexts = createExtensionContexts({
       apiId: apiId('ws'),
       publicUrl: PUBLIC_URL,
+      extensions: ['a'],
       messaging,
       plugins,
       clock,
