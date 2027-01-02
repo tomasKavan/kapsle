@@ -248,7 +248,7 @@ export interface Configurable<C> {
     declaredResources?(config: C): readonly string[];
     // (undocumented)
     readonly meta: PluginMeta;
-    rules?(config: C): readonly Issue[];
+    rules?(config: C, nested: readonly NestedPlugin[]): readonly Issue[];
 }
 
 // @public
@@ -774,6 +774,14 @@ export interface ModuleInstance<Config> {
     // (undocumented)
     start(): Promise<void>;
     stop(): Promise<void>;
+}
+
+// @public
+export interface NestedPlugin {
+    readonly path: Issue['path'];
+    readonly plugin: Configurable<unknown>;
+    // (undocumented)
+    readonly use: string;
 }
 
 // @public

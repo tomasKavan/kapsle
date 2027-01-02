@@ -105,7 +105,7 @@ export { systemCalendar } from './system-calendar.js';
 export type { UnionOf } from './union-of.js';
 export type { Infer, ValueType } from './value-type.js';
 export { Values } from './values.js';
-export type { Configurable } from './configurable.js';
+export type { Configurable, NestedPlugin } from './configurable.js';
 export type { CoreKit } from './core-kit.js';
 export { isModuleDescriptor, type ModuleDescriptor } from './module-descriptor.js';
 export type { ModuleInstance } from './module-instance.js';

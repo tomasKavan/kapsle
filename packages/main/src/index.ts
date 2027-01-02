@@ -225,6 +225,7 @@ export type {
   Method,
   MethodType,
   ModuleInstance,
+  NestedPlugin,
   OptionalEndpointType,
   Origin,
   OverrunPolicy,

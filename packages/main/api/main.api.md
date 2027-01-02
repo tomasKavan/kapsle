@@ -115,6 +115,7 @@ import { ModbusTransport } from '@kapsle/modbus-kit';
 import { ModbusTransportConfig } from '@kapsle/modbus-kit';
 import type { ModuleDescriptor } from '@kapsle/module-sdk';
 import { ModuleInstance } from '@kapsle/module-sdk';
+import { NestedPlugin } from '@kapsle/module-sdk';
 import { OptionalEndpointType } from '@kapsle/module-sdk';
 import { Origin } from '@kapsle/module-sdk';
 import { OverrunPolicy } from '@kapsle/module-sdk';
@@ -935,6 +936,8 @@ export { ModbusTransportConfig }
 export { ModuleDescriptor }
 
 export { ModuleInstance }
+
+export { NestedPlugin }
 
 // @public
 export type NodeVersionCheck = {

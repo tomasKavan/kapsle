@@ -49,7 +49,8 @@ export async function checkPlugin(
   if (found.issues.length > 0 || !decodable) return { ...found, config: undefined };
 
   const config = deepFreeze(codec.decode(body));
-  found.issues.push(...(plugin.rules?.(config) ?? []).map(under));
+  // TODO(#736): a stub, `nested` is always empty
+  found.issues.push(...(plugin.rules?.(config, []) ?? []).map(under));
   if (found.issues.length === 0) {
     found.declaredLinks.push(...(plugin.declaredLinks?.(config).drivers ?? []));
     found.resources.push(...(plugin.declaredResources?.(config) ?? []));
