@@ -1,12 +1,20 @@
 /** The components of `@kapsle/ui-sdk` in a browser (34-02-02 §9, 34-02-01 §6), shown by `plugins/kit/`. */
-import { runInThisContext } from 'node:vm';
-
 import type { Locator, Page } from 'playwright';
 import { expect } from 'vitest';
 import { z } from 'zod';
 
 import type { BrowserProfile } from '../harness/browser-profile.js';
 import { makeConfig } from '../harness/define.js';
+import {
+  boxOf,
+  errorsOf,
+  gotoView,
+  hasColor,
+  inPage,
+  isNear,
+  painted,
+  styleOf,
+} from '../harness/in-page.js';
 import { platform, uiE2e } from '../harness/platform-ui.js';
 
 const config = makeConfig({
@@ -38,26 +46,9 @@ const VIEWS = {
 } as const;
 type View = keyof typeof VIEWS;
 
-/** What the page reports from now on: exceptions and errors in the console. */
-function errorsOf(page: Page): readonly string[] {
-  const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(String(error)));
-  page.on('console', (message) => {
-    if (message.type() === 'error') errors.push(message.text());
-  });
-  return errors;
-}
-
-/** Goes to a view. A view that fails to render ends the case at once, with its error. */
-async function goto(page: Page, view: View): Promise<void> {
+function goto(page: Page, view: View): Promise<void> {
   const { path, first } = VIEWS[view];
-  const failed = new Promise<never>((_resolve, reject) => {
-    page.on('console', (message) => {
-      if (message.type() === 'error') reject(new Error(`the page reports: ${message.text()}`));
-    });
-  });
-  await page.goto(`/ui/apps/acme.kit/${path}`);
-  await Promise.race([first(page).waitFor(), failed]);
+  return gotoView(page, `/ui/apps/acme.kit/${path}`, first(page));
 }
 
 async function openKit(profile: BrowserProfile, view: View = 'components'): Promise<Page> {
@@ -74,13 +65,6 @@ const part = (page: Page, name: string): Locator => page.getByRole('region', { n
 /** A row of an `ItemList`; the design does not say whether it is a link or a button. */
 const row = (within: Page | Locator, title: string): Locator =>
   within.getByRole('button', { name: title }).or(within.getByRole('link', { name: title }));
-
-// The scripts are text: this project has no types of the DOM.
-
-const pageFunction = z.custom<(target: unknown) => unknown>((it) => typeof it === 'function');
-/** Playwright hands the element to a function, but not to a text. */
-const inPage = (script: string): ((target: unknown) => unknown) =>
-  pageFunction.parse(runInThisContext(script));
 
 /** Whether one of the elements has a place on the page; a text for a screen reader is 1 × 1 px. */
 const SEEN = `(all) => all.some((el) => {
@@ -113,19 +97,6 @@ const TEXT_WIDTH = `(el) => {
   range.selectNodeContents(el);
   return range.getBoundingClientRect().width;
 }`;
-/** A colour as the screen shows it on \`bg\`: red, green and blue, 0–255. */
-const PAINTED = `(color) => {
-  const probe = document.createElement('i');
-  document.body.append(probe);
-  const context = document.createElement('canvas').getContext('2d');
-  for (const layer of ['var(--ui-bg)', color]) {
-    probe.style.color = layer;
-    context.fillStyle = getComputedStyle(probe).color;
-    context.fillRect(0, 0, 1, 1);
-  }
-  probe.remove();
-  return [...context.getImageData(0, 0, 1, 1).data].slice(0, 3);
-}`;
 
 const isSeen = async (texts: Locator): Promise<boolean> =>
   z.boolean().parse(await texts.evaluateAll(inPage(SEEN)));
@@ -133,41 +104,10 @@ const isOnTop = async (elements: Locator): Promise<boolean> =>
   z.boolean().parse(await elements.evaluateAll(inPage(ON_TOP)));
 const isStruck = async (text: Locator): Promise<boolean> =>
   z.boolean().parse(await text.evaluate(inPage(STRUCK)));
-const styleOf = async (element: Locator, property: string): Promise<string> =>
-  z.string().parse(await element.evaluate(inPage(`(el) => getComputedStyle(el).${property}`)));
-const painted = async (page: Page, color: string): Promise<readonly number[]> =>
-  z.array(z.number()).parse(await page.evaluate(inPage(PAINTED), color));
-
-/** The same colour but for the rounding of a browser. */
-const isNear = (a: readonly number[], b: readonly number[]): boolean =>
-  a.every((channel, i) => Math.abs(channel - (b[i] ?? Number.NaN)) <= 2);
-
-/** Whether the text of an element has this colour now. */
-const hasColor = async (page: Page, element: Locator, color: string): Promise<boolean> =>
-  isNear(await painted(page, await styleOf(element, 'color')), await painted(page, color));
 
 /** The text of a soft badge: the tone, 20 % toward `text` (34-02-02 §3.2). */
 const softText = (tone: string): string =>
   `color-mix(in oklab, var(--ui-${tone}) 80%, var(--ui-text))`;
-
-interface Box {
-  readonly x: number;
-  readonly y: number;
-  readonly width: number;
-  readonly height: number;
-}
-
-async function boxOf(element: Locator): Promise<Box> {
-  const box = await element.boundingBox();
-  if (box === null) throw new Error(`not visible: ${String(element)}`);
-  const { x, y, width, height } = box;
-  return {
-    x: Math.round(x),
-    y: Math.round(y),
-    width: Math.round(width),
-    height: Math.round(height),
-  };
-}
 
 /** A level of the slideover. The browser hides the lower one from a screen reader. */
 const level = (page: Page, title: string): Locator =>

@@ -68,6 +68,8 @@ export interface UiNodeOptions {
   readonly plugins?: readonly string[];
   /** The id of a driver of type `system`. Left out: there is none. */
   readonly system?: string;
+  /** More drivers by their id, such as one of a package in `plugins`. */
+  readonly drivers?: Readonly<Record<string, { readonly type: string }>>;
 }
 
 /**
@@ -77,7 +79,7 @@ export interface UiNodeOptions {
  */
 export async function startNode(
   config: E2eConfig,
-  { plugins = [], system }: UiNodeOptions = {},
+  { plugins = [], system, drivers = {} }: UiNodeOptions = {},
 ): Promise<UiNode> {
   const ctx = await createE2eContext();
   // first, so that it runs last
@@ -98,6 +100,7 @@ export async function startNode(
         devices: [{ unit: UNIT, definition: 'modbus/unipi/xs11' }],
       },
       ...(system === undefined ? {} : { [system]: { type: 'system' } }),
+      ...drivers,
     },
     apis: {
       ws: {
@@ -112,7 +115,11 @@ export async function startNode(
   });
   await installPlugins(ctx, plugins);
   const installed = await installKapsle(ctx.dir, BUILT_INS);
-  const lastUp = [LAST_UP, ...(system === undefined ? [] : [`${system}:info`])];
+  const lastUp = [
+    LAST_UP,
+    ...(system === undefined ? [] : [`${system}:info`]),
+    ...Object.keys(drivers).map((id) => `${id}:$introspect`),
+  ];
   const run = (): Promise<KapsleProcess> =>
     runNode(ctx, installed, config, () => untilUp(port, lastUp));
   let daemon = await run();
