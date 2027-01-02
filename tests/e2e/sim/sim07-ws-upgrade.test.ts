@@ -11,6 +11,7 @@ import {
   certificate,
   client,
   echo,
+  freePort,
   openSession,
   roundTrip,
   startListener,
@@ -174,7 +175,9 @@ e2e(config, (test) => {
   });
 
   test('[29 §3] stop closes the sessions with 1001 and frees the port', async () => {
-    const { port, stop } = await startListener();
+    // not one of the OS: it could give it away before `next` listens
+    const port = await freePort();
+    const { stop } = await startListener({ listen: { host: '127.0.0.1', port } });
     const open = await openSession(port);
     const silent = client(wsUrl(port));
     await silent.opened;
