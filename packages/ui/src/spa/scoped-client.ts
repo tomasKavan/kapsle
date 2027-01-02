@@ -43,9 +43,7 @@ export function scopeClient(session: KapsleClient): ScopedClient {
       call: (address, payload, opts) => session.call(address, payload, opts),
       subscribe: (address, on) => keep(() => session.subscribe(address, on)),
       onState: (fn) => keep(() => session.onState(fn)),
-      reconnect: () => {
-        throw new Error('NotImplemented: reconnect');
-      },
+      reconnect: () => undefined,
       close: end,
     },
     end,

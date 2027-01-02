@@ -20,17 +20,14 @@ defineProps<{ content: FrameContent }>();
     />
     <div class="flex min-w-0 flex-1 flex-col">
       <div class="sticky top-0 z-10">
-        <FrameBanner
-          v-if="content.hostBanner !== undefined"
-          :banner="content.hostBanner"
-          :is-live="content.isLive"
-        />
+        <!-- `can-run` also without a connection: Retry is needed exactly then -->
+        <FrameBanner v-if="content.hostBanner !== undefined" :banner="content.hostBanner" can-run />
         <FrameHeader :header="content.header" :is-live="content.isLive" />
       </div>
       <FrameBanner
         v-if="content.pageBanner !== undefined"
         :banner="content.pageBanner"
-        :is-live="content.isLive"
+        :can-run="content.isLive"
       />
       <main class="w-full max-w-350 flex-1 p-3 pb-[calc(76px+env(safe-area-inset-bottom))] md:p-5">
         <!-- disables every control in it, also a plain one of a plugin (34 §3) -->

@@ -33,7 +33,8 @@ class SessionClient implements KapsleClient {
   #connection: ClientConnection;
   /** Failed attempts since the last server hello. */
   #attempts = 0;
-  #cancelReconnect: (() => void) | null = null;
+  /** Cancels the wait for the next attempt. `null` when the client does not wait. */
+  #cancelWait: (() => void) | null = null;
   #lastId = 0;
 
   constructor(cfg: ClientConfig, deps: Required<ClientDeps>) {
@@ -81,12 +82,15 @@ class SessionClient implements KapsleClient {
   }
 
   reconnect(): void {
-    throw new Error('NotImplemented: reconnect');
+    if (this.#cancelWait === null) return;
+    this.#cancelWait();
+    this.#attempt();
   }
 
   close(): void {
     if (this.#state === 'closed') return;
-    this.#cancelReconnect?.();
+    this.#cancelWait?.();
+    this.#cancelWait = null;
     this.#connection.close();
     this.#enter('closed');
   }
@@ -153,9 +157,14 @@ class SessionClient implements KapsleClient {
     this.#attempts += 1;
     const ceiling = Math.min(maxMs, minMs * 2 ** this.#attempts);
     const ms = minMs + this.#deps.random() * (ceiling - minMs);
-    this.#cancelReconnect = this.#deps.delay(ms, () => {
-      if (this.#state !== 'closed') this.#connection = this.#connect();
+    this.#cancelWait = this.#deps.delay(ms, () => {
+      if (this.#state !== 'closed') this.#attempt();
     });
+  }
+
+  #attempt(): void {
+    this.#cancelWait = null;
+    this.#connection = this.#connect();
   }
 
   #enter(state: ClientState): void {

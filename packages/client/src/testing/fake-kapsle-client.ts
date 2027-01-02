@@ -33,6 +33,7 @@ interface Subscription {
 export class FakeKapsleClient implements KapsleClient {
   readonly #hello: ServerHello;
   #state: ClientState = 'open';
+  #reconnects = 0;
   readonly #replies = new Map<string, Map<Op, Reply>>();
   readonly #current = new Map<string, Reply>();
   readonly #requests: FakeRequest[] = [];
@@ -77,7 +78,7 @@ export class FakeKapsleClient implements KapsleClient {
 
   /** How often `reconnect()` was called. */
   get reconnects(): number {
-    throw new Error('NotImplemented: reconnects');
+    return this.#reconnects;
   }
 
   /** What the api says to `op` on `address` from now on. A function gets the payload, or `null`. */
@@ -144,7 +145,7 @@ export class FakeKapsleClient implements KapsleClient {
 
   /** Only counted: `restore()` brings the connection back. */
   reconnect(): void {
-    throw new Error('NotImplemented: reconnect');
+    this.#reconnects += 1;
   }
 
   close(): void {
