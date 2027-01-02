@@ -53,6 +53,13 @@ async function allOff() {
       ),
     );
   };
+  /** Every wire the host watches, those of the controller too, and all inputs of both units. */
+  const allStates = async (): Promise<Record<string, boolean | number>> => {
+    // the inputs first: their new scan gives a second relay the time to move
+    const states: Record<string, boolean | number> = await inputStates();
+    for (const relay of [...rig.ends('RO'), ...watched]) states[relay] = await rig.read(relay);
+    return states;
+  };
 
   for (const input of driven) await rig.drive(input, false);
   for (const relay of [...watched, ...loops.map(({ from }) => from)]) {
@@ -61,7 +68,7 @@ async function allOff() {
   for (const input of [...driven, ...loops.map(({ to }) => to)]) await follows(at(input), false);
   for (const relay of watched) await expect.poll(() => rig.read(relay), FRESH).toBe(false);
 
-  return { rig, at, driven, loops, inputs, follows, switchRelay, inputStates };
+  return { rig, at, driven, loops, inputs, follows, switchRelay, inputStates, allStates };
 }
 
 const loopsOf = <T extends { readonly from: Name }>(loops: readonly T[], name: Extension) =>
@@ -103,48 +110,41 @@ e2e(config, (test) => {
   });
 
   test.for(NAMES)(
-    '[test-rig/02 §4.1] each watched relay of %s switches its own wire, and no other',
+    '[test-rig/02 §4.1] each watched relay of %s switches its own wire, and no other wire or input',
     async (name) => {
-      const { rig, switchRelay } = await allOff();
+      const { rig, switchRelay, allStates } = await allOff();
       const own = rig.ends('RO', name);
       expect(own).not.toEqual([]);
-      // the relays of the controller too
-      const watched = [...rig.ends('RO'), ...NAMES.flatMap((each) => rig.ends('RO', each))];
-      const wireStates = async (): Promise<Record<Name, boolean | number>> => {
-        const states: Record<Name, boolean | number> = {};
-        for (const relay of watched) states[relay] = await rig.read(relay);
-        return states;
-      };
-      const before = await wireStates();
+      const before = await allStates();
 
       for (const relay of own) {
         await switchRelay(relay, true);
         await expect.poll(() => rig.read(relay), { ...FRESH, message: relay }).toBe(true);
-        expect(await wireStates(), `${relay} on`).toEqual({ ...before, [relay]: true });
+        expect(await allStates(), `${relay} on`).toEqual({ ...before, [relay]: true });
 
         await switchRelay(relay, false);
         await expect.poll(() => rig.read(relay), { ...FRESH, message: relay }).toBe(false);
-        expect(await wireStates(), `${relay} off`).toEqual(before);
+        expect(await allStates(), `${relay} off`).toEqual(before);
       }
     },
   );
 
   test.for(NAMES)(
-    '[test-rig/02 §4.1] each digital loop of %s closes and opens, and no other input changes',
+    '[test-rig/02 §4.1] each digital loop of %s closes and opens, and no other wire or input changes',
     async (name) => {
-      const { at, loops, follows, switchRelay, inputStates } = await allOff();
+      const { at, loops, follows, switchRelay, allStates } = await allOff();
       const own = loopsOf(loops, name);
       expect(own).not.toEqual([]);
-      const before = await inputStates();
+      const before = await allStates();
 
       for (const { from, to } of own) {
         await switchRelay(from, true);
         await follows(at(to), true);
-        expect(await inputStates(), `${from} on`).toEqual({ ...before, [at(to)]: true });
+        expect(await allStates(), `${from} on`).toEqual({ ...before, [at(to)]: true });
 
         await switchRelay(from, false);
         await follows(at(to), false);
-        expect(await inputStates(), `${from} off`).toEqual(before);
+        expect(await allStates(), `${from} off`).toEqual(before);
       }
     },
   );
