@@ -27,6 +27,12 @@ export interface RigBench {
   readonly dut: Dut;
   /** The address in `kapsle` of a name: `at('MC.02.RO.21')` (test-rig/02 §1.1). */
   readonly at: (name: Name) => string;
+  /**
+   * The `tolerance` of `rig.yaml`, in volts, by the DUT end of an analog wire or by either end of an
+   * analog loop. Throws with the name for an end that has none, and for a host output that feeds
+   * several analog wires, since each of them has its own.
+   */
+  readonly toleranceOf: (end: Name) => number;
   /** Of this DUT. A file that needs a changed one writes `configText({ ...baseConfig, … })`. */
   readonly baseConfig: RigConfig;
 }
@@ -86,7 +92,13 @@ export function createRigPlatform(deps: RigPlatformDeps = {}): RigPlatform {
     await rig.use(name);
     await rig.reset();
     const dut = makeDut(name, entry, { ssh, files: createDutFileCopy(file.duts) });
-    return { rig, dut, at: addressOf, baseConfig };
+    return {
+      rig,
+      dut,
+      at: addressOf,
+      toleranceOf: (end) => toleranceOf(file, end),
+      baseConfig,
+    };
   };
   const getRig = (): Promise<RigBench> => (bench ??= start());
 
@@ -139,6 +151,17 @@ export function startOnBaseConfig(
 function dutNameOf(name: string | undefined): DutName {
   if (name === 'MC.02' || name === 'MC.03') return name;
   throw new Error(`KAPSLE_RIG_DUT must be MC.02 or MC.03, it is '${name ?? ''}'`);
+}
+
+function toleranceOf({ wires, loops }: RigFile, end: Name): number {
+  const [tolerance, ...others] = [...wires, ...loops].flatMap((wire) =>
+    (wire.from === end || wire.to === end) && wire.tolerance !== undefined ? [wire.tolerance] : [],
+  );
+  if (tolerance === undefined) throw new Error(`rig.yaml has no tolerance for the end '${end}'`);
+  if (others.length > 0) {
+    throw new Error(`rig.yaml has more than one tolerance for the end '${end}': name the DUT end`);
+  }
+  return tolerance;
 }
 
 async function readRigFile(path: string): Promise<RigFile> {
