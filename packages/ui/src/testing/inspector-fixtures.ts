@@ -143,15 +143,17 @@ const fakeAuth: HostedExtension = {
  * The extension as an api creates it, not configured.
  *
  * @param stored what is in the api's `kv` namespace
+ * @param extensions the ids in the api's list; by default the two its host has
  */
 export async function createInspectorFixture(
   plugins: readonly PluginFixture[],
   stored: Readonly<Record<string, Value>> = {},
+  extensions: readonly string[] = [fakeAuth.id, 'inspector'],
 ): Promise<InspectorFixture> {
   const dir = await mkdtemp(join(tmpdir(), 'kapsle-inspector-'));
   const remove = (): Promise<void> => rm(dir, { recursive: true, force: true });
   try {
-    return { ...(await build(dir, plugins, new FakeKv(stored))), remove };
+    return { ...(await build(dir, plugins, new FakeKv(stored), extensions)), remove };
   } catch (error) {
     await remove();
     throw error;
@@ -162,6 +164,7 @@ async function build(
   dir: string,
   plugins: readonly PluginFixture[],
   kv: FakeKv,
+  extensions: readonly string[],
 ): Promise<Omit<InspectorFixture, 'remove'>> {
   const rootOf = (root: string, name: string): string => join(dir, root, 'node_modules', name);
   const registry = new FakePluginRegistry();
@@ -185,7 +188,7 @@ async function build(
   const contexts = createExtensionContexts({
     apiId: apiId('ws'),
     publicUrl: 'http://node.example:8401',
-    extensions: [fakeAuth.id, 'inspector'],
+    extensions,
     messaging,
     plugins: registry,
     clock,

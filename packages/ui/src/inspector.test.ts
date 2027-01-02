@@ -299,6 +299,137 @@ describe('two plugins for one target', () => {
   });
 });
 
+describe('an inspector-extension and the list of the api', () => {
+  const WITHOUT = ['public', 'inspector'];
+  const WITH = ['public', 'l10n', 'inspector'];
+
+  /** Configured in an api with these extensions. */
+  const inApi = async (
+    extensions: readonly string[],
+    ...plugins: readonly PluginFixture[]
+  ): Promise<InspectorFixture> => {
+    const inspector = await createInspectorFixture(plugins, {}, extensions);
+    onTestFinished(inspector.remove);
+    await inspector.extension.configure?.();
+    return inspector;
+  };
+  const listIn = async (
+    extensions: readonly string[],
+    ...plugins: readonly PluginFixture[]
+  ): Promise<PluginList> => (await inApi(extensions, ...plugins)).list();
+
+  const extension = (id: string, more: Partial<PluginFixture> = {}): PluginFixture => ({
+    kind: 'inspector-extension',
+    id,
+    descriptor: { for: 'l10n' },
+    ...more,
+  });
+  const builtin = (id: string): PluginFixture =>
+    extension(id, { root: 'builtin', package: `@kapsle/${id}` });
+
+  it('[34-02-03 §12] with its ws-extension in the list it is in `plugins`', async () => {
+    const list = await listIn(WITH, extension('acme.language'));
+
+    expect(list.plugins).toMatchObject([
+      { kind: 'inspector-extension', id: 'acme.language', for: 'l10n' },
+    ]);
+    expect(list.conflicts).toEqual([]);
+  });
+
+  it.each([
+    { title: 'one', plugins: [extension('acme.one')] },
+    { title: 'two', plugins: [extension('acme.one'), extension('acme.two')] },
+  ])('[34-02-03 §12] without its ws-extension it is in neither: $title', async ({ plugins }) => {
+    const list = await listIn(WITHOUT, ...plugins, view('acme.view'));
+
+    expect(ids(list.plugins)).toEqual(['acme.view']);
+    expect(list.conflicts).toEqual([]);
+  });
+
+  it('[34-02-03 §7] with its ws-extension in the list, two are both in `conflicts`', async () => {
+    const list = await listIn(WITH, extension('acme.one'), extension('acme.two'));
+
+    expect(list.plugins).toEqual([]);
+    expect(ids(list.conflicts)).toEqual(['acme.one', 'acme.two']);
+  });
+
+  it('[34-02-03 §7] two of built-in packages reject `configure` only with it in the list', async () => {
+    const two = [builtin('first'), builtin('second')];
+    await expect(inApi(WITH, ...two)).rejects.toThrow('first');
+
+    const list = await listIn(WITHOUT, ...two);
+
+    expect(list.plugins).toEqual([]);
+    expect(list.conflicts).toEqual([]);
+  });
+
+  it.each([
+    { title: 'one', plugins: [extension('acme.one')] },
+    { title: 'two', plugins: [extension('acme.one'), extension('acme.two')] },
+  ])('[34-02-03 §7] left out is no failure in the log: $title', async ({ plugins }) => {
+    const inspector = await inApi(WITHOUT, ...plugins);
+
+    expect((await inspector.list()).plugins).toEqual([]);
+    const failures = inspector.log.entries.filter(({ level }) =>
+      ['warn', 'error', 'fatal'].includes(level),
+    );
+    expect(failures).toEqual([]);
+  });
+
+  it('[34-02-03 §7] each one follows its own ws-extension', async () => {
+    const plugins = [
+      extension('acme.language'),
+      extension('acme.login', { descriptor: { for: 'auth' } }),
+    ];
+
+    expect(ids((await listIn(['inspector'], ...plugins)).plugins)).toEqual([]);
+    expect(ids((await listIn(['l10n', 'inspector'], ...plugins)).plugins)).toEqual([
+      'acme.language',
+    ]);
+  });
+
+  const others: readonly (readonly [string, PluginFixture])[] = [
+    [
+      '[34-02-03 §12] an inspector-config for the ws-extension',
+      {
+        kind: 'inspector-config',
+        id: 'acme.other',
+        descriptor: { for: 'l10n', forKind: 'ws-extension' },
+      },
+    ],
+    [
+      '[34-02-03 §7] an inspector-driver with the same `for`',
+      view('acme.other', { descriptor: { for: 'l10n' } }),
+    ],
+  ];
+  it.each(others)('%s is in `plugins` with and without it in the list', async (_title, other) => {
+    for (const extensions of [WITH, WITHOUT]) {
+      const list = await listIn(extensions, other);
+
+      expect(ids(list.plugins), extensions.join()).toEqual(['acme.other']);
+      expect(list.conflicts).toEqual([]);
+    }
+  });
+
+  it('[34-02-03 §7] `build` differs when the list gets its ws-extension', async () => {
+    const plugins = [extension('acme.language'), view('acme.view')];
+
+    const before = await listIn(WITHOUT, ...plugins);
+    const after = await listIn(WITH, ...plugins);
+
+    expect(after.build).not.toBe(before.build);
+  });
+
+  it('[34-02-03 §7] `build` is the same when the list gets one that no plugin is for', async () => {
+    const plugins = [extension('acme.language'), view('acme.view')];
+
+    const before = await listIn(WITH, ...plugins);
+    const after = await listIn([...WITH, 'acme.ldap'], ...plugins);
+
+    expect(after.build).toBe(before.build);
+  });
+});
+
 describe('the content key and `build`', () => {
   const ID = 'acme.view';
   const marks = async (...plugins: readonly PluginFixture[]) => {

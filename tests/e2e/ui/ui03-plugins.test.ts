@@ -21,6 +21,7 @@ const ROOF = '/ui/apps/acme.solar-board/roof';
 const YARD = '/ui/apps/acme.solar-board/yard';
 /** Only the view of the board subscribes it. */
 const RELAY = 'ext1:1.unipi.ro.02';
+const pluginIds = z.looseObject({ plugins: z.array(z.looseObject({ id: z.string() })) });
 
 /** A node with two instances of the board: `roof` with 4 kW and `yard` with 8 kW. */
 async function startSolar(...others: readonly string[]): Promise<UiNode> {
@@ -148,7 +149,11 @@ uiE2e(config, (test, profile) => {
   });
 
   test('[34-02-03 §11] with a broken extension the page still connects', async () => {
-    const page = await platform.openPage(await startSolar('broken-extension'), profile);
+    const node = await startSolar('broken-extension');
+    // one that is not listed is never imported: the case would show nothing
+    const list = pluginIds.parse(await (await fetch(`${node.url}/ui/plugins.json`)).json());
+    expect(list.plugins.map(({ id }) => id)).toContain('faulty.extension');
+    const page = await platform.openPage(node, profile);
 
     await page.goto(ROOF);
 
