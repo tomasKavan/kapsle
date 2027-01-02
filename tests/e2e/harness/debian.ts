@@ -164,21 +164,36 @@ export const ownerAndMode = (box: Container, file: string): Promise<string> =>
 const FETCH = `
   const [url, init] = process.argv.slice(1);
   const response = await fetch(url, JSON.parse(init));
-  console.log(JSON.stringify({ status: response.status, body: await response.text() }));`;
+  const location = response.headers.get('location');
+  console.log(JSON.stringify({ status: response.status, location, body: await response.text() }));`;
 
 export interface Answer {
   readonly status: unknown;
+  /** The `location` header; `null` without one. */
+  readonly location: unknown;
   readonly body: string;
 }
 
-/** Asks bootstrap from inside the container. */
-export async function ask(box: Container, at: string, init: RequestInit = {}): Promise<Answer> {
-  const url = `http://127.0.0.1:${String(BOOTSTRAP_PORT)}${at}`;
+/** Asks bootstrap, or the api on `port`, from inside the container. */
+export async function ask(
+  box: Container,
+  at: string,
+  init: RequestInit = {},
+  port: number = BOOTSTRAP_PORT,
+): Promise<Answer> {
+  const url = `http://127.0.0.1:${String(port)}${at}`;
   const args = ['--input-type=module', '--eval', FETCH, url, JSON.stringify(init)];
   const answer: unknown = JSON.parse(await box.run('node', ...args));
   if (!isObject(answer)) throw new Error('no answer');
-  return { status: answer['status'], body: String(answer['body']) };
+  return {
+    status: answer['status'],
+    location: answer['location'],
+    body: String(answer['body']),
+  };
 }
+
+/** The port that `setUp` gives the WS API. */
+export const WS_PORT = 8080;
 
 /** `POST /setup` with a port for the WS API (03 §6.3). */
 export const setUp = (box: Container): Promise<Answer> =>
@@ -187,7 +202,7 @@ export const setUp = (box: Container): Promise<Answer> =>
     const answer = await ask(box, '/setup', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ port: 8080 }),
+      body: JSON.stringify({ port: WS_PORT }),
     });
     expect(answer.status).not.toBe(503);
     return answer;
