@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { ClientError } from '../client-error.js';
 import type { ClientState } from '../client-state.js';
+import type { Control } from '../control.js';
 import type { KapsleClient } from '../kapsle-client.js';
 import type { Value } from '../value.js';
 import type { WireEvent } from '../wire-event.js';
@@ -12,6 +13,7 @@ const RO = 'ONB:2.unipi.ro.04';
 const DI = 'ONB:2.unipi.di.01';
 const FORBIDDEN = { kind: 'acl', code: 'forbidden' };
 const CONNECTION_LOST = { error: { kind: 'ws', code: 'connection-lost' } };
+const SET_LANG: Control = { type: 'setLang', lang: ['cs', 'en'] };
 
 /** Lets every pending promise run. */
 async function flush(): Promise<void> {
@@ -247,6 +249,52 @@ describe('[33 §13.1] FakeKapsleClient', () => {
 
     client.restore();
     expect(client.state).toBe('open');
+  });
+
+  it('[33 §13.1] keeps in `sent` each message as it is, in order, and not as a request', () => {
+    const client = new FakeKapsleClient();
+    expect(client.sent).toEqual([]);
+
+    client.send(SET_LANG);
+    client.send({ type: 'auth', token: 't-1' });
+    client.send(SET_LANG);
+
+    expect(client.sent).toStrictEqual([SET_LANG, { type: 'auth', token: 't-1' }, SET_LANG]);
+    expect(client.requests).toEqual([]);
+  });
+
+  it('[33 §13.1] `send` after drop() is not in `sent`, also not after restore()', async () => {
+    const client = new FakeKapsleClient();
+    client.send(SET_LANG);
+    client.drop();
+
+    client.send({ type: 'lost' });
+    expect(client.sent).toStrictEqual([SET_LANG]);
+    client.restore();
+    await flush();
+
+    expect(client.state).toBe('open');
+    expect(client.sent).toStrictEqual([SET_LANG]);
+  });
+
+  it('[33 §13.1] `send` after close() is not in `sent`', () => {
+    const client = new FakeKapsleClient();
+    client.send(SET_LANG);
+    client.close();
+
+    client.send({ type: 'lost' });
+
+    expect(client.sent).toStrictEqual([SET_LANG]);
+  });
+
+  it('[33 §13.1] `send` after restore() is in `sent` again', () => {
+    const client = new FakeKapsleClient();
+    client.drop();
+    client.restore();
+
+    client.send(SET_LANG);
+
+    expect(client.sent).toStrictEqual([SET_LANG]);
   });
 
   it('[33 §13.1] logs all five ops and lists the live subscriptions', async () => {

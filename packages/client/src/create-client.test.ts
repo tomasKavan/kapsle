@@ -4,6 +4,7 @@ import type { ClientConfig } from './client-config.js';
 import { ClientError } from './client-error.js';
 import type { ClientSocket } from './client-socket.js';
 import type { ClientState } from './client-state.js';
+import type { Control } from './control.js';
 import { createClient } from './create-client.js';
 import type { KapsleClient } from './kapsle-client.js';
 import type { ProofNeed } from './proof-need.js';
@@ -601,6 +602,139 @@ describe('[33 §3.1] createClient: reconnect()', () => {
 
     await s.open();
     expect(s.client.state).toBe('open');
+  });
+});
+
+describe('[33 §3.1] createClient: send()', () => {
+  const SET_LANG: Control = { type: 'setLang', lang: ['cs', 'en'] };
+
+  /** What the client sent on `socket` after its hello. */
+  function afterHello(socket: FakeSocket): Frame[] {
+    expect(socket.sent[0]).toMatchObject({ type: 'hello' });
+    return socket.sent.slice(1);
+  }
+
+  it('[33 §13] when open it sends the message as it is, in one frame', async () => {
+    const s = await opened();
+
+    s.client.send(SET_LANG);
+    await flush();
+
+    expect(afterHello(s.first)).toStrictEqual([SET_LANG]);
+  });
+
+  it.each([
+    { name: 'before the socket opens', isSocketOpen: false },
+    { name: 'between its open and the server hello', isSocketOpen: true },
+  ])('[33 §13] when connecting it sends nothing, also not later: $name', async (attempt) => {
+    const s = setup();
+    await flush();
+    if (attempt.isSocketOpen) s.socket().open();
+    await flush();
+    expect(s.client.state).toBe('connecting');
+
+    s.client.send(SET_LANG);
+    await flush();
+    if (!attempt.isSocketOpen) s.socket().open();
+    await flush();
+    expect(afterHello(s.socket())).toEqual([]);
+    s.socket().receive(serverHello());
+    await flush();
+
+    expect(s.client.state).toBe('open');
+    expect(afterHello(s.socket())).toEqual([]);
+  });
+
+  it('[33 §13] during the wait to reconnect it sends nothing, also not later', async () => {
+    const s = await opened();
+    s.first.lose(1001);
+    await flush();
+    expect(s.client.state).toBe('reconnecting');
+
+    s.client.send(SET_LANG);
+    const second = await s.reconnect('s-2');
+
+    expect(s.client.state).toBe('open');
+    expect(afterHello(s.first)).toEqual([]);
+    expect(afterHello(second)).toEqual([]);
+  });
+
+  it.each([
+    { name: 'before the socket opens', isSocketOpen: false },
+    { name: 'between its open and the server hello', isSocketOpen: true },
+  ])('[33 §13] during a reconnect it sends nothing, also not later: $name', async (attempt) => {
+    const s = await opened();
+    s.first.lose(1001);
+    await s.tick();
+    if (attempt.isSocketOpen) s.socket().open();
+    await flush();
+    expect(s.client.state).toBe('reconnecting');
+
+    s.client.send(SET_LANG);
+    await flush();
+    if (!attempt.isSocketOpen) s.socket().open();
+    await flush();
+    s.socket().receive(serverHello('s-2'));
+    await flush();
+
+    expect(s.client.state).toBe('open');
+    expect(s.sockets).toHaveLength(2);
+    expect(afterHello(s.first)).toEqual([]);
+    expect(afterHello(s.socket())).toEqual([]);
+  });
+
+  it.each([
+    {
+      name: 'after close()',
+      end: (s: Setup) => {
+        s.client.close();
+      },
+    },
+    {
+      name: 'after close code 4426',
+      end: (s: Setup) => {
+        s.socket().lose(4426);
+      },
+    },
+  ])('[33 §13] when closed it sends nothing: $name', async ({ end }) => {
+    const s = await opened();
+    end(s);
+    expect(s.client.state).toBe('closed');
+
+    // at once: after close() the socket has not reported its close yet
+    s.client.send(SET_LANG);
+    await flush();
+    s.client.send(SET_LANG);
+    await flush();
+
+    expect(afterHello(s.first)).toEqual([]);
+    expect(s.sockets).toHaveLength(1);
+  });
+
+  it('[33 §3.1] after a reconnect it sends on the new connection, once', async () => {
+    const s = await opened();
+    s.first.lose(1001);
+    const second = await s.reconnect('s-2');
+
+    s.client.send(SET_LANG);
+    await flush();
+
+    expect(afterHello(s.first)).toEqual([]);
+    expect(afterHello(second)).toStrictEqual([SET_LANG]);
+  });
+
+  it('[33 §3.1] the answer of the extension comes to onControl', async () => {
+    const heard: Control[] = [];
+    const s = await opened({ onControl: (msg) => heard.push(msg) });
+    const answer: Control = { type: 'lang', lang: ['cs', 'en'] };
+
+    s.client.send(SET_LANG);
+    await flush();
+    expect(heard).toEqual([]);
+    s.first.receive(answer);
+    await flush();
+
+    expect(heard).toStrictEqual([answer]);
   });
 });
 
