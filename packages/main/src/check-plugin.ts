@@ -3,6 +3,7 @@ import type {
   Configurable,
   DriverId,
   Issue,
+  NestedPlugin,
   PluginRegistry,
   Value,
   ValueSchema,
@@ -19,7 +20,14 @@ interface Found {
   readonly resources: string[];
 }
 
+/** What checking the `Values.plugin`s of a config finds; paths start in that config. */
+interface FoundRefs extends Found {
+  /** Those of the config itself, not the ones nested deeper (04 §8). */
+  readonly nested: NestedPlugin[];
+}
+
 const nothing = (): Found => ({ issues: [], declaredLinks: [], resources: [] });
+const noRefs = (): FoundRefs => ({ ...nothing(), nested: [] });
 
 function add(to: Found, more: Found): void {
   to.issues.push(...more.issues);
@@ -45,12 +53,12 @@ export async function checkPlugin(
   const under = (issue: Issue): Issue => ({ ...issue, path: [...path, ...issue.path] });
   const { schema, codec } = plugin.config;
   found.issues.push(...checkValue(schema, body, { limits: 'binding' }).map(under));
-  add(found, await checkRefs(schema, body, path, registry, decodable));
+  const refs = await checkRefs(schema, body, [], registry, decodable);
+  add(found, { ...refs, issues: refs.issues.map(under) });
   if (found.issues.length > 0 || !decodable) return { ...found, config: undefined };
 
   const config = deepFreeze(codec.decode(body));
-  // TODO(#736): a stub, `nested` is always empty
-  found.issues.push(...(plugin.rules?.(config, []) ?? []).map(under));
+  found.issues.push(...(plugin.rules?.(config, refs.nested) ?? []).map(under));
   if (found.issues.length === 0) {
     found.declaredLinks.push(...(plugin.declaredLinks?.(config).drivers ?? []));
     found.resources.push(...(plugin.declaredResources?.(config) ?? []));
@@ -83,20 +91,22 @@ export async function loadPlugin(
   }
 }
 
-/** Every `Values.plugin` inside `value`. */
+/** Every `Values.plugin` inside `value`, which is at `path` in its config. */
 async function checkRefs(
   schema: ValueSchema,
   value: Value,
   path: Issue['path'],
   registry: PluginRegistry,
   decodable: boolean,
-): Promise<Found> {
+): Promise<FoundRefs> {
   if (schema.type === 'struct' && schema.plugin !== undefined) {
     return checkRef(schema.plugin.kind, value, path, registry, decodable);
   }
-  const found = nothing();
+  const found = noRefs();
   for (const [key, member, inner] of schemaMembers(schema, value)) {
-    add(found, await checkRefs(member, inner, [...path, key], registry, decodable));
+    const more = await checkRefs(member, inner, [...path, key], registry, decodable);
+    add(found, more);
+    found.nested.push(...more.nested);
   }
   return found;
 }
@@ -107,13 +117,15 @@ async function checkRef(
   path: Issue['path'],
   registry: PluginRegistry,
   decodable: boolean,
-): Promise<Found> {
-  if (!isMapping(ref)) return nothing();
+): Promise<FoundRefs> {
+  if (!isMapping(ref)) return noRefs();
   const { use, config } = ref;
-  if (typeof use !== 'string') return nothing();
+  if (typeof use !== 'string') return noRefs();
   const loaded = await loadPlugin(registry, kind, use, [...path, 'use']);
-  if (!loaded.ok) return { ...nothing(), issues: [loaded.issue] };
+  if (!loaded.ok) return { ...noRefs(), issues: [loaded.issue] };
+  const { plugin } = loaded;
   // left out is `{}` (04 §8)
   const body = config === undefined ? {} : config;
-  return checkPlugin(loaded.plugin, body, [...path, 'config'], registry, decodable);
+  const found = await checkPlugin(plugin, body, [...path, 'config'], registry, decodable);
+  return { ...found, nested: [{ path, use, plugin }] };
 }
