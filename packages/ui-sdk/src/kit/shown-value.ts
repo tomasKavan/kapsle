@@ -1,6 +1,6 @@
 import type { Value } from '@kapsle/client';
 
-import { notImplemented } from '../not-implemented.js';
+import { isEqualValue } from '../is-equal-value.js';
 
 /** A value as it was read. */
 export interface ReadValue {
@@ -21,12 +21,18 @@ export type ShownValue =
       readonly stale: boolean;
     };
 
+/** Whether there is a value: `null` is "no value yet", as `undefined` is. */
+const isKnown = (value: Value | undefined): boolean => value !== undefined && value !== null;
+
 /** What to show of a value (34-02-02 §9.4). `0` and `false` are values; an object is JSON. */
 export function shownValue(read: ReadValue): ShownValue {
-  return notImplemented('shownValue', read);
+  const { value, unit, stale = false } = read;
+  if (!isKnown(value)) return { kind: 'unknown', text: '—' };
+  const text = typeof value === 'string' ? value : JSON.stringify(value);
+  return { kind: 'known', text, unit, stale };
 }
 
 /** Whether a value cell flashes: both are known and they differ. So the first value does not. */
 export function isFlash(before: Value | undefined, now: Value | undefined): boolean {
-  return notImplemented('isFlash', before, now);
+  return isKnown(before) && isKnown(now) && !isEqualValue(before, now);
 }

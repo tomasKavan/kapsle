@@ -19,7 +19,7 @@ function choose(next: ColorModeChoice): void {
 </script>
 
 <template>
-  <div>
+  <div class="p-3 md:p-5">
     <h1 class="mb-4 text-lg font-semibold">Kapsle</h1>
     <UFieldGroup>
       <UButton

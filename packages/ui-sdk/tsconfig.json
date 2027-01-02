@@ -6,7 +6,8 @@
     "tsBuildInfoFile": ".tsbuildinfo",
     // Runs in browsers (34-02-03 §6.5): a use of a Node API must not typecheck.
     "lib": ["ES2023", "DOM"],
-    "types": []
+    "types": [],
+    "paths": { "@nuxt/ui": ["./src/nuxt-ui.d.ts"] }
   },
   "include": ["src/**/*.ts"],
   "exclude": ["src/**/*.test.ts", "src/**/*.test-d.ts", "src/testing/contract/**", "src/vite/**"],

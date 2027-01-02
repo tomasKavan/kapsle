@@ -1,7 +1,7 @@
-import { defineComponent, type DefineSetupFnComponent } from 'vue';
+import { defineComponent, h, resolveComponent, useId, type DefineSetupFnComponent } from 'vue';
 
-import { notImplemented } from '../not-implemented.js';
-import type { ButtonCondition } from './button-state.js';
+import { buttonState, type ButtonCondition } from './button-state.js';
+import { GatingMarker } from './gating-marker.js';
 
 /** The props of {@link ActionButton}. */
 export interface ActionButtonProps extends ButtonCondition {
@@ -15,6 +15,13 @@ export interface ActionButtonProps extends ButtonCondition {
   readonly iconOnly?: boolean | undefined;
 }
 
+const LOOKS = {
+  solid: { color: 'primary', variant: 'solid' },
+  outline: { color: 'neutral', variant: 'outline' },
+  ghost: { color: 'neutral', variant: 'ghost' },
+  danger: { color: 'error', variant: 'solid' },
+} as const;
+
 /**
  * A button that says why it is disabled, and what it does while it waits (34-02-02 §9.1). In both
  * states it emits no `click`.
@@ -25,16 +32,55 @@ export interface ActionButtonProps extends ButtonCondition {
  * ```
  */
 export const ActionButton: DefineSetupFnComponent<ActionButtonProps, { click: () => void }> =
-  defineComponent((props: ActionButtonProps) => notImplemented('ActionButton', props), {
-    name: 'ActionButton',
-    props: {
-      label: { required: true },
-      disabled: {},
-      busy: {},
-      look: {},
-      size: {},
-      icon: {},
-      iconOnly: { type: Boolean },
+  defineComponent(
+    (props: ActionButtonProps, { emit }) => {
+      const reasonId = useId();
+      return () => {
+        const state = buttonState(props);
+        const reason = state.kind === 'disabled' ? state.reason : undefined;
+        const words = reason?.kind === 'text' ? reason.text : undefined;
+        const tooltip = [props.iconOnly === true ? state.label : undefined, words]
+          .filter((text) => text !== undefined)
+          .join(' · ');
+
+        const button = h(resolveComponent('UButton'), {
+          ...LOOKS[props.look ?? 'solid'],
+          size: props.size ?? 'md',
+          ...(props.iconOnly === true
+            ? { 'aria-label': state.label, square: true }
+            : { label: state.label }),
+          ...(state.kind === 'busy'
+            ? { icon: 'lucide:loader-circle', ui: { leadingIcon: 'animate-spin' } }
+            : { icon: props.icon }),
+          // not `disabled`: such a button takes no focus, so a keyboard would not reach the reason
+          'aria-disabled': state.kind === 'enabled' ? undefined : 'true',
+          'aria-busy': state.kind === 'busy' ? 'true' : undefined,
+          'aria-describedby': reason === undefined ? undefined : reasonId,
+          onClick: () => {
+            if (state.kind === 'enabled') emit('click');
+          },
+        });
+        return h('span', { class: 'inline-flex items-center gap-2 align-middle' }, [
+          h(resolveComponent('UTooltip'), { text: tooltip }, { default: () => button }),
+          reason === undefined
+            ? undefined
+            : reason.kind === 'text'
+              ? h('span', { id: reasonId, class: 'sr-only' }, reason.text)
+              : h(GatingMarker, { id: reasonId, gate: reason }),
+        ]);
+      };
     },
-    emits: ['click'],
-  });
+    {
+      name: 'ActionButton',
+      props: {
+        label: { required: true },
+        disabled: {},
+        busy: {},
+        look: {},
+        size: {},
+        icon: {},
+        iconOnly: { type: Boolean },
+      },
+      emits: ['click'],
+    },
+  );

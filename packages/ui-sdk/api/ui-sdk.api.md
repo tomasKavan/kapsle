@@ -4,13 +4,14 @@
 
 ```ts
 
+import type { App } from 'vue';
 import { checkValue } from '@kapsle/client';
 import type { Component } from 'vue';
 import { Control } from '@kapsle/client';
 import { DefineSetupFnComponent } from 'vue';
 import type { DriverId } from '@kapsle/module-sdk';
 import type { DriverKitIntrospection } from '@kapsle/module-sdk';
-import type { FunctionalComponent } from 'vue';
+import { FunctionalComponent } from 'vue';
 import { Issue } from '@kapsle/client';
 import { KapsleClient } from '@kapsle/client';
 import { LocalizedText } from '@kapsle/client';
@@ -20,6 +21,7 @@ import type { Ref } from 'vue';
 import { SlotsType } from 'vue';
 import { Value } from '@kapsle/client';
 import { ValueSchema } from '@kapsle/client';
+import { VNode } from 'vue';
 import type { WireProof } from '@kapsle/client';
 
 // @public
@@ -205,6 +207,9 @@ export interface InspectorHost {
     t(text: LocalizedText): string;
 }
 
+// @public
+export function isEqualValue(a: unknown, b: unknown): boolean;
+
 export { Issue }
 
 // @public
@@ -244,8 +249,8 @@ export interface KeyValueProps {
 export const ListDetail: DefineSetupFnComponent<ListDetailProps, {
     close: () => void;
 }, SlotsType<{
-    list: undefined;
-    detail: undefined;
+    list?: () => VNode[];
+    detail?: () => VNode[];
 }>>;
 
 // @public
@@ -376,6 +381,9 @@ export type ProofRequest = ProofNeed;
 export function provideInspector(host: InspectorHost): void;
 
 // @public
+export function provideNuxtUi(app: App, nuxtUi: object): void;
+
+// @public
 export interface ReadValue {
     readonly stale?: boolean | undefined;
     // (undocumented)
@@ -408,7 +416,7 @@ export type SlideoverPanels = readonly [] | readonly [SlideoverPanel] | readonly
 // @public
 export const SlideoverStack: DefineSetupFnComponent<SlideoverStackProps, {
     'update:panels': (panels: SlideoverPanels) => void;
-}, SlotsType<Record<string, undefined>>>;
+}, SlotsType<Record<string, () => VNode[]>>>;
 
 // @public
 export interface SlideoverStackProps {

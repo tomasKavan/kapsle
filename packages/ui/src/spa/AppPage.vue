@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { PageBlock } from '@kapsle/ui-sdk';
 import { computed, watchEffect } from 'vue';
 import { RouterView, useRoute, useRouter, type RouteLocationMatched } from 'vue-router';
 
@@ -80,5 +81,5 @@ watchEffect(() => {
 
 <template>
   <RouterView v-if="shown.kind === 'view'" :key="shown.key" />
-  <MessagePage v-else :text="shown.text" />
+  <PageBlock v-else><MessagePage :text="shown.text" /></PageBlock>
 </template>

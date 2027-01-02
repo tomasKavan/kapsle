@@ -1,4 +1,3 @@
-import { notImplemented } from '../not-implemented.js';
 import type { Gate } from './gate-look.js';
 
 /** Why a button is disabled: a gate, shown as its marker, or words, shown as a tooltip. */
@@ -21,5 +20,8 @@ export type ButtonState =
 
 /** The state of a button (34-02-02 §9.1). One that waits is `busy`, also when it has a reason. */
 export function buttonState(condition: ButtonCondition): ButtonState {
-  return notImplemented('buttonState', condition);
+  const { label, disabled, busy } = condition;
+  if (busy !== undefined) return { kind: 'busy', label: busy };
+  if (disabled !== undefined) return { kind: 'disabled', label, reason: disabled };
+  return { kind: 'enabled', label };
 }

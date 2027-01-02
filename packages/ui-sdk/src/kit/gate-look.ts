@@ -1,8 +1,6 @@
 import type { LocalizedText } from '@kapsle/client';
 import type { Privilege } from '@kapsle/module-sdk';
 
-import { notImplemented } from '../not-implemented.js';
-
 /** Why a control is limited (34-02-02 §9.2, 09 §3.2). */
 export type Gate =
   | { readonly kind: 'privilege'; readonly privilege: Exclude<Privilege, 'view'> }
@@ -19,5 +17,14 @@ export interface GateLook {
 
 /** The icon and the words of a gate: a lock and "needs manage". */
 export function gateLook(gate: Gate): GateLook {
-  return notImplemented('gateLook', gate);
+  switch (gate.kind) {
+    case 'privilege':
+      return { icon: 'lock', text: { en: `needs ${gate.privilege}` } };
+    case 'pin':
+      return { icon: 'key', text: { en: 'needs PIN' } };
+    case 'mutates':
+      return { icon: 'zap', text: { en: 'mutates' } };
+    case 'read-only':
+      return { icon: 'eye', text: { en: 'read-only' } };
+  }
 }

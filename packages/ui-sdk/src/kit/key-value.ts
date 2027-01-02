@@ -1,6 +1,4 @@
-import { defineComponent, type DefineSetupFnComponent, type SlotsType } from 'vue';
-
-import { notImplemented } from '../not-implemented.js';
+import { defineComponent, h, type DefineSetupFnComponent, type SlotsType } from 'vue';
 
 /** One fact of a {@link KeyValue}. */
 export interface KeyValueItem {
@@ -30,7 +28,26 @@ export const KeyValue: DefineSetupFnComponent<
   KeyValueProps,
   [],
   SlotsType<Record<string, KeyValueItem>>
-> = defineComponent((props: KeyValueProps) => notImplemented('KeyValue', props), {
-  name: 'KeyValue',
-  props: { items: { required: true } },
-});
+> = defineComponent(
+  (props: KeyValueProps, { slots }) =>
+    () =>
+      h(
+        'dl',
+        { class: 'grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1.5 text-dense' },
+        props.items.flatMap((item) => [
+          h('dt', { key: `${item.key} label`, class: 'text-muted' }, item.label),
+          h(
+            'dd',
+            {
+              key: item.key,
+              class: ['min-w-0 wrap-anywhere', item.mono === true && 'font-mono text-mono'],
+            },
+            slots[item.key]?.(item) ?? item.value,
+          ),
+        ]),
+      ),
+  {
+    name: 'KeyValue',
+    props: { items: { required: true } },
+  },
+);

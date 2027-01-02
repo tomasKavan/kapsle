@@ -1,5 +1,3 @@
-import { notImplemented } from '../not-implemented.js';
-
 /** One open level of a slideover. */
 export interface SlideoverPanel {
   /** Unique among the open ones. It names the slots of its content. */
@@ -18,10 +16,14 @@ export type OpenedPanel =
 
 /** Opens `panel` over the open ones. */
 export function openPanel(panels: SlideoverPanels, panel: SlideoverPanel): OpenedPanel {
-  return notImplemented('openPanel', panels, panel);
+  const [lower, upper] = panels;
+  if (lower === undefined) return { ok: true, panels: [panel] };
+  if (upper === undefined) return { ok: true, panels: [lower, panel] };
+  return { ok: false, kind: 'too-many-levels' };
 }
 
 /** Closes a level and the one over it. */
 export function closePanel(panels: SlideoverPanels, level: 1 | 2): SlideoverPanels {
-  return notImplemented('closePanel', panels, level);
+  const [lower] = panels;
+  return level === 1 || lower === undefined ? [] : [lower];
 }

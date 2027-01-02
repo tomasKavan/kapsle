@@ -11,7 +11,8 @@
     "module": "ESNext",
     "moduleResolution": "bundler",
     "lib": ["ES2023", "DOM", "DOM.Iterable"],
-    "types": []
+    "types": [],
+    "paths": { "@nuxt/ui": ["../ui-sdk/src/nuxt-ui.d.ts"] }
   },
   "include": ["src/spa/**/*.ts", "src/spa/**/*.vue"],
   "exclude": ["src/**/*.test.ts"]
