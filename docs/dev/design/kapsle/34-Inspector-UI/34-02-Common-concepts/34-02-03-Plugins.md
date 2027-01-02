@@ -253,6 +253,7 @@ interface ExtensionHost {                                           // before th
   // a session with only `zone:flat3`: `acl` left every device of `main` out
   host.can('main:validate', 'call')   // false → "You need manage on this node to use the Console."
   ```
+- **`client.reconnect()` does nothing** in an app or a driver view. When to connect is the host's: Retry on its banner (34-02-01 §7).
 - **`askProof` only asks.** The extension makes the `Proof` from the answer. The host does not store or log what the user entered.
 
 ```ts
@@ -527,7 +528,7 @@ interface AppInstance {
 Tier 1 (basics/03), logic only — no DOM, no HTTP server:
 
 - **Guards:** each refusal of §3; a descriptor that imports a browser global fails at `resolve`, not later.
-- **SPA,** with fixture plugin modules: `background` cleanup runs when its instance is removed; `host.data` writes under the §10 prefix only; its `get` of a missing key is `undefined`, `remove` sends `null`, `list` gives only the module's own keys, without the prefix; a `build` other than the one of `plugins.json` reloads the page, on the first connection too.
+- **SPA,** with fixture plugin modules: `background` cleanup runs when its instance is removed; `host.client.reconnect()` does not reach the session; `host.data` writes under the §10 prefix only; its `get` of a missing key is `undefined`, `remove` sends `null`, `list` gives only the module's own keys, without the prefix; a `build` other than the one of `plugins.json` reloads the page, on the first connection too.
 - **`inspector`,** with a `FakeKv`: a SET of `null` removes the key, and a GET of it answers `null`; a GET of `$ext.inspector.user` lists only the caller's keys, also when another user's id starts with theirs and a dot (`jan`, `jan.novak`); a key with the driver id `PLC` is accepted; `user:x` and `client:x` each have their own data.
 - **App instances** (§10.1), with a `FakeKv` and a `FakePluginRegistry`: each row of the table refuses a SET with `invalid-instance`, naming the instance, and nothing is written; a SET that fixes one broken instance and leaves another as it was is accepted; a GET, the answer to a SET and an event carry `issues`, but the stored value never does, also after a SET of what was read; an instance that passes has no `issues`. The SPA runs no `background` for an instance with `issues`.
 - **Content key and `build`,** with fixture packages in a temp directory: a changed file at the same version changes both; the same files give the same ones.
