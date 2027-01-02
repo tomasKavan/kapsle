@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Config · ws · Kapsle Inspector (wireframe)</title>
+<link rel="stylesheet" href="../34-01-Design-system/wf.css">
+</head>
+
+<body data-active="config">
+<input type="checkbox" id="theme" hidden>
+<div class="app">
+<aside class="sidebar">
+  <div class="brand"><span class="logo"></span><span class="lbl">Kapsle</span> <span class="badge outline neutral">Inspector</span></div>
+  <div class="node-pick" title="plc-hall · Patron M207"><span class="dot success live"></span><span class="lbl"><b>plc-hall</b> <span class="muted">· Patron M207</span></span></div>
+  <a class="nav-item" data-nav="overview" href="../34-04-Inspector-apps/34-04-01-Overview.html" title="Overview"><i class="ico i-overview"></i><span class="lbl">Overview</span></a>
+  <a class="nav-item" data-nav="drivers" href="../34-04-Inspector-apps/34-04-02-Drivers.html" title="Drivers"><i class="ico i-driver"></i><span class="lbl">Drivers</span><span class="count badge error">3</span></a>
+  <div class="nav-group">Apps</div>
+  <a class="nav-item" data-nav="app-roof" href="../34-02-Common-concepts/34-02-01-Layout-a-app.html" title="Roof PV"><i class="ico i-sun"></i><span class="lbl">Roof PV</span><span class="count badge error">1</span></a>
+  <a class="nav-item" data-nav="app-garage" href="#" title="Garage PV"><i class="ico i-sun"></i><span class="lbl">Garage PV</span></a>
+  <a class="nav-item" data-nav="app-heating" href="#" title="Heating"><i class="ico i-zap"></i><span class="lbl">Heating</span></a>
+  <div class="nav-group">Manage</div>
+  <a class="nav-item" data-nav="config" href="../34-04-Inspector-apps/34-04-04-Config.html" title="Config"><i class="ico i-config"></i><span class="lbl">Config</span></a>
+  <a class="nav-item" data-nav="plugins" href="../34-04-Inspector-apps/34-04-05-Plugins.html" title="Plugins"><i class="ico i-package"></i><span class="lbl">Plugins</span><span class="count badge info">2</span></a>
+  <a class="nav-item" data-nav="access" href="../34-04-Inspector-apps/34-04-07-Access.html" title="Access"><i class="ico i-lock"></i><span class="lbl">Access</span></a>
+  <div class="nav-group">Diagnose</div>
+  <a class="nav-item" data-nav="logs" href="../34-04-Inspector-apps/34-04-03-Logs.html" title="Logs"><i class="ico i-logs"></i><span class="lbl">Logs</span></a>
+  <a class="nav-item" data-nav="console" href="../34-04-Inspector-apps/34-04-06-Console.html" title="Console"><i class="ico i-console"></i><span class="lbl">Console</span></a>
+  <div class="sidebar-foot">
+    <div class="foot-row">
+      <a class="nav-item" data-nav="me" href="../34-02-Common-concepts/34-02-01-Layout-e-user.html" title="tomas — the auth extension's menu"><i class="ico i-user"></i><span class="lbl">tomas</span><span class="count badge outline neutral lbl">admin</span></a>
+      <a class="btn ghost icon sm gear" data-nav="gear" href="../34-02-Common-concepts/34-02-01-Layout-d-settings.html" title="Settings"><i class="ico i-gear"></i></a>
+    </div>
+  </div>
+</aside>
+
+<div class="main">
+
+<header class="header">
+  <a class="btn ghost icon sm only-mobile" href="34-04-04-Config.html"><i class="ico i-back"></i></a>
+  <div class="title"><nav class="crumbs only-desktop"><a href="34-04-04-Config.html">Config</a><i class="ico i-chevron-right"></i></nav><h1>ws</h1><span class="badge success"><span class="dot"></span>running</span></div>
+  <span class="spacer"></span>
+  <a class="btn icon sm ghost" href="#" title="Duplicate · Logs · Remove"><i class="ico i-more"></i></a>
+  <a class="btn ghost icon sm bell" href="../34-02-Common-concepts/34-02-01-Layout-a-app.html" title="Notifications"><i class="ico i-bell"></i><span class="n">6</span></a>
+</header>
+<label class="wf-theme theme-toggle" for="theme" title="Wireframe only — flips light/dark. In the UI, theme is in the gear menu."><i class="ico sm i-sun"></i><i class="ico sm i-moon"></i>wireframe theme</label>
+
+<main class="content">
+<!-- 34-04-04 §4.4. The ws api: how it is reached, one choice for listen.tls, publicUrl, trustedProxies and onlyProxies. -->
+<div class="form" style="max-width:720px">
+<div class="card"><div class="card-h"><h2>Entry</h2></div><div class="card-b form cols">
+  <div class="field"><label>Id</label><div class="input readonly"><span class="v mono">ws</span></div></div>
+  <div class="field"><label>Type</label><div class="input readonly"><span class="v mono">ws</span></div><span class="hint">kapsle 0.1.0</span></div>
+  <div class="field"><label>Drivers</label><div class="select"><span class="v">*, main ▾</span></div><span class="hint">An api relays only these. <code>*</code> = every driver.</span></div>
+</div></div>
+<div class="card"><div class="card-h"><h2>How will you reach this node?</h2></div><div class="card-b flush"><div class="list">
+  <div class="sel"><i class="ico i-check"></i><span class="grow"><span class="t">By IP or local name</span><div class="s">The node makes its own certificate.</div></span></div>
+  <div class="muted"><i class="ico i-lock"></i><span class="grow"><span class="t">By my own domain</span><div class="s">A certificate from Let's Encrypt.</div></span><span class="badge neutral">Not yet implemented</span></div>
+  <div><i class="ico i-lock"></i><span class="grow"><span class="t">Behind my proxy</span><div class="s">The proxy holds the certificate.</div></span></div>
+  <div><i class="ico i-lock"></i><span class="grow"><span class="t">With my own certificate files</span><div class="s">Renewed files are picked up.</div></span></div>
+  <div><i class="ico i-alert"></i><span class="grow"><span class="t">Without encryption</span><div class="s">A login cannot be set up this way.</div></span></div>
+</div></div><div class="card-b form">
+  <div class="field"><label>Name</label><div class="input"><span class="v mono">plc-hall.local</span></div><span class="hint">The one address people log in at. A name is better than an IP address, which can change.</span></div>
+  <div class="alert info"><i class="ico i-alert"></i><div><div class="t">Your browser will warn you</div><div class="d">Until you trust this node's certificate. On an iPhone you have to. The download and the steps show here once it is in use.</div></div></div>
+</div></div>
+<div class="card"><div class="card-h"><h2>Settings</h2></div><div class="card-b form cols">
+  <div class="field"><label>Port</label><div class="input"><span class="v">8401</span></div></div>
+  <div class="field"><label>Extensions</label><div class="select"><span class="v">public, inspector ▾</span></div></div>
+</div></div>
+</div>
+</main>
+</div>
+</div>
+<nav class="bottom-nav">
+  <a data-nav="overview" href="../34-04-Inspector-apps/34-04-01-Overview.html"><i class="ico lg i-overview"></i>Overview</a>
+  <a data-nav="drivers" href="../34-04-Inspector-apps/34-04-02-Drivers.html"><span class="ico-wrap"><i class="ico lg i-driver"></i><span class="dotn error"></span></span>Drivers</a>
+  <a data-nav="config" href="../34-04-Inspector-apps/34-04-04-Config.html"><i class="ico lg i-config"></i>Config</a>
+  <a data-nav="apps" href="../34-02-Common-concepts/34-02-01-Layout-f-more.html"><span class="ico-wrap"><i class="ico lg i-grid"></i><span class="dotn error"></span></span>Apps</a>
+  <a data-nav="more" href="../34-02-Common-concepts/34-02-01-Layout-f-more.html"><i class="ico lg i-more"></i>More</a>
+</nav>
+</body>
+</html>
+
