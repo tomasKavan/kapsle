@@ -26,7 +26,10 @@ type Theme = (typeof THEMES)[number];
 
 /** The views of the fixture, each with what it shows first. */
 const VIEWS = {
-  components: { path: '', first: (page: Page) => page.getByRole('heading', { name: 'Kit' }) },
+  components: {
+    path: '',
+    first: (page: Page) => page.getByRole('heading', { name: 'Components' }),
+  },
   listDetail: { path: 'list-detail', first: (page: Page) => page.getByText('Boiler room') },
   slideover: {
     path: 'slideover',
@@ -501,7 +504,7 @@ uiE2e(config, (test, profile) => {
   test('[34-02-02 §4] the padding of a page is 20 on a desktop, 12 on a phone', async () => {
     const page = await openKit(profile);
 
-    const gaps = await page.getByRole('heading', { name: 'Kit' }).evaluate(
+    const gaps = await page.getByRole('heading', { name: 'Components' }).evaluate(
       inPage(`(el) => {
       const own = el.getBoundingClientRect();
       const around = el.closest('main').getBoundingClientRect();

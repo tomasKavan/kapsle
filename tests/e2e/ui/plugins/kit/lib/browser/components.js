@@ -35,7 +35,7 @@ export default {
 
     return () =>
       h(PageBlock, () => [
-        h('h1', 'Kit'),
+        h('h2', 'Components'),
 
         part(
           'badges',
