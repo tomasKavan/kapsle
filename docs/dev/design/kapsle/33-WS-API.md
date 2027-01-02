@@ -200,6 +200,7 @@ interface KapsleClient {
   call(address: string, payload?: Value, opts?: CallOptions): Promise<Value>;
   subscribe(address: string, on: (e: WireEvent) => void): () => void;   // returns the unsubscribe
   onState(fn: (s: ClientState) => void): () => void;
+  reconnect(): void;                                                // ends the wait for the next attempt: connects now
   close(): void;
 }
 interface CallOptions { readonly timeoutMs?: number; readonly options?: Readonly<Record<string, Value>> }
@@ -230,6 +231,7 @@ client.onState((s) => { if (s === 'open') void readAll(client); });   // a get w
 - **An event reaches every handler whose address covers it:** the same driver, and `covers` on the tails. An address of the api (§4) covers only itself.
 - **A refused `SUBSCRIBE`** calls the handler with `{ address, error }`, the address as subscribed. The subscription stays and is sent again after a reconnect.
 - **After close code 4426 the client is `closed`;** after any other it reconnects. `onClose` hears every code, and the app may call `close()`. Example: 4403 → reconnect → 4401 → the login page (34 §3).
+- **`reconnect()` acts only while the client waits for its next attempt,** also before the first server hello. When `open`, when `closed` and during an attempt it does nothing. The backoff does not change: when this attempt fails, the next wait is the same as if the wait had run out by itself.
 - **`proof` is called once per request.** The request rejects with the `proofNeeded` error when there is no `proof`, when it rejects, or when the api answers `proofNeeded` again.
 - **No optimistic state.** `set` resolves with the echo of the driver, as 09 §3.1 says.
 
@@ -606,7 +608,7 @@ const WsApiConfig = Values.struct({
 Tier 1 (basics/03), with fixture drivers (09 §8.1), a fixture extension and a `FakeWireClient` (§13.1) — no socket:
 
 - **Wire types** (in `client`, data only): every message of §2 and §3 round-trips through JSON unchanged, optional fields set and absent (property test).
-- **`createClient`** (in `client`, §3.1): a request while not `open` rejects and is not sent after the hello; an event of a pattern and of a device tail reaches its handler; a refused `SUBSCRIBE` reaches its handler and is sent again after a reconnect; 4426 → `closed`, 4401 → reconnects; a second `proofNeeded` rejects.
+- **`createClient`** (in `client`, §3.1): a request while not `open` rejects and is not sent after the hello; an event of a pattern and of a device tail reaches its handler; a refused `SUBSCRIBE` reaches its handler and is sent again after a reconnect; 4426 → `closed`, 4401 → reconnects; a second `proofNeeded` rejects; `reconnect()` during the wait connects at once and the ended wait makes no second connection; when that attempt fails, the backoff goes on and does not start again from `minMs`; when `open`, when `closed` and during an attempt `reconnect()` makes no connection.
 - **Connection:** no hello in 10 s → 4408 (`FakeClock`); wrong `v` → `unsupported`, 4426; a request before the server hello → 4400; extensions run in list order and a `WsRefusal` stops the next ones.
 - **Drain** (§2.1, `FakeClock`): a new request → `not-ready`, and neither a hook nor the driver sees it; one in flight is answered, through `afterRequest`, before drain resolves; one never answered → drain resolves at 2 s; a connection before the server hello → 1001; an extension keeps its subscriptions until `stop`, which closes the sessions with 1001 and then calls its `stop()`.
 - **`onClose`** (§7): once per extension when an open session ends; after a refusal, only the extensions reached, the refusing one included; a client that drops while an `onConnection` runs → that extension gets it after its `onConnection` settles, the next ones never.
@@ -649,6 +651,7 @@ class FakeKapsleClient implements KapsleClient {
   restore(): void                                                            // 'open'; each live subscription gets the current value first
   readonly requests: readonly { op: 'get' | 'set' | 'call' | 'subscribe' | 'unsubscribe'; address: string; payload?: Value; opts?: CallOptions }[]
   readonly subscriptions: readonly string[]                                  // live ones
+  readonly reconnects: number                                                // calls of `reconnect()`
 }
 
 const client = new FakeKapsleClient()
@@ -659,6 +662,7 @@ client.answer('ONB.2.ro.04', 'call', new ClientError(forbidden))
 - The current value of an address is the last `get` answer or `push`. A request nobody answered throws in the test, naming the address and the op.
 - A subscription to a pattern or a device tail starts with the current value of each address it covers. A `get` answered with a `ClientError` reaches a new subscriber as `error`.
 - While not `open`, requests reject as in §3.1.
+- `reconnect()` is only counted. The connection is back when the test calls `restore()`.
 - `kapsleClientContract` — the rules above and §3.1's (`set` resolves with the echo, a lost connection rejects what is in flight, a reconnect gives the current value first) — runs against the fake and, in Tier 2, against `createClient` + `api-ws` + a `FixtureDriver`.
 
 **`FakeWireClient`** plays a client against ws-kit's session protocol through `acceptConnection` (§2), with no socket. It is a caller, not a stand-in for something the code under test depends on, so it has no contract suite.
