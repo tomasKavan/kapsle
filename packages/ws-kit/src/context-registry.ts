@@ -185,16 +185,10 @@ export class ContextRegistry implements ExtensionContexts {
   }
 
   private context(id: string, declared: ReadonlySet<DriverId>): ExtensionContext {
-    const { apiId, publicUrl, messaging, plugins, log } = this.options;
+    const { apiId, publicUrl, extensions, messaging, plugins, log } = this.options;
     return {
       ...this.view(),
-      api: {
-        id: apiId,
-        publicUrl,
-        get extensions(): readonly string[] {
-          throw new Error('NotImplemented: api.extensions');
-        },
-      },
+      api: { id: apiId, publicUrl, extensions },
       plugins,
       log,
       kv: extensionKv(kvClient(messaging), id),
