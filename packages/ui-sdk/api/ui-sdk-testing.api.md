@@ -4,6 +4,7 @@
 
 ```ts
 
+import type { Component } from 'vue';
 import type { DriverId } from '@kapsle/module-sdk';
 import type { DriverKitIntrospection } from '@kapsle/module-sdk';
 import { FakeKapsleClient } from '@kapsle/client/testing';
@@ -142,6 +143,23 @@ export class FakePage implements PageHost {
     title(text: Title): void;
     // (undocumented)
     get titleCalls(): readonly Title[];
+}
+
+// @public
+export interface MountedModule {
+    unmount(): void;
+}
+
+// @public
+export function mountModule(module: {
+    readonly routes: readonly AppRoute[];
+}, options: MountModuleOptions): Promise<MountedModule>;
+
+// @public
+export interface MountModuleOptions {
+    readonly host: InspectorHost;
+    readonly into: Element;
+    readonly path?: string;
 }
 
 // (No @packageDocumentation comment for this package)

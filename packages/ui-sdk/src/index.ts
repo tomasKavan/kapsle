@@ -36,5 +36,30 @@ export type { ProofEntry } from './proof-entry.js';
 export type { SettingItem } from './setting-item.js';
 export type { Tone } from './tone.js';
 export type { VueComponent } from './vue-component.js';
+export { isEqualValue } from './is-equal-value.js';
 export { provideInspector } from './provide-inspector.js';
+export { provideNuxtUi } from './provide-nuxt-ui.js';
 export { useInspector } from './use-inspector.js';
+export { ActionButton, type ActionButtonProps } from './kit/action-button.js';
+export type { ButtonCondition, DisabledReason } from './kit/button-state.js';
+export { CodeBlock, type CodeBlockProps } from './kit/code-block.js';
+export type { Gate } from './kit/gate-look.js';
+export { GatingMarker, type GatingMarkerProps } from './kit/gating-marker.js';
+export { ItemList, type ItemListProps, type ListItem } from './kit/item-list.js';
+export { KeyValue, type KeyValueItem, type KeyValueProps } from './kit/key-value.js';
+export { ListDetail, type ListDetailProps } from './kit/list-detail.js';
+export { LiveDot, type LiveDotProps } from './kit/live-dot.js';
+export type { Liveness } from './kit/liveness-look.js';
+export { PageBlock } from './kit/page-block.js';
+export type { ReadValue } from './kit/shown-value.js';
+export {
+  closePanel,
+  openPanel,
+  type OpenedPanel,
+  type SlideoverPanel,
+  type SlideoverPanels,
+} from './kit/slideover-panels.js';
+export { SlideoverStack, type SlideoverStackProps } from './kit/slideover-stack.js';
+export { StatusBadge, type StatusBadgeProps } from './kit/status-badge.js';
+export { statusTone, type StatusWord } from './kit/status-tone.js';
+export { ValueCell, type ValueCellProps } from './kit/value-cell.js';

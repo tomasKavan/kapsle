@@ -103,7 +103,7 @@ export default {
 
 ```vue
 <script setup lang="ts">
-import { type AppHost, useInspector, type Value } from '@kapsle/ui-sdk';
+import { type AppHost, PageBlock, useInspector, type Value, ValueCell } from '@kapsle/ui-sdk';
 import { shallowRef } from 'vue';
 import type { SolarConfig } from './entry';
 
@@ -116,15 +116,18 @@ host.client.subscribe(`${host.instance.config.inverter}:power`, ({ value }) => {
 </script>
 
 <template>
-  <p>Power: {{ power }} W</p>
-  <UButton class="mt-4" @click="power = undefined">Clear</UButton>
+  <PageBlock>
+    <p>Power: <ValueCell :value="power" unit="W" /></p>
+    <UButton class="mt-4" @click="power = undefined">Clear</UButton>
+  </PageBlock>
 </template>
 ```
 
 - `background` is optional. It runs when the Inspector starts, once for each instance, also when the app is not open. It returns its cleanup, which runs when the instance is removed or changed.
 - Call `useInspector()` in `setup`. The subscriptions of a view end when the view closes.
 - The Inspector shows the title above your view, so the view needs no `<h1>`.
-- While the connection to the node is lost, the Inspector disables the buttons and fields of your view. A banner at the top has **Retry**, which connects at once. `host.client.reconnect()` does nothing in a view or in `background`.
+- Wrap each view in `PageBlock`: the Inspector puts no padding around it.
+- While the connection to the node is lost, the Inspector disables the buttons and fields of your view, also in the panels of §4.1, which the user can still close. A banner at the top has **Retry**, which connects at once. `host.client.reconnect()` does nothing in a view or in `background`.
 - Nuxt UI components need no import. `UChart` and the `UEditor` components are not available.
 - Tailwind classes work, with the colors of the Inspector, light and dark.
 - Put images next to the code: `new URL('./panel.svg', import.meta.url)`. Load nothing from the internet.
@@ -161,6 +164,64 @@ const banner = host.page?.banner({ tone: 'warning', text: { en: 'The inverter is
 - At most one action is `primary`: of several, the first.
 - A view has one banner: a new one replaces it.
 - When the view closes, its header and banner go too.
+
+### 4.1. Use the components of the Inspector
+
+With them your view looks like the rest of the Inspector. Import them from `@kapsle/ui-sdk`:
+
+```vue
+<ActionButton label="Save" :busy="saving ? 'Saving…' : undefined" @click="save" />
+<ActionButton label="Reset" :disabled="{ kind: 'text', text: 'Nothing has changed' }" />
+<ActionButton label="Set limit" :disabled="{ kind: 'privilege', privilege: 'manage' }" />
+
+<KeyValue
+  :items="[
+    { key: 'address', label: 'Address', value: 'inv1:power', mono: true },
+    { key: 'state', label: 'State' },
+  ]"
+>
+  <template #state><StatusBadge word="running" /></template>
+</KeyValue>
+```
+
+| Component | Shows |
+|---|---|
+| `ActionButton` | a button. `disabled` takes the reason, never `true`, and the user can read it. `busy` shows a spinner and blocks the click |
+| `ValueCell` | a value with its `unit`: "—" when there is none yet, struck through when `stale` |
+| `StatusBadge` | a status `word` in its color: `running`, `degraded`, `down`, `unreachable`, `stale`, `missing`, `disabled`, `staged`. Any other word is gray |
+| `LiveDot` | a dot for a `state`: `live`, `stale`, `unreachable`, `never-read` |
+| `GatingMarker` | what an action needs or does, `:gate="{ kind: 'pin' }"`; also `privilege`, `mutates`, `read-only` |
+| `KeyValue` | facts of one object. A slot named as the `key` replaces the value |
+| `ItemList` | `items` to open, each with `id`, `title` and optional `meta` and `state`. Emits `open` with the `id` |
+| `CodeBlock` | a `text`, such as JSON, with a copy button |
+| `ListDetail` | the slot `list`. While the prop `detail`, a title, is set, the slot `detail` opens in a panel from the right. Emits `close` |
+| `SlideoverStack` | panels from the right, at most two. On a phone each is a full page |
+
+A panel has an `id`. The slot `<id>` is its content, `<id>-footer` its buttons:
+
+```vue
+<script setup lang="ts">
+import { ActionButton, openPanel, PageBlock, type SlideoverPanels, SlideoverStack } from '@kapsle/ui-sdk';
+import { shallowRef } from 'vue';
+
+const panels = shallowRef<SlideoverPanels>([]);
+
+function openSettings() {
+  const opened = openPanel(panels.value, { id: 'settings', title: 'Settings' });
+  if (opened.ok) panels.value = opened.panels; // not ok: two are open already
+}
+</script>
+
+<template>
+  <PageBlock>
+    <ActionButton label="Settings" look="outline" @click="openSettings" />
+    <SlideoverStack v-model:panels="panels">
+      <template #settings>The limit of the inverter</template>
+      <template #settings-footer><ActionButton label="Close" @click="panels = []" /></template>
+    </SlideoverStack>
+  </PageBlock>
+</template>
+```
 
 ## 5. Build
 

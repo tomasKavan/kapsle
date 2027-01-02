@@ -29,7 +29,7 @@ defineProps<{ content: FrameContent }>();
         :banner="content.pageBanner"
         :can-run="content.isLive"
       />
-      <main class="w-full max-w-350 flex-1 p-3 pb-[calc(76px+env(safe-area-inset-bottom))] md:p-5">
+      <main class="w-full max-w-350 flex-1 pb-[calc(64px+env(safe-area-inset-bottom))] md:pb-0">
         <!-- disables every control in it, also a plain one of a plugin (34 §3) -->
         <fieldset class="contents" :disabled="!content.isLive">
           <slot />
