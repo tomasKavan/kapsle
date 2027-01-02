@@ -11,7 +11,6 @@ import {
   certificate,
   client,
   echo,
-  freePort,
   openSession,
   roundTrip,
   startListener,
@@ -55,61 +54,76 @@ function watcher() {
 }
 
 e2e(config, (test) => {
-  test('[33 §13] an upgrade with a foreign Origin gets 403', async () => {
+  test('[33 §2] with publicUrl an upgrade with any Origin, or none, is accepted', async () => {
+    const { port } = await startListener({ publicUrl: 'https://byt3.t86.cz:8401/kapsle/' });
+
+    for (const origin of [
+      'https://byt3.t86.cz:8401',
+      'http://byt3.t86.cz:8401',
+      'https://byt3.t86.cz:9000',
+      'https://byt3.t86.cz',
+      'http://other.example',
+      'null',
+    ]) {
+      expect(await upgradeStatus(wsUrl(port), { origin }), origin).toBe(101);
+    }
+    expect(await upgradeStatus(wsUrl(port))).toBe(101);
+  });
+
+  test('[33 §2] without publicUrl an upgrade with any Origin, or none, is accepted', async () => {
+    const { port } = await startListener();
+
+    for (const origin of [
+      `http://${hostname()}:${String(port)}`,
+      `https://${hostname()}:${String(port)}`,
+      // the address the client used
+      `http://127.0.0.1:${String(port)}`,
+      'http://other.example',
+      'null',
+    ]) {
+      expect(await upgradeStatus(wsUrl(port), { origin }), origin).toBe(101);
+    }
+    expect(await upgradeStatus(wsUrl(port))).toBe(101);
+  });
+
+  test('[33 §2] with TLS and without publicUrl any Origin is accepted', async ({ ctx }) => {
+    const tls = await certificate(ctx.dir);
+    const { port } = await startListener({ listen: { host: '127.0.0.1', port: 0, tls } });
+    const ca = await readFile(tls.certFile, 'utf8');
+
+    for (const origin of [
+      `https://${hostname()}:${String(port)}`,
+      `http://${hostname()}:${String(port)}`,
+      'http://other.example',
+    ]) {
+      const status = await upgradeStatus(`wss://127.0.0.1:${String(port)}/ws`, { ca, origin });
+      expect(status, origin).toBe(101);
+    }
+  });
+
+  test('[33 §2] an extension finds the Origin in session.upgrade.headers, as sent', async () => {
     const watch = watcher();
     const { port } = await startListener({
       publicUrl: 'https://byt3.t86.cz:8401',
       extensions: [watch.extension],
     });
 
-    for (const origin of ['https://evil.example', 'https://byt3.t86.cz.evil.example', 'null']) {
-      expect(await upgradeStatus(wsUrl(port), { origin }), origin).toBe(403);
-    }
-    expect(watch.sessions).toHaveLength(0);
+    await openSession(port);
+    await openSession(port, { origin: 'https://byt3.t86.cz:8401' });
+    await openSession(port, { origin: 'http://other.example' });
+
+    expect(watch.sessions).toHaveLength(3);
+    expect(watch.sessions[0]?.upgrade.headers).not.toHaveProperty('origin');
+    expect(watch.sessions[1]?.upgrade.headers['origin']).toBe('https://byt3.t86.cz:8401');
+    expect(watch.sessions[2]?.upgrade.headers['origin']).toBe('http://other.example');
   });
 
-  test("[33 §2] the Origin of publicUrl passes, as does none; another scheme or port doesn't", async () => {
-    const { port } = await startListener({ publicUrl: 'https://byt3.t86.cz:8401/kapsle/' });
-    const status = (origin?: string) =>
-      upgradeStatus(wsUrl(port), origin === undefined ? {} : { origin });
+  test('[33 §13] a hello completes with a foreign Origin and without publicUrl', async () => {
+    const { port } = await startListener();
 
-    expect(await status('https://byt3.t86.cz:8401')).toBe(101);
-    expect(await status()).toBe(101);
-    expect(await status('http://byt3.t86.cz:8401')).toBe(403);
-    expect(await status('https://byt3.t86.cz:9000')).toBe(403);
-    expect(await status('https://byt3.t86.cz')).toBe(403);
-  });
+    const session = await openSession(port, { origin: 'http://other.example' });
 
-  test('[33 §2] a default port written in publicUrl is not part of its origin', async () => {
-    const { port } = await startListener({ publicUrl: 'https://byt3.t86.cz:443' });
-
-    expect(await upgradeStatus(wsUrl(port), { origin: 'https://byt3.t86.cz' })).toBe(101);
-  });
-
-  test('[33 §10] without publicUrl the allowed origin is http://<hostname>:<port>', async () => {
-    const listen = { host: '127.0.0.1', port: await freePort() };
-    const { port } = await startListener({ listen });
-    const status = (url: string) =>
-      upgradeStatus(wsUrl(port), { origin: new URL(`${url}:${String(port)}`).origin });
-
-    expect(await status(`http://${hostname()}`)).toBe(101);
-    expect(await status(`https://${hostname()}`)).toBe(403);
-    expect(await status('http://evil.example')).toBe(403);
-  });
-
-  test('[33 §10] with TLS and without publicUrl the allowed origin is https', async ({ ctx }) => {
-    const tls = await certificate(ctx.dir);
-    const listen = { host: '127.0.0.1', port: await freePort(), tls };
-    const { port } = await startListener({ listen });
-    const ca = await readFile(tls.certFile, 'utf8');
-    const status = (scheme: string) =>
-      upgradeStatus(`wss://127.0.0.1:${String(port)}/ws`, {
-        ca,
-        origin: new URL(`${scheme}://${hostname()}:${String(port)}`).origin,
-      });
-
-    expect(await status('https')).toBe(101);
-    expect(await status('http')).toBe(403);
+    expect(session.hello).toEqual(serverHello);
   });
 
   test('[33 §13] a hello completes over a real socket', async () => {

@@ -110,6 +110,28 @@ describe('ws-extension kind', () => {
     expectRejected(mod);
   });
 
+  it.each<[string, object]>([
+    ["`role: 'auth'`", { role: 'auth' }],
+    ['`needsPublicUrl: true`', { needsPublicUrl: true }],
+    ['both', { role: 'auth', needsPublicUrl: true }],
+  ])('[33 §7] the guard returns a descriptor with %s unchanged', (_name, members) => {
+    const mod = { ...descriptor(), ...members };
+
+    expect(guard(mod)).toBe(mod);
+    expect(mod).toMatchObject(members);
+  });
+
+  it.each([['acl'], [''], [true], [null]])('[33 §7] the guard rejects the `role` %j', (role) => {
+    expectRejected({ ...descriptor(), role });
+  });
+
+  it.each([[false], ['true'], [1], [null]])(
+    '[33 §7] the guard rejects the `needsPublicUrl` %j',
+    (needsPublicUrl) => {
+      expectRejected({ ...descriptor(), needsPublicUrl });
+    },
+  );
+
   it.each(['rules', 'declaredLinks', 'declaredResources'])(
     '[04 §5.1] the guard rejects a `%s` that is no function',
     (key) => {
