@@ -26,7 +26,8 @@ export default {
         },
         {
           device: () => [h('p', 'Mode: voltage'), button('Open the settings', SETTINGS)],
-          settings: () => h('p', 'Pulse: 50 ms'),
+          'device-footer': () => h('button', { type: 'button' }, 'Reset'),
+          settings: () => [h('p', 'Pulse: 50 ms'), h('label', ['Unit name', h('input')])],
           'settings-footer': () => h('button', { type: 'button' }, 'Save'),
         },
       ),

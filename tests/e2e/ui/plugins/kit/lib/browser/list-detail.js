@@ -26,7 +26,10 @@ export default {
                 open.value = id;
               },
             }),
-          detail: () => h('p', `Facts of ${open.value}`),
+          detail: () => [
+            h('p', `Facts of ${open.value}`),
+            h('button', { type: 'button' }, 'Identify'),
+          ],
         },
       );
   },

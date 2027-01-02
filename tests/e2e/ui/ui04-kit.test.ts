@@ -194,8 +194,22 @@ async function openLevels(page: Page): Promise<readonly string[]> {
   return titles;
 }
 
+/** @returns reads which of the controls are enabled */
+const enabledOf =
+  (...controls: readonly Locator[]): (() => Promise<readonly boolean[]>) =>
+  () =>
+    Promise.all(controls.map((control) => control.isEnabled()));
+
+/** The client waits up to 30 s before it connects again (34 §3); the rest is our own margin. */
+const RECONNECTED = { timeout: 45_000 };
+/** A stop, a start and {@link RECONNECTED}. */
+const RESTART_TIMEOUT = { timeout: 120_000 };
+
 uiE2e(config, (test, profile) => {
   const isPhone = profile === 'iphone';
+  /** The button that closes the first level: an arrow on a phone. */
+  const leaveOf = (within: Page | Locator): Locator =>
+    within.getByRole('button', { name: isPhone ? /^back/i : /^close/i });
 
   test('[34-02-02 §3.2] a badge shows its word in the soft colours of its tone', async () => {
     const page = await openKit(profile);
@@ -515,7 +529,7 @@ uiE2e(config, (test, profile) => {
     expect(gaps).toEqual(isPhone ? [12, 12] : [20, 20]);
   });
 
-  test('[34-02-01 §6] the detail is beside the list; on a phone it is a full page', async () => {
+  test('[34-02-01 §6] the detail is a slideover beside the list; on a phone it is a full page', async () => {
     const page = await openKit(profile, 'listDetail');
     const other = page.getByText('Hall lights');
     await row(page, 'Boiler room').click();
@@ -524,20 +538,21 @@ uiE2e(config, (test, profile) => {
 
     if (isPhone) {
       await expect.poll(() => isOnTop(other)).toBe(false);
-
-      await page.getByRole('button', { name: /^back/i }).click();
-      await detail.waitFor({ state: 'hidden' });
-      await expect.poll(() => isOnTop(other)).toBe(true);
     } else {
-      const name = await boxOf(other);
       await expect
-        .poll(async () => (await boxOf(detail)).x)
-        .toBeGreaterThanOrEqual(name.x + name.width);
-
-      // the list stays in use
-      await row(page, 'Hall lights').click();
-      await page.getByText('Facts of dali1').waitFor();
+        .poll(() => boxOf(level(page, 'Boiler room')))
+        .toEqual({ x: 820, y: 0, width: 460, height: 800 });
+      // the panel does not cover the titles of the list
+      const { x } = await boxOf(other);
+      const width = Number(await other.evaluate(inPage(TEXT_WIDTH)));
+      expect(x + width).toBeLessThanOrEqual(820);
     }
+
+    await leaveOf(page).click();
+    await detail.waitFor({ state: 'hidden' });
+    await expect.poll(() => isOnTop(other)).toBe(true);
+    await row(page, 'Hall lights').click();
+    await page.getByText('Facts of dali1').waitFor();
   });
 
   // §10 leaves "rendering, routing and DOM behaviour" to the browser
@@ -572,6 +587,59 @@ uiE2e(config, (test, profile) => {
     if (!isPhone) return;
     await level(page, DEVICE).getByRole('button', { name: /^back/i }).click();
     await expect.poll(() => openLevels(page)).toEqual([]);
+  });
+
+  test(
+    '[34 §3] with the connection lost the controls in a slideover are disabled, but it can be left',
+    RESTART_TIMEOUT,
+    async () => {
+      const node = await platform.startNode(config, { plugins: ['kit'] });
+      const page = await platform.openPage(node, profile);
+      await goto(page, 'slideover');
+      await openDevice(page);
+      await openSettings(page);
+      const device = level(page, DEVICE);
+      const settings = level(page, SETTINGS);
+      // one in the body and one in the footer
+      const ofDevice = enabledOf(
+        device.getByRole('button', { name: 'Open the settings' }),
+        device.getByRole('button', { name: 'Reset' }),
+      );
+      const ofSettings = enabledOf(
+        settings.getByLabel('Unit name'),
+        settings.getByRole('button', { name: 'Save' }),
+      );
+      await expect.poll(ofSettings).toEqual([true, true]);
+
+      await node.stop();
+
+      await expect.poll(ofSettings).toEqual([false, false]);
+      await settings.getByRole('button', { name: /^back/i }).click();
+      await expect.poll(() => openLevels(page)).toEqual([DEVICE]);
+      await expect.poll(ofDevice).toEqual([false, false]);
+      expect(await leaveOf(device).isEnabled()).toBe(true);
+
+      await node.start();
+
+      await expect.poll(ofDevice, RECONNECTED).toEqual([true, true]);
+      await openSettings(page);
+      await expect.poll(ofSettings).toEqual([true, true]);
+    },
+  );
+
+  test('[34 §3] with the connection lost a control in the detail of a list is disabled, but it can be left', async () => {
+    const node = await platform.startNode(config, { plugins: ['kit'] });
+    const page = await platform.openPage(node, profile);
+    await goto(page, 'listDetail');
+    await row(page, 'Boiler room').click();
+    const identify = page.getByRole('button', { name: 'Identify' });
+    await expect.poll(() => identify.isEnabled()).toBe(true);
+
+    await node.stop();
+
+    await expect.poll(() => identify.isEnabled()).toBe(false);
+    await leaveOf(page).click();
+    await page.getByText('Facts of ext1').waitFor({ state: 'hidden' });
   });
 
   // on a phone a level has the back arrow
