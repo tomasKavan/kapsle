@@ -13,6 +13,7 @@ import { z } from 'zod';
 import type { BrowserProfile } from '../harness/browser-profile.js';
 import { makeConfig } from '../harness/define.js';
 import { DutApi } from '../harness/dut-api.js';
+import { menuOf, openApps } from '../harness/main-menu.js';
 import { platform, uiE2e } from '../harness/platform-ui.js';
 import type { UiNode, UiNodeOptions } from '../harness/ui-node.js';
 
@@ -45,8 +46,6 @@ async function openDesk(profile: BrowserProfile, url = DESK): Promise<Page> {
   return page;
 }
 
-const menuOf = (page: Page): Locator =>
-  page.getByRole('navigation', { name: 'Main menu', exact: true });
 const crumbsOf = (page: Page): Locator => page.getByRole('navigation', { name: /^breadcrumb$/i });
 const pageMenuOf = (page: Page): Locator =>
   page.getByRole('button', { name: 'Page actions', exact: true });
@@ -57,15 +56,6 @@ const backOf = (page: Page): Locator =>
 const heading = (page: Page, name: string): Locator =>
   page.getByRole('heading', { name, exact: true });
 const text = (page: Page, shown: string | RegExp): Locator => page.getByText(shown).first();
-
-/** Opens what holds the items of the apps: on a phone the sheet Apps. @returns the item of an app */
-async function openApps(page: Page, profile: BrowserProfile): Promise<(name: string) => Locator> {
-  if (profile === 'iphone') {
-    await menuOf(page).getByRole('button', { name: 'Apps', exact: true }).click();
-  }
-  const apps = profile === 'iphone' ? page.getByRole('dialog', { name: 'Apps' }) : menuOf(page);
-  return (name) => apps.getByRole('link', { name, exact: true });
-}
 
 const lampOf = (page: Page): Locator =>
   page.getByRole('button', { name: 'Switch the lamp', exact: true });

@@ -305,6 +305,27 @@ describe('startInspector: the connection', () => {
   });
 });
 
+describe('startInspector: a background that fails', () => {
+  it('[34-02-03 §11] one that sets a label without `en` gives one notification, and the item keeps its label', async () => {
+    const world = new World(pluginList([SOLAR]));
+    const module: InspectorAppModule = {
+      routes: [],
+      background: ({ menu }) => {
+        menu.setLabel({ en: 'Roof 4 kW' });
+        menu.setLabel({ cs: 'Střecha' });
+      },
+    };
+    world.files.exports(SOLAR.id, module);
+    world.client.answer(APPS, 'get', { roof: ROOF });
+
+    await world.started();
+
+    const shown = world.shell.shown.notifications.map(({ spec }) => JSON.stringify(spec));
+    expect(shown).toEqual([expect.stringContaining('menu.setLabel')]);
+    expect(world.shell.menuLabels.map(({ text }) => text)).toEqual([{ en: 'Roof 4 kW' }]);
+  });
+});
+
 describe('startInspector: an extension that fails', () => {
   const FAILURES: readonly [string, (world: World) => void][] = [
     [
@@ -317,6 +338,15 @@ describe('startInspector: an extension that fails', () => {
       'has a wrong shape',
       ({ files }) => {
         files.exports(AUTH.id, { hello: 'hello' });
+      },
+    ],
+    [
+      'has a setting whose label has no `en`',
+      ({ files }) => {
+        const type = { type: 'primitive', format: 'string' };
+        const label = { cs: 'Jazyk' };
+        const setting = { key: 'lang', label, type, default: 'cs', apply: () => undefined };
+        files.exports(AUTH.id, { slots: { settings: [setting] } });
       },
     ],
     [

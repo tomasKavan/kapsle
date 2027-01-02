@@ -35,6 +35,12 @@ const component = (): Promise<object> => Promise.resolve({});
 const VIEW = { routes: [{ path: '', component }] };
 const FORM = { component };
 const HOOKS = { hello: (): void => undefined };
+/** An extension with one setting. */
+const withSetting = (label: unknown): unknown => {
+  const type = { type: 'primitive', format: 'string' };
+  const setting = { key: 'lang', label, type, default: 'en', apply: () => undefined };
+  return { slots: { settings: [setting] } };
+};
 
 interface World {
   readonly files: FakeModules;
@@ -95,6 +101,14 @@ describe('createPluginModules: the shape of a module', () => {
     expect(shell.shown.notifications).toEqual([]);
   });
 
+  it('[34-02-03 §4] an extension with a setting', async () => {
+    const { files, shell, modules } = load(L10N);
+    files.exports(L10N.id, withSetting({ en: 'Language', cs: 'Jazyk' }));
+
+    await expect(modules.extensions()).resolves.toHaveLength(1);
+    expect(shell.shown.notifications).toEqual([]);
+  });
+
   const NO_ROUTES: readonly [string, unknown][] = [
     ['no default export', undefined],
     ['no routes', {}],
@@ -136,6 +150,7 @@ describe('createPluginModules: the shape of a module', () => {
   it.each<[string, unknown]>([
     ['no default export', undefined],
     ['a hook that is no function', { hello: { lang: 'cs' } }],
+    ['a setting whose label has no `en`', withSetting({ cs: 'Jazyk' })],
   ])('[34-02-03 §11] an extension with %s is not used', async (_name, value) => {
     const { files, shell, modules } = load(L10N, AUTH);
     files.exports(L10N.id, value);

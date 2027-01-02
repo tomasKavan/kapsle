@@ -1,20 +1,25 @@
 import type { LanguageTag } from '@kapsle/client';
 import { FakeKapsleClient } from '@kapsle/client/testing';
-import type { AppHost } from '@kapsle/ui-sdk';
+import { FakeLogger } from '@kapsle/module-sdk/testing';
+import type { AppHost, ExtensionHost, NotificationSpec } from '@kapsle/ui-sdk';
 import { describe, expect, it } from 'vitest';
 
-import { appEntry, FakeShell, flush } from '../testing/spa-fixtures.js';
+import { appEntry, callUntyped, FakeShell, flush } from '../testing/spa-fixtures.js';
 import { createAppHosts, createExtensionHost, type AppHosts } from './host.js';
 
 const SOLAR = appEntry('acme.solar-board', 'multi');
 const ROOF: AppHost['instance'] = { id: 'roof', label: 'Roof', config: { inverter: 'inv1' } };
 const POWER = 'inv1:power';
+const SCAN: NotificationSpec = { mode: 'sticky', tone: 'info', title: 'Scan', progress: 0.5 };
+/** A text without `en`. */
+const NO_EN = { cs: 'Střecha' };
 
 interface World {
   readonly client: FakeKapsleClient;
   readonly shell: FakeShell;
   /** Every path of `navigate`. */
   readonly paths: string[];
+  readonly log: FakeLogger;
   readonly hosts: AppHosts;
 }
 
@@ -22,6 +27,7 @@ function world(languages: readonly LanguageTag[] = ['en']): World {
   const client = new FakeKapsleClient();
   const shell = new FakeShell();
   const paths: string[] = [];
+  const log = new FakeLogger();
   const hosts = createAppHosts({
     client,
     can: () => true,
@@ -30,8 +36,9 @@ function world(languages: readonly LanguageTag[] = ['en']): World {
       paths.push(path);
     },
     languages,
+    log,
   });
-  return { client, shell, paths, hosts };
+  return { client, shell, paths, log, hosts };
 }
 
 /** What `host` hears of `POWER`. */
@@ -182,11 +189,230 @@ describe('createAppHosts', () => {
     ['the next one it prefers', ['fr', 'de-AT'], 'Tafel'],
     ['`en`', ['fr'], 'Board'],
   ])('[07 §7] `t` takes %s', (_name, languages, expected) => {
-    const { shell, hosts } = world(languages);
+    const { shell, log, hosts } = world(languages);
     const text = { en: 'Board', cs: 'Panel', de: 'Tafel' };
 
     expect(hosts.view(SOLAR, ROOF).host.t(text)).toBe(expected);
-    expect(createExtensionHost(() => undefined, { shell, languages }).t(text)).toBe(expected);
+    expect(createExtensionHost(() => undefined, { shell, languages, log }).t(text)).toBe(expected);
+  });
+
+  it('[34-02-03 §5] `t` takes a text without `en` in a language of the user, and throws without one', () => {
+    for (const languages of [['de', 'cs-CZ'], ['de']]) {
+      const { shell, log, hosts } = world(languages);
+      const all = [
+        hosts.view(SOLAR, ROOF).host,
+        createExtensionHost(() => undefined, { shell, languages, log }),
+      ];
+      for (const host of all) {
+        if (languages.length > 1) expect(host.t(NO_EN)).toBe('Střecha');
+        else expect(() => host.t(NO_EN)).toThrow();
+      }
+    }
+  });
+});
+
+describe('createAppHosts: wrong arguments', () => {
+  const run = (): void => undefined;
+
+  it.each<readonly [string, string, unknown]>([
+    ['a title without `en`', 'title', { ...SCAN, title: NO_EN }],
+    ['no tone', 'tone', { mode: 'flash', title: 'Saved' }],
+  ])('[34-02-03 §5] `notify` throws on %s, and nothing is shown', (_what, member, spec) => {
+    const { shell, hosts } = world();
+    const { host } = hosts.background(SOLAR, ROOF);
+
+    expect(() => callUntyped(host, 'notify', spec)).toThrow(`notify: ${member}`);
+
+    expect(shell.shown.notifications).toEqual([]);
+  });
+
+  it('[34-02-01 §10] a `flash` with `progress` is refused, the call throws', () => {
+    const { shell, hosts } = world();
+    const { host } = hosts.background(SOLAR, ROOF);
+
+    expect(() => host.notify({ ...SCAN, mode: 'flash' })).toThrow('notify: progress');
+
+    expect(shell.shown.notifications).toEqual([]);
+  });
+
+  it('[34-02-03 §5] a wrong `update` throws and changes nothing; a right one still works', () => {
+    const { shell, hosts } = world();
+    const handle = hosts.background(SOLAR, ROOF).host.notify(SCAN);
+    const updates = (): unknown => shell.shown.notifications.map((shown) => shown.updates);
+
+    for (const [member, patch] of [
+      ['title', { title: NO_EN }],
+      ['actions', { actions: [{ id: 'add' }] }],
+    ] as const) {
+      expect(() => callUntyped(handle, 'update', patch)).toThrow(`update: ${member}`);
+    }
+    expect(updates()).toEqual([[]]);
+
+    handle.update({ progress: 1 });
+    expect(updates()).toEqual([[{ progress: 1 }]]);
+  });
+
+  it('[34-02-03 §5] `update` knows the mode after the updates before it', () => {
+    const { shell, hosts } = world();
+    const handle = hosts.background(SOLAR, ROOF).host.notify(SCAN);
+    handle.update({ mode: 'flash' });
+
+    expect(() => {
+      handle.update({ progress: 1 });
+    }).toThrow('update: progress');
+
+    expect(shell.shown.notifications.map(({ updates }) => updates)).toEqual([[{ mode: 'flash' }]]);
+  });
+
+  it.each<readonly [string, unknown]>([
+    ['a title without `en`', { title: NO_EN }],
+    ['no title', { tone: 'error' }],
+  ])('[34-02-03 §5] `confirm` rejects on %s, and nothing is asked', async (_what, request) => {
+    const { shell, hosts } = world();
+    const { host } = hosts.view(SOLAR, ROOF);
+
+    // a throw would fail the case here
+    const refused = callUntyped(host, 'confirm', request);
+
+    await expect(refused).rejects.toThrow('confirm: title');
+    expect(shell.shown.confirms).toEqual([]);
+  });
+
+  it('[34-02-03 §5] `menu.setLabel` throws, and the item keeps its label', () => {
+    const { shell, hosts } = world();
+    const { menu } = hosts.background(SOLAR, ROOF).host;
+    menu.setLabel('Roof 4 kW');
+
+    for (const label of [NO_EN, undefined]) {
+      expect(() => callUntyped(menu, 'setLabel', label)).toThrow('menu.setLabel: ');
+    }
+
+    expect(shell.menuLabels.map(({ text }) => text)).toEqual(['Roof 4 kW']);
+  });
+
+  it.each<readonly [string, unknown, readonly unknown[]]>([
+    ['title', 'History', [NO_EN, undefined]],
+    ['crumbs', [{ label: 'Drawers' }], [[{ label: NO_EN }], [{ to: '' }]]],
+    [
+      'actions',
+      [{ id: 'add', label: 'Add', run }],
+      [[{ id: 'add', label: NO_EN, run }], [{ id: 'add', run }]],
+    ],
+    [
+      'banner',
+      { tone: 'error', text: 'Inverter offline' },
+      [{ tone: 'error', text: NO_EN }, { text: 'Inverter offline' }],
+    ],
+  ])('[34-02-03 §5] `page.%s` throws, and what was shown stays', (call, right, wrong) => {
+    const { shell, hosts } = world();
+    const { page } = hosts.view(SOLAR, ROOF).host;
+    if (page === undefined) throw new Error('a view has a page');
+    callUntyped(page, call, right);
+
+    for (const argument of wrong) {
+      expect(() => callUntyped(page, call, argument)).toThrow(`page.${call}: `);
+    }
+
+    const counts = shell.pages.map(({ page: { titleCalls, crumbsCalls, actionsCalls, banners } }) =>
+      [titleCalls, crumbsCalls, actionsCalls, banners].map(({ length }) => length),
+    );
+    const expected = ['title', 'crumbs', 'actions', 'banner'].map((it) => (it === call ? 1 : 0));
+    expect(counts).toEqual([expected]);
+  });
+});
+
+describe('createAppHosts: callbacks that throw', () => {
+  it('[34-02-03 §5] `run` of a page action and of a banner action is logged and does not throw', () => {
+    const { shell, log, hosts } = world();
+    const { page } = hosts.view(SOLAR, ROOF).host;
+    const ofPage = new Error('nothing to add');
+    const ofBanner = new Error('nothing to retry');
+    const failing = (error: Error) => (): void => {
+      throw error;
+    };
+
+    page?.actions([{ id: 'add', label: 'Add', run: failing(ofPage) }]);
+    page?.banner({
+      tone: 'error',
+      text: 'Inverter offline',
+      action: { id: 'retry', label: 'Retry', run: failing(ofBanner) },
+    });
+    const shown = shell.pages[0]?.page;
+    shown?.actionsCalls[0]?.[0]?.run();
+    shown?.banners[0]?.action?.run();
+
+    expect(log.entries).toEqual([
+      expect.objectContaining({ level: 'error', err: ofPage }),
+      expect.objectContaining({ level: 'error', err: ofBanner }),
+    ]);
+  });
+});
+
+describe('createExtensionHost: wrong arguments and callbacks', () => {
+  interface ExtensionWorld {
+    readonly client: FakeKapsleClient;
+    readonly shell: FakeShell;
+    readonly log: FakeLogger;
+    readonly host: ExtensionHost;
+  }
+
+  function extensionWorld(): ExtensionWorld {
+    const client = new FakeKapsleClient();
+    const shell = new FakeShell();
+    const log = new FakeLogger();
+    const host = createExtensionHost(() => client, { shell, languages: ['en'], log });
+    return { client, shell, log, host };
+  }
+
+  it('[34-02-03 §5] a wrong `notify` throws and nothing is shown, and a wrong `update` of its handle', () => {
+    const { shell, host } = extensionWorld();
+    for (const [member, spec] of [
+      ['title', { ...SCAN, title: NO_EN }],
+      ['tone', { mode: 'flash', title: 'Saved' }],
+    ] as const) {
+      expect(() => callUntyped(host, 'notify', spec)).toThrow(`notify: ${member}`);
+    }
+    expect(shell.shown.notifications).toEqual([]);
+
+    const handle = host.notify(SCAN);
+    expect(() => callUntyped(handle, 'update', { title: NO_EN })).toThrow('update: title');
+
+    expect(shell.shown.notifications).toEqual([{ spec: SCAN, updates: [] }]);
+  });
+
+  it('[34-02-03 §5] a subscriber that throws is logged, and another one gets the event', async () => {
+    const { client, log, host } = extensionWorld();
+    const failure = new Error('no such language');
+    const heard: unknown[] = [];
+    host.client?.subscribe(POWER, () => {
+      throw failure;
+    });
+    host.client?.subscribe(POWER, ({ value }) => {
+      heard.push(value);
+    });
+    await flush();
+
+    client.push(POWER, 4);
+
+    expect(heard).toEqual([4]);
+    expect(log.entries).toEqual([expect.objectContaining({ level: 'error', err: failure })]);
+  });
+
+  it('[34-02-03 §5] a listener of `onState` that throws is logged, and another one is told', () => {
+    const { client, log, host } = extensionWorld();
+    const failure = new Error('no such state');
+    const told: unknown[] = [];
+    host.client?.onState(() => {
+      throw failure;
+    });
+    host.client?.onState((state) => {
+      told.push(state);
+    });
+
+    client.drop();
+
+    expect(told).toEqual(['reconnecting']);
+    expect(log.entries).toEqual([expect.objectContaining({ level: 'error', err: failure })]);
   });
 });
 
@@ -197,6 +423,7 @@ describe('createExtensionHost', () => {
     const host = createExtensionHost(() => session.client, {
       shell: new FakeShell(),
       languages: ['en'],
+      log: new FakeLogger(),
     });
     expect(host.client).toBeUndefined();
 
