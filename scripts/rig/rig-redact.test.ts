@@ -74,6 +74,40 @@ describe('what is replaced', () => {
     ]);
   });
 
+  test('[test-rig/03 §6] the ROM id as kapsle writes it: 14 hex digits, no separator', () => {
+    assertTexts([
+      ['sensor 2867C6697351FF is lost', 'sensor [sensor] is lost'],
+      ['{"romId":"2867C6697351FF"}', '{"romId":"[sensor]"}'],
+    ]);
+  });
+
+  test('[test-rig/03 §6] the ROM id as kapsle writes it, in lower and in mixed case', () => {
+    assertTexts([
+      ['sensor 2867c6697351ff is lost', 'sensor [sensor] is lost'],
+      ['sensor 2867c6697351FF is lost', 'sensor [sensor] is lost'],
+    ]);
+  });
+
+  test('[test-rig/03 §6] the ROM id as kapsle writes it, with only decimal digits', () => {
+    assertTexts([['sensor 28112233445566 is lost', 'sensor [sensor] is lost']]);
+  });
+
+  test('[test-rig/03 §6] the ROM id in an address of kapsle: the rest of the address stays', () => {
+    assertTexts([['read OW1:2867C6697351FF failed', 'read OW1:[sensor] failed']]);
+  });
+
+  test('[test-rig/03 §6] the ROM id in a tail of kapsle: the rest of the tail stays', () => {
+    assertTexts([['read 2649A3F1000000.VDD failed', 'read [sensor].VDD failed']]);
+  });
+
+  test('[test-rig/03 §6] the ROM id in a key of kapsle: no digit of it stays', () => {
+    // §6 does not say what becomes of the word before it, so the test does not either
+    const text = redact('key adopted.2867C6697351FF written');
+
+    assert.match(text, /^key .*\[sensor\] written$/);
+    assert.doesNotMatch(text, /\d|C6|FF/i);
+  });
+
   test('[test-rig/03 §6] an address that nobody listed, by its form', () => {
     assertTexts([
       ['gateway 198.51.100.7 is silent', 'gateway [address] is silent'],
@@ -96,6 +130,11 @@ describe('what stays', () => {
     'rig06-extension-lost',
     '[14 §10] a rising edge arrives',
     'kapsle 0.1.0',
+    // one digit less and one more than a ROM id
+    '2867C6697351F',
+    '2867C6697351FF0',
+    // a time in milliseconds
+    '1798836308189',
   ]) {
     test(`[test-rig/03 §6] ${text}`, () => {
       assert.equal(redact(text), text);
@@ -260,6 +299,7 @@ const KINDS = [
   ['host name', 'dut-2', '[host]'],
   ['serial number', '1000000002', '[serial]'],
   ['sensor', '28-0000075a1b2c', '[sensor]'],
+  ['sensor as kapsle writes it', '2867C6697351FF', '[sensor]'],
 ] as const;
 
 describe('every place of a Bug', () => {
