@@ -4,9 +4,13 @@ import type {
   InspectorDriverModule,
   InspectorExtensionModule,
 } from '@kapsle/ui-sdk';
+import { z } from 'zod';
 
 import type { PluginEntry, PluginList, Target } from '../plugin-list.js';
 import type { AppEntry } from './app-entry.js';
+import { errorText } from './error-text.js';
+import { failureNotice } from './failure-notice.js';
+import { moduleShapes } from './module-shapes.js';
 import type { Shell } from './shell.js';
 import type { SpaLog } from './spa-log.js';
 
@@ -51,11 +55,100 @@ export interface PluginModulesDeps {
   readonly log: SpaLog;
 }
 
+type Loaded<M> =
+  { readonly ok: true; readonly module: M } | { readonly ok: false; readonly error: unknown };
+
+/** `load` once for each plugin; who asks later gets the same promise. */
+function oncePerPlugin<P extends PluginEntry, R>(
+  load: (plugin: P) => Promise<R>,
+): (plugin: P) => Promise<R> {
+  const loads = new Map<string, Promise<R>>();
+  return (plugin) => {
+    const started = loads.get(plugin.id) ?? load(plugin);
+    loads.set(plugin.id, started);
+    return started;
+  };
+}
+
 export function createPluginModules(
   plugins: PluginList['plugins'],
   deps: PluginModulesDeps,
 ): PluginModules {
-  throw new Error(
-    `NotImplemented: createPluginModules of ${String(plugins.length)}, ${typeof deps}`,
-  );
+  const { shell, log } = deps;
+
+  /** A module works without its CSS, so a file that fails is only logged. */
+  const applyStyles = async (plugin: PluginEntry, url: string): Promise<void> => {
+    try {
+      await deps.loadStyles(url);
+    } catch (error) {
+      log.error('the styles of a plugin failed', error, { plugin: plugin.id, url });
+    }
+  };
+
+  const load = async <M>(plugin: PluginEntry, shape: z.ZodType<M>): Promise<Loaded<M>> => {
+    const fields = { plugin: plugin.id, package: plugin.package };
+    try {
+      const [namespace] = await Promise.all([
+        deps.importModule(plugin.module),
+        ...(plugin.styles ?? []).map((url) => applyStyles(plugin, url)),
+      ]);
+      const parsed = z.object({ default: shape }).safeParse(namespace);
+      if (parsed.success) return { ok: true, module: parsed.data.default };
+      const error = new Error(`wrong export: ${z.prettifyError(parsed.error)}`);
+      log.error('a plugin has a wrong export', error, fields);
+      return { ok: false, error };
+    } catch (error) {
+      log.error('a plugin did not import', error, fields);
+      return { ok: false, error };
+    }
+  };
+
+  /** One that fails gives one notice and is `undefined`. */
+  const loadOrNotice = <M>(
+    shape: z.ZodType<M>,
+  ): ((plugin: PluginEntry) => Promise<LoadedModule<M> | undefined>) =>
+    oncePerPlugin(async (plugin) => {
+      const loaded = await load(plugin, shape);
+      if (loaded.ok) return { plugin, module: loaded.module };
+      shell.notify(failureNotice(plugin, loaded.error));
+      return undefined;
+    });
+
+  const loadApp = oncePerPlugin(async (plugin: AppEntry): Promise<LoadedApp> => {
+    const loaded = await load(plugin, moduleShapes.app);
+    return loaded.ok
+      ? { ok: true, plugin, module: loaded.module }
+      : { ok: false, plugin, error: errorText(loaded.error) };
+  });
+  const loadDriver = loadOrNotice(moduleShapes.driver);
+  const loadConfig = loadOrNotice(moduleShapes.config);
+  const loadExtension = loadOrNotice(moduleShapes.extension);
+
+  const driverFor = (target: string): PluginEntry | undefined =>
+    plugins.find((plugin) => plugin.kind === 'inspector-driver' && plugin.for === target);
+
+  return {
+    app: loadApp,
+    driver: async (driverTypeName) => {
+      const own = driverFor(driverTypeName);
+      const view = own === undefined ? undefined : await loadDriver(own);
+      if (view !== undefined) return view;
+      const generic = driverFor('*');
+      return generic === undefined ? undefined : loadDriver(generic);
+    },
+    config: async (target) => {
+      const own = plugins.find(
+        (plugin) =>
+          plugin.kind === 'inspector-config' &&
+          plugin.for === target.for &&
+          plugin.forKind === target.forKind,
+      );
+      return own === undefined ? undefined : loadConfig(own);
+    },
+    extensions: async () => {
+      const all = plugins.filter(({ kind }) => kind === 'inspector-extension');
+      const loaded = await Promise.all(all.map(loadExtension));
+      return loaded.filter((extension) => extension !== undefined);
+    },
+  };
 }

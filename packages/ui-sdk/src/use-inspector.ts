@@ -1,4 +1,7 @@
+import { inject } from 'vue';
+
 import type { InspectorHost } from './inspector-host.js';
+import { INSPECTOR_KEY } from './inspector-key.js';
 
 /**
  * The host of the module this component belongs to (34-02-03 §5). Call it in `setup`.
@@ -10,5 +13,7 @@ import type { InspectorHost } from './inspector-host.js';
  */
 // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-parameters -- as `inject` of Vue
 export function useInspector<H extends InspectorHost = InspectorHost>(): H {
-  throw new Error('NotImplemented: useInspector');
+  const host = inject<H>(INSPECTOR_KEY);
+  if (host === undefined) throw new Error('useInspector: no module of the Inspector around it');
+  return host;
 }

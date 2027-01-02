@@ -35,19 +35,44 @@ export function openApp(
   apps: readonly AppEntry[],
   instances: AppInstances | undefined,
 ): OpenedApp {
-  throw new Error(
-    `NotImplemented: openApp ${path} of ${String(apps.length)} apps, ${typeof instances}`,
+  const [, , appId = '', inPath = ''] = path.replace(/[?#].*$/s, '').split('/');
+  const app = apps.find(({ id }) => id === appId);
+  if (app === undefined) return { kind: 'unknown-app', appId };
+
+  const view = (instance: AppHost['instance']): OpenedApp => ({
+    kind: 'view',
+    app,
+    instance,
+    namespace: namespaceOf(app, instance.id),
+  });
+  const count = app.app.instances;
+  if (count === 'fixed') return view({ id: app.id, label: app.meta.label, config: null });
+  if (instances === undefined) return { kind: 'waiting', app };
+
+  const found = Object.entries(instances).find(
+    ([id, instance]) => instance.app === app.id && (count === 'single' || id === inPath),
   );
+  if (found === undefined) {
+    const isNamed = count === 'multi' && inPath !== '';
+    return { kind: 'no-instance', app, ...(isNamed ? { id: inPath } : {}) };
+  }
+  const [id, instance] = found;
+  if (instance.issues !== undefined) return { kind: 'broken-instance', app, id, instance };
+  return view({ id, label: instance.label, config: instance.config });
 }
 
 /** A path of the router: `/apps/<appId>`, of a `multi` app `/apps/<appId>/<instance>`. */
 export function namespaceOf(app: AppEntry, instanceId: string): string {
-  throw new Error(`NotImplemented: namespaceOf ${app.id} ${instanceId}`);
+  return app.app.instances === 'multi' ? `/apps/${app.id}/${instanceId}` : `/apps/${app.id}`;
 }
 
 /** Where `nav.to(path)` goes: always in `namespace`, also for `..`, `/logs` and a full URL. */
 export function pathInside(namespace: string, path: string): string {
-  throw new Error(`NotImplemented: pathInside ${namespace} ${path}`);
+  // `URL` resolves `..` in every spelling a browser knows and stops at the root, which stands for
+  // the namespace here
+  const { pathname, search, hash } = new URL(`http://namespace/${path}`);
+  const inside = pathname.replace(/\/{2,}/g, '/');
+  return `${namespace}${inside === '/' ? '' : inside}${search}${hash}`;
 }
 
 /**
@@ -55,5 +80,9 @@ export function pathInside(namespace: string, path: string): string {
  * `name` gets the namespace in front: two instances of an app do not mix.
  */
 export function routesIn(namespace: string, routes: readonly AppRoute[]): readonly AppRoute[] {
-  throw new Error(`NotImplemented: routesIn ${namespace} of ${String(routes.length)}`);
+  return routes.map((route) => ({
+    ...route,
+    ...(route.name === undefined ? {} : { name: `${namespace}/${route.name}` }),
+    ...(route.children === undefined ? {} : { children: routesIn(namespace, route.children) }),
+  }));
 }

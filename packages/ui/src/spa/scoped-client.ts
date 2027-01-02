@@ -9,5 +9,39 @@ export interface ScopedClient {
 }
 
 export function scopeClient(session: KapsleClient): ScopedClient {
-  throw new Error(`NotImplemented: scopeClient of a client that is ${session.state}`);
+  const open = new Set<() => void>();
+  let ended = false;
+
+  const keep = (start: () => () => void): (() => void) => {
+    // a module may still subscribe after its end, from a promise that settled late
+    if (ended) return () => undefined;
+    const stop = start();
+    const release = (): void => {
+      if (open.delete(release)) stop();
+    };
+    open.add(release);
+    return release;
+  };
+  const end = (): void => {
+    ended = true;
+    for (const release of [...open]) release();
+  };
+
+  return {
+    client: {
+      get state() {
+        return session.state;
+      },
+      get hello() {
+        return session.hello;
+      },
+      get: (address, opts) => session.get(address, opts),
+      set: (address, payload, opts) => session.set(address, payload, opts),
+      call: (address, payload, opts) => session.call(address, payload, opts),
+      subscribe: (address, on) => keep(() => session.subscribe(address, on)),
+      onState: (fn) => keep(() => session.onState(fn)),
+      close: end,
+    },
+    end,
+  };
 }

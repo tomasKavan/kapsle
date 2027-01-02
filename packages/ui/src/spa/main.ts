@@ -1,20 +1,37 @@
 import 'virtual:kapsle-ui.css';
 
 import ui from '@nuxt/ui/vue-plugin';
-import { createApp } from 'vue';
+import { createApp, h, shallowRef } from 'vue';
 import { createRouter, createWebHistory } from 'vue-router';
+import { z } from 'zod';
 
 import App from './App.vue';
 import { browserColorMode } from './browser-color-mode.js';
 import HomeView from './HomeView.vue';
 import { registerIcons } from './register-icons.js';
 
+// The content security policy has no `unsafe-eval` (34-02-03 §7), and zod tries `new Function` when
+// an object schema is made. So this runs before any module that has a schema is imported: our own
+// packages have some, so only `open-inspector` may import them.
+z.config({ jitless: true });
+
 registerIcons();
 
-const colorMode = browserColorMode();
 const router = createRouter({
   history: createWebHistory('/ui/'),
-  routes: [{ path: '/:rest(.*)*', component: HomeView, props: { colorMode } }],
+  // ids differ in case too: `roof` and `Roof` are two instances
+  sensitive: true,
+  routes: [{ path: '/:rest(.*)*', component: HomeView, props: { colorMode: browserColorMode() } }],
+});
+const failure = shallowRef<string>();
+
+// before the mount, so the first navigation knows the paths of the apps
+const { openInspector } = await import('./open-inspector.js');
+openInspector(router, (error) => {
+  failure.value = error;
 });
 
-createApp(App).use(router).use(ui).mount('#app');
+createApp(() => h(App, { failure: failure.value }))
+  .use(router)
+  .use(ui)
+  .mount('#app');
