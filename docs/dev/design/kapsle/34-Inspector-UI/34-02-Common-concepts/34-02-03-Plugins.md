@@ -253,6 +253,16 @@ interface ExtensionHost {                                           // before th
   // a session with only `zone:flat3`: `acl` left every device of `main` out
   host.can('main:validate', 'call')   // false → "You need manage on this node to use the Console."
   ```
+- **A wrong argument throws.** The host checks the whole argument of `notify` and its handle's `update`, `confirm`, `menu.setLabel` and the calls of `page` against the types here; a `LocalizedText` record needs `en` (07 §7). Nothing of a wrong call is taken over, and the error names the call and the member. `confirm` rejects with it.
+  - Also refused: `progress` on a `flash`, and `actions` on anything but a `confirm`. An `update` that changes the `mode` drops the one the new mode may not have.
+  - An optional member that is `undefined` counts as absent. In an `update` every member is optional.
+
+  ```ts
+  host.menu.setLabel({ cs: 'Střecha' })                // throws; the item keeps its label
+  host.page?.actions([{ id: 'add', run: add }])        // throws: no `label`; the actions stay as they were
+  ```
+- **`t` throws** on a text without `en` only when it has none of the user's languages.
+- **A callback that throws** is logged, and nothing else stops: the view stays, and the other subscribers of the same event still get it. A callback is what runs after the setup and outside a render: of a subscription or `onState`, `run` of an action, an event handler, a watcher, a lifecycle hook.
 - **`client.reconnect()` does nothing** in an app or a driver view. When to connect is the host's: Retry on its banner (34-02-01 §7).
 - **`askProof` only asks.** The extension makes the `Proof` from the answer. The host does not store or log what the user entered.
 
@@ -518,8 +528,9 @@ interface AppInstance {
 | `plugin.js` throws on import, or fails the guard | daemon, at `resolve` | not in `plugins.json`; Plugins shows `load-failed`; the target falls back to the built-in (34 §4.1) |
 | two plugins for one target | `inspector`, when it builds `plugins.json` (§7) | the built-in package's is used; without one none is: a driver or config target falls back to the built-in, and for a ws-extension the hello goes on without one. The SPA shows one notice per target, naming what is not used |
 | the browser module fails to import, or its export has the wrong shape | SPA | a driver or config target falls back to the built-in, with a notice; an app's menu item stays, marked failed, and shows the error and the package |
-| an inspector-extension fails | SPA, before the hello | a notice; the hello goes on without it, and its ws-extension may refuse the session |
+| an inspector-extension fails, or its export has the wrong shape, such as a `settings[].label` without `en` | SPA, before the hello | a notice; the hello goes on without it, and its ws-extension may refuse the session |
 | `background` throws | SPA | logged, one notification; the app or driver view still opens |
+| a view of an app or a driver throws in its setup or in a render | SPA | logged; the error and the package are shown in its place, and the frame stays. The view ends as when it unmounts: its subscriptions, title, crumbs, actions and banner go. The next navigation mounts it again. A driver does not fall back to the generic view: the other views of the plugin still work |
 | an instance's config no longer passes `app.config` | `inspector`, on read: `issues` (§10.1) | its `background` does not run; the instance opens on its config form |
 | an instance's app is gone, is now `fixed`, or is now `single` and has two | the same | its `background` does not run; Config lists the instance with the issue, and it can be removed (34-04-04 §9) |
 
@@ -534,6 +545,8 @@ Tier 1 (basics/03), logic only — no DOM, no HTTP server:
 - **Content key and `build`,** with fixture packages in a temp directory: a changed file at the same version changes both; the same files give the same ones.
 - **Two plugins for one target** (§7), with a `FakePluginRegistry`: two `inspector-driver`s for `dali` are both in `conflicts`, not in `plugins`, and the log names both; with a third one of a built-in package only that one is in `plugins`; one that does not resolve does not count; two of built-in packages fail `configure`, naming both; an `inspector-config` for the driver `auth` and one for the ws-extension `auth` are both in `plugins`; a plugin added to `conflicts` changes `build`. The SPA shows one notice per target.
 - **Drivers app wrapping:** a driver plugin's notification carries its driver id as origin and a `to` under `/ui/apps/drivers/<driverId>/`; its `background` runs once per driver of its type.
+- **Wrong arguments** (§5): each checked call throws, and `confirm` rejects, on a text without `en` and on a missing member, and what was shown before stays; a `background` that calls `menu.setLabel` with such a text gives one notification, and the item keeps its label; an `update` to a `flash` drops `progress`, and one that brings both throws; an optional member that is `undefined` is accepted.
+- **Callbacks:** a subscriber that throws is logged, and another one of the same address gets the event.
 - **`can`:** each row of §5's table; a default mark above the `privilege` gives `false` like a declared one; the answer changes when the introspection comes.
 - **Proof:** `askProof` offers only the kinds of the request and resolves with what was entered; a cancelled one is `null`, and the request rejects with `proofNeeded`.
 - **Settings items:** an extension's item is drawn from its `type`, stored under `settings.<extId>.<key>` (user data or `localStorage`, 34-02-01 §9) and `apply` runs on change and at startup.
@@ -542,7 +555,7 @@ Tier 1 (basics/03), logic only — no DOM, no HTTP server:
 
 - **Serving:** a file outside the directories of `module` and `styles` → 404; a plugin that does not resolve is absent from `plugins.json`; the URL changes with the package version; a URL with an old key → 404; any other non-file `/ui/*` path answers `index.html`.
 - **Content security policy:** a fixture plugin imports `vue` through the import map, the colours of Nuxt UI are applied, and the page reports no violation; another inline script does not run.
-- **SPA,** with fixture plugin modules: a deep link into an app not yet imported lands on its route; a module with a wrong export falls back or is marked failed as §11.
+- **SPA,** with fixture plugin modules: a deep link into an app not yet imported lands on its route; a module with a wrong export falls back or is marked failed as §11; a view that throws in its setup, and one that throws in a later render, show the error and the package, and the menu still opens another app; a view whose event handler throws stays.
 
 ## 13. Open
 
