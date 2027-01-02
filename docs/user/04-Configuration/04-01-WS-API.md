@@ -44,7 +44,7 @@ client.onState(async (state) => {
 });
 ```
 
-To get each new value, use `client.subscribe('SYS:load', (e) => console.log(e.value))` and do not close the client. It reconnects on its own.
+To get each new value, use `client.subscribe('SYS:load', (e) => console.log(e.value))` and do not close the client. It reconnects on its own, with a wait of up to 10 seconds between attempts. `client.reconnect()` ends the wait and connects at once.
 
 ## Get texts in your language
 
