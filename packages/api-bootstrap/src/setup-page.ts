@@ -43,6 +43,20 @@ const explain = (answer) => {
   if (answer.error === 'ws-exists') return 'A WS API already exists. Reload this page.';
   return 'Failed: ' + answer.error + ' ' + (answer.detail || answer.ref || '');
 };
+// The api starts after the 201. The page cannot read its answer, only see that there is one. A
+// certificate the browser does not trust looks like no answer, so the wait ends in any case, after
+// 30 s as in 03 §7.
+const untilAnswered = async (url) => {
+  const end = performance.now() + 30000;
+  while (performance.now() < end) {
+    try {
+      await fetch(url, { mode: 'no-cors', cache: 'no-store', signal: AbortSignal.timeout(5000) });
+      return;
+    } catch {
+      await new Promise((resolve) => setTimeout(resolve, 500));
+    }
+  }
+};
 form.addEventListener('submit', async (event) => {
   event.preventDefault();
   const value = (name) => form.elements.namedItem(name).value.trim();
@@ -61,8 +75,12 @@ form.addEventListener('submit', async (event) => {
       signal: AbortSignal.timeout(30000),
     });
     const answer = await response.json();
-    if (response.status === 201) location.assign(answer.url);
-    else result.textContent = explain(answer);
+    if (response.status === 201) {
+      form.querySelector('button').disabled = true;
+      result.textContent = 'Created. Waiting for ' + answer.url;
+      await untilAnswered(answer.url);
+      location.assign(answer.url);
+    } else result.textContent = explain(answer);
   } catch (error) {
     result.textContent = 'No answer: ' + error.message;
   }

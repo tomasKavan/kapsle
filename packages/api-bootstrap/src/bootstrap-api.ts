@@ -243,7 +243,17 @@ export class BootstrapApi implements ModuleInstance<BootstrapConfig> {
     const applied = await parsed(
       this.#ctx.messaging.call(APPLY, {
         baseRevision: reading.revision,
-        apis: { set: { ws: { type: 'ws', drivers: ['*', 'main'], listen, ...link } } },
+        apis: {
+          set: {
+            ws: {
+              type: 'ws',
+              drivers: ['*', 'main'],
+              listen,
+              ...link,
+              extensions: [{ use: 'inspector' }],
+            },
+          },
+        },
       }),
       applyAnswer,
     );
