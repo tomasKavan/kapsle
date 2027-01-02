@@ -16,6 +16,7 @@ import { createE2eContext, type E2eContext } from '../harness/context.js';
 import { e2e, makeConfig } from '../harness/define.js';
 import { DutApi } from '../harness/dut-api.js';
 import { nodeFiles } from '../harness/node-files.js';
+import { givenByOs } from '../harness/os-ports.js';
 import { gotoPlainPage } from '../harness/plain-page.js';
 import { platform, uiE2e } from '../harness/platform-ui.js';
 import { sh, tryRun } from '../harness/shell.js';
@@ -157,6 +158,18 @@ e2e({ ...config, title: `${config.title}: the node` }, (test) => {
     await expect.poll(() => b.sim.relay(1)).toBe(true);
     expect(await apiOf(a).get('ext1:1.unipi.ro.01')).toBe(false);
     expect(a.sim.relay(1)).toBe(false);
+  });
+
+  test('[basics/03 §2.3] the port of a node is none the OS gives to others', async () => {
+    const { port } = await platform.startNode(config);
+
+    expect(await givenByOs([port])).toEqual([]);
+  });
+
+  test('[basics/03 §2.3] the port of a node before its setup is none the OS gives to others', async () => {
+    const { url } = await platform.startSetupNode(config, 'always');
+
+    expect(await givenByOs([Number(new URL(url).port)])).toEqual([]);
   });
 });
 

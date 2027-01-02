@@ -10,6 +10,7 @@ import {
   type InspectorNode,
   type InspectorPackage,
 } from '../harness/inspector-node.js';
+import { givenByOs } from '../harness/os-ports.js';
 import { client, freePort } from '../harness/ws.js';
 
 const config = makeConfig({
@@ -89,6 +90,12 @@ const IMMUTABLE = /(?=.*\bimmutable\b)(?=.*\bmax-age=[1-9])/;
 const NOT_CACHED = /\b(no-store|no-cache|max-age=0)\b/;
 
 e2e(config, (test) => {
+  test('[basics/03 §2.3] the port of the node is none the OS gives to others', async ({ ctx }) => {
+    const { port } = await startInspectorNode(ctx, 'a');
+
+    expect(await givenByOs([port])).toEqual([]);
+  });
+
   test('[34 §2] `/` is 302 to `/ui/`', async ({ ctx }) => {
     const node = await startInspectorNode(ctx, 'a');
 
