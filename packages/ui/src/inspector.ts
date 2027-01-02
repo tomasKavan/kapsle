@@ -3,11 +3,12 @@ import { readFile } from 'node:fs/promises';
 import type { ExtensionContext, HttpRoute, WsExtension } from '@kapsle/ws-kit';
 
 import { choosePlugins } from './choose-plugins.js';
+import { createClientData } from './client-data.js';
 import { contentType } from './content-type.js';
 import type { InspectorControl } from './inspector-control.js';
 import { loadPlugins } from './load-plugins.js';
 import { findPluginFiles } from './plugin-files.js';
-import type { PluginEntry, PluginList } from './plugin-list.js';
+import type { ListedApp, PluginEntry, PluginList } from './plugin-list.js';
 import { shortHash } from './short-hash.js';
 import { findSpaFiles, type SpaFiles } from './spa-files.js';
 
@@ -19,6 +20,8 @@ const NOT_CACHED = 'no-cache';
 /** What `configure` found. */
 interface Served {
   readonly list: PluginList;
+  /** The apps in `list`, by id. */
+  readonly apps: ReadonlyMap<string, ListedApp>;
   readonly spa: SpaFiles;
   /** URL path → the file, of the plugins. */
   readonly pluginFiles: ReadonlyMap<string, string>;
@@ -34,7 +37,7 @@ function pathOf(req: Request): string | undefined {
 }
 
 /**
- * The `inspector` extension: serves the SPA and its plugins (34 §2).
+ * The `inspector` extension: serves the SPA and its plugins, and answers the client data (34 §2).
  *
  * Its own package is where `ctx.plugins` locates `ws-extension` `inspector`. There it reads the
  * built SPA, `dist/spa/` and `dist/spa-build.json`, and the packages beside it are the built-in
@@ -102,6 +105,13 @@ export function createInspector(ctx: ExtensionContext): WsExtension {
   ];
 
   return {
+    ...createClientData({
+      kv: ctx.kv,
+      publish: (address, value, to) => {
+        ctx.publish(address, value, to);
+      },
+      apps: () => served().apps,
+    }),
     async configure() {
       const own = plugins.locate('ws-extension', 'inspector');
       const spa = await findSpaFiles(own.root);
@@ -120,7 +130,12 @@ export function createInspector(ctx: ExtensionContext): WsExtension {
         };
       });
       const list = { build: shortHash([entries, conflicts]), plugins: entries, conflicts };
-      configured = { list, spa, pluginFiles: files };
+      const apps = new Map(
+        used.flatMap(({ id, subject }) =>
+          subject.kind === 'inspector-app' ? [[id, subject.app] as const] : [],
+        ),
+      );
+      configured = { list, apps, spa, pluginFiles: files };
     },
     onConnection(session) {
       const control: InspectorControl = { type: 'inspector', build: served().list.build };
