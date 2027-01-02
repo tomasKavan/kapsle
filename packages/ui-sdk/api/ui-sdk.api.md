@@ -7,16 +7,33 @@
 import { checkValue } from '@kapsle/client';
 import type { Component } from 'vue';
 import { Control } from '@kapsle/client';
+import { DefineSetupFnComponent } from 'vue';
 import type { DriverId } from '@kapsle/module-sdk';
 import type { DriverKitIntrospection } from '@kapsle/module-sdk';
+import type { FunctionalComponent } from 'vue';
 import { Issue } from '@kapsle/client';
 import { KapsleClient } from '@kapsle/client';
 import { LocalizedText } from '@kapsle/client';
+import type { Privilege } from '@kapsle/module-sdk';
 import type { ProofNeed } from '@kapsle/client';
 import type { Ref } from 'vue';
+import { SlotsType } from 'vue';
 import { Value } from '@kapsle/client';
 import { ValueSchema } from '@kapsle/client';
 import type { WireProof } from '@kapsle/client';
+
+// @public
+export const ActionButton: DefineSetupFnComponent<ActionButtonProps, {
+    click: () => void;
+}>;
+
+// @public
+export interface ActionButtonProps extends ButtonCondition {
+    readonly icon?: string | undefined;
+    readonly iconOnly?: boolean | undefined;
+    readonly look?: 'solid' | 'outline' | 'ghost' | 'danger' | undefined;
+    readonly size?: 'md' | 'sm' | 'xs' | undefined;
+}
 
 // @public
 export interface AppHost<C = unknown> extends InspectorHost {
@@ -44,7 +61,26 @@ export interface AppRoute {
     readonly path: string;
 }
 
+// @public
+export interface ButtonCondition {
+    readonly busy?: string | undefined;
+    readonly disabled?: DisabledReason | undefined;
+    // (undocumented)
+    readonly label: string;
+}
+
 export { checkValue }
+
+// @public
+export function closePanel(panels: SlideoverPanels, level: 1 | 2): SlideoverPanels;
+
+// @public
+export const CodeBlock: DefineSetupFnComponent<CodeBlockProps>;
+
+// @public
+export interface CodeBlockProps {
+    readonly text: string;
+}
 
 // @public
 export interface ConfirmRequest {
@@ -74,6 +110,12 @@ export interface DataScope {
 }
 
 // @public
+export type DisabledReason = Gate | {
+    readonly kind: 'text';
+    readonly text: string;
+};
+
+// @public
 export interface DriverHost extends InspectorHost {
     // (undocumented)
     readonly driverId: DriverId;
@@ -92,6 +134,27 @@ export interface ExtensionHost {
     notify: InspectorHost['notify'];
     // (undocumented)
     t: InspectorHost['t'];
+}
+
+// @public
+export type Gate = {
+    readonly kind: 'privilege';
+    readonly privilege: Exclude<Privilege, 'view'>;
+} | {
+    readonly kind: 'pin';
+} | {
+    readonly kind: 'mutates';
+} | {
+    readonly kind: 'read-only';
+};
+
+// @public
+export const GatingMarker: DefineSetupFnComponent<GatingMarkerProps>;
+
+// @public
+export interface GatingMarkerProps {
+    // (undocumented)
+    readonly gate: Gate;
 }
 
 // @public
@@ -144,7 +207,72 @@ export interface InspectorHost {
 
 export { Issue }
 
+// @public
+export const ItemList: DefineSetupFnComponent<ItemListProps, {
+    open: (id: string) => void;
+}>;
+
+// @public
+export interface ItemListProps {
+    // (undocumented)
+    readonly items: readonly ListItem[];
+}
+
 export { KapsleClient }
+
+// @public
+export const KeyValue: DefineSetupFnComponent<KeyValueProps, [
+], SlotsType<Record<string, KeyValueItem>>>;
+
+// @public
+export interface KeyValueItem {
+    readonly key: string;
+    // (undocumented)
+    readonly label: string;
+    readonly mono?: boolean;
+    // (undocumented)
+    readonly value?: string;
+}
+
+// @public
+export interface KeyValueProps {
+    // (undocumented)
+    readonly items: readonly KeyValueItem[];
+}
+
+// @public
+export const ListDetail: DefineSetupFnComponent<ListDetailProps, {
+    close: () => void;
+}, SlotsType<{
+    list: undefined;
+    detail: undefined;
+}>>;
+
+// @public
+export interface ListDetailProps {
+    readonly detail?: string | undefined;
+}
+
+// @public
+export interface ListItem {
+    readonly id: string;
+    readonly meta?: string;
+    readonly state?: Liveness;
+    // (undocumented)
+    readonly title: string;
+}
+
+// @public
+export const LiveDot: DefineSetupFnComponent<LiveDotProps>;
+
+// @public
+export interface LiveDotProps {
+    // (undocumented)
+    readonly state: Liveness;
+}
+
+// @public
+export type Liveness = 'live' | 'stale' | 'unreachable' | 'never-read';
 
 export { LocalizedText }
 
@@ -177,6 +305,18 @@ export interface NotificationSpec {
 }
 
 // @public
+export type OpenedPanel = {
+    readonly ok: true;
+    readonly panels: SlideoverPanels;
+} | {
+    readonly ok: false;
+    readonly kind: 'too-many-levels';
+};
+
+// @public
+export function openPanel(panels: SlideoverPanels, panel: SlideoverPanel): OpenedPanel;
+
+// @public
 export const packageName: string;
 
 // @public
@@ -192,6 +332,9 @@ export interface PageAction {
     // (undocumented)
     run(): void;
 }
+
+// @public
+export const PageBlock: FunctionalComponent;
 
 // @public
 export interface PageHost {
@@ -233,6 +376,14 @@ export type ProofRequest = ProofNeed;
 export function provideInspector(host: InspectorHost): void;
 
 // @public
+export interface ReadValue {
+    readonly stale?: boolean | undefined;
+    // (undocumented)
+    readonly unit?: string | undefined;
+    readonly value: Value | undefined;
+}
+
+// @public
 export interface SettingItem {
     apply(value: Value, host: ExtensionHost): void;
     // (undocumented)
@@ -245,12 +396,52 @@ export interface SettingItem {
 }
 
 // @public
+export interface SlideoverPanel {
+    readonly id: string;
+    // (undocumented)
+    readonly title: string;
+}
+
+// @public
+export type SlideoverPanels = readonly [] | readonly [SlideoverPanel] | readonly [SlideoverPanel, SlideoverPanel];
+
+// @public
+export const SlideoverStack: DefineSetupFnComponent<SlideoverStackProps, {
+    'update:panels': (panels: SlideoverPanels) => void;
+}, SlotsType<Record<string, undefined>>>;
+
+// @public
+export interface SlideoverStackProps {
+    readonly panels: SlideoverPanels;
+}
+
+// @public
+export const StatusBadge: DefineSetupFnComponent<StatusBadgeProps>;
+
+// @public
+export interface StatusBadgeProps {
+    readonly word: string;
+}
+
+// @public
+export function statusTone(word: string): Tone;
+
+// @public
+export type StatusWord = 'running' | 'degraded' | 'down' | 'unreachable' | 'stale' | 'missing' | 'disabled' | 'staged';
+
+// @public
 export type Tone = 'primary' | 'success' | 'warning' | 'error' | 'info' | 'neutral';
 
 // @public
 export function useInspector<H extends InspectorHost = InspectorHost>(): H;
 
 export { Value }
+
+// @public
+export const ValueCell: DefineSetupFnComponent<ValueCellProps>;
+
+// @public
+export type ValueCellProps = ReadValue;
 
 export { ValueSchema }
 

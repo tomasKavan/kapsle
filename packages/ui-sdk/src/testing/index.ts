@@ -4,3 +4,4 @@ export { FakeDriverHost, type FakeDriverHostOptions } from './fake-driver-host.j
 export { FakeInspectorHost, type FakeInspectorHostOptions } from './fake-inspector-host.js';
 export { FakeNotification } from './fake-notification.js';
 export { FakePage } from './fake-page.js';
+export { mountModule, type MountedModule, type MountModuleOptions } from './mount-module.js';
