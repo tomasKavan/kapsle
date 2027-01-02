@@ -3,6 +3,7 @@ import type { CallOptions } from '../call-options.js';
 import { ClientError } from '../client-error.js';
 import type { ClientState } from '../client-state.js';
 import { connectionLost } from '../connection-lost.js';
+import type { Control } from '../control.js';
 import type { KapsleClient } from '../kapsle-client.js';
 import type { ServerHello } from '../server-hello.js';
 import type { Value } from '../value.js';
@@ -81,6 +82,11 @@ export class FakeKapsleClient implements KapsleClient {
     return this.#reconnects;
   }
 
+  /** What `send` sent, in order: nothing while not `open`. */
+  get sent(): readonly Control[] {
+    throw new Error('NotImplemented: sent');
+  }
+
   /** What the api says to `op` on `address` from now on. A function gets the payload, or `null`. */
   answer(address: string, op: Op, reply: Reply): void {
     const replies = this.#replies.get(address) ?? new Map<Op, Reply>();
@@ -134,6 +140,10 @@ export class FakeKapsleClient implements KapsleClient {
         this.#requests.push({ op: 'unsubscribe', address });
       }
     };
+  }
+
+  send(msg: Control): void {
+    throw new Error(`NotImplemented: send ${msg.type}`);
   }
 
   onState(fn: (s: ClientState) => void): () => void {

@@ -20,6 +20,9 @@ export function loggedClient(session: KapsleClient, log: SpaLog): KapsleClient {
     call: (address, payload, opts) => session.call(address, payload, opts),
     subscribe: (address, on) =>
       session.subscribe(address, loggedCallback(log, `a subscriber of ${address}`, on)),
+    send: () => {
+      throw new Error('NotImplemented: send of an extension');
+    },
     onState: (fn) => session.onState(loggedCallback(log, 'a listener of the connection state', fn)),
     reconnect: () => {
       session.reconnect();

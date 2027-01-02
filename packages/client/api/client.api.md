@@ -149,6 +149,7 @@ export interface KapsleClient {
     // (undocumented)
     onState(fn: (s: ClientState) => void): () => void;
     reconnect(): void;
+    send(msg: Control): void;
     set(address: string, payload: Value, opts?: CallOptions): Promise<Value>;
     // (undocumented)
     readonly state: ClientState;

@@ -7,6 +7,7 @@ import type { ClientState } from './client-state.js';
 import { ClientSubscriptions } from './client-subscriptions.js';
 import { connectWebSocket } from './connect-web-socket.js';
 import { connectionLost } from './connection-lost.js';
+import type { Control } from './control.js';
 import type { KapsleClient } from './kapsle-client.js';
 import type { Method } from './method.js';
 import { parseServerFrame } from './parse-server-frame.js';
@@ -72,6 +73,10 @@ class SessionClient implements KapsleClient {
         this.#connection.send({ id: this.#nextId(), address, method: 'UNSUBSCRIBE' });
       }
     };
+  }
+
+  send(msg: Control): void {
+    throw new Error(`NotImplemented: send ${msg.type}`);
   }
 
   onState(fn: (s: ClientState) => void): () => void {
