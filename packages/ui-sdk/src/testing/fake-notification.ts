@@ -1,5 +1,6 @@
 import type { NotificationHandle } from '../notification-handle.js';
 import type { NotificationSpec } from '../notification-spec.js';
+import { updateNotification } from '../update-notification.js';
 
 /** A notification of the fake host, and the user in front of it. */
 export class FakeNotification implements NotificationHandle {
@@ -31,9 +32,10 @@ export class FakeNotification implements NotificationHandle {
   }
 
   update(patch: Partial<NotificationSpec>): void {
+    const updated = updateNotification(this.#spec, patch);
     if (this.#state !== 'open') return;
     this.#updates.push(patch);
-    this.#spec = { ...this.#spec, ...patch };
+    this.#spec = updated;
   }
 
   cancel(): void {

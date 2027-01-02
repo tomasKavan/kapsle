@@ -223,6 +223,33 @@ function openSettings() {
 </template>
 ```
 
+### 4.2. When something throws
+
+**A wrong argument throws**, and the error names the call and the member:
+
+```ts
+host.menu.setLabel({ cs: 'Střecha' });
+// Error: menu.setLabel: not a text with `en`
+
+host.page?.actions([{ id: 'clear', label: { cs: 'Smazat' }, run: clear }]);
+// Error: page.actions: [0].label: not a text with `en`
+
+host.notify({ mode: 'flash', tone: 'info', title: { en: 'Saving' }, progress: 0.5 });
+// Error: notify: progress: not allowed on a flash
+```
+
+- This is so for `menu.setLabel`, `notify`, `update` of a notification and every call of `page`. `confirm` rejects.
+- What was shown before stays.
+- A text is a string, or a record with `en`. `t` also takes a record without `en`, if it has a language of the user.
+- `progress` is not allowed on a `flash`, and `actions` only on a `confirm`. An `update` to another `mode` drops what the new one may not have.
+
+**An error in your code:**
+
+| Where | What happens |
+|---|---|
+| `setup` or a render | the view is replaced by `This page of <package> failed: <error>`. The rest of the Inspector works, and the next navigation opens the view again |
+| a callback: of `subscribe` or `onState`, `run`, an event handler, a watcher, `onMounted` | the error is in the browser console, and the view stays |
+
 ## 5. Build
 
 `vite.config.ts`:

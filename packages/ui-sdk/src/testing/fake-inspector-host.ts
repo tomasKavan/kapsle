@@ -2,6 +2,7 @@ import type { LanguageTag, LocalizedText } from '@kapsle/client';
 import { FakeKapsleClient } from '@kapsle/client/testing';
 import { resolveText } from '@kapsle/module-sdk';
 
+import { checkHostArgument } from '../check-host-argument.js';
 import type { ConfirmRequest } from '../confirm-request.js';
 import type { ExtensionHost } from '../extension-host.js';
 import type { InspectorHost } from '../inspector-host.js';
@@ -98,12 +99,14 @@ export class FakeInspectorHost implements InspectorHost, ExtensionHost {
   }
 
   notify(n: NotificationSpec): FakeNotification {
+    checkHostArgument('notify', n);
     const notification = new FakeNotification(n);
     this.#notifications.push(notification);
     return notification;
   }
 
-  confirm(req: ConfirmRequest): Promise<boolean> {
+  async confirm(req: ConfirmRequest): Promise<boolean> {
+    checkHostArgument('confirm', req);
     this.#confirms.push(req);
     return this.#confirmAnswers.ask();
   }

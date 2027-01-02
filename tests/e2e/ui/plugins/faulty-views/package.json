@@ -1,0 +1,26 @@
+{
+  "name": "@faulty/kapsle-views",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "kapsle": {
+    "manifest": 2,
+    "namespaces": [
+      "faulty"
+    ],
+    "contributes": [
+      {
+        "kind": "inspector-app",
+        "id": "faulty.views",
+        "path": "./lib/plugin.js",
+        "export": "views"
+      },
+      {
+        "kind": "inspector-app",
+        "id": "faulty.garden",
+        "path": "./lib/plugin.js",
+        "export": "garden"
+      }
+    ]
+  }
+}

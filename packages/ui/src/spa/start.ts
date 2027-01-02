@@ -64,6 +64,7 @@ export async function startInspector(deps: StartDeps): Promise<Inspector> {
     host: createExtensionHost(() => (session.client?.hello ? session.client : undefined), {
       shell,
       languages,
+      log,
     }),
     shell,
     log,
@@ -83,7 +84,7 @@ export async function startInspector(deps: StartDeps): Promise<Inspector> {
   session.client = client;
 
   const access = createAccess(client);
-  const hosts = createAppHosts({ client, can: access.can, shell, navigate, languages });
+  const hosts = createAppHosts({ client, can: access.can, shell, navigate, languages, log });
   const backgrounds = createAppBackgrounds(appsOf(plugins), { modules, hosts, shell, log });
 
   const instances = shallowRef<AppInstances>();

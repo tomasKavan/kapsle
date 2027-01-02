@@ -7,6 +7,7 @@ import type { BrowserProfile } from '../harness/browser-profile.js';
 import { makeConfig } from '../harness/define.js';
 import { DutApi } from '../harness/dut-api.js';
 import { platform, uiE2e } from '../harness/platform-ui.js';
+import { sentMethods } from '../harness/sent-methods.js';
 import type { UiNode } from '../harness/ui-node.js';
 
 const config = makeConfig({
@@ -50,20 +51,6 @@ const pathOf = (page: Page): string => {
   const { pathname, search } = new URL(page.url());
   return pathname + search;
 };
-
-const sent = z.looseObject({ method: z.string().optional(), address: z.string().optional() });
-
-/** What the page sends about {@link RELAY}: `SUBSCRIBE`, `UNSUBSCRIBE`. Call it before `goto`. */
-function relayRequests(page: Page): readonly string[] {
-  const methods: string[] = [];
-  page.on('websocket', (socket) => {
-    socket.on('framesent', ({ payload }) => {
-      const { method, address } = sent.parse(JSON.parse(String(payload)));
-      if (address === RELAY && method !== undefined) methods.push(method);
-    });
-  });
-  return methods;
-}
 
 /** As the browser computes it for an element with this background. */
 const backgroundOf = (value: string): string => `(() => {
@@ -127,7 +114,7 @@ uiE2e(config, (test, profile) => {
 
   test('[34 §3] a view that unmounts sends UNSUBSCRIBE', async () => {
     const page = await openSolar(profile);
-    const requests = relayRequests(page);
+    const requests = sentMethods(page, RELAY);
     await page.goto(ROOF);
     await text(page, 'Relay known');
     expect(requests).toEqual(['SUBSCRIBE']);

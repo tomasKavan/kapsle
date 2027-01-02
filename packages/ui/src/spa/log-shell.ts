@@ -1,5 +1,5 @@
 import { resolveText } from '@kapsle/module-sdk';
-import type { NotificationSpec } from '@kapsle/ui-sdk';
+import { updateNotification, type NotificationSpec } from '@kapsle/ui-sdk';
 
 import type { Shell } from './shell.js';
 import type { SpaLog } from './spa-log.js';
@@ -25,7 +25,7 @@ export function createLogShell(log: SpaLog): Shell {
       write(shown);
       return {
         update: (patch) => {
-          shown = { ...shown, ...patch };
+          shown = updateNotification(shown, patch);
           // a progress bar that only moves would fill the log
           if (patch.title !== undefined || patch.body !== undefined) write(shown);
         },

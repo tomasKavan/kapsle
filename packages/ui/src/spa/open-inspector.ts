@@ -38,7 +38,7 @@ export function openInspector(
   router.addRoute({
     path: '/apps/:appId/:rest(.*)*',
     component: AppPage,
-    props: { apps: createMountedApps(router, inspector) },
+    props: { apps: createMountedApps(router, inspector, consoleLog) },
   });
 
   startInspector({

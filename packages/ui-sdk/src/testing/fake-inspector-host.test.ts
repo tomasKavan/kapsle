@@ -9,6 +9,7 @@ import type { NotificationSpec } from '../notification-spec.js';
 import type { ProofRequest } from '../proof.js';
 import { inspectorHostContract } from './contract/index.js';
 import { FakeAppHost, FakeDriverHost, FakeInspectorHost, FakeNotification } from './index.js';
+import { callUntyped } from './untyped-fixtures.js';
 
 const RO = 'ONB:2.unipi.ro.04';
 const SCAN: NotificationSpec = { mode: 'sticky', tone: 'info', title: 'Scan', progress: 'spinner' };
@@ -137,10 +138,18 @@ describe('fake hosts: control', () => {
     expect(new FakeInspectorHost().t({ cs: 'Panel', en: 'Board' })).toBe('Board');
   });
 
+  it('[34-02-03 §5] `t` takes a text without `en` in the chosen language, and throws without it', () => {
+    const host = new FakeInspectorHost({ lang: 'cs' });
+    expect(host.t({ cs: 'Panel' })).toBe('Panel');
+
+    host.lang = 'de';
+    expect(() => host.t({ cs: 'Panel' })).toThrow();
+  });
+
   it('[basics/03 §1.1.6] only an action of an open `confirm` notification can be picked', () => {
     const actions = [{ id: 'retry', label: 'Retry' }];
     const confirm = new FakeNotification({ ...SCAN, mode: 'confirm', actions });
-    const sticky = new FakeNotification({ ...SCAN, actions });
+    const sticky = new FakeNotification(SCAN);
 
     expect(() => {
       confirm.pick('other');
@@ -166,7 +175,7 @@ describe('fake hosts: log', () => {
 
     expect(host.notifications).toEqual([sent]);
     expect(sent.updates).toEqual([{ progress: 0.5 }, { mode: 'flash', tone: 'success' }]);
-    expect(sent.spec).toEqual({ mode: 'flash', tone: 'success', title: 'Scan', progress: 0.5 });
+    expect(sent.spec).toEqual({ mode: 'flash', tone: 'success', title: 'Scan' });
     expect(sent.cancelled).toBe(false);
   });
 
@@ -225,6 +234,57 @@ describe('fake hosts: log', () => {
       { banner: stale, cancelled: true },
       { banner: lost, cancelled: false },
     ]);
+  });
+});
+
+describe('fake hosts: wrong arguments', () => {
+  const NO_EN = { cs: 'Střecha' };
+
+  it('[34-02-03 §5] `menu.setLabel` throws, and the label is not in the log', () => {
+    const host = new FakeAppHost({ instance: { id: 'roof', label: 'Roof', config: null } });
+    host.menu.setLabel('Roof 4 kW');
+
+    for (const label of [NO_EN, undefined]) {
+      expect(() => callUntyped(host.menu, 'setLabel', label)).toThrow('menu.setLabel: ');
+    }
+
+    expect(host.menuLabels).toEqual(['Roof 4 kW']);
+  });
+
+  it.each<readonly [string, readonly unknown[]]>([
+    ['title', [NO_EN, undefined]],
+    ['crumbs', [[{ label: NO_EN }], [{ to: '' }]]],
+    ['actions', [[{ id: 'add', label: NO_EN, run: () => undefined }], [{ id: 'add' }]]],
+    ['banner', [{ tone: 'error', text: NO_EN }, { text: 'Inverter offline' }]],
+  ])('[34-02-03 §5] `page.%s` throws, and the call is not in the log', (call, wrong) => {
+    const { page } = new FakeInspectorHost({ mounted: true });
+    if (page === undefined) throw new Error('a mounted host has a page');
+
+    for (const argument of wrong) {
+      expect(() => callUntyped(page, call, argument)).toThrow(`page.${call}: `);
+    }
+
+    const { titleCalls, crumbsCalls, actionsCalls, banners } = page;
+    expect([titleCalls, crumbsCalls, actionsCalls, banners]).toEqual([[], [], [], []]);
+  });
+
+  it('[34-02-03 §5] a wrong `notify`, `update` or `confirm` is not in the log', async () => {
+    const host = new FakeInspectorHost();
+    const sent = host.notify(SCAN);
+
+    expect(() => callUntyped(host, 'notify', { ...SCAN, title: NO_EN })).toThrow('notify: title');
+    expect(() => callUntyped(sent, 'update', { title: NO_EN })).toThrow('update: title');
+    const refused = expect(callUntyped(host, 'confirm', { title: NO_EN })).rejects.toThrow(
+      'confirm: title',
+    );
+    // a question that was asked all the same settles too
+    host.answerConfirm(true);
+    await refused;
+
+    expect(host.notifications).toEqual([sent]);
+    expect(sent.updates).toEqual([]);
+    expect(sent.spec).toEqual(SCAN);
+    expect(host.confirms).toEqual([]);
   });
 });
 

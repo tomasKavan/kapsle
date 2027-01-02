@@ -1,3 +1,4 @@
+import { checkHostArgument } from '../check-host-argument.js';
 import type { PageHost } from '../page-host.js';
 
 type Title = Parameters<PageHost['title']>[0];
@@ -30,18 +31,22 @@ export class FakePage implements PageHost {
   }
 
   title(text: Title): void {
+    checkHostArgument('page.title', text);
     this.#titles.push(text);
   }
 
   crumbs(items: Crumbs): void {
+    checkHostArgument('page.crumbs', items);
     this.#crumbs.push(items);
   }
 
   actions(items: Actions): void {
+    checkHostArgument('page.actions', items);
     this.#actions.push(items);
   }
 
   banner(b: Banner): { cancel(): void } {
+    checkHostArgument('page.banner', b);
     const shown = { banner: b, cancelled: false };
     this.#banners.push(shown);
     return {
