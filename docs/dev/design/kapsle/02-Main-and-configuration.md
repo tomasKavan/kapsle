@@ -40,6 +40,7 @@ apis:
   ws:
     type: ws
     drivers: ['*', main]        # every driver, and the main driver by name — 05 §9
+    extensions: [{ use: public }]   # who may connect — 33 §7.1
     # ... api-ws's own schema
 ```
 
@@ -58,7 +59,7 @@ main:
 drivers:
   kv: { type: kv-store }
 apis:
-  ws: { type: ws, drivers: ['*', main] }
+  ws: { type: ws, drivers: ['*', main], extensions: [{ use: public }] }
 ```
 
 ```yaml
@@ -229,9 +230,10 @@ Startup is one sequence, run once, in order:
    const { type, run, drivers, ...body } = rawInstance;
    const module = await registry.resolve<ModuleDescriptor<unknown>>(isApi ? 'api' : 'driver', type);   // no entry, load failure, or bad shape
    const issues = checkValue(module.config.schema, body, { limits: 'binding' });            // 06 §5
-   issues.push(...await checkNested(module.config.schema, body, registry));                 // every Values.plugin in the body — 04 §8
+   const nested = await checkNested(module.config.schema, body, registry);                  // every Values.plugin in the body — 04 §8
+   issues.push(...nested.issues);
    const config = module.config.codec.decode(body);                                           // only when issues is empty
-   issues.push(...(module.rules?.(config) ?? []));
+   issues.push(...(module.rules?.(config, nested.plugins) ?? []));
    ```
 
    `main` imports the module in this step, because the check needs its `config` and `rules` and its declared links before anything is spawned; a module is imported by every process that uses it — `main` for this check, then the instance's own worker or child (§8). A `ValueType` holds a codec and cannot cross a thread, so the check cannot run anywhere else.

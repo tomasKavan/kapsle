@@ -125,14 +125,16 @@ const AuthConfig = Values.struct({
 
 | Extension | Hooks (33) | Does |
 |---|---|---|
-| `auth` | `onConnection`, `httpRoutes`, `onClose`, `apiAddresses`, `onApiRequest` | the hello and in-band renewal (§9.1); `/auth/*` on the api's own listener, so cookie, `Origin` and the OIDC redirect share `publicUrl` (§12); leaves `session.state.auth` = principal, grants, level, sid; serves the user's own account (§3.5) |
+| `auth` | `onConnection`, `httpRoutes`, `onClose`, `apiAddresses`, `onApiRequest` | the hello and in-band renewal (§9.1); `/auth/*` on the api's own listener, so the cookie and the OIDC redirect share `publicUrl` (§12); leaves `session.state.auth` = principal, grants, level, sid; serves the user's own account (§3.5) |
 | `acl` | `beforeRequest`, `afterIntrospect`, `onPush` | the check (§5.3) and proof (§8.2); fills `actor` (29 §5) |
+
+`auth` has `role: 'auth'` and `needsPublicUrl` (33 §7.1). `acl` has no role and comes after it: with `public` in its place there is no `session.state.auth`, and `acl` refuses every connection with 4401.
 
 The Home API fixes both (35); the WS API lists them in config (33). Both take `{ idp: <driver-auth id> }` and declare it as a private link.
 
 ### 3.4. Setting it up
 
-The first WS API (made by `/setup`, 03 §6.2) has no auth: **everything is open until auth is set up**, and the Inspector shows a banner saying so (34-02-01 §7). Without `acl` no access mark and no `proof` is enforced.
+The first WS API (made by `/setup`, 03 §6.3) has the `public` extension (33 §7.1): **everything is open until auth is set up**, and the Inspector shows a banner saying so (34-02-01 §7). Without `acl` no access mark and no `proof` is enforced.
 
 The auth package ships one Inspector app, **Access** (34-04-07), that sets up and then manages auth. Setup is three writes, in this order:
 
@@ -140,7 +142,8 @@ The auth package ships one Inspector app, **Access** (34-04-07), that sets up an
 1  main:apply        drivers.auth = { type: 'auth', nodeId }; the ws api relays it (added to its `drivers` if not '*')
 2  auth:putUser      { id, name, groups: ['admin'] }
    auth:setPassword  { user: id, password }
-3  main:apply        apis.ws.extensions = [auth, acl, …, inspector]     → the login page (§7.3)
+3  main:apply        apis.ws.extensions = [auth, acl, …, inspector]     `public` is taken out
+                     apis.ws.publicUrl, when not set                    → the login page (§7.3)
 ```
 
 Step 3 runs only after step 2 succeeded. The app refuses to configure anything while the browser is on plain `http` (the page's `location.protocol`, or a request without TLS that no `trustedProxies` entry vouches for), except `http://localhost`. TLS itself — certificate files in `listen.tls` (33 §10), or a terminator in front — is the admin's.
@@ -318,7 +321,7 @@ browser → IdP  : login
 browser → node : GET /auth/callback?code         → node redeems the code (PKCE verifier) for an ID token,
                                                     uses it once, keeps nothing from the IdP
 node → browser : Set-Cookie (§6.2), 302 to the SPA
-browser → node : WS upgrade with the cookie; `Origin` must be `publicUrl`
+browser → node : WS upgrade with the cookie; it counts only when `Origin` is `publicUrl`'s (§9.1)
 ```
 
 Each node's `/auth/callback` is in the kapsle app's redirect list. Proof in a browser is a passkey registered on this node, or the PIN (§8).
@@ -409,8 +412,16 @@ Message framing is 33's; the content below is binding.
 ← { "type": "auth_invalid", "code": "expired" }                                      // then close
 ```
 
-- **Nothing before `auth_ok`.** 10 s to authenticate; the `Origin` allowlist (`publicUrl`) is checked at the upgrade; no token ever in a URL.
+- **Nothing before `auth_ok`.** 10 s to authenticate; no token ever in a URL.
 - **A browser** with a valid cookie gets `auth_ok` at once, without `auth_required`.
+- **The cookie counts only with `publicUrl`'s `Origin`.** A browser sends cookies by itself, so a page from elsewhere could otherwise act as the user. With another `Origin`, or none, the cookie is ignored and the client gets `auth_required`: a page from elsewhere connects with a token or a key of its own.
+
+```text
+Origin = publicUrl's, cookie       → auth_ok
+Origin = http://other.example      → auth_required, with a cookie too; a valid token → auth_ok
+no Origin (shell, PLC, script)     → auth_required
+```
+
 - **Renewal in-band:** another `auth` with a fresh token on the open socket — a control message the extension owns (33 §7). Without one, the api closes at `exp` + 30 s.
 
 Close codes 4401, 4403, 4408 and 4410 are 33 §2's list.
@@ -537,10 +548,10 @@ Tier 1 (basics/03), with a `FakeClock`, a `FakeIdp` (§15.1), fixture grants and
 
 Against a fixture IdP — a `FakeIdp` served over HTTP: OIDC discovery, JWKS, token endpoint, the directory REST API — a fixture home driver and `ws-kit`:
 
-- **Hello:** nothing before `auth_ok`; 4408 after 10 s; a wrong `Origin` is refused at the upgrade; renewal keeps the socket; 4410 at `exp` + 30 s; revoke closes with 4403 at once.
+- **Hello:** nothing before `auth_ok`; 4408 after 10 s; a valid cookie with a foreign `Origin`, or with none, → `auth_required`, and a valid token there → `auth_ok`; renewal keeps the socket; 4410 at `exp` + 30 s; revoke closes with 4403 at once.
 - **Site login:** a bound ID token without K's DPoP proof, with another node's `htu`, or for an inactive user is refused; with it, a session opens without any call to the fixture IdP.
 - **Login page:** a password login sets the cookie and redirects to `next`; a foreign `next` goes to `/`; a foreign `Origin` and plain `http` are refused.
-- **Setup:** §3.4's three writes against a ws api with no auth end at the login page.
+- **Setup:** §3.4's three writes against a ws api with `public` and no `publicUrl` end at the login page; `public` is gone and `publicUrl` is the one entered.
 - **Browser:** the callback sets the cookie with HttpOnly, Secure, SameSite=Strict; the node keeps no IdP token.
 - **Offline:** with the fixture IdP stopped, sessions refresh; §7.4 by PIN works on a fresh node; by K + B only where registered.
 - **Peers:** the hello fails with a wrong key or a replayed nonce; a peer without `delegate` gets `actor` overwritten and `proof` refused; with it, `via` is set.

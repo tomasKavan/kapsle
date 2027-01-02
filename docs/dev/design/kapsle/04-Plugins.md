@@ -141,9 +141,15 @@ interface PluginMeta {
 interface Configurable<C> {                       // driver, api, and every nestable kind
   readonly meta: PluginMeta;
   readonly config: ValueType<C>;                  // 06
-  rules?(config: C): readonly Issue[];            // code 'rule' — 06 §5
+  rules?(config: C, nested: readonly NestedPlugin[]): readonly Issue[];   // code 'rule' — 06 §5; `nested` — §8
   declaredLinks?(config: C): { readonly drivers: readonly DriverId[] };   // 05 §9
   declaredResources?(config: C): readonly string[];                       // 02 §9
+}
+
+interface NestedPlugin {                          // one Values.plugin of the config, resolved — §8
+  readonly path: Issue['path'];                   // of the ref: ['extensions', 0]
+  readonly use: string;
+  readonly plugin: Configurable<unknown>;         // what its factory returned; the kind's owner knows the full type
 }
 ```
 
@@ -401,6 +407,7 @@ apis:
   ws:
     type: ws
     drivers: ['*', main]
+    publicUrl: https://byt3.t86.cz:8401
     extensions:                                          # 33
       - { use: auth, config: { idp: auth } }
       - { use: acl,  config: { idp: auth } }
@@ -418,7 +425,8 @@ apis:
 - **Resources.** A nested plugin's `declaredResources` join its module's (02 §9).
 - **The module gets `{ use, config }`** with `config` still plain data. It resolves `use` through `ctx.plugins` and decodes `config` with that plugin's own value type.
 - **Forms.** A picker lists the kind's plugins with their labels (03 §2.3), then shows the chosen plugin's `config` form (`describe`).
-- **Equality.** The module's `isConfigEqual` and `rules` see the ref as plain data. A changed nested config is a changed module config (02 §7.1).
+- **Rules across nested plugins.** A module's `rules` sees the ref in `config` as plain data, and gets the resolved plugins in `nested`: those of its own config, not the ones nested deeper. So it can check what depends on the chosen plugin — a WS API needs exactly one extension with `role: 'auth'` (33 §7.1).
+- **Equality.** The module's `isConfigEqual` sees the ref as plain data. A changed nested config is a changed module config (02 §7.1).
 
 ## 9. Packages
 
@@ -625,7 +633,7 @@ Tier 1 (unit; `basics/03-Testing.md`) — `module-sdk` and `main`, fixture packa
 - Laziness: assembly imports nothing (a fixture's load counter stays 0); `resolve` twice loads once; a failed `resolve` is not retried.
 - `resolve` order: a plugin without `meta.label` is rejected; an export whose own id differs from the manifest's is rejected; so is every plugin of a kind whose `keptOutside` differs from its `defines` entry; a file an export names outside its package (absolute, `..`) is rejected by the guard; `locate` gives the package's version and root without importing.
 - Kit (§5.1a): a factory gets `CoreKit` plus the owner kit of its own kind and nothing of another kind; it is called once per plugin in a process; an async factory is awaited; factories waiting on each other are `load-failed`; a plugin whose module imports, at runtime, a `@kapsle/*` package not installed beside it is `load-failed`; `createKit` gives a plugin's own tests the same kit, has an empty registry by default, and throws without a required `hostKits` or `definition`.
-- `Values.plugin` (§8): any kind builds; resolving a plugin whose `config` refers to a non-nestable or unknown kind is `load-failed`; an unknown `use`, and a nested `config` issue at its prefixed path, are issues of the module's body; nested `declaredLinks` join the module's; a nested ref inside a nested config is checked.
+- `Values.plugin` (§8): any kind builds; resolving a plugin whose `config` refers to a non-nestable or unknown kind is `load-failed`; an unknown `use`, and a nested `config` issue at its prefixed path, are issues of the module's body; nested `declaredLinks` join the module's; a nested ref inside a nested config is checked; `rules` gets each nested plugin of its own config with its path, and none nested deeper.
 - Generations (§9.2): a refused `next` (an extra or missing direct dependency, another `version` or `integrity`, no `staged.json` or lock) is removed and deleted, `current` and `previous` stay; a different transitive dependency is accepted, and so is a lock without a root entry when `staged.json` names no package; unused `gen-*` are deleted at every start, with or without a `next`, and kept while the lock is held; a second `tryLock` gets nothing, also from another process, and succeeds once the holder is killed; `plugins rollback` stages `previous` and fails when there is none; a `name` outside the npm grammar is `bad-source`; `next` becomes `current` at start and `previous` is kept; an install never writes into `current`; rollback stages `previous`; an `@kapsle/*` plugin package installed by name is staged; a package that names `kapsle` or `@kapsle/*` in `dependencies` or `peerDependencies`, itself or through a dependency, is `invalid`, also with that package installed; `kapsle`, and a package without a `kapsle` key, are `invalid`; a fixture install script never runs.
 - `plugins.json` (§9.2): a missing file disables nothing; a file that does not parse, has another shape or cannot be read loads no system or user package, keeps the built-ins, and gives `plugins-json-invalid`; a write that stops before the rename leaves the old file.
 - Provisioned (§9.5), against `FakeNpm` (§11): a `sync` while the `main` driver stages waits for the lock; `plugins sync` stages a generation with exactly `packages`; a second run prints `unchanged` and stages nothing, before and after the restart; a changed spec that the installed version fits, a `file:` tarball with a new sha512, a generation without `spec`, and `--update` stage again; so does a config that goes back to `current` while another generation is staged; with a `next` that would be refused, `current` is compared; `{}` stages a generation without packages that the next start accepts, and is `unchanged` when there is no generation; a missing `packages`, a would-be `conflict` and a tarball with another name than its key exit 1 and stage nothing; `packages` without `locked` is `packages-need-lock`; a `current` that differs from `packages`, by its specs, its lock or a tarball that cannot be read, gives `plugins-drift` and the daemon starts; no `packages` gives no drift.

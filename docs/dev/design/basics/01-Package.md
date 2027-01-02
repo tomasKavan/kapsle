@@ -50,7 +50,7 @@ All workspace packages are in `/packages`. Some are **published** to npm; the ot
 - **[`driver-dali`](/packages/driver-dali)** - pluggable DALI controllers (Foxtron ASCII built in), raw bus access, stored gears/groups, commissioning. See [18-DALI-driver.md](/docs/dev/design/kapsle/18-DALI-driver.md).
 - **[`driver-auth`](/packages/driver-auth)** - authentication and authorization as one vertical package: the driver, the `auth` and `acl` WS extensions and the Inspector plugins. See [30-Auth-and-ACL.md](/docs/dev/design/kapsle/30-Auth-and-ACL.md).
 - **[`ws-kit`](/packages/ws-kit)** - the server side of the WS protocol, the base of the WS API and the Home API. See [29](/docs/dev/design/kapsle/29-APIs.md) and [33](/docs/dev/design/kapsle/33-WS-API.md).
-- **[`api-ws`](/packages/api-ws)** - the WS API: every driver over WebSocket, with the `l10n` extension ([32](/docs/dev/design/kapsle/32-Localization.md)). Documented in [33-WS-API.md](/docs/dev/design/kapsle/33-WS-API.md).
+- **[`api-ws`](/packages/api-ws)** - the WS API: every driver over WebSocket, with the `public` extension (33 §7.1) and the `l10n` extension ([32](/docs/dev/design/kapsle/32-Localization.md)). Documented in [33-WS-API.md](/docs/dev/design/kapsle/33-WS-API.md).
 - **[`ui`](/packages/ui)** - the Inspector SPA and the `inspector` WS extension that serves it. Described in [34-Inspector-UI.md](/docs/dev/design/kapsle/34-Inspector-UI.md).
 
 Supporting, testing and other:
