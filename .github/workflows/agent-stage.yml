@@ -30,6 +30,8 @@ jobs:
     permissions:
       contents: read
       id-token: write
+    outputs:
+      ended: ${{ steps.end.outputs.ended }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
@@ -58,3 +60,38 @@ jobs:
           app-slug: ${{ steps.app.outputs.app-slug }}
           oauth-token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           model: ${{ vars.AGENT_MODEL || 'claude-opus-5-6' }}
+      # Not after an error of the run, such as a rate limit: a new start would meet it again, so the
+      # clock of the stage decides (06-Pipeline §4). A run over the turn limit did end.
+      - name: Did the agent itself end the run
+        id: end
+        if: ${{ !cancelled() }}
+        run: |
+          log="$RUNNER_TEMP/claude-execution-output.json"
+          [ -f "$log" ] || exit 0
+          ended=$(jq -s 'flatten | map(select(.type == "result")) | last
+            | . != null and (.is_error == false or .subtype == "error_max_turns")' "$log")
+          echo "ended=$ended" >> "$GITHUB_OUTPUT"
+
+  # A stage that ended without a next one starts again, once. A job of its own: it runs the script
+  # of `main`, not the one in the branch the agent worked on.
+  settle:
+    name: settle
+    needs: stage
+    if: always() && needs.stage.outputs.ended == 'true'
+    # No concurrency group: only one job can wait in one, and this one would replace the next stage.
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/create-github-app-token@d72941d797fd3113feb6b93fd0dec494b13a2547 # v1.12.0
+        id: app
+        with:
+          app-id: ${{ vars.AGENT_CLIENT_ID }}
+          private-key: ${{ secrets.AGENT_PRIVATE_KEY }}
+      - name: Settle
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          STAGE: ${{ github.event.issue_field_value.option.name }}
+          ISSUE: ${{ github.event.issue.number }}
+        run: node scripts/pm/run.mjs end-stage "$ISSUE" "$STAGE"

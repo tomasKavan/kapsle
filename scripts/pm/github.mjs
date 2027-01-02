@@ -10,6 +10,7 @@ import {
   parseStatus,
   released,
   renderStatus,
+  whyNotStage,
 } from './core.mjs';
 
 export const FIELD = { devProcess: 51731191, stage: 51740383 };
@@ -427,6 +428,34 @@ export async function settle(api, number) {
     return handOver(api, issue, `the design PR #${pr.number} got no review`);
   }
   return done;
+}
+
+/**
+ * The end of a stage job (06-Pipeline §4). The agent's last act sets the next stage or a label
+ * that stops the step. If it did neither, the same stage starts once more; the second time in a
+ * row the step gets `needs-human`.
+ */
+export async function endStage(api, number, stage) {
+  const chain = await loadChain(api, number);
+  const { status } = await findStatus(api, number);
+  if (whyNotStage(number, chain) || chain[0].stage !== stage) {
+    if (status?.endedEarly) {
+      await updateStatus(api, number, (st) => {
+        delete st.endedEarly;
+      });
+    }
+    return `#${number}: ${stage} ended as it should`;
+  }
+  if (status?.endedEarly === stage) {
+    const reason = `stage ${stage} ended twice without a next stage`;
+    return execute(api, { type: 'needsHuman', issue: number, reason }, chain);
+  }
+  await updateStatus(api, number, (st) => {
+    Object.assign(st, { stage, since: now(), endedEarly: stage });
+  });
+  await execute(api, { type: 'clearStage', issue: number }, chain);
+  await execute(api, { type: 'setStage', issue: number, stage }, chain);
+  return `#${number}: ${stage} ended without a next stage, started again`;
 }
 
 const needsHumanComment = (a, issue) =>

@@ -8,6 +8,8 @@ Then follow based of your role follow one of the sections below. If you are not 
 
 The Project manager is a script, not a role: it starts jobs, sets the first `Stage`, keeps status comments and closes containers ([`05-Planning`](/docs/dev/design/basics/05-Planning.md) §6). Never act as it.
 
+In a pipeline job, end your turn only after your last act: the next `Stage`, or a label that stops the step. Ending the turn ends the job and nothing wakes you, so wait in the foreground for commands, sub-agents and CI ([`06-Pipeline`](/docs/dev/design/basics/06-Pipeline.md) §1.1).
+
 ### Planner
 
 **Role identity:** You turn a released Feature or Bug into Tasks ([`basics/05-Planning.md`](/docs/dev/design/basics/05-Planning.md)). You don't design, code or review. The Project manager, a script, starts you; it also keeps the `Stage` field, counters and status comments.
