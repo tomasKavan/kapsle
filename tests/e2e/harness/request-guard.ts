@@ -36,15 +36,16 @@ export interface RequestGuard {
  * Stops and records each request and WebSocket of the context that does not go to the node. Call it
  * before the context has a page.
  *
- * @param nodeUrl as `http://127.0.0.1:8401`
+ * @param nodeUrls each address of the node, as `http://127.0.0.1:8401`
  */
 export async function guardRequests(
   context: BrowserContext,
-  nodeUrl: string,
+  nodeUrls: readonly string[],
 ): Promise<RequestGuard> {
-  const { host } = new URL(nodeUrl);
+  const hosts = new Set(nodeUrls.map((url) => new URL(url).host));
   const found = new Set<string>();
-  const isForeign = (url: URL): boolean => !LOCAL_PROTOCOLS.has(url.protocol) && url.host !== host;
+  const isForeign = (url: URL): boolean =>
+    !LOCAL_PROTOCOLS.has(url.protocol) && !hosts.has(url.host);
   const check = (url: string): boolean => {
     // the policy also reports words, as `inline` for a script: that is no request
     if (!URL.canParse(url) || !isForeign(new URL(url))) return false;

@@ -94,7 +94,7 @@ describe('`GET /`', () => {
 });
 
 describe('`POST /setup`', () => {
-  it('[03 §6.3] calls `apply` with the revision and the `ws` entry, no `extensions`', async () => {
+  it('[03 §6.3] calls `apply` with the revision and the `ws` entry with `inspector`', async () => {
     const api = await startBootstrap({ reading: reading({}, 7) });
 
     await post(api, { host: '10.0.0.2', port: 9000, tls, publicUrl: 'https://byt3.t86.cz' });
@@ -109,6 +109,7 @@ describe('`POST /setup`', () => {
             drivers: ['*', 'main'],
             listen: { host: '10.0.0.2', port: 9000, tls },
             publicUrl: 'https://byt3.t86.cz',
+            extensions: [{ use: 'inspector' }],
           },
         },
       },
@@ -123,7 +124,16 @@ describe('`POST /setup`', () => {
 
     expect(api.applied[0]?.payload).toStrictEqual({
       baseRevision: 4,
-      apis: { set: { ws: { type: 'ws', drivers: ['*', 'main'], listen: { port: 9000 } } } },
+      apis: {
+        set: {
+          ws: {
+            type: 'ws',
+            drivers: ['*', 'main'],
+            listen: { port: 9000 },
+            extensions: [{ use: 'inspector' }],
+          },
+        },
+      },
     });
   });
 
